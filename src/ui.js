@@ -1,0 +1,217 @@
+import { LOOKS } from './player.js';
+
+const $ = id => document.getElementById(id);
+
+export function createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, drop }) {
+  const title = $('title'), hud = $('hud'), banner = $('banner'), panel = $('panel'), panelBody = $('panel-body');
+  const mini = $('minimap'), mctx = mini.getContext('2d'), clock = $('clock'), hint = $('hint');
+  const [bx0, bz0, bx1, bz1] = world.bounds;
+  const mapCanvas = paintGround(world, 1600, { map: true });
+  const mpx = mapCanvas.width / (bx1 - bx0);
+  let mode = 'title', placeT = 0, curPlace = -2, bannerTimer = 0, playT = 0, panelKind = null, returnTo = 'play';
+
+  // ---------- title ----------
+  $('menu').addEventListener('click', e => {
+    const act = e.target.closest('button')?.dataset.act; if (!act) return;
+    if (act === 'play') ui.startPlay();
+    if (act === 'look') openLook();
+    if (act === 'settings') openSettings();
+    if (act === 'spectate') { setMode('spectate'); ui.setMode('spectate'); }
+  });
+  $('fly-up')?.addEventListener('pointerdown', () => { spectator.lift = 1; });
+  $('fly-down')?.addEventListener('pointerdown', () => { spectator.lift = -1; });
+  for (const id of ['fly-up', 'fly-down']) for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $(id)?.addEventListener(ev, () => { spectator.lift = 0; });
+  $('drop-btn')?.addEventListener('click', () => drop());
+  $('jump-btn')?.addEventListener('pointerdown', () => player.jump());
+  $('pause-btn').addEventListener('click', () => openPause());
+  $('panel-close').addEventListener('click', () => closePanel());
+  addEventListener('keydown', e => {
+    if (e.code === 'Escape') {
+      if (!$('bigmap').hidden) { toggleMap(false); return; }
+      if (panelKind) closePanel(); else if (mode === 'play') openPause(); else if (mode === 'spectate') { setMode('play'); ui.setMode('play'); }
+    }
+    if (e.code === 'KeyM' && (mode === 'play' || !$('bigmap').hidden) && !panelKind) toggleMap();
+  });
+
+  // ---------- panels ----------
+  function openPanel(kind, heading, html, side = false) {
+    panelKind = kind; $('panel-title').textContent = heading; panelBody.innerHTML = html;
+    panel.classList.toggle('side', side); panel.hidden = false;
+    if (mode === 'play') { returnTo = 'play'; setMode('paused'); mode = 'paused'; }
+  }
+  function closePanel() {
+    const kind = panelKind; panelKind = null; panel.hidden = true;
+    if (kind === 'look' && returnTo === 'title') { setMode('title'); mode = 'title'; title.classList.remove('gone'); return; }
+    if (mode === 'paused' || mode === 'look') { setMode('play'); mode = 'play'; }
+  }
+  function openPause() {
+    openPanel('pause', 'Paused', `
+      <button class="wide" data-p="resume">Resume</button>
+      <div class="row"><label>Your student</label><button class="x" data-p="look" style="font-size:16px;width:auto;padding:0 6px">Edit &rsaquo;</button></div>
+      <div class="row"><label>Settings</label><button class="x" data-p="settings" style="font-size:16px;width:auto;padding:0 6px">Open &rsaquo;</button></div>
+      <div class="row"><label>Campus map</label><button class="x" data-p="map" style="font-size:16px;width:auto;padding:0 6px">M &rsaquo;</button></div>
+      <div class="row"><label>Spectator mode</label><button class="x" data-p="spectate" style="font-size:16px;width:auto;padding:0 6px">V &rsaquo;</button></div>
+      <p class="small">An unofficial, fan-made walk through PES University's Electronic City campus. Map data &copy; OpenStreetMap contributors (ODbL).</p>`);
+    panelBody.onclick = e => {
+      const p = e.target.closest('[data-p]')?.dataset.p;
+      if (p === 'resume') closePanel();
+      if (p === 'look') openLook();
+      if (p === 'settings') openSettings();
+      if (p === 'map') { closePanel(); toggleMap(true); }
+      if (p === 'spectate') { closePanel(); setMode('spectate'); ui.setMode('spectate'); }
+    };
+  }
+  const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  function openSettings() {
+    const fmt = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+    openPanel('settings', 'Settings', `
+      <div class="row"><label>Quality</label>${seg('quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']], settings.quality)}</div>
+      <div class="row"><label>Time of day</label>${seg('clock', [['real', 'Your local time'], ['fixed', 'Fixed']], settings.clock)}</div>
+      <div class="row" id="hour-row" style="${settings.clock === 'real' ? 'display:none' : ''}"><label>Hour <span id="hv">${fmt(settings.hour)}</span></label><input type="range" min="0" max="23.99" step="0.05" value="${settings.hour}" data-k="hour"></div>
+      <div class="row"><label>Students</label>${seg('npcs', [[true, 'On'], [false, 'Off']], settings.npcs)}</div>
+      <div class="row"><label>Look speed</label><input type="range" min="0.3" max="2.5" step="0.05" value="${settings.sens}" data-k="sens"></div>
+      <div class="row"><label>Invert look</label>${seg('invertY', [[false, 'Off'], [true, 'On']], settings.invertY)}</div>
+      <div class="row"><label>Minimap</label>${seg('minimap', [[true, 'On'], [false, 'Off']], settings.minimap)}</div>`);
+    panelBody.onclick = e => {
+      const b = e.target.closest('.seg button'); if (!b) return;
+      const k = b.parentElement.dataset.seg; let v = b.dataset.v; if (v === 'true' || v === 'false') v = v === 'true';
+      settings[k] = v; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); save();
+      if (k === 'clock') { $('hour-row').style.display = v === 'real' ? 'none' : ''; if (v === 'fixed') ui.setHour?.(settings.hour); }
+      if (k === 'npcs') { const p = document.createElement('p'); p.className = 'small'; p.textContent = 'Takes effect the next time the page loads.'; b.closest('.row').after(p); }
+    };
+    panelBody.oninput = e => {
+      const k = e.target.dataset.k; if (!k) return; settings[k] = parseFloat(e.target.value);
+      if (k === 'hour') { $('hv').textContent = fmt(settings.hour); ui.setHour?.(settings.hour); }
+      save();
+    };
+  }
+  function save() {
+    player.sens = settings.sens; player.invertY = settings.invertY; spectator.sens = settings.sens;
+    $('minimap').parentElement.style.display = settings.minimap ? '' : 'none'; clock.style.display = settings.minimap ? '' : 'none';
+    applyQuality(); store.set('settings', settings);
+  }
+  function openLook() {
+    const look = Object.assign({}, store.get('look', {}));
+    const cur = k => look[k] ?? { skin: 1, hair: 0, shirt: 1, pants: 0 }[k];
+    const sw = (k, list) => `<div class="row"><label>${{ skin: 'Skin', hair: 'Hair', shirt: 'Shirt', pants: 'Pants' }[k]}</label><div class="swatches" data-k="${k}">${list.map((c, i) => `<button style="background:${c}" data-i="${i}" class="${i === cur(k) ? 'on' : ''}" aria-label="${k} ${i + 1}"></button>`).join('')}</div></div>`;
+    returnTo = mode === 'title' ? 'title' : 'play';
+    if (mode === 'title') title.classList.add('gone');
+    openPanel('look', 'Your student', `${sw('skin', LOOKS.skin)}${sw('hair', LOOKS.hair)}${sw('shirt', LOOKS.shirt)}${sw('pants', LOOKS.pants)}
+      <div class="row"><label>Backpack</label>${seg('bag', [[true, 'On'], [false, 'Off']], look.bag ?? true)}</div>
+      <button class="wide" data-done>Done</button>`, true);
+    setMode('look'); mode = 'look';
+    const full = () => Object.assign({ skin: 1, hair: 0, shirt: 1, pants: 0, bag: true }, look);
+    panelBody.onclick = e => {
+      const s = e.target.closest('.swatches button');
+      if (s) { const k = s.parentElement.dataset.k; look[k] = +s.dataset.i; s.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === s)); }
+      const b = e.target.closest('.seg button');
+      if (b) { look.bag = b.dataset.v === 'true'; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
+      if (s || b) { player.student.apply(full()); store.set('look', look); }
+      if (e.target.closest('[data-done]')) closePanel();
+    };
+  }
+
+  // ---------- big map ----------
+  const big = $('bigmap-c'), bctx = big.getContext('2d');
+  function toggleMap(on = $('bigmap').hidden) {
+    $('bigmap').hidden = !on;
+    if (on) { if (mode === 'play') { setMode('paused'); mode = 'paused'; } drawBig(); }
+    else if (mode === 'paused' && !panelKind) { setMode('play'); mode = 'play'; }
+  }
+  // Crop the map to the campus and its surroundings.
+  const crop = { x0: -420, z0: -470, x1: 520, z1: 520 };
+  function drawBig() {
+    const s = Math.min(innerWidth * 0.92, innerHeight * 0.82) * devicePixelRatio;
+    const w = crop.x1 - crop.x0, h = crop.z1 - crop.z0, k = s / Math.max(w, h);
+    big.width = w * k; big.height = h * k; big.style.width = `${big.width / devicePixelRatio}px`; big.style.height = `${big.height / devicePixelRatio}px`;
+    bctx.drawImage(mapCanvas, (crop.x0 - bx0) * mpx, (crop.z0 - bz0) * mpx, w * mpx, h * mpx, 0, 0, big.width, big.height);
+    bctx.font = `400 ${11 * devicePixelRatio}px 'JetBrains Mono', ui-monospace, monospace`; bctx.textAlign = 'center'; bctx.fillStyle = '#ffffff';
+    // Labels: most important first, skipping any that would overlap one already drawn.
+    const drawn = [], pad = 4 * devicePixelRatio, lh = 14 * devicePixelRatio;
+    const labels = world.places.filter(p => p.rank <= 2).map(p => ({ p, x: (p.pts.reduce((a, q) => a + q[0], 0) / p.pts.length - crop.x0) * k, y: (p.pts.reduce((a, q) => a + q[1], 0) / p.pts.length - crop.z0) * k }))
+      .sort((a, b) => a.p.rank - b.p.rank);
+    for (const l of labels) {
+      const w = bctx.measureText(l.p.name).width, r = [l.x - w / 2 - pad, l.y - lh / 2 - pad, l.x + w / 2 + pad, l.y + lh / 2 + pad];
+      if (drawn.some(d => r[0] < d[2] && r[2] > d[0] && r[1] < d[3] && r[3] > d[1])) continue;
+      drawn.push(r); bctx.globalAlpha = l.p.rank === 1 ? 1 : 0.75;
+      bctx.lineJoin = 'round'; bctx.lineWidth = 3.5 * devicePixelRatio; bctx.strokeStyle = '#000'; bctx.strokeText(l.p.name, l.x, l.y); bctx.fillText(l.p.name, l.x, l.y);
+    }
+    bctx.globalAlpha = 1;
+    const px = (player.pos.x - crop.x0) * k, pz = (player.pos.z - crop.z0) * k;
+    bctx.fillStyle = '#fff'; bctx.beginPath(); bctx.arc(px, pz, 6 * devicePixelRatio, 0, 7); bctx.fill();
+    bctx.strokeStyle = '#000'; bctx.lineWidth = 3 * devicePixelRatio; bctx.stroke();
+    big.onclick = e => {
+      const r = big.getBoundingClientRect();
+      const x = crop.x0 + ((e.clientX - r.left) / r.width) * w, z = crop.z0 + ((e.clientY - r.top) / r.height) * h;
+      if (spatial.solidAt(x, z, player.heightAt(x, z) + 1) >= 0) return; // not into a building
+      player.place(x, z, player.yaw); toggleMap(false);
+    };
+  }
+
+  // ---------- per-frame HUD ----------
+  // Whoever the camera follows: the student, or the spectator camera.
+  const viewer = () => mode === 'spectate' ? { x: spectator.pos.x, z: spectator.pos.z, yaw: spectator.yaw, facing: spectator.yaw + Math.PI } : { x: player.pos.x, z: player.pos.z, yaw: player.yaw, facing: player.facing };
+  function drawMini() {
+    const V = viewer();
+    const W = mini.width = mini.clientWidth * devicePixelRatio, H = mini.height = mini.clientHeight * devicePixelRatio;
+    const k = W / 230; // ~230 m across
+    mctx.save(); mctx.translate(W / 2, H / 2); mctx.rotate(V.yaw); mctx.scale(k / mpx, k / mpx);
+    mctx.drawImage(mapCanvas, -(V.x - bx0) * mpx, -(V.z - bz0) * mpx);
+    mctx.restore();
+    // Player arrow: always up (the map turns with the camera).
+    mctx.save(); mctx.translate(W / 2, H / 2); mctx.rotate(V.yaw - V.facing + Math.PI);
+    const a = 7 * devicePixelRatio;
+    mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(0, -a * 1.3); mctx.lineTo(a, a); mctx.lineTo(0, a * 0.45); mctx.lineTo(-a, a); mctx.closePath(); mctx.fill();
+    mctx.restore();
+    const n = document.querySelector('.map-n'), r = mini.clientWidth / 2 - 10;
+    n.style.transform = `translate(calc(-50% + ${-Math.sin(-V.yaw) * r}px), ${r - Math.cos(-V.yaw) * r}px)`;
+  }
+
+  const ui = {
+    startPlay: null,
+    ready() { const l = $('loader'); l.classList.add('done'); setTimeout(() => l.remove(), 900); },
+    /** Keep the UI's idea of the mode in step with the game (spectator on/off, play). */
+    setMode(m) {
+      mode = m;
+      hint.innerHTML = m === 'spectate'
+        ? 'WASD fly &middot; Space up &middot; C down &middot; Shift fast &middot; wheel speed &middot; drag look &middot; T drop student here &middot; V back'
+        : 'WASD move &middot; Shift run &middot; Space jump &middot; E ride / get off &middot; V spectate &middot; drag to look &middot; M map &middot; Esc menu';
+      hint.classList.remove('off'); playT = 0; curPlace = -2;
+    },
+    titlePlace(name, f) { const el = $('title-place'); el.textContent = name; el.style.opacity = Math.min(1, f * 6, (1 - f) * 6) * 0.6; },
+    enterGame() {
+      mode = 'play'; title.classList.add('gone'); hud.hidden = false; playT = 0; curPlace = -2; placeT = 1;
+      document.activeElement?.blur?.(); // a focused menu button would swallow WASD
+      save();
+    },
+    frame(dt, hour, m) {
+      if (m === 'title') return;
+      playT += dt;
+      if (playT > 14) hint.classList.add('off');
+      if (settings.minimap && !panelKind) drawMini();
+      clock.textContent = `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor((hour % 1) * 60)).padStart(2, '0')}`;
+      placeT += dt;
+      if (placeT > 0.25) {
+        placeT = 0;
+        const V = viewer(), pi = spatial.placeAt(V.x, V.z);
+        if (pi !== curPlace) {
+          curPlace = pi;
+          const p = world.places[pi];
+          if (p && p.rank <= 3) {
+            const onCampus = spatial.inPlace(world.places.length - 1, V.x, V.z);
+            banner.querySelector('small').textContent = onCampus && p.rank < 4 ? 'PES University · EC Campus' : 'Electronic City';
+            banner.querySelector('b').textContent = p.name;
+            banner.classList.add('on'); bannerTimer = 3.2;
+          }
+        }
+      }
+      if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) banner.classList.remove('on');
+      if (m === 'spectate') {
+        const p = spectator.pos, g = spatial.heightAt(p.x, p.z);
+        $('spec').innerHTML = `<b>SPECTATOR</b> x ${p.x.toFixed(0)} &middot; z ${p.z.toFixed(0)} &middot; ${Math.max(0, p.y - g).toFixed(1)} m up &middot; ${Math.round(spectator.speed * 3.6)} km/h`;
+      }
+    },
+  };
+  ui.startPlay = () => { setMode('play'); };
+  return ui;
+}
