@@ -7,4 +7,5 @@ const host = location.hostname;
 const local = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
 if (!local) inject({ framework: 'vite' }, __PES_ANALYTICS_CONFIG__ || undefined);
 
-import('./main.js');
+// index.html sets html.handheld before paint. The campus module stays unloaded.
+if (!document.documentElement.classList.contains('handheld')) import('./main.js');

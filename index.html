@@ -36,6 +36,16 @@
 <!-- One font everywhere, UI and in-world signboards: JetBrains Mono. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700;800&display=swap">
 <link rel="stylesheet" href="/src/style.css">
+<script>
+  // Phones and tablets never boot the game. This runs before first paint; src/boot.js reads the class.
+  (() => {
+    const ua = navigator.userAgent || '';
+    const ipad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    const handheld = ipad || /Android|iPhone|iPod|webOS|BlackBerry|IEMobile|Opera Mini|Mobi/i.test(ua)
+      || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 720);
+    if (handheld) document.documentElement.classList.add('handheld');
+  })();
+</script>
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -45,6 +55,14 @@
   <div class="loader"></div>
   <p id="note" class="note" role="status"></p>
 </div>
+
+<section id="gate" class="title">
+  <div class="title-block">
+    <p class="kicker">PES University &middot; Electronic City</p>
+    <h1>PES&nbsp;EC<span>Simulator</span></h1>
+    <p class="gate-copy">Open this on a laptop.<span>It needs a keyboard and a mouse.</span></p>
+  </div>
+</section>
 
 <section id="title" class="title">
   <div class="title-wash"></div>
@@ -95,7 +113,7 @@
     window.__fail = m => { if (!up()) say('Could not start: ' + String(m || 'unknown error').slice(0, 160) + '. Try reloading or another browser.'); };
     addEventListener('error', e => { if (e.message) window.__fail(e.message); });
     addEventListener('unhandledrejection', e => window.__fail(e.reason?.message ?? e.reason));
-    setTimeout(() => { if (!up() && !note.textContent) say('Still building the campus. Phones can take up to a minute.'); }, 12000);
+    setTimeout(() => { if (!document.documentElement.classList.contains('handheld') && !up() && !note.textContent) say('Still building the campus.'); }, 12000);
     try { if (!document.createElement('canvas').getContext('webgl2')) say('This browser has no WebGL 2, which the game needs.'); } catch {}
   })();
 </script>
