@@ -83,9 +83,16 @@ await hold(['KeyW'], 3);
 const cv = await page.evaluate(() => { const v = window.pes.player.vehicle; return { kmh: Math.round(v.v * 3.6), inside: window.pes.spatial.solidAt(v.x, v.z, v.y + 0.5) }; });
 check(cv.kmh > 15 && cv.inside < 0, `the car moves and stays out of buildings (${cv.kmh} km/h)`);
 
-// Crowd.
-const crowd = await page.evaluate(() => { const c = window.pes.crowd; const w = c.list.filter(n => n.mode === 'walk'); const a = w.map(n => [n.x, n.z]); window.pes.sim(10); return { n: c.list.length, moved: w.filter((n, i) => Math.hypot(n.x - a[i][0], n.z - a[i][1]) > 2).length, walkers: w.length }; });
-check(crowd.n > 100 && crowd.moved > crowd.walkers * 0.8, `students walk the campus (${crowd.moved}/${crowd.walkers} walking, ${crowd.n} total)`);
+// Crowd. Distant students stay frozen, so only the ones near the camera are expected to walk.
+const crowd = await page.evaluate(() => {
+  const pes = window.pes; pes.player.dismount();
+  const s = pes.world.spawn; pes.tp(s.x, s.z, s.yaw ?? 0); pes.frames(5);
+  const c = pes.crowd, cam = pes.camera.position;
+  const near = c.list.filter(n => n.mode === 'walk' && Math.hypot(n.x - cam.x, n.z - cam.z) < 200);
+  const a = near.map(n => [n.x, n.z]); pes.sim(10);
+  return { n: c.list.length, moved: near.filter((n, i) => Math.hypot(n.x - a[i][0], n.z - a[i][1]) > 2).length, walkers: near.length };
+});
+check(crowd.n > 100 && crowd.walkers > 8 && crowd.moved > crowd.walkers * 0.8, `nearby students walk (${crowd.moved}/${crowd.walkers}, ${crowd.n} total)`);
 
 await page.keyboard.press('Escape');
 await page.evaluate(() => window.pes.frames(1, true));
