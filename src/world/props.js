@@ -118,7 +118,7 @@ function signboard(s, phys) {
   face.position.z = 0.051; g.add(back, face);
   if (!s.wall) for (const d of [-s.w * 0.35, s.w * 0.35]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.y + s.h / 2, 0.14), new THREE.MeshLambertMaterial({ color: '#4a4440' })); post.position.set(d, -(s.y + s.h / 2) / 2, -0.06); g.add(post); }
   g.position.set(s.x, (s.wall ? s.y : (s.ground ?? 0) + s.y + s.h / 2), s.z); g.rotation.y = s.rot;
-  if (phys) {
+  if (phys && !s.wall) {
     // Same placement as the group: board centred at g.position, posts behind it reaching the ground.
     const cy = g.position.y, c = Math.cos(s.rot), sn = Math.sin(s.rot), at = (u, v) => [s.x + u * c + v * sn, s.z - u * sn + v * c];
     phys.push([boxPts(s.x, s.z, s.w + 0.12, 0.1, s.rot), cy - (s.h + 0.12) / 2, cy + (s.h + 0.12) / 2]);
