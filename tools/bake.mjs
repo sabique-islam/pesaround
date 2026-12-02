@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { project, CAMPUS_WAY, BBOX } from './config.mjs';
 import { openImagery } from './imagery.mjs';
 import { r1, r2, hash, area, inside, segDist, simplify, bboxOf, centroid, arcPoly, orient, ellipsePoly } from './geo.mjs';
-import { gradeTerrain, expandBuilding, makeInteriors, makeFeatures, makeProps, makeVehicles, makeNav, makeSpots, LEVEL } from './bake-campus.mjs';
+import { gradeTerrain, expandBuilding, makeInteriors, makeFeatures, makeProps, makeVehicles, makeNav, makeSpots, roadOverlap, LEVEL } from './bake-campus.mjs';
 
 const osm = JSON.parse(readFileSync('data/raw/osm.json', 'utf8'));
 const rawTerrain = JSON.parse(readFileSync('data/raw/terrain.json', 'utf8'));
@@ -148,6 +148,45 @@ for (const w of ways) {
   if (t.railway && /subway|light_rail|rail/.test(t.railway) && t.bridge) decks.push({ kind: 'rail', w: 9, y: 15, pts: line(w.geometry), name: t.name });
 }
 
+// A road stops at a wall. Drop every span whose centreline runs through a building so the carriageway
+// is not painted, pathed or planted through the footprint.
+function clipPolyline(pts, blockers) {
+  const parts = [];
+  let cur = null;
+  const flush = () => { if (cur && cur.length > 1) parts.push(cur); cur = null; };
+  const blocked = p => blockers.some(poly => inside(p, poly));
+  const hit = (a, b, c, d) => {
+    const rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1];
+    const den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) return null;
+    const t = ((c[0] - a[0]) * sz - (c[1] - a[1]) * sx) / den;
+    const u = ((c[0] - a[0]) * rz - (c[1] - a[1]) * rx) / den;
+    return t >= -1e-4 && t <= 1 + 1e-4 && u >= -1e-4 && u <= 1 + 1e-4 ? Math.min(1, Math.max(0, t)) : null;
+  };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], ts = [0, 1];
+    for (const poly of blockers) for (let k = 0; k < poly.length; k++) { const t = hit(a, b, poly[k], poly[(k + 1) % poly.length]); if (t !== null) ts.push(t); }
+    ts.sort((p, q) => p - q);
+    const u = []; for (const t of ts) if (!u.length || t - u.at(-1) > 1e-4) u.push(t);
+    for (let k = 0; k < u.length - 1; k++) {
+      const t0 = u[k], t1 = u[k + 1]; if (t1 - t0 < 1e-3) continue;
+      const at = t => [r2(a[0] + (b[0] - a[0]) * t), r2(a[1] + (b[1] - a[1]) * t)];
+      if (blocked(at((t0 + t1) / 2))) { flush(); continue; }
+      const p0 = at(t0), p1 = at(t1);
+      if (!cur) cur = [p0];
+      else if (Math.hypot(cur.at(-1)[0] - p0[0], cur.at(-1)[1] - p0[1]) > 0.2) { flush(); cur = [p0]; }
+      cur.push(p1);
+    }
+  }
+  flush();
+  return parts.filter(line => line.reduce((s, p, i) => i ? s + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0, 0) > 3);
+}
+{
+  const blockers = buildings.map(b => b.pts);
+  const kept = [];
+  for (const r of roads) for (const pts of clipPolyline(r.pts, blockers)) kept.push({ ...r, pts });
+  roads.length = 0; roads.push(...kept);
+}
+
 // ---------- areas ----------
 function areaKind(t) {
   if (t.leisure === 'pitch') return t.sport === 'cricket' || t.sport === 'soccer' || t.surface === 'grass' ? 'field' : 'court';
@@ -204,7 +243,8 @@ if (img) {
   for (const p of keepClear) block(p);
   for (const a of areas) if (/water|field|court|pool|parking/.test(a.kind)) block(a.pts);
   for (const r of roads) for (let s = 1; s < r.pts.length; s++) {
-    const [a, b] = [r.pts[s - 1], r.pts[s]], half = r.w / 2 + 0.5;
+    const foot = /footway|path|steps|cycleway/.test(r.kind);
+    const [a, b] = [r.pts[s - 1], r.pts[s]], half = r.w / 2 + (foot ? 0.4 : 1.6);
     const [x0, z0, x1, z1] = bboxOf([a, b]);
     for (let j = Math.max(0, Math.floor((z0 - half - bz0) / C)); j <= Math.min(nz - 1, Math.ceil((z1 + half - bz0) / C)); j++)
       for (let i = Math.max(0, Math.floor((x0 - half - bx0) / C)); i <= Math.min(nx - 1, Math.ceil((x1 + half - bx0) / C)); i++)
@@ -221,6 +261,7 @@ if (img) {
   for (const k of cells) {
     const i = k % nx, j = (k / nx) | 0, x = bx0 + (i + 0.5) * C + (rnd() - 0.5) * C, z = bz0 + (j + 0.5) * C + (rnd() - 0.5) * C;
     const r = Math.min(7, Math.max(2.2, dist[k] * C * 0.9));
+    if (roadOverlap(x, z, roads, 0.8) || buildings.some(b => inside([x, z], b.pts))) continue;
     let ok = true;
     for (let dz = -1; dz <= 1 && ok; dz++) for (let dx = -1; dx <= 1 && ok; dx++) for (const t of grid.get(`${Math.floor(x / G) + dx},${Math.floor(z / G) + dz}`) ?? []) if (Math.hypot(t[0] - x, t[1] - z) < (t[2] + r) * 0.72) { ok = false; break; }
     if (!ok) continue;
@@ -230,7 +271,17 @@ if (img) {
 }
 for (const p of campus.palms) {
   const [ax, az] = p.from, [bx, bz] = p.to, L = Math.hypot(bx - ax, bz - az);
-  for (let d = 0; d <= L; d += p.every) trees.push([r1(ax + ((bx - ax) * d) / L), r1(az + ((bz - az) * d) / L), 2.6, 9]);
+  for (let d = 0; d <= L; d += p.every) {
+    let x = ax + ((bx - ax) * d) / L, z = az + ((bz - az) * d) / L;
+    // Palms were drawn down the middle of the south and east drives. Walk each one onto the verge.
+    for (let n = 0; n < 4; n++) {
+      const hit = roadOverlap(x, z, roads, 1.6);
+      if (!hit) break;
+      x += hit.nx * (hit.pen + 0.25); z += hit.nz * (hit.pen + 0.25);
+    }
+    if (roadOverlap(x, z, roads, 0.4) || buildings.some(b => inside([x, z], b.pts))) continue;
+    trees.push([r1(x), r1(z), 2.6, 9]);
+  }
 }
 
 // ---------- props, vehicles, nav, crowd spots ----------

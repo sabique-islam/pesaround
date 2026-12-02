@@ -57,6 +57,38 @@ export function expandBuilding(b, padY, baseFallback) {
   }];
 }
 
+/** How far (x, z) sits inside a road, and the outward normal. Footways use a tighter margin. */
+export function roadOverlap(x, z, roads, margin = 0) {
+  let best = null;
+  for (const r of roads) {
+    if (r.kind === 'steps') continue;
+    const extra = /footway|path|cycleway/.test(r.kind) ? Math.min(margin, 0.3) : margin;
+    for (let i = 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1], b = r.pts[i];
+      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
+      let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2;
+      t = Math.max(0, Math.min(1, t));
+      const cx = a[0] + dx * t, cz = a[1] + dz * t, d = Math.hypot(x - cx, z - cz);
+      const pen = r.w / 2 + extra - d;
+      if (pen > 0 && (!best || pen > best.pen)) {
+        const len = Math.hypot(dx, dz) || 1;
+        const nx = d > 0.05 ? (x - cx) / d : dz / len, nz = d > 0.05 ? (z - cz) / d : -dx / len;
+        best = { pen, nx, nz };
+      }
+    }
+  }
+  return best;
+}
+/** Slide a point out of every road. Returns null when it is still in the carriageway. */
+export function pushOffRoad(x, z, roads, margin) {
+  for (let n = 0; n < 4; n++) {
+    const hit = roadOverlap(x, z, roads, margin);
+    if (!hit) return [r2(x), r2(z)];
+    x += hit.nx * (hit.pen + 0.2); z += hit.nz * (hit.pen + 0.2);
+  }
+  return roadOverlap(x, z, roads, 0.2) ? null : [r2(x), r2(z)];
+}
+
 // ---------------------------------------------------------------- interiors
 const COL = { wall: 0, corridor: 1, skin: 2, trim: 3, wood: 4 };
 /** Generate walkable ground-floor interiors. Mutates the ground-band building (doors, open) and returns the data. */
