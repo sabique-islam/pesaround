@@ -66,6 +66,50 @@ await page.evaluate(() => window.pes.frames(30, true));
 const place = await page.locator('#banner b').textContent();
 check(/Library/.test(place ?? ''), `place banner resolves ("${place}")`);
 
+// Stairs in the west wing: up the first half-flight, across the half landing, up the second to the first floor.
+const climbed = await page.evaluate(() => {
+  const pes = window.pes, L = pes.world.interior.lifts.find(l => l.id === 'main-west');
+  const y0 = L.ys[0], rise = 3.5 / 16;
+  const treads = pes.world.interior.floors.filter(f => f.kind === 'tread' && Math.hypot(f.pts[0][0] - L.x, f.pts[0][1] - L.z) < 9);
+  const at = k => { const t = treads.find(f => Math.abs(f.y - (y0 + k * rise)) < 0.02); const c = [0, 0]; t.pts.forEach(p => { c[0] += p[0] / t.pts.length; c[1] += p[1] / t.pts.length; }); return c; };
+  const a0 = at(1), a6 = at(7), b0 = at(9), b6 = at(15);
+  const dx = a6[0] - a0[0], dz = a6[1] - a0[1], l = Math.hypot(dx, dz);
+  pes.tp(a0[0] - (dx / l) * 1.2, a0[1] - (dz / l) * 1.2);
+  const P = pes.player; P.lastLook = 1e9;
+  const walkTo = ([x, z], secs = 4) => {
+    for (let t = 0; t < secs; t += 0.1) {
+      const ex = x - P.pos.x, ez = z - P.pos.z; if (Math.hypot(ex, ez) < 0.25) break;
+      P.yaw = Math.atan2(-ex, -ez); P.keys.add('KeyW'); pes.sim(0.1);
+    }
+    P.keys.delete('KeyW'); pes.sim(0.1);
+  };
+  const ex = b6[0] - b0[0], ez = b6[1] - b0[1], el = Math.hypot(ex, ez);
+  walkTo(a6); walkTo(at(8)); walkTo(b0); walkTo(b6); walkTo([b6[0] + (ex / el) * 1.4, b6[1] + (ez / el) * 1.4]);
+  return { y: P.pos.y, want: L.ys[1] };
+});
+check(Math.abs(climbed.y - climbed.want) < 0.05, `walks up the west-wing stair to the first floor (y=${climbed.y.toFixed(2)})`);
+
+// Lift: call it to the first floor, step in, ride to the next storey.
+const rode = await page.evaluate(async () => {
+  const pes = window.pes;
+  const L = pes.world.interior.lifts.find(l => l.id === 'main-west');
+  const mx = (L.door[0][0] + L.door[1][0]) / 2, mz = (L.door[0][1] + L.door[1][1]) / 2;
+  const dx = mx - L.x, dz = mz - L.z, len = Math.hypot(dx, dz) || 1;
+  const x = mx + (dx / len) * 1.15, z = mz + (dz / len) * 1.15;
+  pes.teleport(x, z, L.ys[1]);
+  pes.player.yaw = Math.atan2(-(L.x - x), -(L.z - z)); pes.player.lastLook = 1e9;
+  pes.sim(0.4);
+  const before = pes.player.pos.y;
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+  pes.sim(2.6);
+  pes.player.keys.add('KeyW'); pes.sim(1.3); pes.player.keys.delete('KeyW'); pes.sim(0.25);
+  const inside = Math.abs(pes.player.pos.x - L.x) < L.hw && Math.abs(pes.player.pos.z - L.z) < L.hd;
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+  pes.sim(2.8);
+  return { before, y: +pes.player.pos.y.toFixed(2), inside, x: +pes.player.pos.x.toFixed(2), z: +pes.player.pos.z.toFixed(2) };
+});
+check(rode.inside && rode.y > rode.before + 2, `the lift carries the student up (y=${rode.y}, inside=${rode.inside})`);
+
 // Ride the Duke and drive the hatchback.
 await page.evaluate(() => window.pes.tp(47.5, -58.5, 2.4));
 const bike = await page.evaluate(() => { window.pes.ride(); return window.pes.player.vehicle?.m.name; });
