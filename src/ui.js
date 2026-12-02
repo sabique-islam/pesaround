@@ -1,4 +1,4 @@
-import { LOOKS } from './player.js';
+import { LOOKS, normalizeLook } from './player.js';
 
 const $ = id => document.getElementById(id);
 
@@ -109,22 +109,34 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     applyQuality(); store.set('settings', settings);
   }
   function openLook() {
-    const look = Object.assign({}, store.get('look', {}));
-    const cur = k => look[k] ?? { skin: 1, hair: 0, shirt: 1, pants: 0 }[k];
-    const sw = (k, list) => `<div class="row"><label>${{ skin: 'Skin', hair: 'Hair', shirt: 'Shirt', pants: 'Pants' }[k]}</label><div class="swatches" data-k="${k}">${list.map((c, i) => `<button style="background:${c}" data-i="${i}" class="${i === cur(k) ? 'on' : ''}" aria-label="${k} ${i + 1}"></button>`).join('')}</div></div>`;
+    const look = normalizeLook(store.get('look', {}));
+    const cur = k => look[k];
+    const sw = (k, label, list) => `<div class="row"><label>${label}</label><div class="swatches" data-k="${k}">${list.map((c, i) => `<button style="background:${c}" data-i="${i}" class="${i === cur(k) ? 'on' : ''}" aria-label="${label} ${i + 1}"></button>`).join('')}</div></div>`;
+    const row = (k, label, opts) => `<div class="row"><label>${label}</label>${seg(k, opts, look[k])}</div>`;
     returnTo = mode === 'title' ? 'title' : 'play';
     if (mode === 'title') title.classList.add('gone');
-    openPanel('look', 'Your student', `${sw('skin', LOOKS.skin)}${sw('hair', LOOKS.hair)}${sw('shirt', LOOKS.shirt)}${sw('pants', LOOKS.pants)}
-      <div class="row"><label>Backpack</label>${seg('bag', [[true, 'On'], [false, 'Off']], look.bag ?? true)}</div>
+    openPanel('look', 'Your student', `
+      ${row('gender', 'Gender', [['female', 'Female'], ['male', 'Male']])}
+      ${row('body', 'Build', [['slim', 'Slim'], ['average', 'Average'], ['broad', 'Broad'], ['heavy', 'Heavy']])}
+      ${row('top', 'Top', [['shirt', 'Shirt'], ['hoodie', 'Hoodie']])}
+      ${row('fit', 'Pants', [['straight', 'Straight'], ['cargo', 'Cargo'], ['baggy', 'Baggy']])}
+      ${row('bag', 'Bag', [['pack', 'Backpack'], ['side', 'Side'], ['purse', 'Purse'], ['none', 'None']])}
+      ${row('hairStyle', 'Hair', [['short', 'Short'], ['long', 'Long'], ['tied', 'Tied']])}
+      ${row('beard', 'Beard', [[false, 'Off'], [true, 'On']])}
+      ${row('glasses', 'Glasses', [[false, 'Off'], [true, 'On']])}
+      ${sw('skin', 'Skin', LOOKS.skin)}${sw('hair', 'Hair colour', LOOKS.hair)}${sw('shirt', 'Clothes', LOOKS.shirt)}${sw('pants', 'Pants colour', LOOKS.pants)}
       <button class="wide" data-done>Done</button>`, true);
     setMode('look'); mode = 'look';
-    const full = () => Object.assign({ skin: 1, hair: 0, shirt: 1, pants: 0, bag: true }, look);
     panelBody.onclick = e => {
       const s = e.target.closest('.swatches button');
       if (s) { const k = s.parentElement.dataset.k; look[k] = +s.dataset.i; s.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === s)); }
       const b = e.target.closest('.seg button');
-      if (b) { look.bag = b.dataset.v === 'true'; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
-      if (s || b) { player.student.apply(full()); store.set('look', look); }
+      if (b) {
+        const k = b.parentElement.dataset.seg; let v = b.dataset.v;
+        if (v === 'true' || v === 'false') v = v === 'true';
+        look[k] = v; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      }
+      if (s || b) { player.student.apply(normalizeLook(look)); store.set('look', normalizeLook(look)); }
       if (e.target.closest('[data-done]')) closePanel(returnTo !== 'title');
     };
   }

@@ -1,69 +1,7 @@
 import * as THREE from 'three';
+import { makeStudent, normalizeLook } from './character.js';
 
-export const LOOKS = {
-  skin: ['#f1c9a5', '#d9a47a', '#b97c55', '#8d5a3b', '#5f3b26'],
-  hair: ['#1a1412', '#3a2a20', '#5a3d28', '#8a8a8a'],
-  shirt: ['#f2efe8', '#1f4e9c', '#7a2433', '#1d1d20', '#5d6b3a', '#d8a63a', '#c4673f'],
-  pants: ['#2f3e5c', '#1c1c1f', '#a8946c', '#6b6b6e'],
-};
-export const DEFAULT_LOOK = { skin: 1, hair: 0, shirt: 1, pants: 0, bag: true };
-
-/** A low-poly student: lanyard with an ID card, optional backpack. Limbs swing from a distance-driven step phase. */
-export function makeStudent(look) {
-  const root = new THREE.Group(); root.name = 'student';
-  const M = hex => new THREE.MeshLambertMaterial({ color: hex });
-  const mats = { skin: M('#ccc'), hair: M('#222'), shirt: M('#fff'), pants: M('#333'), shoe: M('#2a2624'), bag: M('#3b3f46'), strap: M('#1f4e9c'), card: M('#f4f1ea'), helmet: M('#1b1b1d') };
-  const box = (w, h, d, m, y = 0) => { const g = new THREE.BoxGeometry(w, h, d).translate(0, y, 0); const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; return mesh; };
-
-  const hips = new THREE.Group(); hips.position.y = 0.92; root.add(hips);
-  const torso = new THREE.Group(); hips.add(torso);
-  torso.add(box(0.42, 0.56, 0.24, mats.shirt, 0.3));
-  torso.add(box(0.1, 0.08, 0.1, mats.skin, 0.62));
-  const head = new THREE.Group(); head.position.y = 0.78; torso.add(head);
-  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 1), mats.skin); skull.scale.set(1, 1.12, 1.02); skull.castShadow = true; head.add(skull);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.138, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), mats.hair); hair.position.set(0, 0.03, -0.01); hair.scale.set(1, 1.05, 1.06); hair.castShadow = true; head.add(hair);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), mats.helmet); helmet.position.set(0, 0.03, 0); helmet.scale.set(1, 1.08, 1.12); helmet.visible = false; head.add(helmet);
-  const strapL = box(0.025, 0.3, 0.01, mats.strap); strapL.position.set(-0.07, 0.45, 0.125); strapL.rotation.z = -0.25; torso.add(strapL);
-  const strapR = box(0.025, 0.3, 0.01, mats.strap); strapR.position.set(0.07, 0.45, 0.125); strapR.rotation.z = 0.25; torso.add(strapR);
-  const card = box(0.07, 0.1, 0.01, mats.card); card.position.set(0, 0.26, 0.128); torso.add(card);
-  const bag = box(0.34, 0.42, 0.16, mats.bag); bag.position.set(0, 0.32, -0.2); torso.add(bag);
-
-  const limb = (x, y, parts) => { const g = new THREE.Group(); g.position.set(x, y, 0); for (const p of parts) g.add(p); return g; };
-  const armL = limb(-0.27, 0.56, [box(0.11, 0.3, 0.12, mats.shirt, -0.13), box(0.09, 0.3, 0.1, mats.skin, -0.42)]);
-  const armR = limb(0.27, 0.56, [box(0.11, 0.3, 0.12, mats.shirt, -0.13), box(0.09, 0.3, 0.1, mats.skin, -0.42)]);
-  torso.add(armL, armR);
-  const shoe = () => { const s = box(0.13, 0.08, 0.26, mats.shoe, -0.88); s.position.z = 0.04; return s; };
-  const legL = limb(-0.11, 0, [box(0.16, 0.86, 0.17, mats.pants, -0.43), shoe()]);
-  const legR = limb(0.11, 0, [box(0.16, 0.86, 0.17, mats.pants, -0.43), shoe()]);
-  hips.add(legL, legR);
-
-  function apply(l) {
-    mats.skin.color.set(LOOKS.skin[l.skin] ?? LOOKS.skin[0]); mats.hair.color.set(LOOKS.hair[l.hair] ?? LOOKS.hair[0]);
-    mats.shirt.color.set(LOOKS.shirt[l.shirt] ?? LOOKS.shirt[0]); mats.pants.color.set(LOOKS.pants[l.pants] ?? LOOKS.pants[0]);
-    bag.visible = !!l.bag;
-  }
-  apply(look);
-
-  /** Pose from step phase (radians), gait amount 0..1 (0 idle, 1 run), airborne flag, or a riding pose. */
-  function pose(phase, gait, air, t, ride, crouch = 0) {
-    helmet.visible = !!ride && ride !== 'cycle' && ride !== 'car'; hair.visible = !helmet.visible;
-    if (ride) {
-      const pedal = ride === 'cycle' ? phase : 0;
-      hips.position.y = 0; torso.rotation.set(ride === 'scooter' ? 0.05 : 0.32, 0, 0);
-      legL.rotation.set(-1.25 + Math.sin(pedal) * 0.35, 0, 0.12); legR.rotation.set(-1.25 - Math.sin(pedal) * 0.35, 0, -0.12);
-      armL.rotation.set(-1.2 + (ride === 'scooter' ? 0.25 : 0), 0, 0.2); armR.rotation.set(-1.2 + (ride === 'scooter' ? 0.25 : 0), 0, -0.2);
-      return;
-    }
-    const sw = Math.sin(phase), amp = 0.25 + 0.45 * gait;
-    const moving = gait > 0.02 ? 1 : 0;
-    legL.rotation.set(air ? -0.5 : sw * amp * moving, 0, 0); legR.rotation.set(air ? 0.3 : -sw * amp * moving, 0, 0);
-    armL.rotation.set(-sw * amp * 0.8 * moving + (air ? -0.6 : 0), 0, 0.06 + (air ? 0.3 : 0)); armR.rotation.set(sw * amp * 0.8 * moving + (air ? -0.6 : 0), 0, -0.06 - (air ? 0.3 : 0));
-    hips.position.y = 0.92 + (moving ? Math.abs(Math.cos(phase)) * 0.05 * (0.5 + gait) : Math.sin(t * 1.8) * 0.006) - crouch * 0.32;
-    torso.rotation.set(0.04 + gait * 0.12 + crouch * 0.5, -sw * 0.08 * moving, 0);
-    if (crouch > 0.01) { legL.rotation.x = -crouch * 0.9; legR.rotation.x = -crouch * 0.9; armL.rotation.x = -crouch * 0.6; armR.rotation.x = -crouch * 0.6; }
-  }
-  return { root, apply, pose };
-}
+export { LOOKS, DEFAULT_LOOK, makeStudent, normalizeLook } from './character.js';
 
 /**
  * Third-person controller with real movement physics. On foot: camera-relative WASD / arrows (or touch stick),
@@ -77,14 +15,14 @@ export const BODY = { r: 0.32, height: 1.78, step: 0.45, gravity: 22, jump: 6.6,
 export class Player {
   constructor({ scene, camera, spatial, look, dom }) {
     this.scene = scene; this.camera = camera; this.spatial = spatial;
-    this.student = makeStudent(look); scene.add(this.student.root);
+    this.student = makeStudent(normalizeLook(look)); scene.add(this.student.root);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.grounded = true; this.lastGround = 0;
     this.jumpAt = -1e9; this.stun = 0; this.crouch = 0; this.shake = 0; this.visY = 0;
     this.facing = 0; this.phase = 0; this.gait = 0; this.time = 0;
     this.yaw = 0; this.pitch = 0.24; this.dist = 6.5; this.distNow = 6.5;
     this.keys = new Set(); this.stick = { x: 0, y: 0 }; this.enabled = false; this.sens = 1; this.invertY = false;
     this.camTarget = new THREE.Vector3(); this.camPos = new THREE.Vector3();
-    this.lastLook = -10; this.vehicle = null; this.garage = null; this.crowd = null;
+    this.lastLook = -10; this.vehicle = null; this.wreck = null; this.garage = null; this.crowd = null; this.rag = null;
     this._n = []; this._prev = new THREE.Vector3();
     this.#bind(dom);
   }
@@ -151,7 +89,8 @@ export class Player {
     return [ix, iz];
   }
   mount(v) {
-    this.vehicle = v; v.ridden = true; this.vel.set(0, 0, 0);
+    if (this.rag?.active && this.rag.owner === 'player') return;
+    this.vehicle = v; v.ridden = true; v.down = false; v.crash = false; this.vel.set(0, 0, 0);
     this.student.root.visible = v.m.kind !== 'car';
     this.dist = v.m.kind === 'car' ? (v.m.bus ? 14 : 8) : 6;
     this.yaw = v.heading + Math.PI; this.lastLook = -10;
@@ -174,6 +113,14 @@ export class Player {
   }
   update(dt) {
     this.time += dt;
+    this.#coast(dt);
+    if (this.rag?.active && this.rag.owner === 'player') {
+      this.rag.update(dt);
+      const f = this.rag.foot;
+      if (f) { this.pos.set(f.x, f.y, f.z); this.visY = f.y; }
+      this.#placeCamera(dt);
+      return;
+    }
     if (this.vehicle) return this.#drive(dt);
     const B = BODY, k = this.keys, S = this.spatial;
     this.stun = Math.max(0, this.stun - dt);
@@ -189,6 +136,10 @@ export class Player {
     const a = this.grounded ? (Math.hypot(wx, wz) > 0.1 ? B.accel : B.decel) : B.airAccel;
     if (dl > a * dt) { dx *= (a * dt) / dl; dz *= (a * dt) / dl; }
     this.vel.x += dx; this.vel.z += dz;
+    if (this.grounded) {
+      const sl = S.slopeAt(this.pos.x, this.pos.z, this.pos.y);
+      if (sl) { this.vel.x += -sl[0] * 9.81 * dt; this.vel.z += -sl[1] * 9.81 * dt; }
+    }
     // Jump: buffered press + coyote time after leaving a ledge.
     if (this.enabled && this.stun === 0 && this.time - this.jumpAt < B.buffer && (this.grounded || this.time - this.lastGround < B.coyote)) {
       this.vel.y = B.jump; this.grounded = false; this.jumpAt = -1e9; this.lastGround = -1e9;
@@ -256,13 +207,15 @@ export class Player {
     const [ix, iz] = this.#input();
     const brake = this.enabled && k.has('Space'), boost = k.has('ShiftLeft') || k.has('ShiftRight');
     this.garage.drive(v, dt, this.enabled ? -iz : 0, this.enabled ? ix : 0, brake, boost);
+    if (v.crash && v.two) { this.#bail(); return; }
     this.pos.set(v.x, v.y, v.z); this.visY = v.y; this.facing = v.heading;
     const r = this.student.root, m = v.m;
     if (m.kind !== 'car') {
       if (r.parent !== v.tilt) v.tilt.add(r);
       r.position.set(m.seat[0], m.seat[1] + 0.02, m.seat[2]); r.rotation.set(0, 0, 0);
       this.phase += (v.v * dt / 1.9) * Math.PI;
-      this.student.pose(this.phase, 0, false, this.time, m.kind === 'cycle' ? 'cycle' : m.scooter ? 'scooter' : 'bike');
+      const posture = m.posture || (m.kind === 'cycle' ? 'cycle' : m.scooter ? 'scooter' : 'bike');
+      this.student.pose(this.phase, 0, false, this.time, posture);
     }
     if (this.time - this.lastLook > 1.2) this.#follow(v.heading + Math.PI + (v.v < -0.5 ? Math.PI : 0), dt * (1.5 + Math.abs(v.v) * 0.12));
     if (v.impact > 0.3) this.shake = Math.min(1, this.shake + v.impact * 0.15);
@@ -288,5 +241,34 @@ export class Player {
     this.camera.lookAt(this.camTarget.clone().add(side));
     const fovWant = (innerHeight > innerWidth ? 72 : 55) + (fast ? 6 : 0);
     if (Math.abs(this.camera.fov - fovWant) > 0.05) { this.camera.fov += (fovWant - this.camera.fov) * Math.min(1, dt * 4); this.camera.updateProjectionMatrix(); }
+  }
+  /** A fallen bike keeps sliding, then stands back up and becomes solid again. */
+  #coast(dt) {
+    const w = this.wreck; if (!w) return;
+    w.downT = (w.downT || 0) + dt;
+    this.garage.drive(w, dt, 0, 0, true, false);
+    w.roll += ((Math.sign(w.roll || 1) * 1.15) - w.roll) * Math.min(1, dt * 4);
+    if (Math.hypot(w.vx, w.vz) < 0.6 && w.downT > 0.7) w.recover = true;
+    if (w.recover) w.roll *= Math.max(0, 1 - dt * 2.2);
+    if ((w.recover && Math.abs(w.roll) < 0.08) || w.downT > 3.5) {
+      w.down = false; w.recover = false; w.roll = 0; w.lean = 0;
+      this.garage.park(w); this.wreck = null;
+    }
+  }
+  /** Leave the bike with its speed and let the body take the fall. */
+  #bail() {
+    const v = this.vehicle; if (!v || !this.rag) { this.dismount(); return; }
+    const vx = v.vx, vz = v.vz;
+    v.ridden = false; v.crash = false; v.down = true; v.downT = 0; v.recover = false;
+    v.roll = v.lean || 0.4;
+    this.wreck = v; this.vehicle = null;
+    if (this.student.root.parent) this.student.root.parent.remove(this.student.root);
+    this.scene.add(this.student.root); this.student.root.visible = true;
+    this.pos.set(v.x, v.y, v.z); this.vel.set(vx, 2.4, vz);
+    this.rag.start({
+      owner: 'player', student: this.student,
+      x: v.x, y: v.y, z: v.z, yaw: v.heading, vx, vy: 2.4, vz,
+      onDone: (x, y, z, yaw) => { this.place(x, z, yaw + Math.PI, y + 2); this.facing = yaw; this.stun = 0.5; },
+    });
   }
 }
