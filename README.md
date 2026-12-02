@@ -18,7 +18,7 @@ npm run dev                       # http://localhost:5173
 
 ---
 
-Controls: WASD or arrow keys to move, Shift to run, Space to jump. Drag to look and scroll to zoom. E gets on or off a vehicle; then W/S is throttle and brake, A/D steers, Space is the handbrake and Shift boosts. M opens the map and Esc opens the menu. On phones, use the on-screen stick and the Ride button.
+Controls: WASD or arrow keys to move, Shift to run, Space to jump. Drag to look and scroll to zoom. E gets on or off a vehicle; then W/S is throttle and brake, A/D steers, Space is the handbrake and Shift boosts. M opens the map and Esc opens the menu. On phones, use the on-screen stick and the Ride button. Creative (title menu, or G) lets you walk through walls, fly yourself or a vehicle (double-tap Space, then Space up and C down), and teleport (T, or click the map). A quiet procedural soundtrack plays under everything; Settings can turn it down.
 
 The time of day follows your local clock. You can walk into the main block (classrooms, labs, library, lobby), the Pixel Park food court and the MRD auditorium.
 

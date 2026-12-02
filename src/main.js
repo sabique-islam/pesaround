@@ -11,9 +11,11 @@ import { createSky } from './sky.js';
 import { Player, DEFAULT_LOOK } from './player.js';
 import { Garage, MODELS } from './vehicles.js';
 import { Crowd } from './npc.js';
+import { Lifts } from './lift.js';
 import { Ragdoll } from './physics/ragdoll.js';
 import { Spectator } from './spectator.js';
 import { createUI } from './ui.js';
+import { createSound } from './audio.js';
 import { PAL } from './palette.js';
 import { readMachine } from './machine.js';
 import { loadPack } from './pack.js';
@@ -26,7 +28,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('pesec:' + k, JSON.stringify(v)); } catch {} },
 };
 const SETTINGS_V = 2;
-const settings = Object.assign({ quality: 'auto', hour: 9.25, clock: 'real', sens: 1, invertY: false, minimap: true, npcs: true }, store.get('settings', {}));
+const settings = Object.assign({ quality: 'auto', hour: 9.25, clock: 'real', sens: 1, invertY: false, minimap: true, npcs: true, sound: true, vol: 0.75 }, store.get('settings', {}));
 // v1 saved a fixed clock by default; the clock now follows the player's local time unless they choose otherwise.
 if ((settings.v ?? 1) < SETTINGS_V) { settings.clock = 'real'; settings.v = SETTINGS_V; }
 if (params.has('q')) settings.quality = params.get('q');
@@ -135,6 +137,7 @@ async function boot() {
   }
   const spatial = new Spatial(world, heightAt, phys);
   buildings.userData.use(spatial); interiors.userData.use(spatial); trees.userData.use(spatial);
+  const lifts = new Lifts(scene, spatial, world.interior?.lifts);
   await tick();
   const garage = new Garage(scene, world, spatial);
   const crowd = settings.npcs ? new Crowd(scene, world, spatial) : null;
@@ -189,7 +192,39 @@ async function boot() {
     if (mode === 'look' && m !== 'look') player.lastLook = player.time;
     mode = m;
   }
-  const ui = createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, drop: () => drop() });
+  const sound = createSound();
+  const unlockSound = () => sound.unlock();
+  addEventListener('pointerdown', unlockSound);
+  addEventListener('keydown', unlockSound);
+  let murmur = { level: 0, pan: 0 }, murmurT = 0;
+  function setCreative(on) {
+    const next = !!on;
+    if (player.creative && !next && player.flying) player.toggleFly();
+    player.creative = next;
+    if (!next && player.vehicle) { player.vehicle.fly = false; player.vehicle.noclip = false; player.vehicle.crash = false; }
+    document.body.classList.toggle('creative', next);
+    document.body.classList.toggle('flying', player.flying);
+    ui.syncCreative();
+  }
+  function lookTeleport() {
+    const dir = new THREE.Vector3();
+    camera.getWorldDirection(dir);
+    const o = camera.position;
+    let x = o.x, y = o.y, z = o.z, hit = null;
+    for (let i = 0; i < 240; i++) {
+      x += dir.x * 2; y += dir.y * 2; z += dir.z * 2;
+      const ground = heightAt(x, z);
+      if (y <= ground + 0.4) { hit = [x, z, ground + 0.15]; break; }
+      if (spatial.camBlocked(x, y, z, 0.02)) { hit = [x, z, y]; break; }
+    }
+    if (!hit) {
+      const d = 80, tx = o.x + dir.x * d, tz = o.z + dir.z * d;
+      hit = [tx, tz, Math.max(heightAt(tx, tz) + 1, o.y + dir.y * d)];
+    }
+    player.teleport(hit[0], hit[2], hit[1]);
+  }
+  const ui = createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, setCreative, drop: () => drop() });
+  player.onFly = on => { document.body.classList.toggle('flying', !!on); ui.syncCreative(); sound.gust(on ? 0.8 : 0.4); };
   ui.setHour = h => { hour = h; };
 
   /** Spectator -> student: put the student on the highest free floor under the camera (nearest free spot if that
@@ -213,6 +248,8 @@ async function boot() {
     if (e.repeat || ['INPUT', 'BUTTON'].includes(e.target?.tagName)) return;
     if (e.code === 'KeyV' && (mode === 'play' || mode === 'spectate')) { const m = mode === 'play' ? 'spectate' : 'play'; setMode(m); ui.setMode?.(m); }
     else if ((e.code === 'KeyT' || e.code === 'Enter') && mode === 'spectate') drop();
+    else if (e.code === 'KeyG' && mode === 'play') setCreative(!player.creative);
+    else if (e.code === 'KeyT' && mode === 'play' && player.creative) lookTeleport();
   });
 
   // Ride / get off with E (or the on-screen button).
@@ -220,7 +257,8 @@ async function boot() {
   let nearHit = null;
   function interact() {
     if (mode !== 'play') return;
-    if (player.vehicle) { if (Math.abs(player.vehicle.v) < 3) player.dismount(); return; }
+    if (player.vehicle) { if (player.creative || Math.abs(player.vehicle.v) < 3) player.dismount(); return; }
+    if (lifts.interact(player, player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))) return;
     if (nearHit) { const v = garage.take(nearHit); player.mount(v); nearHit = null; }
   }
   addEventListener('keydown', e => { if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) interact(); });
@@ -229,12 +267,15 @@ async function boot() {
   function hudVehicle() {
     if (player.vehicle) {
       const v = player.vehicle;
-      prompt.innerHTML = Math.abs(v.v) < 3 ? `<kbd>E</kbd>Get off the ${v.m.name}` : ''; prompt.classList.toggle('on', Math.abs(v.v) < 3 && mode === 'play');
-      speedo.classList.add('on'); speedo.querySelector('b').textContent = Math.round(Math.abs(v.v) * 3.6);
+      const canOff = player.creative || Math.abs(v.v) < 3;
+      prompt.innerHTML = canOff ? `<kbd>E</kbd>Get off the ${v.m.name}` : ''; prompt.classList.toggle('on', canOff && mode === 'play');
+      speedo.classList.add('on'); speedo.querySelector('b').textContent = Math.round((v.fly ? Math.hypot(v.vx, v.vy, v.vz) : Math.abs(v.v)) * 3.6);
       rideBtn.textContent = 'Off'; rideBtn.classList.add('on');
       return;
     }
     speedo.classList.remove('on');
+    const lift = mode === 'play' && !player.vehicle ? lifts.label(player.pos) : '';
+    if (lift) { prompt.innerHTML = `<kbd>E</kbd>${lift}`; prompt.classList.add('on'); rideBtn.textContent = 'Lift'; rideBtn.classList.add('on'); nearHit = null; return; }
     nearHit = mode === 'play' ? garage.nearest(player.pos.x, player.pos.z) : null;
     const m = nearHit ? MODELS[nearHit.live ? nearHit.live.key : nearHit.parked.key] : null;
     prompt.innerHTML = m ? `<kbd>E</kbd>${m.kind === 'car' ? 'Drive' : 'Ride'} the ${m.name}` : '';
@@ -262,13 +303,16 @@ async function boot() {
     time(h) { hour = h; settings.clock = 'fixed'; },
     hourNow() { return settings.clock === 'real' ? localHour() : hour; },
     play() { setMode('play'); ui.setMode?.('play'); },
+    creative(on = true) { setCreative(on); if (mode === 'title' || mode === 'paused') { setMode('play'); ui.setMode?.('play'); } return player.creative; },
+    fly(on) { if (!player.creative) setCreative(true); const want = on == null ? !player.flying : !!on; if (player.flying !== want) player.toggleFly(); return player.flying; },
+    teleport(x, z, y) { player.teleport(x, z, y); },
     spectate(on = true) { const m = on ? 'spectate' : 'play'; setMode(m); ui.setMode?.(m); },
     drop() { drop(); },
     spectator,
     ride() { const hit = garage.nearest(player.pos.x, player.pos.z, 6); if (hit) player.mount(garage.take(hit)); return !!hit; },
     frames(n = 1, withUI = false) { for (let i = 0; i < n; i++) frame(1 / 60, !withUI); },
     /** Advance the simulation by `seconds` in fixed 1/60 s steps without rendering (deterministic tests). */
-    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera.position, player.pos); } },
+    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera.position, player.pos); } },
     stats() { const i = renderer.info; return { ms: +frameMs.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, dpr: renderer.getPixelRatio() }; },
     bench(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) { frame(1 / 60, true); renderer.getContext().finish(); } return { msPerFrame: +((performance.now() - t0) / n).toFixed(2), ...api.stats() }; },
   };
@@ -296,11 +340,42 @@ async function boot() {
     else { player.update(dt); focus.copy(player.pos); }
     if (api.freeCam) { const [x, y, z, tx, ty, tz] = api.freeCam; camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); focus.set(tx, heightAt(tx, tz), tz); }
     crowd?.update(dt, camera.position, mode === 'title' ? null : player.pos);
+    murmurT -= dt;
+    if (murmurT <= 0) {
+      murmurT = 0.25;
+      if (crowd && mode !== 'title') {
+        const sx = mode === 'spectate' ? spectator.pos.x : player.pos.x;
+        const sy = mode === 'spectate' ? spectator.pos.y : player.pos.y;
+        const sz = mode === 'spectate' ? spectator.pos.z : player.pos.z;
+        const yaw = mode === 'spectate' ? spectator.yaw : player.yaw;
+        murmur = crowd.murmur(sx, sy, sz, yaw);
+      } else murmur = { level: 0, pan: 0 };
+    }
+    const ridden = player.vehicle;
+    const hearX = mode === 'spectate' ? camera.position.x : player.pos.x;
+    const hearZ = mode === 'spectate' ? camera.position.z : player.pos.z;
+    const hearY = mode === 'spectate' ? camera.position.y : player.pos.y;
+    sound.update(dt, {
+      muted: settings.sound === false, volume: settings.vol ?? 0.75, mode,
+      speed: ridden ? Math.hypot(ridden.vx, ridden.vz) : Math.hypot(player.vel.x, player.vel.z),
+      vertical: ridden ? ridden.vy : player.vel.y,
+      alt: hearY - heightAt(hearX, hearZ),
+      flying: !!(player.flying || ridden?.fly),
+      grounded: player.grounded && !player.flying,
+      onFoot: mode === 'play' && !ridden && !player.flying,
+      phase: player.phase,
+      vehicle: !!ridden && mode !== 'title',
+      vSpeed: ridden ? Math.hypot(ridden.vx, ridden.vy, ridden.vz) : 0,
+      kind: ridden?.m.kind,
+      hit: player.hit, land: player.land, impact: ridden?.impact ?? 0,
+      murmur: murmur.level, pan: murmur.pan,
+    });
     const st = sky.update(hour, focus);
     facade.userData.uniforms.uNight.value = st.night; facadeIn.userData.uniforms.uNight.value = st.night;
     props.userData.setNight(st.night);
     trees.userData.updateLOD(camera.position);
     interiors.userData.update(dt, camera.position);
+    if (mode !== 'title') lifts.update(dt, mode === 'play' ? player : null);
     renderer.render(scene, camera);
     if (!forced) { ui.frame(dt, hour, mode); hudVehicle(); }
   }
@@ -318,7 +393,8 @@ async function boot() {
   }
 
   // URL-driven start for snapshots and links: ?play&x=..&z=..&yaw=..&pitch=..&dist=..&cam=..&ride
-  if (params.has('play') || params.has('shot')) {
+  if (params.has('creative')) setCreative(true);
+  if (params.has('play') || params.has('shot') || params.has('creative')) {
     if (params.has('x')) player.place(+params.get('x'), +params.get('z'), +(params.get('yaw') ?? 0));
     if (params.has('pitch')) player.pitch = +params.get('pitch');
     if (params.has('dist')) { player.dist = player.distNow = +params.get('dist'); }

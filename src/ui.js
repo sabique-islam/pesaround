@@ -2,7 +2,7 @@ import { LOOKS, normalizeLook } from './player.js';
 
 const $ = id => document.getElementById(id);
 
-export function createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, drop }) {
+export function createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, setCreative, drop }) {
   const title = $('title'), hud = $('hud'), banner = $('banner'), panel = $('panel'), panelBody = $('panel-body');
   const mini = $('minimap'), mctx = mini.getContext('2d'), clock = $('clock'), hint = $('hint');
   const [bx0, bz0, bx1, bz1] = world.bounds;
@@ -27,7 +27,8 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   function releaseLook() { if (document.pointerLockElement) document.exitPointerLock(); }
   $('menu').addEventListener('click', e => {
     const act = e.target.closest('button')?.dataset.act; if (!act) return;
-    if (act === 'play') { ui.startPlay(); immerse(); }
+    if (act === 'play') { setCreative?.(false); ui.startPlay(); immerse(); }
+    if (act === 'creative') { setCreative?.(true); ui.startPlay(); immerse(); }
     if (act === 'look') openLook();
     if (act === 'settings') openSettings();
     if (act === 'spectate') { setMode('spectate'); ui.setMode('spectate'); immerse(); }
@@ -35,9 +36,11 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   $('gl').addEventListener('click', () => {
     if ((mode === 'play' || mode === 'spectate') && !panelKind && $('bigmap').hidden) immerse();
   });
-  $('fly-up')?.addEventListener('pointerdown', () => { spectator.lift = 1; });
-  $('fly-down')?.addEventListener('pointerdown', () => { spectator.lift = -1; });
-  for (const id of ['fly-up', 'fly-down']) for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $(id)?.addEventListener(ev, () => { spectator.lift = 0; });
+  const liftTo = v => { if (player.creative && !document.body.classList.contains('spectating')) player.lift = v; else spectator.lift = v; };
+  $('fly-up')?.addEventListener('pointerdown', () => liftTo(1));
+  $('fly-down')?.addEventListener('pointerdown', () => liftTo(-1));
+  for (const id of ['fly-up', 'fly-down']) for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $(id)?.addEventListener(ev, () => liftTo(0));
+  $('fly-toggle')?.addEventListener('click', () => { if (player.creative) player.toggleFly(); });
   $('drop-btn')?.addEventListener('click', () => drop());
   $('jump-btn')?.addEventListener('pointerdown', () => player.jump());
   $('pause-btn').addEventListener('click', () => openPause());
@@ -69,6 +72,8 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       <div class="row"><label>Settings</label><button class="x" data-p="settings" style="font-size:16px;width:auto;padding:0 6px">Open &rsaquo;</button></div>
       <div class="row"><label>Campus map</label><button class="x" data-p="map" style="font-size:16px;width:auto;padding:0 6px">M &rsaquo;</button></div>
       <div class="row"><label>Spectator mode</label><button class="x" data-p="spectate" style="font-size:16px;width:auto;padding:0 6px">V &rsaquo;</button></div>
+      <div class="row"><label>Creative</label><button class="x" data-p="creative" style="font-size:16px;width:auto;padding:0 6px">${player.creative ? 'On' : 'Off'} &rsaquo;</button></div>
+      ${player.creative ? '<div class="row"><label>Teleport</label><button class="x" data-p="goto" style="font-size:16px;width:auto;padding:0 6px">Places &rsaquo;</button></div>' : ''}
       <p class="small">An unofficial walk through PES University's Electronic City campus. Map data &copy; OpenStreetMap contributors (ODbL).</p>`);
     panelBody.onclick = e => {
       const p = e.target.closest('[data-p]')?.dataset.p;
@@ -77,6 +82,35 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       if (p === 'settings') openSettings();
       if (p === 'map') { closePanel(); toggleMap(true); }
       if (p === 'spectate') { closePanel(); setMode('spectate'); ui.setMode('spectate'); immerse(); }
+      if (p === 'creative') { setCreative?.(!player.creative); openPause(); }
+      if (p === 'goto') openCreative();
+    };
+  }
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const spots = world.places.filter(p => p.rank <= 2).sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name)).slice(0, 24);
+  const centroid = p => {
+    let x = 0, z = 0;
+    for (const q of p.pts) { x += q[0]; z += q[1]; }
+    return [x / p.pts.length, z / p.pts.length];
+  };
+  function openCreative() {
+    releaseLook();
+    openPanel('creative', 'Creative', `
+      <p class="small">Double-tap Space to fly, on foot or in a vehicle. Space climbs, C descends, Shift is fast. T goes where you look.</p>
+      <div class="row"><label>X</label><input id="tp-x" inputmode="decimal" placeholder="0"></div>
+      <div class="row"><label>Z</label><input id="tp-z" inputmode="decimal" placeholder="0"></div>
+      <button class="wide" data-go="coords">Teleport</button>
+      <div class="spots">${spots.map((p, i) => `<button data-spot="${i}">${esc(p.name)}</button>`).join('')}</div>`);
+    panelBody.onclick = e => {
+      if (e.target.closest('[data-go]')) {
+        const x = parseFloat($('tp-x').value), z = parseFloat($('tp-z').value);
+        if (Number.isFinite(x) && Number.isFinite(z)) { player.teleport(x, z); closePanel(true); }
+        return;
+      }
+      const s = e.target.closest('[data-spot]');
+      if (!s) return;
+      const [x, z] = centroid(spots[+s.dataset.spot]);
+      player.teleport(x, z); closePanel(true);
     };
   }
   const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -87,6 +121,8 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       <div class="row"><label>Time of day</label>${seg('clock', [['real', 'Your local time'], ['fixed', 'Fixed']], settings.clock)}</div>
       <div class="row" id="hour-row" style="${settings.clock === 'real' ? 'display:none' : ''}"><label>Hour <span id="hv">${fmt(settings.hour)}</span></label><input type="range" min="0" max="23.99" step="0.05" value="${settings.hour}" data-k="hour"></div>
       <div class="row"><label>Students</label>${seg('npcs', [[true, 'On'], [false, 'Off']], settings.npcs)}</div>
+      <div class="row"><label>Sound</label>${seg('sound', [[true, 'On'], [false, 'Off']], settings.sound !== false)}</div>
+      <div class="row"><label>Volume</label><input type="range" min="0" max="1" step="0.05" value="${settings.vol ?? 0.75}" data-k="vol"></div>
       <div class="row"><label>Look speed</label><input type="range" min="0.3" max="2.5" step="0.05" value="${settings.sens}" data-k="sens"></div>
       <div class="row"><label>Invert look</label>${seg('invertY', [[false, 'Off'], [true, 'On']], settings.invertY)}</div>
       <div class="row"><label>Minimap</label>${seg('minimap', [[true, 'On'], [false, 'Off']], settings.minimap)}</div>`);
@@ -145,7 +181,12 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   const big = $('bigmap-c'), bctx = big.getContext('2d');
   function toggleMap(on = $('bigmap').hidden) {
     $('bigmap').hidden = !on;
-    if (on) { releaseLook(); if (mode === 'play') { setMode('paused'); mode = 'paused'; } drawBig(); }
+    if (on) {
+      releaseLook(); if (mode === 'play') { setMode('paused'); mode = 'paused'; }
+      const cap = $('bigmap').querySelector('p');
+      if (cap) cap.textContent = player.creative ? 'Click anywhere to teleport · M to close' : 'Click the map to walk there · M to close';
+      drawBig();
+    }
     else if (mode === 'paused' && !panelKind) { setMode('play'); mode = 'play'; }
   }
   // Crop the map to the campus and its surroundings.
@@ -173,8 +214,8 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     big.onclick = e => {
       const r = big.getBoundingClientRect();
       const x = crop.x0 + ((e.clientX - r.left) / r.width) * w, z = crop.z0 + ((e.clientY - r.top) / r.height) * h;
-      if (spatial.solidAt(x, z, player.heightAt(x, z) + 1) >= 0) return; // not into a building
-      player.place(x, z, player.yaw); toggleMap(false);
+      if (!player.creative && spatial.solidAt(x, z, player.heightAt(x, z) + 1) >= 0) return; // not into a building
+      player.teleport(x, z); toggleMap(false);
     };
   }
 
@@ -203,11 +244,13 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     /** Keep the UI's idea of the mode in step with the game (spectator on/off, play). */
     setMode(m) {
       mode = m;
-      const look = coarse ? 'drag to look' : 'mouse looks';
-      hint.innerHTML = m === 'spectate'
-        ? `WASD fly &middot; Space up &middot; C down &middot; Shift fast &middot; wheel speed &middot; ${look} &middot; T drop student here &middot; V back`
-        : `WASD move &middot; Shift run &middot; Space jump &middot; E ride / get off &middot; V spectate &middot; ${look} &middot; M map &middot; Esc menu`;
+      hint.innerHTML = hintText(m);
       hint.classList.remove('off'); playT = 0; curPlace = -2;
+    },
+    syncCreative() {
+      const b = $('fly-toggle'); if (b) b.textContent = player.flying ? 'Land' : 'Fly';
+      hint.innerHTML = hintText(mode === 'title' ? 'play' : mode);
+      hint.classList.remove('off'); playT = 0;
     },
     titlePlace(name, f) { const el = $('title-place'); el.textContent = name; el.style.opacity = Math.min(1, f * 6, (1 - f) * 6) * 0.6; },
     enterGame() {
@@ -240,9 +283,22 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       if (m === 'spectate') {
         const p = spectator.pos, g = spatial.heightAt(p.x, p.z);
         $('spec').innerHTML = `<b>SPECTATOR</b> x ${p.x.toFixed(0)} &middot; z ${p.z.toFixed(0)} &middot; ${Math.max(0, p.y - g).toFixed(1)} m up &middot; ${Math.round(spectator.speed * 3.6)} km/h`;
+      } else if (player.creative) {
+        const alt = player.pos.y - spatial.heightAt(player.pos.x, player.pos.z);
+        const spd = player.vehicle ? Math.hypot(player.vehicle.vx, player.vehicle.vy, player.vehicle.vz) : Math.hypot(player.vel.x, player.vel.y, player.vel.z);
+        $('spec').innerHTML = player.flying
+          ? `<b>FLYING</b> ${Math.max(0, alt).toFixed(0)} m up &middot; ${Math.round(spd * 3.6)} km/h`
+          : `<b>CREATIVE</b> double-tap Space to fly &middot; T teleport`;
       }
     },
   };
+  function hintText(m = mode) {
+    const look = coarse ? 'drag to look' : 'mouse looks';
+    if (m === 'spectate') return `WASD fly &middot; Space up &middot; C down &middot; Shift fast &middot; wheel speed &middot; ${look} &middot; T drop student here &middot; V back`;
+    if (player.creative && player.flying) return `FLYING &middot; WASD move &middot; Space up &middot; C down &middot; Shift fast &middot; double-tap Space to land &middot; T teleport &middot; M map &middot; G creative off`;
+    if (player.creative) return `CREATIVE &middot; walk through anything &middot; double-tap Space to fly &middot; T teleport &middot; M map anywhere &middot; E ride &middot; G off &middot; ${look}`;
+    return `WASD move &middot; Shift run &middot; Space jump &middot; E ride / get off &middot; V spectate &middot; ${look} &middot; M map &middot; Esc menu`;
+  }
   ui.startPlay = () => { setMode('play'); };
   return ui;
 }

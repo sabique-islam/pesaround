@@ -363,6 +363,7 @@ export class Vehicle {
     this.vx = 0; this.vz = 0; this.w = 0; this.vy = 0; // world velocity, yaw rate dψ/dt, vertical speed
     this.steer = 0; this.lean = 0; this.pitch = 0; this.roll = 0; this.spin = 0; this.grounded = true; this.impact = 0;
     this.comp = 0; this.compV = 0; this._gt = y; this.crash = false; this.down = false; this.downT = 0; this.slideT = 0; this.recover = false;
+    this.fly = false; this.noclip = false;
     this.ax = 0; this.ar = 0; // longitudinal / lateral acceleration (for body pitch and roll)
     const m = this.m;
     this.mass = m.mass; this.inertia = (m.mass * (m.len * m.len + m.width * m.width)) / 12;
@@ -462,13 +463,41 @@ export class Garage {
     return v;
   }
   park(v) {
-    v.ridden = false; v.vx = v.vz = v.w = 0; v.lean = 0; v.steer *= 0.3; v.sync();
+    v.ridden = false; v.fly = false; v.noclip = false; v.vx = v.vz = v.w = 0; v.lean = 0; v.steer *= 0.3; v.sync();
     v.solids = this.#solidify(v.id, v.m, v.x, v.y, v.z, v.heading);
   }
 
+  /** Creative flight: the vehicle ignores gravity and walls and goes where it's pointed. */
+  fly(v, dt, throttle, steerIn, lift, fast) {
+    const m = v.m;
+    v.fly = true; v.grounded = false; v.impact = 0; v.crash = false; v.slideT = 0;
+    const turn = (m.kind === 'car' ? 1.15 : 1.7) * (fast ? 0.75 : 1);
+    v.heading += steerIn * turn * dt;
+    v.steer += (steerIn * 0.4 - v.steer) * Math.min(1, dt * 8);
+    const top = fast ? 78 : 26;
+    const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
+    let u = v.vx * sh + v.vz * ch;
+    const w = (-v.vx * ch + v.vz * sh) * Math.max(0, 1 - dt * 4);
+    u += (throttle * top - u) * Math.min(1, dt * 2.2);
+    v.vx = u * sh - w * ch; v.vz = u * ch + w * sh; v.w = 0;
+    const climb = THREE.MathUtils.clamp(lift, -1, 1) * (fast ? 32 : 14);
+    v.vy += (climb - v.vy) * Math.min(1, dt * 3);
+    v.x += v.vx * dt; v.z += v.vz * dt; v.y += v.vy * dt;
+    v.y = THREE.MathUtils.clamp(v.y, -30, 900);
+    const pitchWant = THREE.MathUtils.clamp(-v.vy * 0.018, -0.4, 0.45);
+    v.pitch += (pitchWant - v.pitch) * Math.min(1, dt * 4);
+    if (v.two) v.lean += (THREE.MathUtils.clamp(-steerIn * 0.55, -0.7, 0.7) - v.lean) * Math.min(1, dt * 5);
+    else v.roll += (THREE.MathUtils.clamp(-steerIn * 0.22, -0.35, 0.35) - v.roll) * Math.min(1, dt * 4);
+    v.comp *= Math.max(0, 1 - dt * 4);
+    v.spin += (u / m.r) * dt;
+    v.sync();
+  }
   /** Drive v for dt. throttle -1..1 (W/S), steer -1..1 (A/D, + = right), handbrake (Space), boost (Shift). */
   drive(v, dt, throttle, steerIn, handbrake, boost) {
-    const m = v.m, top = (m.top / 3.6) * (boost && m.nitro ? 1.05 : 1);
+    const m = v.m;
+    let top = m.top / 3.6;
+    if (v.noclip) top *= boost ? 2.6 : 1.45;
+    else if (boost && m.nitro) top *= 1.05;
     const speed = Math.hypot(v.vx, v.vz, v.vy);
     const n = Math.min(24, Math.max(1, Math.ceil((speed * dt) / 0.15))), h = dt / n;
     v.impact = 0;
@@ -538,7 +567,7 @@ export class Garage {
           if (v.ridden && demand > maxA * 1.5 && absU > 18) v.slideT = (v.slideT || 0) + h;
           Om2 = (Math.sign(Om2 || 1) * maxA) / Math.max(0.5, Math.abs(u2));
         } else v.slideT = Math.max(0, (v.slideT || 0) - h);
-        if (v.ridden && (v.slideT || 0) > 0.35) v.crash = true;
+        if (!v.noclip && v.ridden && (v.slideT || 0) > 0.35) v.crash = true;
       }
       if (throttle === 0 && !handbrake && Math.abs(u2) < 0.05 && Math.sign(u2) !== Math.sign(u)) u2 = 0;
       v.ax = (u2 - u) / h; v.ar = u2 * Om2;
@@ -549,9 +578,10 @@ export class Garage {
     v.vx = u * sh - w * ch; v.vz = u * ch + w * sh; v.w = -Om;
     v.heading += v.w * h;
     v.x += v.vx * h; v.z += v.vz * h;
-    this.#collide(v, h);
+    if (v.noclip) this.crowd?.bump(v);
+    else this.#collide(v, h);
     this.#ground(v, h);
-    if (v.two && v.ridden && v.impact > 1.3 && Math.hypot(v.vx, v.vz) > 5) v.crash = true;
+    if (!v.noclip && v.two && v.ridden && v.impact > 1.3 && Math.hypot(v.vx, v.vz) > 5) v.crash = true;
   }
   /** Asphalt and sports turf are 1. Dirt loses grip; water is slick. */
   #surf(v) {

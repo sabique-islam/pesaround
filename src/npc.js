@@ -160,6 +160,20 @@ export class Crowd {
       if (d < R && d > 1e-4 && Math.abs(pos.y - p.y) < 1.5) { pos.x = p.x + (dx / d) * R; pos.z = p.z + (dz / d) * R; }
     }
   }
+  /** How much conversation is within earshot. level is energy, pan is -1..1 (right of the listener's yaw). */
+  murmur(x, y, z, yaw = 0) {
+    let e = 0, side = 0;
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    for (let i = 0; i < this.list.length; i++) {
+      const p = this.list[i];
+      if (p.down || p.asleep) continue;
+      const dx = p.x - x, dz = p.z - z, d2 = dx * dx + dz * dz;
+      if (d2 > 324 || Math.abs(p.y - y) > 3.5) continue;
+      const d = Math.sqrt(d2) || 1, w = 1 - d / 18, a = (p.mode === 'walk' ? 0.35 : 1) * w * w;
+      e += a; side += ((dx * rx + dz * rz) / d) * a;
+    }
+    return { level: e, pan: e > 0.05 ? Math.max(-1, Math.min(1, side / e)) : 0 };
+  }
   update(dt, cam, player) {
     if (this.rag?.active && this.rag.owner === 'npc') this.rag.update(dt);
     this.frame++;
