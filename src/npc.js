@@ -4,6 +4,7 @@ import { LOOKS } from './player.js';
 // Campus crowd. Every body part is one InstancedMesh shared by all NPCs (7 draw calls in total), posed each frame
 // from a distance-driven step phase, like the player. Walkers follow the baked path graph, groups stand and chat,
 // and seated students fill classrooms, the library, the food court and the amphitheatre steps.
+// Anyone past FAR metres is hidden once and left frozen; they wake again inside NEAR, so the boundary does not flicker.
 
 const PARTS = {
   torso: () => new THREE.BoxGeometry(0.42, 0.56, 0.24).translate(0, 0.3, 0),
@@ -28,6 +29,7 @@ function legGeo() {
 const KURTA = ['#c0392b', '#e8d9c0', '#7a3b69', '#2e6b5e', '#d98e2b', '#f2efe8', '#384a7a', '#a2b8a0'];
 const PANTS = [...LOOKS.pants, '#e9e4da', '#3f3f46'];
 const UP = new THREE.Vector3(0, 1, 0);
+const FAR = 260, NEAR = 240;
 const fill = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.16;'); }; m.customProgramCacheKey = () => 'npcfill'; return m; };
 
 export class Crowd {
@@ -104,11 +106,28 @@ export class Crowd {
   }
   update(dt, cam, player) {
     this.frame++;
-    for (const p of this.list) {
+    const cx = cam.x, cz = cam.z;
+    let dirty = false;
+    for (let i = 0; i < this.list.length; i++) {
+      const p = this.list[i];
+      const d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
+      const limit = p.asleep ? NEAR * NEAR : FAR * FAR;
+      if (d2 > limit) {
+        if (!p.asleep) { this.#hide(i); p.asleep = true; dirty = true; }
+        continue;
+      }
+      p.asleep = false;
       if (p.mode === 'walk') this.#walk(p, dt, player);
-      else if (p.mode === 'stand') { p.sway += dt; }
+      else if (p.mode === 'stand') p.sway += dt;
+      this.#poseOne(p, i);
+      dirty = true;
     }
-    this.#pose(cam);
+    if (dirty) for (const m of Object.values(this.im)) m.instanceMatrix.needsUpdate = true;
+  }
+  #hide(i) {
+    const im = this.im;
+    for (const k of ['torso', 'head', 'hair', 'bag']) im[k].setMatrixAt(i, this._hide);
+    for (const k of ['sleeve', 'fore', 'leg']) { im[k].setMatrixAt(i * 2, this._hide); im[k].setMatrixAt(i * 2 + 1, this._hide); }
   }
   #walk(p, dt, player) {
     if (p.wait > 0) { p.wait -= dt; p.speed = Math.max(0, p.speed - dt * 3); return; }
@@ -139,13 +158,9 @@ export class Crowd {
     if (g < p.y - 0.6) { p.x = ox; p.z = oz; p.path = null; } else p.y = g; // never walk off a ledge
     p.phase += (p.speed * dt / 1.4) * Math.PI;
   }
-  #pose(cam) {
+  #poseOne(p, i) {
     const M = this._m, R = this._r, T = this._t, im = this.im;
-    const cx = cam.x, cz = cam.z;
-    this.list.forEach((p, i) => {
-      const far = Math.hypot(p.x - cx, p.z - cz);
-      if (far > 260) { for (const k of ['torso', 'head', 'hair', 'bag']) im[k].setMatrixAt(i, this._hide); for (const k of ['sleeve', 'fore', 'leg']) { im[k].setMatrixAt(i * 2, this._hide); im[k].setMatrixAt(i * 2 + 1, this._hide); } return; }
-      const sit = p.mode === 'sit', walk = p.mode === 'walk' && p.speed > 0.15;
+    const sit = p.mode === 'sit', walk = p.mode === 'walk' && p.speed > 0.15;
       const sw = Math.sin(p.phase), amp = walk ? 0.32 : 0;
       const bob = walk ? Math.abs(Math.cos(p.phase)) * 0.04 : Math.sin(p.sway * 1.3) * 0.006;
       const hipY = sit ? 0.47 : 0.92 + bob;
@@ -169,7 +184,5 @@ export class Crowd {
         const legX = sit ? -1.45 : ph * amp;
         at(im.leg, i * 2 + k, 0.11 * s, hipY, 0, legX);
       }
-    });
-    for (const m of Object.values(im)) m.instanceMatrix.needsUpdate = true;
   }
 }
