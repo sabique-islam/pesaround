@@ -1,6 +1,7 @@
 // Campus layer of the bake: grading pads, terraced buildings, walkable interiors, open-air theatre, plaza, pool,
 // props, parked vehicles, the NPC path graph and crowd spots. Everything here is data for the client; geometry is
 // described as simple primitives (boxes, prisms, cylinders) that the client batches into a few meshes.
+import { ShapeUtils, Vector2 } from 'three';
 import { r1, r2, hash, area, inside, segDist, polyDist, bboxOf, centroid, arcPoly, starPoly, ellipsePoly, orient, insetRing } from './geo.mjs';
 
 export const LEVEL = 3.5, PLINTH = 0.45;
@@ -92,76 +93,134 @@ export function pushOffRoad(x, z, roads, margin) {
 // ---------------------------------------------------------------- interiors
 const COL = { wall: 0, corridor: 1, skin: 2, trim: 3, wood: 4 };
 /** Generate walkable ground-floor interiors. Mutates the ground-band building (doors, open) and returns the data. */
-const HALL = new Set(['library', 'foodcourt', 'auditorium', 'lobby', 'shop', 'mess', 'games']);
-const ROOM = { class: ['class', 'class', 'lab', 'class'], lab: ['lab', 'lab', 'class'], office: ['office', 'staff', 'office'], dorm: ['dorm'], shop: ['shop'], mess: ['mess'], games: ['office'] };
+const HALL = new Set(['library', 'foodcourt', 'auditorium', 'lobby', 'shop', 'mess', 'badminton', 'study']);
+const ROOM = { class: ['class', 'class', 'lab', 'class', 'staff'], lab: ['lab', 'lab', 'class', 'staff'], office: ['office', 'staff', 'office'], dorm: ['dorm'], ward: ['ward', 'ward', 'staff', 'ward'], games: ['games', 'games', 'games', 'staff'], gym: ['gym', 'gym', 'office', 'gym'] };
 
-/** Stairs (16 risers, each under the player's step) and a lift shaft, one plate per storey. */
+/** Triangles covering ring minus holes. Collision prisms have no holes, so a plate with a stairwell is triangles. */
+function plateTris(ring, holes) {
+  const V = p => new Vector2(p[0], p[1]);
+  const all = [...ring, ...holes.flat()];
+  return ShapeUtils.triangulateShape(ring.map(V), holes.map(h => h.map(V))).map(t => t.map(i => all[i]));
+}
+/** Parameter intervals [t0, t1] of segment A-B that lie inside poly. */
+function clipSeg(A, B, poly) {
+  const ts = [0, 1];
+  for (let i = 0; i < poly.length; i++) {
+    const c = poly[i], d = poly[(i + 1) % poly.length];
+    const r0 = B[0] - A[0], r1 = B[1] - A[1], s0 = d[0] - c[0], s1 = d[1] - c[1];
+    const den = r0 * s1 - r1 * s0; if (Math.abs(den) < 1e-9) continue;
+    const t = ((c[0] - A[0]) * s1 - (c[1] - A[1]) * s0) / den, u = ((c[0] - A[0]) * r1 - (c[1] - A[1]) * r0) / den;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t);
+  }
+  ts.sort((a, b) => a - b);
+  const out = [];
+  for (let k = 1; k < ts.length; k++) {
+    const m = (ts[k - 1] + ts[k]) / 2;
+    if (ts[k] - ts[k - 1] > 1e-4 && inside([A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m], poly)) out.push([ts[k - 1], ts[k]]);
+  }
+  return out;
+}
+const signedArea = pts => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return a / 2; };
+const isConvex = pts => { let sg = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], c = pts[(i + 2) % pts.length]; const x = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (Math.abs(x) < 1e-6) continue; if (sg && Math.sign(x) !== sg) return false; sg = Math.sign(x); } return true; };
+/** A layout floor (stage, carpet row) cut to the room outline. */
+function clipToRing(pts, ring) {
+  if (!ring) return pts;
+  if (!isConvex(ring)) return pts.every(p => inside(p, ring)) ? pts : null;
+  const sg = Math.sign(signedArea(ring));
+  let out = pts;
+  for (let i = 0; i < ring.length && out.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const side = p => sg * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+    const inp = out; out = [];
+    for (let k = 0; k < inp.length; k++) {
+      const P = inp[k], Q = inp[(k + 1) % inp.length], sp = side(P), sq = side(Q);
+      if (sp >= 0) out.push(P);
+      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([r2(P[0] + (Q[0] - P[0]) * t), r2(P[1] + (Q[1] - P[1]) * t)]); }
+    }
+  }
+  return out.length >= 3 ? out : null;
+}
+/** Name board over a door, on the outside face, clear of anyone's head. */
+function doorSign(I, spec, doors, floorY) {
+  const d = doors[spec.sign.door ?? 0] ?? doors[0]; if (!d) return;
+  const [mx, mz] = d.mid, [nx, nz] = d.n;
+  I.signs.push({ text: spec.sign.text, sub: spec.sign.sub ?? '', x: r2(mx + nx * 0.2), z: r2(mz + nz * 0.2), rot: r2(Math.atan2(nx, nz)), w: r2(Math.max(2.6, Math.min(4, d.w + 1.4))), h: 0.8, y: r2(floorY + 3.05), wall: true });
+}
+
+// Stair core, in core coordinates (a along the frame's u, b away from the landing):
+// two 1.4 m lanes split by a wall, eight risers up lane A to a half landing, eight back down lane B to the next floor.
+// A 2.3 m lift shaft sits beside it with its door on the same landing.
+const CORE = { lane: 1.4, wall: 0.1, run: 0.3, start: 1.3, land: 3.4, end: 5.0, liftA0: 3.2, liftA1: 5.5, liftB0: 0.4, liftB1: 2.7, gap: 1.1 };
+
+/** Stairs and a lift through every storey, a plate per storey with a ceiling under it, and the rooms on each. */
 function buildStack(I, spec, b, ring, floorY0, node, edge) {
   const storeys = Math.max(2, Math.min(spec.storeys, b.levels || spec.storeys));
   const f = frameFor(ring, spec.axis ?? (b.curved ? 'x' : undefined));
-  const [u0, v0, u1, v1] = localBox(f, ring);
-  let [wu, wv] = spec.well ? f.l(spec.well) : [(u0 + u1) / 2, v0 + 4];
-  const sw = 1.6, sl = 6.2, lw = 2.3;
-  wu = Math.min(Math.max(wu, u0 + 1.2), u1 - sw - lw - 1.2);
-  wv = Math.min(Math.max(wv, v0 + 1.2), v1 - sl - 1.2);
-  const core = { u0: wu, v0: wv, u1: wu + sw + lw + 0.4, v1: wv + sl };
-  const stair = { u0: wu, u1: wu + sw, v0: wv, v1: wv + sl };
-  const lift = { u0: wu + sw + 0.35, u1: wu + sw + 0.35 + lw, v0: wv + 0.3, v1: wv + 0.3 + lw };
-  const mid = f.w((stair.u0 + stair.u1) / 2, (stair.v0 + stair.v1) / 2);
-  if (!inside(mid, ring)) console.warn(`stair ${b.id} sits outside the footprint`);
-  const liveNode = node, liveEdge = edge;
+  const inner = insetRing(ring, 0.28);
+  const [u0, v0, u1, v1] = localBox(f, inner);
+  // The landing faces the corridor (or the middle of a hall); the core runs back into the room band.
+  const [wu, wv] = spec.well ? f.l(spec.well) : [(u0 + u1) / 2, v0 + 2];
+  const [, rv0, , rv1] = localBox(f, ring);
+  const strips = corridorStrips(spec, rv0 + 0.3, rv1 - 0.3);
+  const vc = (strips.find(st => wv >= st.v0 && wv <= st.v1) ?? strips[0]).vc;
+  const pref = wv < vc ? -1 : 1;
+  const W = CORE.liftA1;
+  const ok = (ua, vb, dv) => {
+    const P = (a, bb) => f.w(ua + a, vb + dv * bb);
+    for (let a = -0.3; a <= W + 0.31; a += 0.5) for (const bb of [-1.4, 1.5, 3.5, CORE.end + 0.3]) { const p = P(a, bb); if (!inside(p, inner) || polyDist(p, inner) < 0.12) return false; }
+    for (let bb = -1.4; bb <= CORE.end + 0.31; bb += 0.5) for (const a of [-0.3, W + 0.3]) { const p = P(a, bb); if (!inside(p, inner) || polyDist(p, inner) < 0.12) return false; }
+    return !(b._doors ?? []).some(d => { const l = f.l(d.mid); return l[0] > ua - 1.8 && l[0] < ua + W + 1.8 && (l[1] - vb) * dv > -2.2 && (l[1] - vb) * dv < CORE.end + 1.5; });
+  };
+  let at = null;
+  search: for (let r = 0; r <= 60; r++) for (const dv of [pref, -pref]) for (let dvs = 0; dvs <= Math.min(r, 14); dvs++) for (const sv of dvs ? [1, -1] : [1]) {
+    const du = r - dvs;
+    for (const su of du ? [1, -1] : [1]) {
+      const ua = wu - W / 2 + su * du * 0.5, vb = (dv === pref ? vc + dv * 1.5 : wv) + sv * dvs * 0.5;
+      if (ok(ua, vb, dv)) { at = { ua, vb, dv }; break search; }
+    }
+  }
+  if (!at) { console.warn(`stack ${b.id}: no room for a stair core`); return; }
+  const { ua, vb, dv } = at;
+  const C = (a, bb) => f.w(ua + a, vb + dv * bb);
+  const rectC = (a0, b0, a1, b1) => [C(a0, b0), C(a1, b0), C(a1, b1), C(a0, b1)];
+  const lo = (x, y) => Math.min(x, y), hi = (x, y) => Math.max(x, y);
+  const coreL = { u0: ua - 0.3, u1: ua + W + 0.3, v0: lo(vb - dv * 1.2, vb + dv * (CORE.end + 0.3)), v1: hi(vb - dv * 1.2, vb + dv * (CORE.end + 0.3)) };
   const top = r2(floorY0 + storeys * LEVEL - 0.12);
   b.open = top;
-  // Shaft walls for the whole height, with a door facing into the floor.
-  const side = (uA, vA, uB, vB, y0, y1) => I.walls.push({ a: f.w(uA, vA), b: f.w(uB, vB), y0, y1, t: 0.16, col: COL.wall });
-  side(lift.u1, lift.v0, lift.u1, lift.v1, floorY0, top);
-  side(lift.u0, lift.v1, lift.u1, lift.v1, floorY0, top);
-  side(lift.u0, lift.v0, lift.u0, lift.v1, floorY0, top);
-  const gap0 = (lift.v0 + lift.v1) / 2 - 0.55, gap1 = gap0 + 1.1;
+  const rise = LEVEL / 16, { lane, run, start, land, end } = CORE;
+  const aA0 = 0.08, aA1 = lane - 0.01, aB0 = lane + CORE.wall + 0.01, aB1 = 2 * lane + CORE.wall - 0.08, aMid = lane + CORE.wall / 2;
+  const wallC = (a0, b0, a1, b1, y0, y1, t = 0.16) => I.walls.push({ a: C(a0, b0), b: C(a1, b1), y0: r2(y0), y1: r2(y1), t, col: COL.wall });
+  // Stairwell walls and the lane divider, full height.
+  wallC(0, start, 0, end, floorY0, top);
+  wallC(2 * lane + CORE.wall, start, 2 * lane + CORE.wall, end, floorY0, top);
+  wallC(0, end, 2 * lane + CORE.wall, end, floorY0, top);
+  wallC(aMid, start, aMid, land, floorY0, top, 0.12);
+  // Under the first flight back down there is no headroom: shut that bay on the ground floor.
+  wallC(aMid, start, 2 * lane + CORE.wall, start, floorY0, floorY0 + 2.2, 0.12);
+  // Lift shaft: three solid sides, the door side per storey.
+  const { liftA0: la0, liftA1: la1, liftB0: lb0, liftB1: lb1 } = CORE;
+  wallC(la0, lb0, la0, lb1, floorY0, top); wallC(la1, lb0, la1, lb1, floorY0, top); wallC(la0, lb1, la1, lb1, floorY0, top);
+  const g0 = (la0 + la1) / 2 - CORE.gap / 2, g1 = g0 + CORE.gap;
   const ys = [];
+  const liveNode = node, liveEdge = edge;
   for (let s = 0; s < storeys; s++) {
     const floorY = r2(floorY0 + s * LEVEL), ceilY = r2(floorY + LEVEL - 0.12);
     ys.push(floorY);
-    // Door side of the shaft: jambs and a lintel on this storey.
-    side(lift.u0, lift.v0, lift.u0, gap0, floorY, ceilY);
-    side(lift.u0, gap1, lift.u0, lift.v1, floorY, ceilY);
-    side(lift.u0, gap0, lift.u0, gap1, floorY + 2.2, ceilY);
-    // Plates, with a rectangular hole for the shaft and (below the top) the flight.
-    // Cells are cut around the hole so the landing sits against the last tread.
-    const holes = [[lift.u0, lift.v0, lift.u1, lift.v1]];
-    if (s < storeys - 1) holes.push([stair.u0, stair.v0, stair.u1, stair.v1]);
-    const cut = (rect, hole) => {
-      const [u, v, uu, vv] = rect, [hu, hv, huu, hvv] = hole;
-      const iu0 = Math.max(u, hu), iu1 = Math.min(uu, huu), iv0 = Math.max(v, hv), iv1 = Math.min(vv, hvv);
-      if (iu1 - iu0 < 0.02 || iv1 - iv0 < 0.02) return [rect];
-      const out = [];
-      if (iu0 - u > 0.12) out.push([u, v, iu0, vv]);
-      if (uu - iu1 > 0.12) out.push([iu1, v, uu, vv]);
-      if (iv0 - v > 0.12) out.push([iu0, v, iu1, iv0]);
-      if (vv - iv1 > 0.12) out.push([iu0, iv1, iu1, vv]);
-      return out;
-    };
-    const cell = 6;
-    for (let u = u0; u < u1 - 0.3; u += cell) for (let v = v0; v < v1 - 0.3; v += cell) {
-      const uu = Math.min(u + cell, u1), vv = Math.min(v + cell, v1);
-      let rects = [[u, v, uu, vv]];
-      for (const h of holes) { const next = []; for (const r of rects) next.push(...cut(r, h)); rects = next; }
-      for (const [a, b, c, d] of rects) {
-        const p = f.w((a + c) / 2, (b + d) / 2);
-        if (!inside(p, ring) || polyDist(p, ring) < 0.45) continue;
-        I.floors.push({ pts: [f.w(a, b), f.w(c, b), f.w(c, d), f.w(a, d)], y: floorY, kind: 'tile' });
-      }
-    }
-    if (s < storeys - 1) {
-      const n = 16, rise = LEVEL / n, run = sl / n;
-      for (let i = 0; i < n; i++) {
-        const v = stair.v0 + i * run, y = r2(floorY + (i + 1) * rise);
-        I.floors.push({ pts: [f.w(stair.u0, v), f.w(stair.u1, v), f.w(stair.u1, v + run + 0.06), f.w(stair.u0, v + run + 0.06)], y, kind: 'tread' });
-      }
+    wallC(la0, lb0, g0, lb0, floorY, ceilY); wallC(g1, lb0, la1, lb0, floorY, ceilY); wallC(g0, lb0, g1, lb0, floorY + 2.2, ceilY);
+    // The plate: the whole inner outline, open above the flights and the shaft on every upper floor.
+    if (s === 0) I.floors.push({ pts: inner, y: floorY, kind: 'tile' });
+    else for (const t of plateTris(inner, [rectC(0, start, 2 * lane + CORE.wall, end), rectC(la0, lb0, la1, lb1)])) I.floors.push({ pts: t, y: floorY, ceil: r2(floorY - 0.12), kind: 'tile' });
+    if (s === storeys - 1) {
+      I.floors.push({ pts: inner, y: ceilY, kind: 'ceil' });
+      wallC(0, start, aMid, start, floorY, floorY + 1.1, 0.08); // guard over the last flight
+    } else {
+      for (let i = 0; i < 7; i++) { const b0 = start + i * run; I.floors.push({ pts: rectC(aA0, b0, aA1, b0 + run + 0.02), y: r2(floorY + (i + 1) * rise), kind: 'tread' }); }
+      I.floors.push({ pts: rectC(aA0, land, aB1, end - 0.08), y: r2(floorY + 8 * rise), kind: 'tread' });
+      for (let j = 0; j < 7; j++) { const b1 = land - j * run; I.floors.push({ pts: rectC(aB0, b1, aB1, b1 - run - 0.02), y: r2(floorY + (9 + j) * rise), kind: 'tread' }); }
+      I.lights.push([...C(aMid, (land + end) / 2), r2(floorY + 8 * rise + 2.6), r2(f.rot(0))]);
     }
     // Inner skin for this storey. Ground doors are cut; upper floors are closed.
     const skinStyle = b.style;
-    const inner = insetRing(ring, 0.28);
     for (let i = 0; i < inner.length; i++) {
       const a = inner[i], c = inner[(i + 1) % inner.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
       const gaps = s === 0 ? (b._doors ?? []).filter(d => d.edge === i).map(d => [d.u0, d.u1]) : [];
@@ -171,31 +230,23 @@ function buildStack(I, spec, b, ring, floorY0, node, edge) {
       seg(u, L, floorY, ceilY);
     }
     const use = (spec.floorUses ?? [])[s] ?? spec.use ?? 'class';
-    const bare = spec.bareFrom != null && s >= spec.bareFrom;
-    if (bare) {
-      for (let u = u0 + 4; u < u1; u += 8) for (let v = v0 + 4; v < v1; v += 8) if (inside(f.w(u, v), ring)) I.lights.push([...f.w(u, v), r2(ceilY - 0.05), 0]);
-      continue;
-    }
-    const sub = { ...spec, use: use === 'mess' ? 'foodcourt' : use, uses: ROOM[use] ?? spec.uses, core, sparse: s > 0 && !HALL.has(use) };
-    I.skip = (u, v) => u > core.u0 - 0.3 && u < core.u1 + 0.3 && v > core.v0 - 0.3 && v < core.v1 + 0.3;
-    I.sparse = sub.sparse;
+    const sub = { ...spec, use: use === 'mess' ? 'foodcourt' : use, uses: ROOM[use] ?? spec.uses, core: coreL, upper: s > 0 };
+    I.skip = (u, v) => u > coreL.u0 && u < coreL.u1 && v > coreL.v0 && v < coreL.v1;
+    I.core = coreL;
+    I.ring = inner;
     const nodeS = s === 0 ? liveNode : () => -1;
     const edgeS = s === 0 ? liveEdge : () => {};
-    if (HALL.has(use) || use === 'mess') hallLayout(I, sub, b, ring, floorY, ceilY, s === 0 ? (b._doors ?? []) : [], nodeS, edgeS);
-    else corridorLayout(I, sub, b, ring, floorY, ceilY, s === 0 ? (b._doors ?? []) : [], nodeS, edgeS);
-    I.skip = null; I.sparse = false;
-    if (s === 0 && spec.sign) {
-      const [x, z] = f.w(wu - 1.2, wv + 1);
-      I.signs.push({ text: spec.sign.text, sub: spec.sign.sub ?? '', x, z, rot: r2(f.rot(0)), w: 3.2, h: 0.9, y: r2(floorY + 1.7), wall: true });
-    }
+    const doorsS = s === 0 ? (b._doors ?? []) : [];
+    const spot0 = I.spots.length;
+    if (HALL.has(use)) hallLayout(I, sub, b, ring, floorY, ceilY, doorsS, nodeS, edgeS);
+    else corridorLayout(I, sub, b, ring, floorY, ceilY, doorsS, nodeS, edgeS);
+    I.skip = null; I.ring = null; I.core = null;
+    // Every seated student is a live NPC; upper floors keep one in four so the crowd stays inside the frame budget.
+    if (s > 0) I.spots.splice(spot0, I.spots.length - spot0, ...I.spots.slice(spot0).filter((_, i) => i % 4 === 0));
   }
-  // Pit, so the shaft is never a hole through to the earth.
-  I.floors.push({ pts: [f.w(lift.u0, lift.v0), f.w(lift.u1, lift.v0), f.w(lift.u1, lift.v1), f.w(lift.u0, lift.v1)], y: floorY0, kind: 'tile' });
-  const [cx, cz] = f.w((lift.u0 + lift.u1) / 2, (lift.v0 + lift.v1) / 2);
-  I.lifts.push({
-    id: b.id, x: cx, z: cz, hw: 0.85, hd: 0.85, ys,
-    door: [f.w(lift.u0, gap0), f.w(lift.u0, gap1)],
-  });
+  if (spec.sign) doorSign(I, spec, b._doors ?? [], floorY0);
+  const [cx, cz] = C((la0 + la1) / 2, (lb0 + lb1) / 2);
+  I.lifts.push({ id: b.id, x: cx, z: cz, hw: 0.95, hd: 0.95, rot: r2(-f.ang), ys, door: [C(g0, lb0), C(g1, lb0)] });
 }
 
 export function makeInteriors(specs, buildings, pads) {
@@ -256,12 +307,11 @@ export function makeInteriors(specs, buildings, pads) {
       seg(u, L, floorY, ceilY + 0.1);
     }
     // Layout.
+    I.ring = inner;
     if (spec.layout === 'corridor') corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge);
     else hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge);
-    if (spec.sign) {
-      const c = centroid(ring);
-      I.signs.push({ text: spec.sign.text, sub: spec.sign.sub ?? '', x: r2(c[0]), z: r2(c[1]), rot: 0, w: 3.4, h: 0.9, y: r2(floorY + 1.7), wall: true });
-    }
+    I.ring = null;
+    if (spec.sign) doorSign(I, spec, doors, floorY);
   }
   return I;
 }
@@ -271,59 +321,110 @@ function wallLine(I, f, u0, v0, u1, v1, y0, y1, gaps = [], col = COL.wall, t = 0
   // Straight partition in local coords with door gaps [[s0, s1]] measured along the wall.
   const L = Math.hypot(u1 - u0, v1 - v0), A = f.w(u0, v0), B = f.w(u1, v1);
   let s = 0;
-  const piece = (s0, s1, ya, yb) => { if (s1 - s0 > 0.05) I.walls.push({ a: lerp2(A, B, s0 / L), b: lerp2(A, B, s1 / L), y0: ya, y1: yb, t, col }); };
-  for (const [g0, g1] of gaps.sort((p, q) => p[0] - q[0])) { piece(s, g0, y0, y1); piece(g0, g1, y0 + 2.4, y1); s = g1; }
-  piece(s, L, y0, y1);
+  const piece = (s0, s1, ya, yb) => {
+    if (s1 - s0 <= 0.05) return;
+    const P = lerp2(A, B, s0 / L), Q = lerp2(A, B, s1 / L);
+    for (const [t0, t1] of I.ring ? clipSeg(P, Q, I.ring) : [[0, 1]]) if ((t1 - t0) * (s1 - s0) > 0.05) I.walls.push({ a: lerp2(P, Q, t0), b: lerp2(P, Q, t1), y0: ya, y1: yb, t, col });
+  };
+  // Partitions never run through the stair core or across its landing.
+  let cut = null;
+  if (I.core) {
+    const c = I.core, du = u1 - u0, dv = v1 - v0;
+    let ta = 0, tb = 1;
+    for (const [p, q, lo, hi] of [[u0, du, c.u0, c.u1], [v0, dv, c.v0, c.v1]]) {
+      if (Math.abs(q) < 1e-9) { if (p <= lo || p >= hi) { ta = 1; tb = 0; } continue; }
+      let t0 = (lo - p) / q, t1 = (hi - p) / q; if (t0 > t1) [t0, t1] = [t1, t0];
+      ta = Math.max(ta, t0); tb = Math.min(tb, t1);
+    }
+    if (tb > ta) cut = [ta * L, tb * L];
+  }
+  const span = (s0, s1, ya, yb) => {
+    if (!cut || s1 <= cut[0] || s0 >= cut[1]) return piece(s0, s1, ya, yb);
+    piece(s0, cut[0], ya, yb); piece(cut[1], s1, ya, yb);
+  };
+  for (const [g0, g1] of gaps.sort((p, q) => p[0] - q[0])) { span(s, g0, y0, y1); span(g0, g1, y0 + 2.4, y1); s = g1; }
+  span(s, L, y0, y1);
 }
+/** Place a piece unless it falls in the stair core or too near the outline. Returns whether it was placed. */
 const put = (I, f, type, u, v, rotLocal, y, extra) => {
-  if (I.skip?.(u, v)) return;
-  const [x, z] = f.w(u, v); I.furn.push([type, x, z, r2(f.rot(rotLocal)), y, ...(extra ? [extra] : [])]);
+  if (I.skip?.(u, v)) return false;
+  const [x, z] = f.w(u, v);
+  if (I.ring && (!inside([x, z], I.ring) || polyDist([x, z], I.ring) < 0.55)) return false;
+  I.furn.push([type, x, z, r2(f.rot(rotLocal)), y, ...(extra ? [extra] : [])]);
+  return true;
 };
+const floorIn = (I, fl) => { const pts = clipToRing(fl.pts, I.ring); if (pts) I.floors.push({ ...fl, pts }); };
+
+/** Double-loaded corridor strips across the plate: one for a wing with a set corridor, several for a deep plate. */
+function corridorStrips(spec, iv0, iv1) {
+  if (spec.axis != null) return [{ v0: iv0, v1: iv1, vc: spec.axis === 'x' ? spec.corridorAt : -spec.corridorAt }];
+  const depth = spec.depth ?? 9.5, n = Math.max(1, Math.round((iv1 - iv0) / (2 * depth + 3))), h = (iv1 - iv0) / n;
+  return Array.from({ length: n }, (_, k) => ({ v0: iv0 + k * h, v1: iv0 + (k + 1) * h, vc: iv0 + (k + 0.5) * h }));
+}
 
 function corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
   const f = frameFor(ring, spec.axis);
   const [u0, v0, u1, v1] = localBox(f, ring.map(p => p));
-  const iu0 = u0 + 0.3, iu1 = u1 - 0.3, iv0 = v0 + 0.3, iv1 = v1 - 0.3;
-  const vc = spec.axis == null ? (iv0 + iv1) / 2 : spec.axis === 'x' ? spec.corridorAt : -spec.corridorAt, cw = 3;
-  const ca = vc - cw / 2, cb = vc + cw / 2;
-  // Door positions in local coords (for passages through rooms).
+  const iu0 = u0 + 0.3, iu1 = u1 - 0.3, iv0 = v0 + 0.3, iv1 = v1 - 0.3, cw = 3;
+  const strips = corridorStrips(spec, iv0, iv1);
+  // Several strips are joined by a cross corridor through the middle bays.
+  const xc = (iu0 + iu1) / 2, cross = strips.length > 1 ? [xc - cw / 2, xc + cw / 2] : null;
+  const core = spec.core;
   const ld = doors.map(d => ({ ...d, l: f.l(d.mid) }));
-  // Corridor nav line.
-  const cn = []; for (let u = iu0 + 1.5; u <= iu1 - 1.4; u += 4) cn.push(node(...f.w(u, vc)));
-  for (let k = 1; k < cn.length; k++) edge(cn[k - 1], cn[k], cw);
-  const nearestC = (u) => cn[Math.max(0, Math.min(cn.length - 1, Math.round((u - iu0 - 1.5) / 4)))];
-  for (const d of ld) if (Math.abs(d.l[1] - vc) < cw / 2 + 0.5 || d.l[1] < ca || d.l[1] > cb) edge(d.nIn, nearestC(d.l[0]), 2);
-  // Rooms on each side.
   const uses = spec.uses ?? ['class'];
   let k = 0;
-  for (const side of [-1, 1]) {
-    const va = side < 0 ? iv0 : cb, vb = side < 0 ? ca : iv1;
-    if (vb - va < 3) continue;
-    const n = Math.max(1, Math.round((iu1 - iu0) / (spec.room || 9))), w = (iu1 - iu0) / n;
-    const corridorWallV = side < 0 ? ca : cb;
-    const gaps = [];
-    for (let r = 0; r < n; r++) {
-      const ra = iu0 + r * w, rb = ra + w;
-      // A door on this room's outer wall or partition turns the room into a passage.
-      const passage = ld.some(d => d.l[0] > ra - 0.2 && d.l[0] < rb + 0.2 && (side < 0 ? d.l[1] < ca : d.l[1] > cb));
-      const core = spec.core;
-      if (core && ra < core.u1 && rb > core.u0 && va < core.v1 && vb > core.v0) { gaps.push([ra - iu0 + 0.15, rb - iu0 - 0.15]); continue; }
-      if (r > 0) wallLine(I, f, ra, va, ra, vb, floorY, ceilY + 0.1);
-      if (passage) { gaps.push([ra - iu0, rb - iu0]); continue; }
-      const doorU = side < 0 ? rb - 1.6 : ra + 1.6;
-      gaps.push([doorU - iu0 - 0.6, doorU - iu0 + 0.6]);
-      const use = uses[k++ % uses.length];
-      furnishRoom(I, f, use, ra, va, rb, vb, floorY, ceilY, side, doorU);
-      const rn = node(...f.w((ra + rb) / 2, (va + vb) / 2)), dn = node(...f.w(doorU, corridorWallV));
-      edge(rn, dn, 1.2); edge(dn, nearestC(doorU), 1.2);
+  const hubs = [];
+  strips.forEach((st, si) => {
+    const { vc } = st, ca = vc - cw / 2, cb = vc + cw / 2;
+    const cn = [], cu = [];
+    for (let u = iu0 + 1.5; u <= iu1 - 1.4; u += 4) {
+      if (core && u > core.u0 - 0.5 && u < core.u1 + 0.5 && vc > core.v0 - 0.5 && vc < core.v1 + 0.5) continue;
+      cn.push(node(...f.w(u, vc))); cu.push(u);
     }
-    wallLine(I, f, iu0, corridorWallV, iu1, corridorWallV, floorY, ceilY + 0.1, gaps, COL.corridor);
-  }
-  // Corridor dressing: tube lights, notice boards, a water cooler.
-  for (let u = iu0 + 2; u < iu1 - 1; u += 4.5) I.lights.push([...f.w(u, vc), r2(ceilY - 0.05), r2(f.rot(Math.PI / 2))]);
-  for (let u = iu0 + 6; u < iu1 - 3; u += 14) put(I, f, 'notice', u, ca + 0.12, 0, floorY);
-  put(I, f, 'cooler', iu0 + 1.0, cb - 0.45, Math.PI, floorY);
-  put(I, f, 'bin', iu1 - 1.0, ca + 0.4, 0, floorY);
+    for (let j = 1; j < cn.length; j++) if (!(core && cu[j - 1] < core.u0 && cu[j] > core.u1)) edge(cn[j - 1], cn[j], cw);
+    const nearestC = (u) => cn[Math.max(0, Math.min(cn.length - 1, Math.round((u - iu0 - 1.5) / 4)))];
+    hubs.push(cn.length ? nearestC(xc) : -1);
+    for (const d of ld) if (d.l[1] >= st.v0 - 1 && d.l[1] <= st.v1 + 1) edge(d.nIn, nearestC(d.l[0]), 2);
+    for (const side of [-1, 1]) {
+      const va = side < 0 ? st.v0 : cb, vb = side < 0 ? ca : st.v1;
+      if (vb - va < 3) continue;
+      const n = Math.max(1, Math.round((iu1 - iu0) / (spec.room || 9))), w = (iu1 - iu0) / n;
+      const corridorWallV = side < 0 ? ca : cb;
+      const gaps = [];
+      let prevOpen = false;
+      for (let r = 0; r < n; r++) {
+        const ra = iu0 + r * w, rb = ra + w;
+        // A door on this room's outer wall turns the room into a passage.
+        const passage = ld.some(d => d.l[0] > ra - 0.2 && d.l[0] < rb + 0.2 && d.l[1] > va - 1 && d.l[1] < vb + 1 && (side < 0 ? d.l[1] < ca : d.l[1] > cb));
+        // The bay holding the stair core is a stair lobby; bays on the cross corridor are part of it.
+        const isCore = !!core && ra < core.u1 && rb > core.u0 && va < core.v1 && vb > core.v0;
+        const isCross = !!cross && ra < cross[1] && rb > cross[0];
+        const open = isCore || isCross;
+        if (r > 0 && !(open && prevOpen)) wallLine(I, f, ra, va, ra, vb, floorY, ceilY + 0.1);
+        prevOpen = open;
+        if (open) { gaps.push([ra - iu0 + 0.15, rb - iu0 - 0.15]); continue; }
+        if (passage) { gaps.push([ra - iu0, rb - iu0]); continue; }
+        const doorU = side < 0 ? rb - 1.6 : ra + 1.6;
+        gaps.push([doorU - iu0 - 0.6, doorU - iu0 + 0.6]);
+        furnishRoom(I, f, uses[k++ % uses.length], ra, va, rb, vb, floorY, ceilY, side, doorU);
+        const dn = node(...f.w(doorU, corridorWallV));
+        if (cn.length) edge(dn, nearestC(doorU), 1.2);
+      }
+      wallLine(I, f, iu0, corridorWallV, iu1, corridorWallV, floorY, ceilY + 0.1, gaps, COL.corridor);
+    }
+    // The back wall between this strip and the next, open where the cross corridor runs.
+    if (si < strips.length - 1) {
+      const n = Math.max(1, Math.round((iu1 - iu0) / (spec.room || 9))), w = (iu1 - iu0) / n;
+      const open = [];
+      for (let r = 0; r < n; r++) { const ra = iu0 + r * w, rb = ra + w; if (cross && ra < cross[1] && rb > cross[0]) open.push([ra - iu0 + 0.15, rb - iu0 - 0.15]); }
+      wallLine(I, f, iu0, st.v1, iu1, st.v1, floorY, ceilY + 0.1, open, COL.wall);
+    }
+    for (let u = iu0 + 2; u < iu1 - 1; u += 4.5) I.lights.push([...f.w(u, vc), r2(ceilY - 0.05), r2(f.rot(Math.PI / 2))]);
+    for (let u = iu0 + 6; u < iu1 - 3; u += 14) put(I, f, 'notice', u, ca + 0.12, 0, floorY);
+    put(I, f, 'cooler', iu0 + 1.0, cb - 0.45, Math.PI, floorY);
+    put(I, f, 'bin', iu1 - 1.0, ca + 0.4, 0, floorY);
+  });
+  for (let j = 1; j < hubs.length; j++) if (hubs[j - 1] >= 0 && hubs[j] >= 0) edge(hubs[j - 1], hubs[j], cw);
 }
 
 function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
@@ -339,8 +440,7 @@ function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
     for (let row = 0, u = bu + dir * 2.9; dir > 0 ? u < u1 - 0.7 : u > u0 + 0.7; u += dir * (use === 'seminar' ? 1.0 : 1.15), row++)
       for (const dv of cols) {
         if (Math.abs(dv) > D / 2 - 0.9) continue;
-        if (I.sparse && row > 0) continue;
-        put(I, f, 'bench', u, cv + dv, face, floorY);
+        if (!put(I, f, 'bench', u, cv + dv, face, floorY)) continue;
         // Students at some desks (three seats per bench).
         for (const s of [-0.5, 0, 0.5]) if ((hash(row * 97 + dv * 13 + s * 7 + u * 3) % 100) < 28) { const [x, z] = f.w(u - dir * 0.42, cv + dv + s); I.spots.push({ x, z, y: floorY, f: r2(f.rot(face)), k: 'sit' }); }
       }
@@ -349,28 +449,55 @@ function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
     put(I, f, 'board', bu + dir * 0.1, cv, face + Math.PI, floorY);
     for (let u = bu + dir * 2.2; dir > 0 ? u < u1 - 1.2 : u > u0 + 1.2; u += dir * 1.9)
       for (const dv of [-D / 2 + 1.3, D / 2 - 1.3]) {
-        put(I, f, 'labdesk', u, cv + dv * 0.55, face, floorY);
-        if ((hash(u * 31 + dv * 7) % 100) < 35) { const [x, z] = f.w(u - dir * 0.7, cv + dv * 0.55); I.spots.push({ x, z, y: floorY, f: r2(f.rot(face)), k: 'sit' }); }
+        if (put(I, f, 'labdesk', u, cv + dv * 0.55, face, floorY) && (hash(u * 31 + dv * 7) % 100) < 35) { const [x, z] = f.w(u - dir * 0.7, cv + dv * 0.55); I.spots.push({ x, z, y: floorY, f: r2(f.rot(face)), k: 'sit' }); }
       }
     for (const du of [-W * 0.22, W * 0.22]) I.fans.push([...f.w(cu + du, cv), r2(ceilY - 0.35)]);
   } else if (use === 'staff' || use === 'office') {
     for (const [du, dv] of [[-W * 0.25, -D * 0.2], [W * 0.25, -D * 0.2], [-W * 0.25, D * 0.2], [W * 0.25, D * 0.2]]) {
-      put(I, f, 'desk', cu + du, cv + dv, face, floorY);
-      if ((hash(du * 11 + dv * 5) % 3) === 0) { const [x, z] = f.w(cu + du - dir * 0.6, cv + dv); I.spots.push({ x, z, y: floorY, f: r2(f.rot(face)), k: 'sit' }); }
+      if (put(I, f, 'desk', cu + du, cv + dv, face, floorY) && (hash(du * 11 + dv * 5) % 3) === 0) { const [x, z] = f.w(cu + du - dir * 0.6, cv + dv); I.spots.push({ x, z, y: floorY, f: r2(f.rot(face)), k: 'sit' }); }
     }
     put(I, f, 'almirah', u0 + 0.4, v0 + 0.6, Math.PI / 2, floorY); put(I, f, 'almirah', u0 + 0.4, v0 + 1.7, Math.PI / 2, floorY);
     put(I, f, 'sofa', cu, side < 0 ? v0 + 0.6 : v1 - 0.6, side < 0 ? 0 : Math.PI, floorY);
     put(I, f, 'plant', u1 - 0.6, side < 0 ? v0 + 0.6 : v1 - 0.6, 0, floorY);
     I.fans.push([...f.w(cu, cv), r2(ceilY - 0.35)]);
   } else if (use === 'dorm') {
-    for (let u = u0 + 1.3; u < u1 - 1.1; u += 2.2) for (const v of [v0 + 1.1, v1 - 1.1]) put(I, f, 'bed', u, v, v < cv ? 0 : Math.PI, floorY);
-    put(I, f, 'almirah', u0 + 0.45, cv, Math.PI / 2, floorY);
+    // Twin-sharing: a bed along each side wall, head to the window, a study desk and an almirah each.
+    const far = side < 0 ? v0 : v1, near = side < 0 ? v1 : v0, inw = side < 0 ? 1 : -1;
+    for (const u of [u0 + 0.75, u1 - 0.75]) {
+      put(I, f, 'bed', u, far + inw * 1.25, side < 0 ? -Math.PI / 2 : Math.PI / 2, floorY, undefined);
+      put(I, f, 'desk', u === u0 + 0.75 ? u0 + 0.9 : u1 - 0.9, far + inw * 3.3, u === u0 + 0.75 ? Math.PI / 2 : -Math.PI / 2, floorY);
+      put(I, f, 'almirah', u === u0 + 0.75 ? u0 + 0.55 : u1 - 0.55, near - inw * 1.4, u === u0 + 0.75 ? Math.PI / 2 : -Math.PI / 2, floorY);
+    }
     I.lights.push([...f.w(cu, cv), r2(ceilY - 0.05), 0]);
+    I.fans.push([...f.w(cu, cv), r2(ceilY - 0.35)]);
+  } else if (use === 'games') {
+    // One table-tennis table with playing room, carrom boards along the far wall.
+    if (W > 5.5 && D > 6.5) {
+      put(I, f, 'tt', cu, cv - side * 0.8, 0, floorY);
+      for (const s of [-1, 1]) if (hash(cu * 7 + s) % 100 < 50) { const [x, z] = f.w(cu + s * 2.1, cv - side * 0.8); I.spots.push({ x, z, y: floorY, f: r2(f.rot(s < 0 ? Math.PI / 2 : -Math.PI / 2)), k: 'stand' }); }
+    }
+    const far = side < 0 ? v0 + 1.2 : v1 - 1.2;
+    for (let u = u0 + 1.4; u < u1 - 1.2; u += 2.4) put(I, f, 'carrom', u, far, 0, floorY);
+    for (const du of [-W * 0.25, W * 0.25]) I.lights.push([...f.w(cu + du, cv), r2(ceilY - 0.05), r2(f.rot(0))]);
+  } else if (use === 'gym') {
+    const far = side < 0 ? v0 + 1.3 : v1 - 1.3, inw = side < 0 ? 1 : -1;
+    for (let u = u0 + 1.0; u < u1 - 0.8; u += 1.3) put(I, f, 'treadmill', u, far, side < 0 ? Math.PI : 0, floorY);
+    put(I, f, 'weights', cu, far + inw * 3.2, 0, floorY);
+    put(I, f, 'bench2', cu - 2, far + inw * 4.8, Math.PI / 2, floorY);
+    put(I, f, 'bench2', cu + 2, far + inw * 4.8, Math.PI / 2, floorY);
+    for (const du of [-W * 0.25, W * 0.25]) I.lights.push([...f.w(cu + du, cv), r2(ceilY - 0.05), r2(f.rot(0))]);
+    I.fans.push([...f.w(cu, cv), r2(ceilY - 0.35)]);
+  } else if (use === 'ward') {
+    // General ward: beds head to the outside wall, 2.4 m apart, a nurses' table by the door.
+    const far = side < 0 ? v0 : v1, inw = side < 0 ? 1 : -1;
+    for (let u = u0 + 1.4; u < u1 - 1.0; u += 2.4) put(I, f, 'bed', u, far + inw * 1.15, side < 0 ? -Math.PI / 2 : Math.PI / 2, floorY);
+    put(I, f, 'desk', doorU, (v0 + v1) / 2 + inw * 1.2, side < 0 ? Math.PI : 0, floorY);
+    for (const du of [-W * 0.25, W * 0.25]) I.lights.push([...f.w(cu + du, cv), r2(ceilY - 0.05), r2(f.rot(0))]);
   }
 }
 
 function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
-  const f = frameFor(ring, b.curved ? 'x' : undefined);
+  const f = frameFor(ring, spec.axis ?? (b.curved ? 'x' : undefined));
   const [u0, v0, u1, v1] = localBox(f, ring);
   const iu0 = u0 + 0.6, iu1 = u1 - 0.6, iv0 = v0 + 0.6, iv1 = v1 - 0.6, cu = (iu0 + iu1) / 2, cv = (iv0 + iv1) / 2;
   const inRing = (u, v, m = 1.2) => { const p = f.w(u, v); return inside(p, ring) && polyDist(p, ring) > m; };
@@ -386,10 +513,28 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
     }
     for (let u = iu0 + 2; u < iu1 - 1.5; u += 3.6) for (let v = iv0 + 3; v < iv1 - 2.5; v += 4) {
       const t = long ? (u - iu0) / (iu1 - iu0) : (v - iv0) / (iv1 - iv0);
-      if (t > 0.62) { put(I, f, 'rtable', u, v, 0, floorY); for (const s of [-0.7, 0, 0.7]) for (const side of [-1, 1]) if (hash(u * 7 + v * 13 + s * 5 + side) % 100 < 25) { const [x, z] = f.w(u + s, v + side * 0.75); I.spots.push({ x, z, y: floorY, f: r2(f.rot(side < 0 ? 0 : Math.PI)), k: 'sit' }); } }
+      if (t > 0.62 && put(I, f, 'rtable', u, v, 0, floorY)) { for (const s of [-0.7, 0, 0.7]) for (const side of [-1, 1]) if (hash(u * 7 + v * 13 + s * 5 + side) % 100 < 25) { const [x, z] = f.w(u + s, v + side * 0.75); I.spots.push({ x, z, y: floorY, f: r2(f.rot(side < 0 ? 0 : Math.PI)), k: 'sit' }); } }
     }
     const main = doors[0]; if (main) { const l = f.l(main.mid); put(I, f, 'counter', l[0] + Math.sign(cu - l[0]) * 3, l[1] + 3, Math.PI / 2, floorY); }
     lightsGrid(4);
+  } else if (spec.use === 'lobby' && !b.curved) {
+    // Hospital entrance hall: reception counter facing the main door, rows of waiting chairs, planters.
+    const main = doors[0];
+    let ru = cu, rv = cv;
+    if (main) {
+      const [mx, mz] = main.mid, [nx, nz] = main.n;
+      [ru, rv] = f.l([mx - nx * 6, mz - nz * 6]);
+      I.furn.push(['counter', r2(mx - nx * 6), r2(mz - nz * 6), r2(Math.atan2(nx, nz)), floorY]);
+      I.spots.push({ x: r2(mx - nx * 6.9), z: r2(mz - nz * 6.9), y: floorY, f: r2(Math.atan2(nx, nz)), k: 'stand' });
+    } else put(I, f, 'counter', cu, cv, 0, floorY);
+    for (let u = iu0 + 3; u < iu1 - 3; u += 2.2) for (let v = iv0 + 3; v < iv1 - 3; v += 3.2) {
+      if (Math.hypot(u - ru, v - rv) < 7) continue;
+      for (const du of [-0.6, 0, 0.6]) if (!put(I, f, 'seat', u + du, v, 0, floorY)) break;
+      if (hash(u * 13 + v * 7) % 100 < 22) { const [x, z] = f.w(u, v + 0.05); I.spots.push({ x, z, y: floorY, f: r2(f.rot(0)), k: 'sit' }); }
+    }
+    for (let u = iu0 + 1.4; u < iu1 - 1; u += 9) for (const v of [iv0 + 1.2, iv1 - 1.2]) put(I, f, 'plant', u, v, 0, floorY);
+    lightsGrid(5);
+    for (let u = iu0 + 5; u < iu1; u += 8) for (let v = iv0 + 5; v < iv1; v += 8) I.fans.push([...f.w(u, v), r2(ceilY - 0.4)]);
   } else if (spec.use === 'lobby') {
     // The curved foyer: reception desk facing the main door, sofas, planters, notice screens.
     const main = doors[0];
@@ -422,7 +567,7 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
   } else if (spec.use === 'auditorium') {
     // Stage at the low-u end, seats in curved-ish rows facing it, aisles every 12 seats.
     const stageU = iu0 + 5;
-    I.floors.push({ pts: [f.w(iu0, iv0 + 4), f.w(stageU, iv0 + 4), f.w(stageU, iv1 - 4), f.w(iu0, iv1 - 4)], y: r2(floorY + 1.0), kind: 'stage', edge: true });
+    floorIn(I, { pts: [f.w(iu0, iv0 + 4), f.w(stageU, iv0 + 4), f.w(stageU, iv1 - 4), f.w(iu0, iv1 - 4)], y: r2(floorY + 1.0), kind: 'stage', edge: true });
     put(I, f, 'screen', iu0 + 0.3, cv, -Math.PI / 2 + Math.PI, floorY + 1.0, { w: Math.min(14, iv1 - iv0 - 12) });
     // The hall itself is ~30 x 28 m in front of the stage; the rest of the floor is foyer.
     let row = 0;
@@ -435,7 +580,7 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
         put(I, f, 'seat', u, v, -Math.PI / 2, r2(floorY + rise));
         if (hash(row * 1000 + Math.round(v * 10)) % 100 < 10) { const [x, z] = f.w(u + 0.05, v); I.spots.push({ x, z, y: r2(floorY + rise), f: r2(f.rot(-Math.PI / 2)), k: 'sit' }); }
       }
-      I.floors.push({ pts: [f.w(u - 0.52, hv0 - 1), f.w(u + 0.53, hv0 - 1), f.w(u + 0.53, hv1 + 1), f.w(u - 0.52, hv1 + 1)], y: r2(floorY + rise), kind: 'carpet', edge: rise > 0 });
+      floorIn(I, { pts: [f.w(u - 0.52, hv0 - 1), f.w(u + 0.53, hv0 - 1), f.w(u + 0.53, hv1 + 1), f.w(u - 0.52, hv1 + 1)], y: r2(floorY + rise), kind: 'carpet', edge: rise > 0 });
     }
     for (let u = hu1 + 6; u < iu1 - 3; u += 9) for (let v = iv0 + 5; v < iv1 - 4; v += 9) { put(I, f, (u + v) % 2 ? 'sofa' : 'plant', u, v, Math.PI / 2, floorY); }
     lightsGrid(6);
@@ -444,9 +589,26 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
     for (let u = iu0 + 3; u < iu1 - 2; u += 3.2) for (let v = iv0 + 5; v < iv1 - 2; v += 3.4) if (inRing(u, v, 1.3)) put(I, f, 'shelf', u, v, 0, floorY);
     put(I, f, 'counter', cu, iv1 - 2.2, Math.PI, floorY);
     lightsGrid(5);
-  } else if (spec.use === 'games') {
-    for (let u = iu0 + 4; u < iu1 - 3; u += 6) for (let v = iv0 + 4; v < iv1 - 3; v += 5) if (inRing(u, v, 1.4)) put(I, f, (u + v) % 2 ? 'sofa' : 'table', u, v, 0, floorY);
-    lightsGrid(5);
+  } else if (spec.use === 'badminton') {
+    // Indoor badminton: 13.4 x 6.1 m courts with 2 m run-off, nets across the middle.
+    const c = I.core;
+    let courts = 0;
+    for (let u = iu0 + 2 + 6.7; u + 6.7 < iu1 - 2 && courts < 8; u += 13.4 + 4) for (let v = iv0 + 2 + 3.05; v + 3.05 < iv1 - 2 && courts < 8; v += 6.1 + 3) {
+      const pts = [f.w(u - 6.7, v - 3.05), f.w(u + 6.7, v - 3.05), f.w(u + 6.7, v + 3.05), f.w(u - 6.7, v + 3.05)];
+      if (!pts.every(p => inside(p, I.ring ?? ring) && polyDist(p, I.ring ?? ring) > 0.8)) continue;
+      if (c && u - 8.7 < c.u1 && u + 8.7 > c.u0 && v - 5 < c.v1 && v + 5 > c.v0) continue;
+      I.floors.push({ pts, y: r2(floorY + 0.01), kind: 'court' });
+      put(I, f, 'net', u, v, Math.PI / 2, floorY);
+      courts++;
+    }
+    lightsGrid(4);
+  } else if (spec.use === 'study') {
+    // Upper galleries of the foyer: reading tables along the outer windows.
+    for (let u = iu0 + 2; u < iu1 - 2; u += 3.4) for (let v = iv0 + 2; v < iv1 - 2; v += 3.4) {
+      if (!inRing(u, v, 2)) continue;
+      if (put(I, f, 'rtable', u, v, 0, floorY) && hash(u * 9 + v * 4) % 100 < 30) { const [x, z] = f.w(u, v + 0.75); I.spots.push({ x, z, y: floorY, f: r2(f.rot(Math.PI)), k: 'sit' }); }
+    }
+    lightsGrid(4);
   }
 }
 const xz = ([x, z]) => ({ x, z });
@@ -542,7 +704,7 @@ export function makeProps(c, world, heightAt, campusPts) {
   const fences = c.fences?.length ? c.fences : [{ pts: campusPts }];
   for (const fence of fences) {
     const pts = fence.pts, gaps = [...gateMid, ...(fence.gaps ?? [])];
-    const cutRoads = !c.fences?.length;
+    const cutRoads = fence.roads !== false;
     for (let i = 0; i < pts.length; i++) {
       const j = (i + 1) % pts.length;
       if (j === 0 && fence.closed === false) break;
