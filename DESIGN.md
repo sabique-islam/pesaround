@@ -54,10 +54,10 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
 
 ## What the player does
 
-- Walk, run or jump as a student with a lanyard and ID card. You can choose skin, hair, shirt and pants colours, and whether they carry a backpack.
+- Walk, run or jump as a student with a lanyard and ID card. You can choose gender, build, hoodie or shirt, straight, cargo or baggy pants, a backpack, side bag or purse, hair, beard and glasses, plus skin, hair and clothes colours.
 - The camera swings back behind you as you walk forward; dragging to look takes over until you let go.
 - Go inside. The main block's ground floor has classrooms with desk-benches, blackboards and ceiling fans, labs with PCs, staff rooms, corridors with notice boards, the library (shelves and reading tables) and the curved main lobby. Pixel Park has the food court, and the MRD block has the auditorium.
-- Ride and drive anything parked (E): KTM Duke 250, Royal Enfield Guerrilla 450, scooters, bicycles, hatchbacks, sedans, SUVs and the college buses. Two-wheelers lean into corners, and riders wear a helmet.
+- Ride and drive anything parked (E): bicycles, scooters, a Hunter 350, Duke 250, Guerrilla 450 and MT-15, an Aprilia RS 457, a Ducati Panigale V4 and a BMW S 1000 RR, plus hatchbacks, sedans, SUVs, a stock car, a formula car and the college buses. Top speeds follow the road figures for each machine. Two-wheelers lean into corners, and a hard crash throws the rider. Riders wear a helmet.
 - Students walk between buildings along the campus paths, chat in groups at the plaza, canteen and bus bay, and sit in classrooms, the library, the food court, the auditorium and on the theatre steps.
 - Place banners appear when you enter a landmark. The minimap turns with the camera, and pressing M opens a full map where clicking a spot moves you there.
 - **Signature mechanic: not chosen yet.** It should come from PES EC culture, for example a fest, a ritual route or a campus joke.
