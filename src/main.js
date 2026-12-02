@@ -1,4 +1,3 @@
-import { inject } from '@vercel/analytics';
 import * as THREE from 'three';
 import { makeHeight, terrainGeometry, outerGround } from './world/terrain.js';
 import { paintGround, noiseTexture } from './world/ground.js';
@@ -19,9 +18,7 @@ import { PAL } from './palette.js';
 import { readMachine } from './machine.js';
 import { loadPack } from './pack.js';
 
-// Vercel serves /_vercel/insights. Local preview and the boot check do not, so skip them.
 const host = location.hostname;
-if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1' && host !== '[::1]') inject();
 
 const params = new URLSearchParams(location.search);
 const store = {
