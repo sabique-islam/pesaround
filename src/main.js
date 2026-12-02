@@ -16,6 +16,7 @@ import { Spectator } from './spectator.js';
 import { createUI } from './ui.js';
 import { PAL } from './palette.js';
 import { readMachine } from './machine.js';
+import { loadPack } from './pack.js';
 
 // Vercel serves /_vercel/insights. Local preview and the boot check do not, so skip them.
 const host = location.hostname;
@@ -76,10 +77,9 @@ function applyQuality() {
 addEventListener('resize', applyQuality);
 
 // ---------- load ----------
-async function fetchWorld() {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/world.json`);
-  if (!res.ok) throw new Error(`world data ${res.status}`);
-  return res.json();
+function fetchWorld() {
+  const fresh = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || params.has('step') || params.has('shot');
+  return loadPack(`${import.meta.env.BASE_URL}data/world.json`, { fresh });
 }
 const tick = () => new Promise(r => requestAnimationFrame(() => r()));
 
