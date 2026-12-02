@@ -386,8 +386,10 @@ export function makeProps(c, world, heightAt, campusPts) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], seg = Math.hypot(bx - ax, bz - az);
       while (acc < seg) {
         const t = acc / seg, x = ax + (bx - ax) * t, z = az + (bz - az) * t, nx = (bz - az) / seg, nz = -(bx - ax) / seg;
-        const px = x + nx * side * (r.w / 2 + L.offset), pz = z + nz * side * (r.w / 2 + L.offset);
-        if (inside([px, pz], campusPts) && !world.buildings.some(b => inside([px, pz], b.pts))) {
+        let px = x + nx * side * (r.w / 2 + L.offset), pz = z + nz * side * (r.w / 2 + L.offset);
+        const clear = pushOffRoad(px, pz, world.roads, 0.6);
+        if (clear) { px = clear[0]; pz = clear[1]; }
+        if (inside([px, pz], campusPts) && !world.buildings.some(b => inside([px, pz], b.pts)) && !roadOverlap(px, pz, world.roads, 0.2)) {
           const y = heightAt(px, pz);
           P.lamps.push([r2(px), r2(y), r2(pz), r2(Math.atan2(-nx * side, -nz * side))]);
           P.trunks.push([r2(px), r2(pz), 0.15]);
@@ -397,8 +399,12 @@ export function makeProps(c, world, heightAt, campusPts) {
       acc -= seg;
     }
   }
-  // Benches.
-  for (const [x, z, rot] of c.benches ?? []) { P.prims.push(['bench', r2(x), r2(heightAt(x, z)), r2(z), r2(rot)]); }
+  // Benches. Nudge any that were authored on the asphalt onto the verge.
+  for (const [x, z, rot] of c.benches ?? []) {
+    const p = pushOffRoad(x, z, world.roads, 0.5) ?? [x, z];
+    if (roadOverlap(p[0], p[1], world.roads, 0)) continue;
+    P.prims.push(['bench', r2(p[0]), r2(heightAt(p[0], p[1])), r2(p[1]), r2(rot)]);
+  }
   // Signs (texture drawn client-side).
   for (const s of c.signs ?? []) P.signs.push({ ...s, ground: r2(heightAt(s.x, s.z)) });
   // Compound wall along the campus boundary, broken at the gates.
