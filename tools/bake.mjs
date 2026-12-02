@@ -292,6 +292,18 @@ const sunkenPoly = campus.sunken ? ellipsePoly(campus.sunken.c, campus.sunken.rx
 const blockedAt = (x, z) => (sunkenPoly && inside([x, z], sunkenPoly)) || buildings.some(b => inside([x, z], b.pts) && b.base + b.h > heightAt(x, z) + 1) || trees.some(t => Math.hypot(t[0] - x, t[1] - z) < 0.9 && t[3] !== 9 ? false : false);
 const vehicles = makeVehicles(campus, blockedAt);
 const nav = makeNav({ roads }, interior, campusPts);
+// A path that crosses a compound wall is not a way through. Drop those edges so students route through the gates.
+{
+  const tall = [...features.walls, ...props.walls].filter(w => w[4] - w[5] > 1.2);
+  const cuts = (a, b, c, d) => {
+    const r0 = b[0] - a[0], r1 = b[1] - a[1], s0 = d[0] - c[0], s1 = d[1] - c[1];
+    const den = r0 * s1 - r1 * s0; if (Math.abs(den) < 1e-9) return false;
+    const t = ((c[0] - a[0]) * s1 - (c[1] - a[1]) * s0) / den;
+    const u = ((c[0] - a[0]) * r1 - (c[1] - a[1]) * r0) / den;
+    return t > 0.04 && t < 0.96 && u > 0.04 && u < 0.96;
+  };
+  nav.edges = nav.edges.filter(([i, j]) => !tall.some(w => cuts(nav.nodes[i], nav.nodes[j], [w[0], w[1]], [w[2], w[3]])));
+}
 const spots = makeSpots(campus, interior, heightAt, pads.core);
 
 // ---------- places ----------
