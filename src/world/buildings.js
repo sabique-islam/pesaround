@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PAL } from '../palette.js';
 import { slabPts, boxPts } from '../physics/collide.js';
+import { loadAround } from './stream.js';
 
 // Facade styles (aFac.z). Windows, floor lines and plinths are drawn by one shared shader from these attributes.
 export const STYLE = { plain: 0, beige: 0, pes: 1, pesLight: 1, ribbon: 2, shed: 3, kiosk: 4, glass: 5, pesGrid: 6, inner: 7, floor: 8 };
@@ -242,21 +243,29 @@ if (st > -0.5) {
 }
 const hex3 = h => { const c = new THREE.Color(h); return `${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}`; };
 
-/** Merge buildings into ~250 m chunks so each chunk is one draw call and frustum-culls on its own. */
+/** Buildings stay in ~250 m chunks. Only chunks near the player are meshed; the rest mount as they approach.
+ *  Collision for a chunk is registered at the same time as its mesh, into `phys` until the collision world exists. */
 export function buildBuildings(world, material, phys) {
-  const chunks = new Map();
+  const pending = new Map();
   for (const b of world.buildings) {
     const cx = b.pts.reduce((s, p) => s + p[0], 0) / b.pts.length, cz = b.pts.reduce((s, p) => s + p[1], 0) / b.pts.length;
     const k = `${Math.floor(cx / 250)},${Math.floor(cz / 250)}`;
-    if (!chunks.has(k)) chunks.set(k, new Batch());
-    addBuilding(chunks.get(k), b, phys);
+    if (!pending.has(k)) pending.set(k, []);
+    pending.get(k).push(b);
   }
   const group = new THREE.Group(); group.name = 'buildings';
-  for (const batch of chunks.values()) {
+  let linked = null, onMesh = () => {};
+  const sink = { push(item) { if (linked) linked.addSolid(item[0], item[1], item[2]); else phys?.push(item); } };
+  group.userData.loadAround = (x, z, radius, budget = 1) => loadAround(pending, 250, x, z, radius, budget, (_key, list) => {
+    const batch = new Batch();
+    for (const b of list) addBuilding(batch, b, sink);
+    if (!batch.p.length) return;
     const mesh = new THREE.Mesh(batch.geometry(), material);
     mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-  }
+    group.add(mesh); onMesh(mesh);
+  });
+  group.userData.use = s => { linked = s; };
+  group.userData.arm = fn => { onMesh = fn; };
   return group;
 }
 

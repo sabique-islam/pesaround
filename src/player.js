@@ -93,6 +93,7 @@ export class Player {
   heightAt(x, z) { return this.spatial.groundAt(x, z, this.pos.y + BODY.step); }
   /** Put the student on the ground at (x, z). y: search from this height down (default: street level). */
   place(x, z, yaw = this.yaw, y) {
+    this.beforePlace?.(x, z);
     const g = this.spatial.groundAt(x, z, y ?? this.spatial.heightAt(x, z) + 1.2);
     this.pos.set(x, g, z); this.vel.set(0, 0, 0); this.grounded = true; this.visY = g; this.stun = 0;
     this.yaw = yaw; this.facing = yaw + Math.PI; // the camera sits behind the student

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Batch, STYLE } from './buildings.js';
 import { slabPts, boxPts } from '../physics/collide.js';
+import { loadAround } from './stream.js';
 
 // Interior rendering: walls (inner skin with daylight windows, partitions), tiled floors, ceilings, instanced
 // furniture, tube lights and ceiling fans that actually turn.
@@ -31,83 +32,108 @@ function tileCap(batch, pts, y, color, up, tiled) {
   }
 }
 
-export function buildInteriors(world, facade, phys) {
-  const I = world.interior; if (!I) return new THREE.Group();
-  const group = new THREE.Group(); group.name = 'interiors';
-  const batch = new Batch();
-  // Walls.
-  for (const w of I.walls) {
-    if (w.t === 0 || w.skin) {
-      // Inner skin faces into the room; same slit rhythm as outside so windows line up.
-      const [a, b] = [w.a, w.b], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) continue;
-      const nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
-      const style = w.lintel || !/pes/.test(w.skin ?? '') ? STYLE.kiosk : STYLE.inner;
-      const f = (u, y) => [w.u0 + u, y - (w.lintel ? w.y0 - 2.6 : w.y0), style, 9];
-      batch.quad([b[0], w.y0, b[1]], [b[0], w.y1, b[1]], [a[0], w.y1, a[1]], [a[0], w.y0, a[1]], [nx, 0, nz], c3(WALL_COLORS[2]), [f(L, w.y0), f(L, w.y1), f(0, w.y1), f(0, w.y0)], 999);
-    } else { boxQuads(batch, w.a, w.b, w.y0, w.y1, w.t, c3(WALL_COLORS[w.col] ?? WALL_COLORS[0]), STYLE.kiosk, w.y0); phys?.push([slabPts(w.a, w.b, w.t), w.y0, w.y1]); }
-  }
-  // Floors, raised edges (stage, auditorium tiers, steps) and ceilings.
-  const FLOOR = { tile: '#cbc3b3', carpet: '#7c3036', step: '#cfc6b6', stage: '#7a5a3e' };
-  for (const fl of I.floors) {
-    // Floors are solid slabs; steps, stages and seating tiers are solid down to below the ground (their risers).
-    phys?.push([fl.pts, fl.y - (fl.kind === 'tile' || fl.kind === 'carpet' && !fl.edge ? 0.6 : 2.0), fl.y + (fl.kind === 'tile' ? 0.005 : 0)]);
-    const col = c3(FLOOR[fl.kind] ?? FLOOR.tile);
-    tileCap(batch, fl.pts, fl.y + 0.005, col, true, fl.kind === 'tile');
-    if (fl.ceil) tileCap(batch, fl.pts, fl.ceil, c3('#f3f0ea'), false, false);
-    if (fl.kind === 'step' || fl.edge) {
-      // Risers around the edge, down to just below the ground.
-      for (let i = 0; i < fl.pts.length; i++) {
-        const a = fl.pts[i], b = fl.pts[(i + 1) % fl.pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) continue;
-        let nx = (b[1] - a[1]) / L, nz = -(a[0] - b[0]) / L; nz = -(b[0] - a[0]) / L;
-        const y0 = fl.y - 1.2;
-        batch.quad([a[0], y0, a[1]], [a[0], fl.y, a[1]], [b[0], fl.y, b[1]], [b[0], y0, b[1]], [nx, 0, nz], col.clone().multiplyScalar(0.86));
-        batch.quad([b[0], y0, b[1]], [b[0], fl.y, b[1]], [a[0], fl.y, a[1]], [a[0], y0, a[1]], [-nx, 0, -nz], col.clone().multiplyScalar(0.86));
-      }
-    }
-  }
-  const mesh = new THREE.Mesh(batch.geometry(), facade);
-  mesh.receiveShadow = true; mesh.castShadow = true; mesh.name = 'interior-shell';
-  group.add(mesh);
+const CELL = 250;
+const cellKey = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 
-  // Furniture, instanced per type.
-  const byType = {};
-  for (const r of I.furn) (byType[r[0]] ??= []).push(r);
+export function buildInteriors(world, facade, phys) {
+  const I = world.interior;
+  const group = new THREE.Group(); group.name = 'interiors';
+  if (!I) { group.userData.loadAround = () => 0; group.userData.update = () => {}; return group; }
+  const pending = new Map();
+  const bucket = (x, z) => { const k = cellKey(x, z); if (!pending.has(k)) pending.set(k, { walls: [], floors: [], furn: [], lights: [], fans: [] }); return pending.get(k); };
+  for (const w of I.walls) bucket((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2).walls.push(w);
+  for (const fl of I.floors) {
+    let x = 0, z = 0; for (const p of fl.pts) { x += p[0]; z += p[1]; } const n = fl.pts.length || 1;
+    bucket(x / n, z / n).floors.push(fl);
+  }
+  for (const r of I.furn) bucket(r[1], r[2]).furn.push(r);
+  for (const L of I.lights) bucket(L[0], L[1]).lights.push(L);
+  for (const f of I.fans) bucket(f[0], f[1]).fans.push(f);
+
+  const FLOOR = { tile: '#cbc3b3', carpet: '#7c3036', step: '#cfc6b6', stage: '#7a5a3e' };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
   const mat = indoorLit(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.42);
-  for (const [type, list] of Object.entries(byType)) {
-    const geo = FURN[type]?.(); if (!geo) continue;
-    geo.computeBoundingBox(); const bb = geo.boundingBox;
-    const im = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach(([, x, z, rot, y, extra], i) => {
-      e.set(0, rot, 0); q.setFromEuler(e);
-      s.set(1, 1, 1); if (type === 'screen' && extra?.w) s.set(extra.w / 8, 1, 1);
-      im.setMatrixAt(i, m4.compose(p.set(x, y, z), q, s));
-      // Collision: the piece's own bounding box, placed exactly like the instance.
-      if (phys && !NO_COLLIDE.has(type)) {
-        const cx = (bb.min.x + bb.max.x) / 2 * s.x, cz = (bb.min.z + bb.max.z) / 2, c = Math.cos(rot), sn = Math.sin(rot);
-        phys.push([boxPts(x + cx * c + cz * sn, z - cx * sn + cz * c, (bb.max.x - bb.min.x) * s.x, bb.max.z - bb.min.z, rot), y + bb.min.y, y + bb.max.y]);
+  const tubeGeo = new THREE.BoxGeometry(1.2, 0.05, 0.09), tubeMat = new THREE.MeshBasicMaterial({ color: '#fbfbf6' });
+  const fanGeo = fanGeometry();
+  const furnGeo = new Map();
+  const fanSets = [];
+  let linked = null, onMesh = () => {}, angle = 0;
+  const solid = (shape, y0, y1) => { if (linked) linked.addSolid(shape, y0, y1); else phys?.push([shape, y0, y1]); };
+
+  group.userData.loadAround = (x, z, radius, budget = 1) => loadAround(pending, CELL, x, z, radius, budget, (_key, cell) => {
+    const batch = new Batch();
+    for (const w of cell.walls) {
+      if (w.t === 0 || w.skin) {
+        const [a, b] = [w.a, w.b], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) continue;
+        const nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+        const style = w.lintel || !/pes/.test(w.skin ?? '') ? STYLE.kiosk : STYLE.inner;
+        const f = (u, y) => [w.u0 + u, y - (w.lintel ? w.y0 - 2.6 : w.y0), style, 9];
+        batch.quad([b[0], w.y0, b[1]], [b[0], w.y1, b[1]], [a[0], w.y1, a[1]], [a[0], w.y0, a[1]], [nx, 0, nz], c3(WALL_COLORS[2]), [f(L, w.y0), f(L, w.y1), f(0, w.y1), f(0, w.y0)], 999);
+      } else { boxQuads(batch, w.a, w.b, w.y0, w.y1, w.t, c3(WALL_COLORS[w.col] ?? WALL_COLORS[0]), STYLE.kiosk, w.y0); solid(slabPts(w.a, w.b, w.t), w.y0, w.y1); }
+    }
+    for (const fl of cell.floors) {
+      solid(fl.pts, fl.y - (fl.kind === 'tile' || fl.kind === 'carpet' && !fl.edge ? 0.6 : 2.0), fl.y + (fl.kind === 'tile' ? 0.005 : 0));
+      const col = c3(FLOOR[fl.kind] ?? FLOOR.tile);
+      tileCap(batch, fl.pts, fl.y + 0.005, col, true, fl.kind === 'tile');
+      if (fl.ceil) tileCap(batch, fl.pts, fl.ceil, c3('#f3f0ea'), false, false);
+      if (fl.kind === 'step' || fl.edge) {
+        for (let i = 0; i < fl.pts.length; i++) {
+          const a = fl.pts[i], b = fl.pts[(i + 1) % fl.pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) continue;
+          const nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L, y0 = fl.y - 1.2;
+          batch.quad([a[0], y0, a[1]], [a[0], fl.y, a[1]], [b[0], fl.y, b[1]], [b[0], y0, b[1]], [nx, 0, nz], col.clone().multiplyScalar(0.86));
+          batch.quad([b[0], y0, b[1]], [b[0], fl.y, b[1]], [a[0], fl.y, a[1]], [a[0], y0, a[1]], [-nx, 0, -nz], col.clone().multiplyScalar(0.86));
+        }
       }
-    });
-    im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere(); im.name = `furn:${type}`;
-    group.add(im);
-  }
-  // Tube lights: always on indoors.
-  const tube = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 0.05, 0.09), new THREE.MeshBasicMaterial({ color: '#fbfbf6' }), I.lights.length);
-  I.lights.forEach(([x, z, y, rot], i) => { e.set(0, rot, 0); q.setFromEuler(e); tube.setMatrixAt(i, m4.compose(p.set(x, y, z), q, s.set(1, 1, 1))); });
-  tube.computeBoundingSphere(); group.add(tube);
-  // Ceiling fans (turned every frame when the camera is near).
-  const fanGeo = fanGeometry(), fan = new THREE.InstancedMesh(fanGeo, mat, I.fans.length);
-  group.userData.fans = { mesh: fan, list: I.fans, angle: 0 };
-  I.fans.forEach(([x, z, y], i) => fan.setMatrixAt(i, m4.compose(p.set(x, y, z), q.identity(), s.set(1, 1, 1))));
-  fan.computeBoundingSphere(); group.add(fan);
+    }
+    if (batch.p.length) {
+      const mesh = new THREE.Mesh(batch.geometry(), facade);
+      mesh.receiveShadow = true; mesh.castShadow = true; mesh.name = 'interior-shell';
+      group.add(mesh); onMesh(mesh);
+    }
+    const byType = {};
+    for (const r of cell.furn) (byType[r[0]] ??= []).push(r);
+    for (const [type, list] of Object.entries(byType)) {
+      let geo = furnGeo.get(type);
+      if (geo === undefined) { geo = FURN[type]?.() ?? null; if (geo) geo.computeBoundingBox(); furnGeo.set(type, geo); }
+      if (!geo) continue;
+      const bb = geo.boundingBox;
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach(([, x0, z0, rot, y, extra], i) => {
+        e.set(0, rot, 0); q.setFromEuler(e);
+        s.set(1, 1, 1); if (type === 'screen' && extra?.w) s.set(extra.w / 8, 1, 1);
+        im.setMatrixAt(i, m4.compose(p.set(x0, y, z0), q, s));
+        if (!NO_COLLIDE.has(type)) {
+          const cx = (bb.min.x + bb.max.x) / 2 * s.x, cz = (bb.min.z + bb.max.z) / 2, cs = Math.cos(rot), sn = Math.sin(rot);
+          solid(boxPts(x0 + cx * cs + cz * sn, z0 - cx * sn + cz * cs, (bb.max.x - bb.min.x) * s.x, bb.max.z - bb.min.z, rot), y + bb.min.y, y + bb.max.y);
+        }
+      });
+      im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere(); im.name = `furn:${type}`;
+      group.add(im); onMesh(im);
+    }
+    if (cell.lights.length) {
+      const tube = new THREE.InstancedMesh(tubeGeo, tubeMat, cell.lights.length);
+      cell.lights.forEach(([x0, z0, y, rot], i) => { e.set(0, rot, 0); q.setFromEuler(e); tube.setMatrixAt(i, m4.compose(p.set(x0, y, z0), q, s.set(1, 1, 1))); });
+      tube.computeBoundingSphere(); group.add(tube);
+    }
+    if (cell.fans.length) {
+      const fan = new THREE.InstancedMesh(fanGeo, mat, cell.fans.length);
+      cell.fans.forEach(([x0, z0, y], i) => fan.setMatrixAt(i, m4.compose(p.set(x0, y, z0), q.identity(), s.set(1, 1, 1))));
+      fan.computeBoundingSphere(); group.add(fan);
+      fanSets.push({ mesh: fan, list: cell.fans });
+    }
+  });
+  group.userData.use = s => { linked = s; };
+  group.userData.arm = fn => { onMesh = fn; };
   group.userData.update = (dt, cam) => {
-    const F = group.userData.fans; F.angle += dt * 9;
-    let n = 0;
-    F.list.forEach(([x, z, y], i) => {
-      if (Math.abs(x - cam.x) > 45 || Math.abs(z - cam.z) > 45) return;
-      e.set(0, F.angle + i, 0); q.setFromEuler(e); F.mesh.setMatrixAt(i, m4.compose(p.set(x, y, z), q, s.set(1, 1, 1))); n++;
-    });
-    if (n) F.mesh.instanceMatrix.needsUpdate = true;
+    angle += dt * 9;
+    for (const F of fanSets) {
+      let n = 0;
+      F.list.forEach(([x0, z0, y], i) => {
+        if (Math.abs(x0 - cam.x) > 45 || Math.abs(z0 - cam.z) > 45) return;
+        e.set(0, angle + i, 0); q.setFromEuler(e); F.mesh.setMatrixAt(i, m4.compose(p.set(x0, y, z0), q, s.set(1, 1, 1))); n++;
+      });
+      if (n) F.mesh.instanceMatrix.needsUpdate = true;
+    }
   };
   return group;
 }

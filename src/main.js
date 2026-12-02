@@ -109,9 +109,10 @@ async function boot() {
   await tick();
 
   // Every builder registers the exact prisms it draws into `phys`; the collision world is built from that list.
+  // Buildings, interiors and trees are chunked and only the chunks near the player are built before play.
   const phys = [];
   const facade = facadeMaterial(noise);
-  scene.add(buildBuildings(world, facade, phys));
+  const buildings = buildBuildings(world, facade, phys); scene.add(buildings);
   const facadeIn = facadeMaterial(noise, 0.5);
   const interiors = buildInteriors(world, facadeIn, phys); scene.add(interiors);
   scene.add(buildCanopies(world, new THREE.MeshLambertMaterial({ vertexColors: true }), phys));
@@ -122,7 +123,20 @@ async function boot() {
   scene.add(buildDecks(world, heightAt, phys));
   await tick();
   const trees = buildTrees(world, heightAt, phys); scene.add(trees);
+  const scripted = params.has('step') || params.has('shot');
+  // The boot check and screenshots need the whole campus. A player gets the disk around spawn
+  // (it covers the title flyby); everything past that appears as the camera gets close.
+  const bootRadius = scripted ? 1e9 : 420;
+  const [sx, sz] = [world.spawn.x, world.spawn.z];
+  for (;;) {
+    const n = buildings.userData.loadAround(sx, sz, bootRadius, 1)
+      + interiors.userData.loadAround(sx, sz, bootRadius, 1)
+      + trees.userData.loadAround(sx, sz, bootRadius, scripted ? 4 : 1);
+    if (!n) break;
+    await tick();
+  }
   const spatial = new Spatial(world, heightAt, phys);
+  buildings.userData.use(spatial); interiors.userData.use(spatial); trees.userData.use(spatial);
   await tick();
   const garage = new Garage(scene, world, spatial);
   const crowd = settings.npcs ? new Crowd(scene, world, spatial) : null;
@@ -134,13 +148,24 @@ async function boot() {
   // three.js shares one shadow depth material between all casters and re-resolves its shader whenever consecutive
   // casters differ in instancing or instance colours; each kind gets its own so none ever switches.
   const depth = [0, 1].map(() => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
-  scene.traverse(o => { if (o.isInstancedMesh && o.castShadow) o.customDepthMaterial = depth[o.instanceColor ? 1 : 0]; });
+  const shade = o => { if (o.isInstancedMesh && o.castShadow) o.customDepthMaterial = depth[o.instanceColor ? 1 : 0]; };
+  scene.traverse(shade);
+  buildings.userData.arm(shade); interiors.userData.arm(shade); trees.userData.arm(shade);
+  // A teleport (map click, drop, debug) builds the neighbourhood before the student is put down, so they don't fall through it.
+  const warm = (x, z) => {
+    const r = scripted ? 1e9 : machine.near;
+    for (let i = 0; i < 80; i++) {
+      const n = buildings.userData.loadAround(x, z, r, 4) + interiors.userData.loadAround(x, z, r, 4) + trees.userData.loadAround(x, z, r, 4);
+      if (!n) break;
+    }
+  };
 
   const look = Object.assign({}, DEFAULT_LOOK, store.get('look', {}));
   const player = new Player({ scene, camera, spatial, look, dom: canvas });
   player.garage = garage; player.crowd = crowd;
   player.sens = settings.sens; player.invertY = settings.invertY;
   player.place(world.spawn.x, world.spawn.z, world.spawn.yaw ?? 0);
+  player.beforePlace = warm;
   player.bindStick(document.getElementById('stick'));
   const spectator = new Spectator(camera, canvas); spectator.sens = settings.sens;
   spectator.stick = player.stick; // the same on-screen stick flies the spectator camera
@@ -170,6 +195,7 @@ async function boot() {
   /** Spectator -> student: put the student on the highest free floor under the camera (nearest free spot if that
    *  is inside something), facing where the camera looks. */
   function drop() {
+    warm(spectator.pos.x, spectator.pos.z);
     const { x, y, z } = spectator.pos;
     if (player.vehicle) player.dismount();
     let best = null;
@@ -247,7 +273,23 @@ async function boot() {
     bench(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) { frame(1 / 60, true); renderer.getContext().finish(); } return { msPerFrame: +((performance.now() - t0) / n).toFixed(2), ...api.stats() }; },
   };
 
+  function pull() {
+    const x = mode === 'play' ? player.pos.x : camera.position.x;
+    const z = mode === 'play' ? player.pos.z : camera.position.z;
+    const r = machine.near, b = machine.perFrame;
+    buildings.userData.loadAround(x, z, r, b);
+    interiors.userData.loadAround(x, z, r, b);
+    trees.userData.loadAround(x, z, r, b);
+    if (mode === 'title' && world.flyby?.length) {
+      const i = Math.floor(flyT / 14) % world.flyby.length;
+      const t = world.flyby[(i + 1) % world.flyby.length].target;
+      buildings.userData.loadAround(t[0], t[1], r, 1);
+      interiors.userData.loadAround(t[0], t[1], r, 1);
+      trees.userData.loadAround(t[0], t[1], r, 1);
+    }
+  }
   function frame(dt, forced = false) {
+    pull();
     if (settings.clock === 'real') hour = localHour();
     if (mode === 'title') flyby(dt);
     else if (mode === 'spectate') { player.update(dt); spectator.update(dt); focus.set(camera.position.x, heightAt(camera.position.x, camera.position.z), camera.position.z); }
