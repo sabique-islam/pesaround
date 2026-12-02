@@ -258,7 +258,7 @@ async function boot() {
   function interact() {
     if (mode !== 'play') return;
     if (player.vehicle) { if (player.creative || Math.abs(player.vehicle.v) < 3) player.dismount(); return; }
-    if (lifts.interact(player, player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))) return;
+    if (lifts.interact(player.pos, player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))) return;
     if (nearHit) { const v = garage.take(nearHit); player.mount(v); nearHit = null; }
   }
   addEventListener('keydown', e => { if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) interact(); });
