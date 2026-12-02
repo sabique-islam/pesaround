@@ -1,6 +1,6 @@
 /**
- * Procedural campus sound. No samples ship with the game: a slow drone, footsteps, a quiet engine,
- * nearby chatter and impact thuds are all synthesised. The context starts on the first gesture (autoplay).
+ * Procedural campus sound. No samples ship with the game: footsteps, a quiet engine,
+ * nearby chatter and impact thuds. The context starts on the first gesture (autoplay).
  */
 export function createSound() {
   let ctx = null, master = null, chatter = null, pan = null, engine = null, engineF = null, engineG = null;
@@ -47,17 +47,6 @@ export function createSound() {
       ctx = new AC();
       master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
       noise = noiseBuffer();
-
-      const bed = ctx.createGain(); bed.gain.value = 0.22; bed.connect(master);
-      for (const [freq, amp] of [[98, 0.09], [146.83, 0.05], [220, 0.028]]) {
-        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
-        const g = ctx.createGain(); g.gain.value = amp;
-        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
-        o.connect(lp); lp.connect(g); g.connect(bed); o.start();
-      }
-      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.045;
-      const lfoG = ctx.createGain(); lfoG.gain.value = 0.04;
-      lfo.connect(lfoG); lfoG.connect(bed.gain); lfo.start();
 
       chatter = ctx.createGain(); chatter.gain.value = 0;
       const cf = ctx.createBiquadFilter(); cf.type = 'lowpass'; cf.frequency.value = 2200;
