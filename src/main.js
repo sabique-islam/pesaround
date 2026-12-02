@@ -297,7 +297,7 @@ async function boot() {
 
   // ---------- debug / automation handles ----------
   const api = window.pes = {
-    ready: false, world, scene, camera, renderer, player, garage, crowd, spatial,
+    ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts,
     tp(x, z, yaw) { if (player.vehicle) player.dismount(); player.place(x, z, yaw ?? player.yaw); },
     cam(yaw, pitch, dist) { player.yaw = yaw; player.lastLook = player.time + 1e6; if (pitch != null) player.pitch = pitch; if (dist != null) { player.dist = dist; player.distNow = dist; } },
     time(h) { hour = h; settings.clock = 'fixed'; },
