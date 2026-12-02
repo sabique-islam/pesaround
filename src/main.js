@@ -34,9 +34,6 @@ if (params.has('t')) { settings.hour = parseFloat(params.get('t')); settings.clo
 /** The user's local time of day in hours (real-time clock). */
 const localHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
 
-const bar = document.getElementById('bar'), pct = document.getElementById('pct');
-const progress = f => { f = Math.max(0, Math.min(1, f)); bar.style.transform = `scaleX(${f})`; pct.textContent = String(Math.round(f * 100)); };
-
 // ---------- renderer ----------
 const canvas = document.getElementById('gl');
 // Logarithmic depth: no z-fighting anywhere from 10 cm to 5 km (roof parapets, floor tiles, far terraces).
@@ -74,18 +71,13 @@ addEventListener('resize', applyQuality);
 async function fetchWorld() {
   const res = await fetch(`${import.meta.env.BASE_URL}data/world.json`);
   if (!res.ok) throw new Error(`world data ${res.status}`);
-  const total = Number(res.headers.get('content-length')) || 0;
-  if (!res.body || !total) return res.json();
-  const reader = res.body.getReader(), chunks = []; let got = 0;
-  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; progress(0.6 * (got / total)); }
-  return JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
+  return res.json();
 }
 const tick = () => new Promise(r => requestAnimationFrame(() => r()));
 
 async function boot() {
-  progress(0.03);
   const world = await fetchWorld();
-  progress(0.62); await tick();
+  await tick();
   const heightAt = makeHeight(world.terrain);
   const noise = noiseTexture();
 
@@ -106,7 +98,7 @@ async function boot() {
   ground.receiveShadow = true; ground.name = 'ground'; scene.add(ground);
   const outer = new THREE.Mesh(outerGround(world.bounds, Math.min(...world.terrain.h)), new THREE.MeshLambertMaterial({ color: PAL.groundBase }));
   scene.add(outer);
-  progress(0.7); await tick();
+  await tick();
 
   // Every builder registers the exact prisms it draws into `phys`; the collision world is built from that list.
   const phys = [];
@@ -120,14 +112,14 @@ async function boot() {
   await Promise.race([document.fonts?.load("800 40px 'JetBrains Mono'"), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
   const props = buildProps(world, facade, heightAt, phys); scene.add(props);
   scene.add(buildDecks(world, heightAt, phys));
-  progress(0.8); await tick();
+  await tick();
   const trees = buildTrees(world, heightAt, phys); scene.add(trees);
   const spatial = new Spatial(world, heightAt, phys);
-  progress(0.86); await tick();
+  await tick();
   const garage = new Garage(scene, world, spatial);
   const crowd = settings.npcs ? new Crowd(scene, world, spatial) : null;
   garage.crowd = crowd;
-  progress(0.93); await tick();
+  await tick();
 
   sky = createSky(scene);
   applyQuality();
@@ -286,7 +278,6 @@ async function boot() {
     if (params.has('ride')) api.ride();
     if (params.has('spectate')) api.spectate();
   }
-  progress(1);
   frame(1 / 60, true);
   ui.ready();
   // Snapshot and step modes render only on demand (pes.frames), so a software-GL browser stays responsive.

@@ -40,9 +40,9 @@
 <body>
 <canvas id="gl"></canvas>
 
-<!-- Loader: pitch black, monochrome, nothing but progress. Plain HTML so it paints before any script runs. -->
-<div id="loader" class="loader">
-  <div class="ld"><div class="ld-bar"><i id="bar"></i></div><span id="pct">0</span></div>
+<!-- Loader paints before any script runs. The blob is a small element so its blur stays cheap. -->
+<div id="loader">
+  <div class="loader"></div>
   <p id="note" class="note" role="status"></p>
 </div>
 
@@ -87,7 +87,7 @@
 </div>
 
 <script>
-  // Loading feedback that works before the game module loads: errors are shown, never a stuck bar.
+  // Loading feedback that works before the game module loads. Errors show in the note; the blob just keeps moving.
   (() => {
     const note = document.getElementById('note');
     const up = () => !!window.pes?.ready;
