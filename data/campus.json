@@ -1,0 +1,150 @@
+{
+  "_about": "Hand-authored campus knowledge layered over OpenStreetMap by tools/bake.mjs. Local metres (+x east, +z south) from tools/config.mjs ORIGIN. Footprints traced from Esri World Imagery (tools/mosaic.mjs --grid); massing, terraces, plaza, pool, amphitheatre and parking read from Google Earth 3D and Google Maps (tools/earth-refs.mjs, tools/gsat.mjs). Names follow OSM and Google Maps listings.",
+
+  "grade": [
+    { "name": "core", "pts": [[-105, -155], [115, -155], [115, 68], [-105, 68]], "feather": 25 },
+    { "name": "north", "pts": [[60, -320], [320, -320], [320, -40], [60, -40]], "feather": 25 },
+    { "name": "cricket", "circle": [-20, 165, 88], "feather": 20 }
+  ],
+
+  "remove": [315319359, 520321682, 345017070, 345017071, 345017150, 345015227, 345016906, 1456460837],
+
+  "osm": {
+    "1349913932": { "name": "MRD Block", "levels": 3, "style": "beige", "solar": true, "campus": true, "pad": "north" },
+    "1267842328": { "name": "PES University Hospital", "levels": 8, "style": "pesLight", "campus": true, "pad": "north" },
+    "315319360": { "name": "Boys Hostel", "levels": 8, "style": "pes", "campus": true, "pad": "north" },
+    "1456460838": { "name": "Food Truck", "levels": 1, "style": "kiosk", "campus": true },
+    "520322075": { "name": "Security", "levels": 1, "style": "kiosk", "campus": true, "pad": "core" }
+  },
+
+  "buildings": [
+    { "id": "main-west", "name": "PES Main Block", "group": "main", "levels": 7, "style": "pesGrid", "solar": true, "pad": "core",
+      "pts": [[-81, -45], [-56, -45], [-56, 38], [-81, 38]], "terrace": { "side": "e", "step": 2.4, "keep": 2 } },
+    { "id": "main-north", "name": "PES Main Block", "group": "main", "levels": 7, "style": "pesGrid", "solar": true, "pad": "core",
+      "pts": [[-56, -45], [-1, -45], [-1, -23], [-56, -23]], "terrace": { "side": "s", "step": 2.4, "keep": 2 } },
+    { "id": "main-mid", "name": "PES Main Block", "group": "main", "levels": 5, "style": "pesGrid", "solar": true, "pad": "core",
+      "pts": [[-41, -23], [-22, -23], [-22, 12], [-41, 12]], "terrace": { "side": "ew", "step": 1.8, "keep": 2 } },
+    { "id": "main-south", "name": "PES Main Block", "group": "main", "levels": 7, "style": "pesGrid", "solar": true, "pad": "core",
+      "pts": [[-56, 12], [2, 12], [2, 38], [-56, 38]], "terrace": { "side": "n", "step": 2.6, "keep": 2 } },
+    { "id": "main-east", "name": "PES Main Block", "group": "main", "levels": 7, "style": "pes", "solar": true, "pad": "core",
+      "pts": [[2, 0], [30, 0], [30, 38], [2, 38]], "terrace": { "side": "nw", "step": 2.4, "keep": 3 } },
+    { "id": "main-arc", "name": "PES Main Block", "group": "main", "levels": 4, "style": "pes", "pad": "core",
+      "arc": { "c": [1, -3], "r0": 27, "r1": 37, "a0": -90, "a1": 5, "seg": 28 } },
+    { "id": "pixel-park", "name": "Pixel Park", "levels": 9, "style": "pes", "solar": true, "pad": "core",
+      "pts": [[8, -138], [57, -138], [57, -65], [8, -65]], "terrace": { "side": "e", "step": 3.2, "keep": 3 } },
+    { "id": "pixel-annex", "name": "Pixel Park", "levels": 2, "style": "pes", "pad": "core", "roof": "hip",
+      "pts": [[10, -152], [42, -152], [42, -138], [10, -138]] }
+  ],
+
+  "interiors": [
+    { "building": "main-north", "layout": "corridor", "axis": "x", "corridorAt": -34, "room": 9,
+      "uses": ["class", "class", "lab", "class", "staff", "class"],
+      "doors": [[-30, -45, 2.6], [-56, -34, 2.4], [-1, -34, 2.4], [-31, -23, 2.4], [-10, -23, 2.4]] },
+    { "building": "main-south", "layout": "corridor", "axis": "x", "corridorAt": 25, "room": 9.5,
+      "uses": ["class", "seminar", "class", "lab", "class", "office"],
+      "doors": [[-25, 38, 3.2], [-56, 25, 2.4], [2, 25, 2.4], [-31, 12, 2.4], [-10, 12, 2.4]] },
+    { "building": "main-mid", "layout": "corridor", "axis": "z", "corridorAt": -31.5, "room": 8.5,
+      "uses": ["lab", "lab", "class", "lab"],
+      "doors": [[-31.5, -23, 2.4], [-31.5, 12, 2.4], [-22, -5, 2.4], [-41, -5, 2.4]] },
+    { "building": "main-east", "layout": "corridor", "axis": "z", "corridorAt": 16, "room": 9,
+      "uses": ["lab", "staff", "class", "lab"],
+      "doors": [[30, 20, 2.6], [2, 25, 2.4], [16, 0, 2.4]] },
+    { "building": "main-west", "layout": "hall", "use": "library",
+      "doors": [[-81, 0, 2.8], [-56, -34, 2.4], [-56, 25, 2.4], [-56, -5, 2.4]] },
+    { "building": "main-arc", "layout": "hall", "use": "lobby",
+      "doors": [[27.2, -29.2, 4.2], [20.1, -22.1, 3.2], [1.2, -34, 2.4]] },
+    { "building": "pixel-park", "layout": "hall", "use": "foodcourt",
+      "doors": [[30, -65, 3.2], [8, -100, 2.4], [57, -80, 2.4]] },
+    { "building": "osm1349913932", "layout": "hall", "use": "auditorium",
+      "doors": [{ "dir": "s", "f": 0.5, "w": 3.6 }, { "dir": "w", "f": 0.5, "w": 2.4 }] }
+  ],
+
+  "amphitheatre": { "c": [-8, -6], "r0": 8, "r1": 15, "a0": 95, "a1": 265, "tiers": 6, "rise": 0.42 },
+  "stage": { "pts": [[2, -24], [19, -24], [19, -5], [2, -5]], "h": 0.9, "canopy": 6.8 },
+
+  "paving": [
+    { "kind": "plaza", "star": { "c": [40, -30], "r0": 7, "r1": 13, "n": 4, "rot": 45 } },
+    { "kind": "court", "pts": [[-56, -23], [-41, -23], [-41, 12], [-56, 12]] },
+    { "kind": "court", "pts": [[-22, -23], [2, -23], [2, 12], [-22, 12]] }
+  ],
+  "pool": { "pts": [[12, -53], [40, -53], [40, -45], [12, -45]] },
+  "sunken": { "c": [55, -45], "rx": 10, "rz": 6.5, "rot": 30, "tiers": 4, "drop": 0.35 },
+
+  "canopies": [
+    { "id": "parking-shed-w", "name": "Parking Lot", "pts": [[72, -60], [86, -60], [86, 66], [72, 66]], "h": 4.2, "ridge": "z", "color": "#c97a64" },
+    { "id": "parking-shed-e", "name": "Parking Lot", "pts": [[88, -60], [102, -60], [102, 66], [88, 66]], "h": 4.2, "ridge": "z", "color": "#c27060" },
+    { "id": "bus-shelter", "name": "Bus Bay", "pts": [[-14, -64], [6, -64], [6, -61], [-14, -61]], "h": 3, "ridge": "flat", "color": "#b9b3a8" }
+  ],
+
+  "palms": [
+    { "from": [-62, 53], "to": [38, 53], "every": 11 },
+    { "from": [56, -14], "to": [56, 52], "every": 9 },
+    { "from": [-87, -40], "to": [-87, 40], "every": 16 }
+  ],
+
+  "lights": { "every": 26, "offset": 1.2, "h": 8 },
+  "benches": [
+    [-50, 49, 0], [-30, 49, 0], [-10, 49, 0], [10, 49, 0], [30, 49, 0],
+    [31, -40, 0.785], [49, -20, -0.785], [24, -44, 0], [-20, -58.5, 3.14], [-6, -58.5, 3.14], [64, 76, 1.57], [64, 86, 1.57]
+  ],
+  "signs": [
+    { "text": "PES UNIVERSITY", "sub": "ELECTRONIC CITY CAMPUS", "x": -205, "z": 296, "rot": 0.6, "w": 7, "h": 2.2, "y": 1.2 },
+    { "text": "PES UNIVERSITY", "sub": "SCHOOL OF ENGINEERING", "x": 49, "z": -36, "rot": 2.36, "w": 6, "h": 1.4, "y": 0.6 },
+    { "text": "PIXEL PARK", "sub": "FOOD COURT · OFFICES", "x": 32, "z": -61.5, "rot": 3.14, "w": 5, "h": 1.2, "y": 0.6 },
+    { "text": "MRD BLOCK", "sub": "AUDITORIUM", "x": 175, "z": -203, "rot": 2.84, "w": 5, "h": 1.2, "y": 0.6 }
+  ],
+  "gates": [{ "a": [-226, 300], "b": [-216, 313], "booth": [-208, 302] }],
+  "floodlights": [[-20, 80], [-20, 250], [-105, 165], [65, 165]],
+  "sightscreens": [{ "c": [-37, 106], "rot": 0.3 }, { "c": [-3, 224], "rot": 0.3 }],
+  "hoops": [{ "c": [66, -161], "rot": -1.42, "len": 26 }],
+
+  "parking": [
+    { "kind": "bike", "row": [[74, -57], [74, 63]], "every": 0.95, "face": 1.57, "fill": 0.55 },
+    { "kind": "bike", "row": [[84, -57], [84, 63]], "every": 0.95, "face": -1.57, "fill": 0.5 },
+    { "kind": "bike", "row": [[90, -57], [90, 63]], "every": 0.95, "face": 1.57, "fill": 0.5 },
+    { "kind": "bike", "row": [[100, -57], [100, 63]], "every": 0.95, "face": -1.57, "fill": 0.55 },
+    { "kind": "bike", "area": [[61, 80], [91, 82], [88, 110], [61, 109]], "every": 0.95, "aisle": 3.0, "fill": 0.6 },
+    { "kind": "car", "row": [[107, -56], [107, 64]], "every": 2.7, "face": -1.57, "fill": 0.75 },
+    { "kind": "car", "row": [[135, -201], [228, -175]], "every": 2.7, "face": 0.27, "fill": 0.8 },
+    { "kind": "car", "row": [[118, -258], [127, -228]], "every": 2.7, "face": 1.83, "fill": 0.6 },
+    { "kind": "car", "area": [[346, -32], [283, -52], [310, -147], [375, -129]], "every": 2.7, "aisle": 6.5, "fill": 0.5 },
+    { "kind": "car", "row": [[-58, 63], [30, 63]], "every": 5.6, "face": 1.57, "parallel": true, "fill": 0.45 },
+    { "kind": "bus", "row": [[-12, -57], [27, -57]], "every": 13, "face": 1.57, "parallel": true, "fill": 1 },
+    { "kind": "bus", "row": [[112, -45], [200, -17]], "every": 13, "face": 1.88, "parallel": true, "fill": 0.8 }
+  ],
+  "featured": [
+    { "m": "duke", "x": 47, "z": -60, "h": 1.2, "c": "#f26b1d" },
+    { "m": "guerrilla", "x": 48.5, "z": -62, "h": 1.2, "c": "#2f6db5" },
+    { "m": "cycle", "x": 50, "z": -64, "h": 1.2, "c": "#b0262a" },
+    { "m": "scooter", "x": 45.5, "z": -58, "h": 1.2, "c": "#e8e4da" },
+    { "m": "hatch", "x": 64, "z": -40, "h": 0, "c": "#c45a1d" }
+  ],
+
+  "crowds": [
+    { "c": [40, -30], "r": 9, "n": 14 }, { "c": [62, 92], "r": 8, "n": 10 }, { "c": [28, -60], "r": 10, "n": 8 },
+    { "c": [-25, 47], "r": 12, "n": 8 }, { "c": [80, -64], "r": 6, "n": 6 }, { "c": [-205, 300], "r": 6, "n": 4 }
+  ],
+
+  "places": [
+    { "name": "PES Main Block", "rank": 1, "pts": [[-85, -50], [40, -50], [40, 42], [-85, 42]] },
+    { "name": "PESU Library", "rank": 2, "pts": [[-82, -46], [-55, -46], [-55, 39], [-82, 39]] },
+    { "name": "Open-Air Theatre", "rank": 2, "pts": [[-24, -23], [2, -23], [2, 12], [-24, 12]] },
+    { "name": "Main Lobby", "rank": 2, "arc": { "c": [1, -3], "r0": 26, "r1": 38, "a0": -90, "a1": 5, "seg": 12 } },
+    { "name": "Plaza", "rank": 2, "pts": [[28, -44], [54, -44], [54, -18], [28, -18]] },
+    { "name": "Pixel Park", "rank": 1, "pts": [[4, -152], [62, -152], [62, -60], [4, -60]] },
+    { "name": "Pixel Park Food Court", "rank": 2, "pts": [[8, -138], [57, -138], [57, -65], [8, -65]] },
+    { "name": "Parking Lot", "rank": 3, "pts": [[62, -62], [112, -62], [112, 70], [62, 70]] },
+    { "name": "Mini Canteen", "rank": 2, "pts": [[58, 70], [100, 70], [100, 112], [58, 112]] },
+    { "name": "Basketball Court", "rank": 2, "pts": [[56, -183], [83, -179], [77, -139], [49, -143]] },
+    { "name": "Campus Entrance", "rank": 2, "pts": [[-240, 280], [-190, 280], [-190, 330], [-240, 330]] }
+  ],
+
+  "spawn": { "x": 44.5, "z": -61.5, "yaw": 2.45 },
+
+  "flyby": [
+    { "target": [-15, -5], "radius": 125, "height": 60, "name": "PES Main Block" },
+    { "target": [-20, 165], "radius": 130, "height": 45, "name": "Cricket Ground" },
+    { "target": [32, -100], "radius": 100, "height": 60, "name": "Pixel Park" },
+    { "target": [190, -135], "radius": 150, "height": 70, "name": "PES University Hospital" }
+  ]
+}
