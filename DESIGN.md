@@ -1,0 +1,92 @@
+# Design
+
+What the game is and the rules every change is checked against. Items marked **(default)** were chosen without
+an explicit decision yet; change them here first, then in code.
+
+## Campus
+
+PES University, Electronic City campus (formerly PESIT Bangalore South Campus), Hosur Road, Bengaluru 560100.
+
+- OSM boundary: way `359626598` "PESU Electronic City Campus", about 735 x 706 m.
+- Baked area: lat 12.8555 to 12.8678, lon 77.6595 to 77.6716, about 1.3 x 1.4 km, so the flyover, metro and lake
+  are in view.
+- Origin (0, 0, 0): lat 12.86161, lon 77.66454, at the main block. +x is east, +z is south, y is up, all in metres.
+- Spawn: on the north drive between Pixel Park and the main block, next to the featured Duke 250, Guerrilla 450, scooter and cycle.
+- The campus is graded: the core, the north block and the cricket ground sit on flat pads (`grade` in `data/campus.json`). Everything outside the campus is left as OSM and terrain give it.
+
+## Landmarks
+
+These are the places a student recognises first, most important first. They are hand-traced or overridden in `data/campus.json`. Everything else comes from OSM.
+
+1. **PES Main Block.** A ring of seven-storey terracotta wings that step back floor by floor into the courtyard, with deep square windows and solar panels on every terrace (as seen in Google Earth 3D). In the courtyard is an open-air theatre: a white-canopied stage facing a stepped half-ring of seats around a badminton court. A four-storey quarter-circle wing (the main lobby) wraps it on the north-east. Outside the lobby are a red star-shaped plaza, a long blue pool and a sunken elliptical garden. A palm drive runs along the south and east. The PESU Library is in the west wing.
+2. **Pixel Park.** Nine storeys of terracotta stepping down to the east, with solar panels and a hip-roofed annex. It holds the Pixel Park Food Court on the ground floor and overlooks the boys' hostel.
+3. **Cricket Ground.** A round field with a ring road around it, near the entrance.
+4. **MRD Block.** It holds the MRD Auditorium and has a full solar roof.
+5. **PES University Hospital.** A large courtyard block on the north-east.
+6. **Parking Lot.** Twin long red-roofed sheds east of the main block, full of two-wheelers, with cars along the east kerb, the college buses lined up on the north drive and the mini canteen's bike park at the south end.
+7. **Beratana Agrahara Lake.** A wetland with green algae, south-east of the main block.
+8. **Context:** the Electronic City Elevated Expressway and the Namma Metro Yellow Line run on viaducts to the south-west.
+
+## Look and feel (default)
+
+The look is a Bengaluru morning on campus. It's warm and a little hazy. The terracotta buildings stand against dry Deccan grass, red laterite earth and dense green trees. The light is soft and the shadows are clear.
+
+- Palette (see `src/palette.js`):
+
+  | Element | Colour |
+  | --- | --- |
+  | Terracotta | `#c27b5a` |
+  | Trim | `#d79c7c` |
+  | Hospital | `#d3a68b` |
+  | Glass | `#26303a` |
+  | Dry grass | `#8b8456` |
+  | Laterite | `#b4825a` |
+  | Outfield | `#5f8d36` |
+  | Lake | `#466f52` |
+  | Asphalt | `#4d4c4c` |
+- Lighting has two tones. Sunlit surfaces are albedo × sun tint. Shade is albedo × a cool sky colour from the hemisphere light, so shade keeps its hue. Fog takes the horizon colour, and Neutral tone mapping keeps the terracotta from shifting red.
+- Time of day is a keyframe table in `src/sky.js`. The clock follows the player's local time, so it's night on campus when it's night where they are. Settings can fix the hour instead.
+- Everything that isn't the 3D scene (loader, title, menus, HUD, panels, maps) is monochrome and monospace: JetBrains Mono, pure white on black, hierarchy by opacity and weight only, one panel style, no accent colour. The maps are greyscale with campus buildings in white. In-world things (signboards, furniture, vehicles, the student's colour swatches) keep their own colours; signboards use Sora.
+
+## Loader
+
+Pitch black and monochrome: a hairline progress bar and a percentage, nothing else. Errors and the slow-phone note appear under it in the same monospace grey.
+
+## What the player does
+
+- Walk, run or jump as a student with a lanyard and ID card. You can choose skin, hair, shirt and pants colours, and whether they carry a backpack.
+- The camera swings back behind you as you walk forward; dragging to look takes over until you let go.
+- Go inside. The main block's ground floor has classrooms with desk-benches, blackboards and ceiling fans, labs with PCs, staff rooms, corridors with notice boards, the library (shelves and reading tables) and the curved main lobby. Pixel Park has the food court, and the MRD block has the auditorium.
+- Ride and drive anything parked (E): KTM Duke 250, Royal Enfield Guerrilla 450, scooters, bicycles, hatchbacks, sedans, SUVs and the college buses. Two-wheelers lean into corners, and riders wear a helmet.
+- Students walk between buildings along the campus paths, chat in groups at the plaza, canteen and bus bay, and sit in classrooms, the library, the food court, the auditorium and on the theatre steps.
+- Place banners appear when you enter a landmark. The minimap turns with the camera, and pressing M opens a full map where clicking a spot moves you there.
+- **Signature mechanic: not chosen yet.** It should come from PES EC culture, for example a fest, a ritual route or a campus joke.
+
+## Devices
+
+Desktop and phones (default). Touch shows a movement stick and a Ride button, and you drag elsewhere to look. Quality presets are Low, Medium, High and Auto. Auto adjusts resolution based on real frame time.
+
+## Hosting
+
+Not chosen yet. The game is a static build in `dist/`, so any static host works.
+
+## Sources
+
+| Source | Used for | Shipped? |
+| --- | --- | --- |
+| OpenStreetMap via Overpass (`data/raw/osm.json`) | Footprints, roads, land cover, names | Yes, derived (ODbL, credited in game) |
+| AWS Terrain Tiles (SRTM / Copernicus) | Terrain | Yes, derived |
+| Esri World Imagery (`data/raw/imagery/`, git-ignored) | Tracing missing buildings, roof colours, tree positions and sizes | No: only derived numbers |
+| Google Maps listings | Building and road names (Pixel Park, MRD Block, Parking Lot, Mini Canteen, Pixel Park Rd) | No |
+| Google Earth 3D (`tools/earth-refs.mjs`, git-ignored captures) | Massing, terraces, courtyard theatre, plaza, pool, parking and roof layout of every campus building | No |
+| Google Maps satellite (`tools/gsat.mjs`) | Newer (2026) layout check: Pixel Park Rd, bus bay, parking lot, food point | No |
+| Google Maps user photos and Street View | Facade reference for the main block (Street View has no coverage inside the campus) | No |
+| Architecture press | No useful coverage found yet for PES EC buildings | — |
+
+Never import photos, map tiles or third-party models into the game. They are used as reference only.
+
+## Budgets
+
+- About 10 ms per frame at the spawn view on a recent laptop at dpr 2. The current build measures about 2.5–3.5 ms at 1600×900 on an Apple GPU, with about 770 students and 630 parked vehicles.
+- First load stays under 1.5 MB. Currently it's about 150 KB of gzipped JS, the 212 KB gzipped world pack and the font.
+- Any single change should cost at most about 0.5 ms per frame.
