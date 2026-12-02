@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { slabPts } from './physics/collide.js';
+import { slabPts, boxPts } from './physics/collide.js';
 
 // One lift car per shaft baked into the interiors. E at the door calls it; E inside sends it
 // up a floor (Shift+E sends it down). The car is the only floor in the shaft, so the doors
@@ -11,14 +11,15 @@ export class Lifts {
     const mat = new THREE.MeshLambertMaterial({ color: '#d5cfc4' });
     const steel = new THREE.MeshLambertMaterial({ color: '#6e7378' });
     for (const L of lifts) {
-      const pts = [[L.x - L.hw, L.z - L.hd], [L.x + L.hw, L.z - L.hd], [L.x + L.hw, L.z + L.hd], [L.x - L.hw, L.z + L.hd]];
+      const rot = L.rot ?? 0;
+      const pts = boxPts(L.x, L.z, L.hw * 2, L.hd * 2, rot);
       const y = L.ys[0];
       const solid = spatial.cw.add(pts, y - 0.06, y);
       const opening = L.door;
       const doorPts = slabPts(opening[0], opening[1], 0.14);
       const door = L.ys.map((fy, i) => (i === 0 ? null : spatial.cw.add(doorPts, fy + 0.02, fy + 2.15)));
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(L.hw * 2, 0.08, L.hd * 2), mat);
-      mesh.position.set(L.x, y - 0.04, L.z);
+      mesh.position.set(L.x, y - 0.04, L.z); mesh.rotation.y = rot;
       for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.05, 0.06), steel);
         post.position.set(dx * (L.hw - 0.06), 1.02, dz * (L.hd - 0.06));
@@ -26,7 +27,7 @@ export class Lifts {
       }
       mesh.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       scene.add(mesh);
-      this.list.push({ ...L, y, target: 0, solid, pts, door, doorPts, opening, mesh });
+      this.list.push({ ...L, rot, cos: Math.cos(rot), sin: Math.sin(rot), y, target: 0, solid, pts, door, doorPts, opening, mesh });
     }
   }
   #floor(L, y) {
@@ -34,7 +35,10 @@ export class Lifts {
     L.ys.forEach((fy, k) => { const d = Math.abs(fy - y); if (d < best) { best = d; i = k; } });
     return best < 1.5 ? i : -1;
   }
-  #inside(L, p) { return Math.abs(p.x - L.x) < L.hw - 0.08 && Math.abs(p.z - L.z) < L.hd - 0.08; }
+  #inside(L, p) {
+    const dx = p.x - L.x, dz = p.z - L.z, u = dx * L.cos - dz * L.sin, v = dx * L.sin + dz * L.cos;
+    return Math.abs(u) < L.hw - 0.08 && Math.abs(v) < L.hd - 0.08;
+  }
   #atDoor(L, p) {
     const [a, b] = L.opening;
     return Math.hypot(p.x - (a[0] + b[0]) / 2, p.z - (a[1] + b[1]) / 2) < 1.7;
