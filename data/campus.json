@@ -71,8 +71,8 @@
   "sunken": { "c": [55, -45], "rx": 7.5, "rz": 4.8, "rot": 30, "tiers": 4, "drop": 0.35 },
 
   "canopies": [
-    { "id": "parking-shed-w", "name": "Parking Lot", "pts": [[72, -60], [86, -60], [86, 66], [72, 66]], "h": 4.2, "ridge": "z", "color": "#c97a64" },
-    { "id": "parking-shed-e", "name": "Parking Lot", "pts": [[88, -60], [102, -60], [102, 66], [88, 66]], "h": 4.2, "ridge": "z", "color": "#c27060" },
+    { "id": "parking-shed-w", "name": "Parking Lot", "pts": [[69.67, 59.31], [80.6, 60.53], [92.9, -49.47], [81.97, -50.69]], "h": 4.2, "ridge": "z", "color": "#c97a64" },
+    { "id": "parking-shed-e", "name": "Parking Lot", "pts": [[83.16, 59.28], [93.45, 60.84], [110.1, -49.16], [99.82, -50.72]], "h": 4.2, "ridge": "z", "color": "#c27060" },
     { "id": "bus-shelter", "name": "Bus Bay", "pts": [[-14, -64], [6, -64], [6, -61], [-14, -61]], "h": 3, "ridge": "flat", "color": "#b9b3a8" }
   ],
 
@@ -99,10 +99,10 @@
   "hoops": [{ "c": [66, -161], "rot": -1.42, "len": 26 }],
 
   "parking": [
-    { "kind": "bike", "row": [[74, -57], [74, 63]], "every": 0.95, "face": 1.57, "fill": 0.55 },
-    { "kind": "bike", "row": [[84, -57], [84, 63]], "every": 0.95, "face": -1.57, "fill": 0.5 },
-    { "kind": "bike", "row": [[90, -57], [90, 63]], "every": 0.95, "face": 1.57, "fill": 0.5 },
-    { "kind": "bike", "row": [[100, -57], [100, 63]], "every": 0.95, "face": -1.57, "fill": 0.55 },
+    { "kind": "bike", "row": [[83.11, -46.51], [71.71, 55.49]], "every": 0.95, "face": 1.46, "fill": 0.55 },
+    { "kind": "bike", "row": [[91.16, -45.61], [79.76, 56.39]], "every": 0.95, "face": -1.68, "fill": 0.5 },
+    { "kind": "bike", "row": [[100.79, -46.48], [85.35, 55.52]], "every": 0.95, "face": 1.42, "fill": 0.5 },
+    { "kind": "bike", "row": [[107.91, -45.4], [92.47, 56.6]], "every": 0.95, "face": -1.72, "fill": 0.55 },
     { "kind": "bike", "area": [[61, 80], [91, 82], [88, 110], [61, 109]], "every": 0.95, "aisle": 3.0, "fill": 0.6 },
     { "kind": "car", "row": [[107, -56], [107, 64]], "every": 2.7, "face": -1.57, "fill": 0.75 },
     { "kind": "car", "row": [[135, -201], [228, -175]], "every": 2.7, "face": 0.27, "fill": 0.8 },
