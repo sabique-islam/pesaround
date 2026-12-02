@@ -19,13 +19,14 @@ PES University, Electronic City campus (formerly PESIT Bangalore South Campus), 
 These are the places a student recognises first, most important first. They are hand-traced or overridden in `data/campus.json`. Everything else comes from OSM.
 
 1. **PES Main Block.** A ring of seven-storey terracotta wings that step back floor by floor into the courtyard, with deep square windows and solar panels on every terrace (as seen in Google Earth 3D). In the courtyard is an open-air theatre: a white-canopied stage facing a stepped half-ring of seats around a badminton court. A four-storey quarter-circle wing (the main lobby) wraps it on the north-east. Outside the lobby are a red star-shaped plaza, a long blue pool and a sunken elliptical garden. A palm drive runs along the south and east. The PESU Library is in the west wing.
-2. **Pixel Park.** Nine storeys of terracotta stepping down to the east, with solar panels and a hip-roofed annex. It holds the Pixel Park Food Court on the ground floor and overlooks the boys' hostel.
-3. **Cricket Ground.** A round field with a ring road around it, near the entrance.
-4. **MRD Block.** It holds the MRD Auditorium and has a full solar roof.
-5. **PES University Hospital.** A large courtyard block on the north-east.
-6. **Parking Lot.** Twin long red-roofed sheds east of the main block, full of two-wheelers, with cars along the east kerb, the college buses lined up on the north drive and the mini canteen's bike park at the south end.
-7. **Beratana Agrahara Lake.** A wetland with green algae, south-east of the main block.
-8. **Context:** the Electronic City Elevated Expressway and the Namma Metro Yellow Line run on viaducts to the south-west.
+2. **Pixel Park.** Nine storeys of terracotta, a two-storey glass wing on the west, and a hip-roofed nursing canteen at the north. The canteen door is on the north face. Health-science classrooms are on the floors above.
+3. **Cricket Ground.** A round field with a ring road around it, near the entrance. PES FOOD POINT sits on the road between the ground and the parking sheds.
+4. **MRD Block.** Five storeys under the solar roof: auditorium, indoor games, the hostel mess on the 3rd floor and the gym office on the 4th. The boys' hostel is the red roof just north of it, with Vakula Canteen on the ground floor.
+5. **PES University Hospital and KIMS.** The medical roof is a courtyard block. KIMS Hospitals, opened on this campus in December 2025, is the ground-plus-eleven tower on its east side. PESU IMSR and the blood centre share the courtyard block.
+6. **Floors.** The engineering block, Pixel Park, MRD, the hostel, the hospital and KIMS can be walked storey by storey. Each has a stair (sixteen risers) and a lift: E at the door calls it, E inside goes up, Shift+E goes down. Ground of the west wing is the bookstore, the library occupies the three floors above it, canteens are on the 4th floor of the north wing and the 5th of the south wing. Pixel's canteen door is on the north face. The nursing canteen is the hip-roof annex. Vakula is the hostel mess. MRD's mess is on the 3rd floor and the gym office on the 4th.
+7. **Parking Lot.** Twin long red-roofed sheds east of the main block, full of two-wheelers, with cars along the east kerb, the college buses lined up on the north drive and the mini canteen's bike park at the south end.
+8. **Beratana Agrahara Lake.** A wetland with green algae, south-east of the main block.
+9. **Context:** the Electronic City Elevated Expressway and the Namma Metro Yellow Line run on viaducts to the south-west. The campus fence follows the built edge, with a separate wall around the medical plot and the hostel.
 
 ## Look and feel (default)
 
@@ -60,6 +61,8 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
 - Ride and drive anything parked (E): bicycles, scooters, a Hunter 350, Duke 250, Guerrilla 450 and MT-15, an Aprilia RS 457, a Ducati Panigale V4 and a BMW S 1000 RR, plus hatchbacks, sedans, SUVs, a stock car, a formula car and the college buses. Top speeds follow the road figures for each machine. Two-wheelers lean into corners, and a hard crash throws the rider. Riders wear a helmet.
 - Students walk between buildings along the campus paths, chat in groups at the plaza, canteen and bus bay, and sit in classrooms, the library, the food court, the auditorium and on the theatre steps.
 - Place banners appear when you enter a landmark. The minimap turns with the camera, and pressing M opens a full map where clicking a spot moves you there.
+- Creative mode (the title menu, or G while walking) is a sandbox. Walls don't stop you, falls don't stagger you, and a crash won't throw you off a bike. Double-tap Space to fly, on foot or on whatever you're riding: Space climbs, C or Ctrl descends, Shift is fast. T puts you where you're looking. The map, and the place list in the pause menu, teleport anywhere, including indoors. G turns it off and the ordinary rules return.
+- Sound is procedural and stays quiet: a slow drone, air, footsteps, a soft engine, chatter when students are close, and a thud on a hard landing or a collision. No recorded samples. Settings can mute it or turn it down. It starts on the first click or key.
 - **Signature mechanic: not chosen yet.** It should come from PES EC culture, for example a fest, a ritual route or a campus joke.
 
 ## Devices

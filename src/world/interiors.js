@@ -72,7 +72,8 @@ export function buildInteriors(world, facade, phys) {
       } else { boxQuads(batch, w.a, w.b, w.y0, w.y1, w.t, c3(WALL_COLORS[w.col] ?? WALL_COLORS[0]), STYLE.kiosk, w.y0); solid(slabPts(w.a, w.b, w.t), w.y0, w.y1); }
     }
     for (const fl of cell.floors) {
-      solid(fl.pts, fl.y - (fl.kind === 'tile' || fl.kind === 'carpet' && !fl.edge ? 0.6 : 2.0), fl.y + (fl.kind === 'tile' ? 0.005 : 0));
+      const thin = fl.kind === 'tread' ? 0.04 : fl.kind === 'tile' || (fl.kind === 'carpet' && !fl.edge) ? 0.6 : 2.0;
+      solid(fl.pts, fl.y - thin, fl.y + (fl.kind === 'tile' || fl.kind === 'tread' ? 0.005 : 0));
       const col = c3(FLOOR[fl.kind] ?? FLOOR.tile);
       tileCap(batch, fl.pts, fl.y + 0.005, col, true, fl.kind === 'tile');
       if (fl.ceil) tileCap(batch, fl.pts, fl.ceil, c3('#f3f0ea'), false, false);
@@ -188,6 +189,7 @@ const FURN = {
   notice: () => merged([[1.5, 1.0, 0.03, 0, 1.2, 0, '#9b6b42'], [1.4, 0.9, 0.01, 0, 1.25, 0.02, '#e7dfc9'], [0.3, 0.4, 0.01, -0.4, 1.6, 0.03, '#f3f0e8'], [0.3, 0.25, 0.01, 0.2, 1.5, 0.03, '#d8e6f3']]),
   cooler: () => merged([[0.6, 1.3, 0.55, 0, 0, 0, '#d8dadc'], [0.5, 0.15, 0.05, 0, 0.8, 0.28, '#3a6a9a']]),
   bin: () => merged([[0.4, 0.6, 0.4, 0, 0, 0, '#2f6b3a']]),
+  bed: () => merged([[2.05, 0.28, 0.95, 0, 0.15, 0, '#efeae2'], [1.9, 0.08, 0.82, 0, 0.43, 0, '#6a8fbe'], [0.06, 0.55, 0.95, -1.0, 0.15, 0, '#8a5a36'], [0.06, 0.28, 0.95, 1.0, 0.15, 0, '#8a5a36'], [0.35, 0.1, 0.55, -0.55, 0.5, 0, '#f7f4ee']]),
 };
 function fanGeometry() {
   const parts = [[0.08, 0.35, 0.08, 0, -0.1, 0, '#dcdcdc'], [0.28, 0.12, 0.28, 0, -0.22, 0, '#e8e6e0']];

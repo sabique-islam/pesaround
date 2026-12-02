@@ -92,8 +92,114 @@ export function pushOffRoad(x, z, roads, margin) {
 // ---------------------------------------------------------------- interiors
 const COL = { wall: 0, corridor: 1, skin: 2, trim: 3, wood: 4 };
 /** Generate walkable ground-floor interiors. Mutates the ground-band building (doors, open) and returns the data. */
+const HALL = new Set(['library', 'foodcourt', 'auditorium', 'lobby', 'shop', 'mess', 'games']);
+const ROOM = { class: ['class', 'class', 'lab', 'class'], lab: ['lab', 'lab', 'class'], office: ['office', 'staff', 'office'], dorm: ['dorm'], shop: ['shop'], mess: ['mess'], games: ['office'] };
+
+/** Stairs (16 risers, each under the player's step) and a lift shaft, one plate per storey. */
+function buildStack(I, spec, b, ring, floorY0, node, edge) {
+  const storeys = Math.max(2, Math.min(spec.storeys, b.levels || spec.storeys));
+  const f = frameFor(ring, spec.axis ?? (b.curved ? 'x' : undefined));
+  const [u0, v0, u1, v1] = localBox(f, ring);
+  let [wu, wv] = spec.well ? f.l(spec.well) : [(u0 + u1) / 2, v0 + 4];
+  const sw = 1.6, sl = 6.2, lw = 2.3;
+  wu = Math.min(Math.max(wu, u0 + 1.2), u1 - sw - lw - 1.2);
+  wv = Math.min(Math.max(wv, v0 + 1.2), v1 - sl - 1.2);
+  const core = { u0: wu, v0: wv, u1: wu + sw + lw + 0.4, v1: wv + sl };
+  const stair = { u0: wu, u1: wu + sw, v0: wv, v1: wv + sl };
+  const lift = { u0: wu + sw + 0.35, u1: wu + sw + 0.35 + lw, v0: wv + 0.3, v1: wv + 0.3 + lw };
+  const mid = f.w((stair.u0 + stair.u1) / 2, (stair.v0 + stair.v1) / 2);
+  if (!inside(mid, ring)) console.warn(`stair ${b.id} sits outside the footprint`);
+  const liveNode = node, liveEdge = edge;
+  const top = r2(floorY0 + storeys * LEVEL - 0.12);
+  b.open = top;
+  // Shaft walls for the whole height, with a door facing into the floor.
+  const side = (uA, vA, uB, vB, y0, y1) => I.walls.push({ a: f.w(uA, vA), b: f.w(uB, vB), y0, y1, t: 0.16, col: COL.wall });
+  side(lift.u1, lift.v0, lift.u1, lift.v1, floorY0, top);
+  side(lift.u0, lift.v1, lift.u1, lift.v1, floorY0, top);
+  side(lift.u0, lift.v0, lift.u0, lift.v1, floorY0, top);
+  const gap0 = (lift.v0 + lift.v1) / 2 - 0.55, gap1 = gap0 + 1.1;
+  const ys = [];
+  for (let s = 0; s < storeys; s++) {
+    const floorY = r2(floorY0 + s * LEVEL), ceilY = r2(floorY + LEVEL - 0.12);
+    ys.push(floorY);
+    // Door side of the shaft: jambs and a lintel on this storey.
+    side(lift.u0, lift.v0, lift.u0, gap0, floorY, ceilY);
+    side(lift.u0, gap1, lift.u0, lift.v1, floorY, ceilY);
+    side(lift.u0, gap0, lift.u0, gap1, floorY + 2.2, ceilY);
+    // Plates, with a rectangular hole for the shaft and (below the top) the flight.
+    // Cells are cut around the hole so the landing sits against the last tread.
+    const holes = [[lift.u0, lift.v0, lift.u1, lift.v1]];
+    if (s < storeys - 1) holes.push([stair.u0, stair.v0, stair.u1, stair.v1]);
+    const cut = (rect, hole) => {
+      const [u, v, uu, vv] = rect, [hu, hv, huu, hvv] = hole;
+      const iu0 = Math.max(u, hu), iu1 = Math.min(uu, huu), iv0 = Math.max(v, hv), iv1 = Math.min(vv, hvv);
+      if (iu1 - iu0 < 0.02 || iv1 - iv0 < 0.02) return [rect];
+      const out = [];
+      if (iu0 - u > 0.12) out.push([u, v, iu0, vv]);
+      if (uu - iu1 > 0.12) out.push([iu1, v, uu, vv]);
+      if (iv0 - v > 0.12) out.push([iu0, v, iu1, iv0]);
+      if (vv - iv1 > 0.12) out.push([iu0, iv1, iu1, vv]);
+      return out;
+    };
+    const cell = 6;
+    for (let u = u0; u < u1 - 0.3; u += cell) for (let v = v0; v < v1 - 0.3; v += cell) {
+      const uu = Math.min(u + cell, u1), vv = Math.min(v + cell, v1);
+      let rects = [[u, v, uu, vv]];
+      for (const h of holes) { const next = []; for (const r of rects) next.push(...cut(r, h)); rects = next; }
+      for (const [a, b, c, d] of rects) {
+        const p = f.w((a + c) / 2, (b + d) / 2);
+        if (!inside(p, ring) || polyDist(p, ring) < 0.45) continue;
+        I.floors.push({ pts: [f.w(a, b), f.w(c, b), f.w(c, d), f.w(a, d)], y: floorY, kind: 'tile' });
+      }
+    }
+    if (s < storeys - 1) {
+      const n = 16, rise = LEVEL / n, run = sl / n;
+      for (let i = 0; i < n; i++) {
+        const v = stair.v0 + i * run, y = r2(floorY + (i + 1) * rise);
+        I.floors.push({ pts: [f.w(stair.u0, v), f.w(stair.u1, v), f.w(stair.u1, v + run + 0.06), f.w(stair.u0, v + run + 0.06)], y, kind: 'tread' });
+      }
+    }
+    // Inner skin for this storey. Ground doors are cut; upper floors are closed.
+    const skinStyle = b.style;
+    const inner = insetRing(ring, 0.28);
+    for (let i = 0; i < inner.length; i++) {
+      const a = inner[i], c = inner[(i + 1) % inner.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      const gaps = s === 0 ? (b._doors ?? []).filter(d => d.edge === i).map(d => [d.u0, d.u1]) : [];
+      let u = 0;
+      const seg = (s0, s1, y0, y1, lintel) => { if (s1 - s0 < 0.08) return; I.walls.push({ a: lerp2(a, c, s0 / L), b: lerp2(a, c, s1 / L), y0, y1, t: 0, col: COL.skin, skin: skinStyle, u0: s0 - L / 2, lintel }); };
+      for (const [g0, g1] of gaps) { seg(u, g0, floorY, ceilY); seg(g0, g1, floorY + 2.6, ceilY, true); u = g1; }
+      seg(u, L, floorY, ceilY);
+    }
+    const use = (spec.floorUses ?? [])[s] ?? spec.use ?? 'class';
+    const bare = spec.bareFrom != null && s >= spec.bareFrom;
+    if (bare) {
+      for (let u = u0 + 4; u < u1; u += 8) for (let v = v0 + 4; v < v1; v += 8) if (inside(f.w(u, v), ring)) I.lights.push([...f.w(u, v), r2(ceilY - 0.05), 0]);
+      continue;
+    }
+    const sub = { ...spec, use: use === 'mess' ? 'foodcourt' : use, uses: ROOM[use] ?? spec.uses, core, sparse: s > 0 && !HALL.has(use) };
+    I.skip = (u, v) => u > core.u0 - 0.3 && u < core.u1 + 0.3 && v > core.v0 - 0.3 && v < core.v1 + 0.3;
+    I.sparse = sub.sparse;
+    const nodeS = s === 0 ? liveNode : () => -1;
+    const edgeS = s === 0 ? liveEdge : () => {};
+    if (HALL.has(use) || use === 'mess') hallLayout(I, sub, b, ring, floorY, ceilY, s === 0 ? (b._doors ?? []) : [], nodeS, edgeS);
+    else corridorLayout(I, sub, b, ring, floorY, ceilY, s === 0 ? (b._doors ?? []) : [], nodeS, edgeS);
+    I.skip = null; I.sparse = false;
+    if (s === 0 && spec.sign) {
+      const [x, z] = f.w(wu - 1.2, wv + 1);
+      I.signs.push({ text: spec.sign.text, sub: spec.sign.sub ?? '', x, z, rot: r2(f.rot(0)), w: 3.2, h: 0.9, y: r2(floorY + 1.7), wall: true });
+    }
+  }
+  // Pit, so the shaft is never a hole through to the earth.
+  I.floors.push({ pts: [f.w(lift.u0, lift.v0), f.w(lift.u1, lift.v0), f.w(lift.u1, lift.v1), f.w(lift.u0, lift.v1)], y: floorY0, kind: 'tile' });
+  const [cx, cz] = f.w((lift.u0 + lift.u1) / 2, (lift.v0 + lift.v1) / 2);
+  I.lifts.push({
+    id: b.id, x: cx, z: cz, hw: 0.85, hd: 0.85, ys,
+    door: [f.w(lift.u0, gap0), f.w(lift.u0, gap1)],
+  });
+}
+
 export function makeInteriors(specs, buildings, pads) {
-  const I = { floors: [], walls: [], furn: [], lights: [], fans: [], spots: [], nav: { nodes: [], edges: [] }, doorsOut: [], signs: [] };
+  const I = { floors: [], walls: [], furn: [], lights: [], fans: [], spots: [], nav: { nodes: [], edges: [] }, doorsOut: [], signs: [], lifts: [] };
   const node = (x, z) => { I.nav.nodes.push([r1(x), r1(z)]); return I.nav.nodes.length - 1; };
   const edge = (a, b, w = 2) => { if (a !== b) I.nav.edges.push([a, b, w]); };
   for (const spec of specs) {
@@ -125,6 +231,17 @@ export function makeInteriors(specs, buildings, pads) {
       doors.push({ edge: bi, u0, u1, mid, n: [nx, nz], w: u1 - u0 });
       b.doors.push([bi, r2(u0), r2(u1), r2(floorY + 2.6 - b.base)]);
     }
+    b._doors = doors;
+    // Door thresholds: a step outside and nav nodes in/out.
+    for (const d of doors) {
+      const [mx, mz] = d.mid, [nx, nz] = d.n;
+      const tx = -nz, tz = nx, hw = d.w / 2 + 0.4;
+      I.floors.push({ pts: [[mx - tx * hw, mz - tz * hw], [mx + tx * hw, mz + tz * hw], [mx + tx * hw + nx * 1.3, mz + tz * hw + nz * 1.3], [mx - tx * hw + nx * 1.3, mz - tz * hw + nz * 1.3]].map(p => p.map(r2)), y: r2(floorY - PLINTH / 2), kind: 'step' });
+      const nIn = node(mx - nx * 1.8, mz - nz * 1.8), nOut = node(mx + nx * 2.2, mz + nz * 2.2);
+      edge(nIn, nOut, d.w);
+      d.nIn = nIn; d.nOut = nOut; I.doorsOut.push(nOut);
+    }
+    if ((spec.storeys ?? 1) > 1) { buildStack(I, spec, b, ring, floorY, node, edge); continue; }
     // Floor + ceiling.
     const inner = insetRing(ring, 0.28);
     I.floors.push({ pts: inner, y: floorY, ceil: ceilY, kind: spec.use === 'auditorium' ? 'carpet' : 'tile' });
@@ -138,18 +255,13 @@ export function makeInteriors(specs, buildings, pads) {
       for (const [g0, g1] of gaps) { seg(u, g0, floorY, ceilY + 0.1); seg(g0, g1, floorY + 2.6, ceilY + 0.1, true); u = g1; }
       seg(u, L, floorY, ceilY + 0.1);
     }
-    // Door thresholds: a step outside and nav nodes in/out.
-    for (const d of doors) {
-      const [mx, mz] = d.mid, [nx, nz] = d.n;
-      const tx = -nz, tz = nx, hw = d.w / 2 + 0.4;
-      I.floors.push({ pts: [[mx - tx * hw, mz - tz * hw], [mx + tx * hw, mz + tz * hw], [mx + tx * hw + nx * 1.3, mz + tz * hw + nz * 1.3], [mx - tx * hw + nx * 1.3, mz - tz * hw + nz * 1.3]].map(p => p.map(r2)), y: r2(floorY - PLINTH / 2), kind: 'step' });
-      const nIn = node(mx - nx * 1.8, mz - nz * 1.8), nOut = node(mx + nx * 2.2, mz + nz * 2.2);
-      edge(nIn, nOut, d.w);
-      d.nIn = nIn; d.nOut = nOut; I.doorsOut.push(nOut);
-    }
     // Layout.
     if (spec.layout === 'corridor') corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge);
     else hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge);
+    if (spec.sign) {
+      const c = centroid(ring);
+      I.signs.push({ text: spec.sign.text, sub: spec.sign.sub ?? '', x: r2(c[0]), z: r2(c[1]), rot: 0, w: 3.4, h: 0.9, y: r2(floorY + 1.7), wall: true });
+    }
   }
   return I;
 }
@@ -163,13 +275,16 @@ function wallLine(I, f, u0, v0, u1, v1, y0, y1, gaps = [], col = COL.wall, t = 0
   for (const [g0, g1] of gaps.sort((p, q) => p[0] - q[0])) { piece(s, g0, y0, y1); piece(g0, g1, y0 + 2.4, y1); s = g1; }
   piece(s, L, y0, y1);
 }
-const put = (I, f, type, u, v, rotLocal, y, extra) => { const [x, z] = f.w(u, v); I.furn.push([type, x, z, r2(f.rot(rotLocal)), y, ...(extra ? [extra] : [])]); };
+const put = (I, f, type, u, v, rotLocal, y, extra) => {
+  if (I.skip?.(u, v)) return;
+  const [x, z] = f.w(u, v); I.furn.push([type, x, z, r2(f.rot(rotLocal)), y, ...(extra ? [extra] : [])]);
+};
 
 function corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
   const f = frameFor(ring, spec.axis);
   const [u0, v0, u1, v1] = localBox(f, ring.map(p => p));
   const iu0 = u0 + 0.3, iu1 = u1 - 0.3, iv0 = v0 + 0.3, iv1 = v1 - 0.3;
-  const vc = spec.axis === 'x' ? spec.corridorAt : -spec.corridorAt, cw = 3;
+  const vc = spec.axis == null ? (iv0 + iv1) / 2 : spec.axis === 'x' ? spec.corridorAt : -spec.corridorAt, cw = 3;
   const ca = vc - cw / 2, cb = vc + cw / 2;
   // Door positions in local coords (for passages through rooms).
   const ld = doors.map(d => ({ ...d, l: f.l(d.mid) }));
@@ -184,13 +299,15 @@ function corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
   for (const side of [-1, 1]) {
     const va = side < 0 ? iv0 : cb, vb = side < 0 ? ca : iv1;
     if (vb - va < 3) continue;
-    const n = Math.max(1, Math.round((iu1 - iu0) / spec.room)), w = (iu1 - iu0) / n;
+    const n = Math.max(1, Math.round((iu1 - iu0) / (spec.room || 9))), w = (iu1 - iu0) / n;
     const corridorWallV = side < 0 ? ca : cb;
     const gaps = [];
     for (let r = 0; r < n; r++) {
       const ra = iu0 + r * w, rb = ra + w;
       // A door on this room's outer wall or partition turns the room into a passage.
       const passage = ld.some(d => d.l[0] > ra - 0.2 && d.l[0] < rb + 0.2 && (side < 0 ? d.l[1] < ca : d.l[1] > cb));
+      const core = spec.core;
+      if (core && ra < core.u1 && rb > core.u0 && va < core.v1 && vb > core.v0) { gaps.push([ra - iu0 + 0.15, rb - iu0 - 0.15]); continue; }
       if (r > 0) wallLine(I, f, ra, va, ra, vb, floorY, ceilY + 0.1);
       if (passage) { gaps.push([ra - iu0, rb - iu0]); continue; }
       const doorU = side < 0 ? rb - 1.6 : ra + 1.6;
@@ -222,6 +339,7 @@ function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
     for (let row = 0, u = bu + dir * 2.9; dir > 0 ? u < u1 - 0.7 : u > u0 + 0.7; u += dir * (use === 'seminar' ? 1.0 : 1.15), row++)
       for (const dv of cols) {
         if (Math.abs(dv) > D / 2 - 0.9) continue;
+        if (I.sparse && row > 0) continue;
         put(I, f, 'bench', u, cv + dv, face, floorY);
         // Students at some desks (three seats per bench).
         for (const s of [-0.5, 0, 0.5]) if ((hash(row * 97 + dv * 13 + s * 7 + u * 3) % 100) < 28) { const [x, z] = f.w(u - dir * 0.42, cv + dv + s); I.spots.push({ x, z, y: floorY, f: r2(f.rot(face)), k: 'sit' }); }
@@ -244,6 +362,10 @@ function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
     put(I, f, 'sofa', cu, side < 0 ? v0 + 0.6 : v1 - 0.6, side < 0 ? 0 : Math.PI, floorY);
     put(I, f, 'plant', u1 - 0.6, side < 0 ? v0 + 0.6 : v1 - 0.6, 0, floorY);
     I.fans.push([...f.w(cu, cv), r2(ceilY - 0.35)]);
+  } else if (use === 'dorm') {
+    for (let u = u0 + 1.3; u < u1 - 1.1; u += 2.2) for (const v of [v0 + 1.1, v1 - 1.1]) put(I, f, 'bed', u, v, v < cv ? 0 : Math.PI, floorY);
+    put(I, f, 'almirah', u0 + 0.45, cv, Math.PI / 2, floorY);
+    I.lights.push([...f.w(cu, cv), r2(ceilY - 0.05), 0]);
   }
 }
 
@@ -317,6 +439,14 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
     }
     for (let u = hu1 + 6; u < iu1 - 3; u += 9) for (let v = iv0 + 5; v < iv1 - 4; v += 9) { put(I, f, (u + v) % 2 ? 'sofa' : 'plant', u, v, Math.PI / 2, floorY); }
     lightsGrid(6);
+  } else if (spec.use === 'shop') {
+    for (let u = iu0 + 2.4; u < iu1 - 2; u += 5) if (inRing(u, iv0 + 1.4, 0.8)) put(I, f, 'stall', u, iv0 + 1.2, 0, floorY);
+    for (let u = iu0 + 3; u < iu1 - 2; u += 3.2) for (let v = iv0 + 5; v < iv1 - 2; v += 3.4) if (inRing(u, v, 1.3)) put(I, f, 'shelf', u, v, 0, floorY);
+    put(I, f, 'counter', cu, iv1 - 2.2, Math.PI, floorY);
+    lightsGrid(5);
+  } else if (spec.use === 'games') {
+    for (let u = iu0 + 4; u < iu1 - 3; u += 6) for (let v = iv0 + 4; v < iv1 - 3; v += 5) if (inRing(u, v, 1.4)) put(I, f, (u + v) % 2 ? 'sofa' : 'table', u, v, 0, floorY);
+    lightsGrid(5);
   }
 }
 const xz = ([x, z]) => ({ x, z });
@@ -407,20 +537,27 @@ export function makeProps(c, world, heightAt, campusPts) {
   }
   // Signs (texture drawn client-side).
   for (const s of c.signs ?? []) P.signs.push({ ...s, ground: r2(heightAt(s.x, s.z)) });
-  // Compound wall along the campus boundary, broken at the gates.
+  // Compound walls. Authored fences follow the built campus; the OSM estate line is only the fallback.
   const gateMid = (c.gates ?? []).map(g => [(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2, Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) / 2 + 2]);
-  for (let i = 0; i < campusPts.length; i++) {
-    const a = campusPts[i], b = campusPts[(i + 1) % campusPts.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const n = Math.max(1, Math.ceil(len / 6));
-    for (let k = 0; k < n; k++) {
-      const p = lerp2(a, b, (k + 0.5) / n);
-      if (gateMid.some(([gx, gz, gr]) => Math.hypot(p[0] - gx, p[1] - gz) < gr)) continue;
-      if (world.roads.some(r => !/footway|path/.test(r.kind) && r.pts.some((q, qi) => qi && segDist(p, r.pts[qi - 1], q) < r.w / 2 + 1.2))) continue; // leave road openings
-      const y = heightAt(...p), sl = len / n;
-      box(p[0], y - 0.3, p[1], sl + 0.05, 2.3, 0.25, '#d6cdbd', Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2);
-      box(p[0], y + 2.0, p[1], sl + 0.1, 0.12, 0.34, '#b9ab98', Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2);
-      const p0 = lerp2(a, b, k / n), p1 = lerp2(a, b, (k + 1) / n);
-      P.walls.push([p0[0], p0[1], p1[0], p1[1], y + 2.0, y - 0.3]);
+  const fences = c.fences?.length ? c.fences : [{ pts: campusPts }];
+  for (const fence of fences) {
+    const pts = fence.pts, gaps = [...gateMid, ...(fence.gaps ?? [])];
+    const cutRoads = !c.fences?.length;
+    for (let i = 0; i < pts.length; i++) {
+      const j = (i + 1) % pts.length;
+      if (j === 0 && fence.closed === false) break;
+      const a = pts[i], b = pts[j], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.5) continue;
+      const n = Math.max(1, Math.ceil(len / 6));
+      for (let k = 0; k < n; k++) {
+        const p = lerp2(a, b, (k + 0.5) / n);
+        if (gaps.some(([gx, gz, gr]) => Math.hypot(p[0] - gx, p[1] - gz) < gr)) continue;
+        if (cutRoads && world.roads.some(r => !/footway|path/.test(r.kind) && r.pts.some((q, qi) => qi && segDist(p, r.pts[qi - 1], q) < r.w / 2 + 1.2))) continue;
+        const y = heightAt(...p), sl = len / n, h = fence.h ?? 2.3;
+        box(p[0], y - 0.3, p[1], sl + 0.05, h, 0.25, fence.color ?? '#d6cdbd', Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2);
+        box(p[0], y + h - 0.3, p[1], sl + 0.1, 0.12, 0.34, '#b9ab98', Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2);
+        const p0 = lerp2(a, b, k / n), p1 = lerp2(a, b, (k + 1) / n);
+        P.walls.push([p0[0], p0[1], p1[0], p1[1], y + h - 0.3, y - 0.3]);
+      }
     }
   }
   // Main gate: pillars, sliding gate (open), security booth, boom barrier.
