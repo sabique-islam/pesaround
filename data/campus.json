@@ -19,21 +19,21 @@
 
   "buildings": [
     { "id": "main-west", "name": "PES Main Block", "group": "main", "levels": 7, "style": "pesGrid", "solar": true, "pad": "core",
-      "pts": [[-81, -45], [-56, -45], [-56, 38], [-81, 38]], "terrace": { "side": "e", "step": 2.4, "keep": 2 } },
+      "pts": [[-81, -45], [-56, -45], [-56, 38], [-81, 38]] },
     { "id": "main-north", "name": "PES Main Block", "group": "main", "levels": 7, "style": "pesGrid", "solar": true, "pad": "core",
-      "pts": [[-56, -45], [-1, -45], [-1, -23], [-56, -23]], "terrace": { "side": "s", "step": 2.4, "keep": 2 } },
+      "pts": [[-56, -45], [-1, -45], [-1, -23], [-56, -23]] },
     { "id": "main-mid", "name": "PES Main Block", "group": "main", "levels": 5, "style": "pesGrid", "solar": true, "pad": "core",
-      "pts": [[-41, -23], [-22, -23], [-22, 12], [-41, 12]], "terrace": { "side": "ew", "step": 1.8, "keep": 2 } },
+      "pts": [[-41, -23], [-22, -23], [-22, 12], [-41, 12]] },
     { "id": "main-south", "name": "PES Main Block", "group": "main", "levels": 7, "style": "pesGrid", "solar": true, "pad": "core",
-      "pts": [[-56, 12], [2, 12], [2, 38], [-56, 38]], "terrace": { "side": "n", "step": 2.6, "keep": 2 } },
+      "pts": [[-56, 12], [2, 12], [2, 38], [-56, 38]] },
     { "id": "main-east", "name": "PES Main Block", "group": "main", "levels": 7, "style": "pes", "solar": true, "pad": "core",
-      "pts": [[2, 0], [30, 0], [30, 38], [2, 38]], "terrace": { "side": "nw", "step": 2.4, "keep": 3 } },
+      "pts": [[2, 0], [30, 0], [30, 38], [2, 38]] },
     { "id": "main-arc", "name": "PES Main Block", "group": "main", "levels": 4, "style": "pes", "pad": "core",
       "arc": { "c": [1, -3], "r0": 27, "r1": 37, "a0": -90, "a1": 5, "seg": 28 } },
     { "id": "pixel-park", "name": "Pixel Park", "levels": 9, "style": "pes", "solar": true, "pad": "core",
-      "pts": [[8, -138], [57, -138], [57, -65], [8, -65]], "terrace": { "side": "e", "step": 3.2, "keep": 3 } },
+      "pts": [[33.02, -128.75], [16.17, -69.89], [44.7, -65.81], [53.13, -125.11]] },
     { "id": "pixel-annex", "name": "Pixel Park", "levels": 2, "style": "pes", "pad": "core", "roof": "hip",
-      "pts": [[10, -152], [42, -152], [42, -138], [10, -138]] }
+      "pts": [[36.84, -142.09], [33.12, -129.09], [53.18, -125.46], [55.04, -138.56]] }
   ],
 
   "interiors": [
@@ -54,7 +54,7 @@
     { "building": "main-arc", "layout": "hall", "use": "lobby",
       "doors": [[27.2, -29.2, 4.2], [20.1, -22.1, 3.2], [1.2, -34, 2.4]] },
     { "building": "pixel-park", "layout": "hall", "use": "foodcourt",
-      "doors": [[30, -65, 3.2], [8, -100, 2.4], [57, -80, 2.4]] },
+      "doors": [[30.4, -67.9, 3.2], [24.6, -99.3, 2.4], [48.9, -95.5, 2.4]] },
     { "building": "osm1349913932", "layout": "hall", "use": "auditorium",
       "doors": [{ "dir": "s", "f": 0.5, "w": 3.6 }, { "dir": "w", "f": 0.5, "w": 2.4 }] }
   ],
@@ -132,7 +132,7 @@
     { "name": "Main Lobby", "rank": 2, "arc": { "c": [1, -3], "r0": 26, "r1": 38, "a0": -90, "a1": 5, "seg": 12 } },
     { "name": "Plaza", "rank": 2, "pts": [[28, -44], [54, -44], [54, -18], [28, -18]] },
     { "name": "Pixel Park", "rank": 1, "pts": [[4, -152], [62, -152], [62, -60], [4, -60]] },
-    { "name": "Pixel Park Food Court", "rank": 2, "pts": [[8, -138], [57, -138], [57, -65], [8, -65]] },
+    { "name": "Pixel Park Food Court", "rank": 2, "pts": [[33.02, -128.75], [16.17, -69.89], [44.7, -65.81], [53.13, -125.11]] },
     { "name": "Parking Lot", "rank": 3, "pts": [[62, -62], [112, -62], [112, 70], [62, 70]] },
     { "name": "Mini Canteen", "rank": 2, "pts": [[58, 70], [100, 70], [100, 112], [58, 112]] },
     { "name": "Basketball Court", "rank": 2, "pts": [[56, -183], [83, -179], [77, -139], [49, -143]] },
