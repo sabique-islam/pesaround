@@ -1,0 +1,283 @@
+import * as THREE from 'three';
+import { makeHeight, terrainGeometry, outerGround } from './world/terrain.js';
+import { paintGround, noiseTexture } from './world/ground.js';
+import { buildBuildings, buildCanopies, buildSails, facadeMaterial } from './world/buildings.js';
+import { buildInteriors } from './world/interiors.js';
+import { buildProps } from './world/props.js';
+import { buildDecks } from './world/decks.js';
+import { buildTrees } from './world/trees.js';
+import { Spatial } from './world/spatial.js';
+import { createSky } from './sky.js';
+import { Player, DEFAULT_LOOK } from './player.js';
+import { Garage, MODELS } from './vehicles.js';
+import { Crowd } from './npc.js';
+import { Spectator } from './spectator.js';
+import { createUI } from './ui.js';
+import { PAL } from './palette.js';
+
+const params = new URLSearchParams(location.search);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('pesec:' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('pesec:' + k, JSON.stringify(v)); } catch {} },
+};
+const SETTINGS_V = 2;
+const settings = Object.assign({ quality: 'auto', hour: 9.25, clock: 'real', sens: 1, invertY: false, minimap: true, npcs: true }, store.get('settings', {}));
+// v1 saved a fixed clock by default; the clock now follows the player's local time unless they choose otherwise.
+if ((settings.v ?? 1) < SETTINGS_V) { settings.clock = 'real'; settings.v = SETTINGS_V; }
+if (params.has('q')) settings.quality = params.get('q');
+if (params.has('t')) { settings.hour = parseFloat(params.get('t')); settings.clock = 'fixed'; }
+/** The user's local time of day in hours (real-time clock). */
+const localHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
+
+const bar = document.getElementById('bar'), pct = document.getElementById('pct');
+const progress = f => { f = Math.max(0, Math.min(1, f)); bar.style.transform = `scaleX(${f})`; pct.textContent = String(Math.round(f * 100)); };
+
+// ---------- renderer ----------
+const canvas = document.getElementById('gl');
+// Logarithmic depth: no z-fighting anywhere from 10 cm to 5 km (roof parapets, floor tiles, far terraces).
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot'), logarithmicDepthBuffer: true });
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 5000);
+const QUALITY = {
+  low: { dpr: 1, shadow: 0, shadowSize: 1024, range: 60 },
+  medium: { dpr: 1.5, shadow: 1, shadowSize: 2048, range: 90 },
+  high: { dpr: 2, shadow: 1, shadowSize: 4096, range: 130 },
+};
+let autoDpr = 1.5, sky = null;
+function applyQuality() {
+  const q = QUALITY[settings.quality] ?? QUALITY.medium;
+  const dpr = settings.quality === 'auto' ? Math.min(devicePixelRatio, autoDpr) : Math.min(devicePixelRatio, q.dpr);
+  renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  if (!sky) return;
+  const sq = settings.quality === 'auto' ? QUALITY.medium : q;
+  sky.sun.castShadow = !!sq.shadow;
+  if (sky.sun.shadow.mapSize.x !== sq.shadowSize) { sky.sun.shadow.mapSize.set(sq.shadowSize, sq.shadowSize); sky.sun.shadow.map?.dispose(); sky.sun.shadow.map = null; }
+  const c = sky.sun.shadow.camera; c.left = -sq.range; c.right = sq.range; c.top = sq.range; c.bottom = -sq.range; c.near = 50; c.far = 900; c.updateProjectionMatrix();
+}
+addEventListener('resize', applyQuality);
+
+// ---------- load ----------
+async function fetchWorld() {
+  const res = await fetch(`${import.meta.env.BASE_URL}data/world.json`);
+  if (!res.ok) throw new Error(`world data ${res.status}`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  if (!res.body || !total) return res.json();
+  const reader = res.body.getReader(), chunks = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; progress(0.6 * (got / total)); }
+  return JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
+}
+const tick = () => new Promise(r => requestAnimationFrame(() => r()));
+
+async function boot() {
+  progress(0.03);
+  const world = await fetchWorld();
+  progress(0.62); await tick();
+  const heightAt = makeHeight(world.terrain);
+  const noise = noiseTexture();
+
+  // Ground: 4096 px is ~0.33 m per pixel; phones and Low quality get half that to keep memory down.
+  const small = matchMedia('(pointer: coarse)').matches || settings.quality === 'low';
+  const groundTex = new THREE.CanvasTexture(paintGround(world, small ? 2048 : 4096));
+  groundTex.colorSpace = THREE.SRGBColorSpace; groundTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const groundMat = new THREE.MeshLambertMaterial({ map: groundTex });
+  groundMat.onBeforeCompile = sh => {
+    sh.uniforms.uNoise = { value: noise };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWXZ = (modelMatrix * vec4(position, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; uniform sampler2D uNoise;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float n1 = texture2D(uNoise, vWXZ * 0.031).r, n2 = texture2D(uNoise, vWXZ * 0.23).g, n3 = texture2D(uNoise, vWXZ * 1.7).b;
+        diffuseColor.rgb *= 0.86 + 0.14 * n1 + 0.10 * (n2 - 0.5) + 0.08 * (n3 - 0.5);`);
+  };
+  const ground = new THREE.Mesh(terrainGeometry(world.terrain, world.bounds), groundMat);
+  ground.receiveShadow = true; ground.name = 'ground'; scene.add(ground);
+  const outer = new THREE.Mesh(outerGround(world.bounds, Math.min(...world.terrain.h)), new THREE.MeshLambertMaterial({ color: PAL.groundBase }));
+  scene.add(outer);
+  progress(0.7); await tick();
+
+  // Every builder registers the exact prisms it draws into `phys`; the collision world is built from that list.
+  const phys = [];
+  const facade = facadeMaterial(noise);
+  scene.add(buildBuildings(world, facade, phys));
+  const facadeIn = facadeMaterial(noise, 0.5);
+  const interiors = buildInteriors(world, facadeIn, phys); scene.add(interiors);
+  scene.add(buildCanopies(world, new THREE.MeshLambertMaterial({ vertexColors: true }), phys));
+  scene.add(buildSails(world));
+  // Signboards are drawn into canvases: make sure the mono font is ready first (or give up after 3 s).
+  await Promise.race([document.fonts?.load("800 40px 'JetBrains Mono'"), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
+  const props = buildProps(world, facade, heightAt, phys); scene.add(props);
+  scene.add(buildDecks(world, heightAt, phys));
+  progress(0.8); await tick();
+  const trees = buildTrees(world, heightAt, phys); scene.add(trees);
+  const spatial = new Spatial(world, heightAt, phys);
+  progress(0.86); await tick();
+  const garage = new Garage(scene, world, spatial);
+  const crowd = settings.npcs ? new Crowd(scene, world, spatial) : null;
+  garage.crowd = crowd;
+  progress(0.93); await tick();
+
+  sky = createSky(scene);
+  applyQuality();
+
+  const look = Object.assign({}, DEFAULT_LOOK, store.get('look', {}));
+  const player = new Player({ scene, camera, spatial, look, dom: canvas });
+  player.garage = garage; player.crowd = crowd;
+  player.sens = settings.sens; player.invertY = settings.invertY;
+  player.place(world.spawn.x, world.spawn.z, world.spawn.yaw ?? 0);
+  player.bindStick(document.getElementById('stick'));
+  const spectator = new Spectator(camera, canvas); spectator.sens = settings.sens;
+  spectator.stick = player.stick; // the same on-screen stick flies the spectator camera
+  if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+
+  // ---------- state ----------
+  let mode = 'title', hour = settings.clock === 'real' ? localHour() : settings.hour, last = performance.now(), frameMs = 16, flyT = 0, saved = null;
+  const focus = new THREE.Vector3();
+  function setMode(m) {
+    if (mode === 'look' && m !== 'look' && saved) { Object.assign(player, saved); saved = null; }
+    if (mode === 'spectate' && m !== 'spectate') spectator.exit();
+    if ((m === 'play' || m === 'spectate') && mode === 'title') ui.enterGame();
+    player.enabled = m === 'play';
+    if (m === 'spectate' && mode !== 'spectate') spectator.enter();
+    document.body.classList.toggle('spectating', m === 'spectate');
+    if (m === 'look') {
+      saved = { yaw: player.yaw, pitch: player.pitch, dist: player.dist };
+      player.yaw = player.facing; player.pitch = 0.06; player.dist = 3.0; player.lastLook = player.time + 1e6;
+      if (mode === 'title') player.distNow = 3.0;
+    }
+    if (mode === 'look' && m !== 'look') player.lastLook = player.time;
+    mode = m;
+  }
+  const ui = createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, drop: () => drop() });
+  ui.setHour = h => { hour = h; };
+
+  /** Spectator -> student: put the student on the highest free floor under the camera (nearest free spot if that
+   *  is inside something), facing where the camera looks. */
+  function drop() {
+    const { x, y, z } = spectator.pos;
+    if (player.vehicle) player.dismount();
+    let best = null;
+    for (let r = 0; r <= 40 && !best; r += 1) for (let a = 0; a < (r ? 12 : 1); a++) {
+      const px = x + Math.cos((a / 12) * Math.PI * 2) * r, pz = z + Math.sin((a / 12) * Math.PI * 2) * r;
+      const g = spatial.groundAt(px, pz, y);
+      const t = { x: px, z: pz };
+      if (spatial.solidAt(px, pz, g + 0.6) < 0 && spatial.collide(t, 0.32, g + 0.45, g + 1.78) < 0.01) { best = [px, pz, g]; break; }
+    }
+    if (!best) return;
+    player.place(best[0], best[1], spectator.yaw, best[2] + 0.01);
+    setMode('play'); ui.setMode?.('play');
+  }
+  addEventListener('keydown', e => {
+    if (e.repeat || ['INPUT', 'BUTTON'].includes(e.target?.tagName)) return;
+    if (e.code === 'KeyV' && (mode === 'play' || mode === 'spectate')) { const m = mode === 'play' ? 'spectate' : 'play'; setMode(m); ui.setMode?.(m); }
+    else if ((e.code === 'KeyT' || e.code === 'Enter') && mode === 'spectate') drop();
+  });
+
+  // Ride / get off with E (or the on-screen button).
+  const prompt = document.getElementById('prompt'), speedo = document.getElementById('speedo');
+  let nearHit = null;
+  function interact() {
+    if (mode !== 'play') return;
+    if (player.vehicle) { if (Math.abs(player.vehicle.v) < 3) player.dismount(); return; }
+    if (nearHit) { const v = garage.take(nearHit); player.mount(v); nearHit = null; }
+  }
+  addEventListener('keydown', e => { if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) interact(); });
+  const rideBtn = document.createElement('button'); rideBtn.className = 'ride-btn'; rideBtn.textContent = 'Ride';
+  document.getElementById('hud').append(rideBtn); rideBtn.addEventListener('click', interact);
+  function hudVehicle() {
+    if (player.vehicle) {
+      const v = player.vehicle;
+      prompt.innerHTML = Math.abs(v.v) < 3 ? `<kbd>E</kbd>Get off the ${v.m.name}` : ''; prompt.classList.toggle('on', Math.abs(v.v) < 3 && mode === 'play');
+      speedo.classList.add('on'); speedo.querySelector('b').textContent = Math.round(Math.abs(v.v) * 3.6);
+      rideBtn.textContent = 'Off'; rideBtn.classList.add('on');
+      return;
+    }
+    speedo.classList.remove('on');
+    nearHit = mode === 'play' ? garage.nearest(player.pos.x, player.pos.z) : null;
+    const m = nearHit ? MODELS[nearHit.live ? nearHit.live.key : nearHit.parked.key] : null;
+    prompt.innerHTML = m ? `<kbd>E</kbd>${m.kind === 'car' ? 'Drive' : 'Ride'} the ${m.name}` : '';
+    prompt.classList.toggle('on', !!m);
+    rideBtn.textContent = 'Ride'; rideBtn.classList.toggle('on', !!m);
+  }
+
+  // Title flyby: orbit each landmark in turn.
+  function flyby(dt) {
+    flyT += dt;
+    const list = world.flyby, per = 14, i = Math.floor(flyT / per) % list.length, f = (flyT % per) / per;
+    const s = list[i], a = -0.6 + f * 1.2 + i * 1.7;
+    const tx = s.target[0], tz = s.target[1], ty = heightAt(tx, tz);
+    camera.position.set(tx + Math.sin(a) * s.radius, ty + s.height, tz + Math.cos(a) * s.radius);
+    camera.lookAt(tx, ty + 12, tz);
+    ui.titlePlace(s.name, f);
+    focus.set(tx, ty, tz);
+  }
+
+  // ---------- debug / automation handles ----------
+  const api = window.pes = {
+    ready: false, world, scene, camera, renderer, player, garage, crowd, spatial,
+    tp(x, z, yaw) { if (player.vehicle) player.dismount(); player.place(x, z, yaw ?? player.yaw); },
+    cam(yaw, pitch, dist) { player.yaw = yaw; player.lastLook = player.time + 1e6; if (pitch != null) player.pitch = pitch; if (dist != null) { player.dist = dist; player.distNow = dist; } },
+    time(h) { hour = h; settings.clock = 'fixed'; },
+    hourNow() { return settings.clock === 'real' ? localHour() : hour; },
+    play() { setMode('play'); ui.setMode?.('play'); },
+    spectate(on = true) { const m = on ? 'spectate' : 'play'; setMode(m); ui.setMode?.(m); },
+    drop() { drop(); },
+    spectator,
+    ride() { const hit = garage.nearest(player.pos.x, player.pos.z, 6); if (hit) player.mount(garage.take(hit)); return !!hit; },
+    frames(n = 1, withUI = false) { for (let i = 0; i < n; i++) frame(1 / 60, !withUI); },
+    /** Advance the simulation by `seconds` in fixed 1/60 s steps without rendering (deterministic tests). */
+    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera.position, player.pos); } },
+    stats() { const i = renderer.info; return { ms: +frameMs.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, dpr: renderer.getPixelRatio() }; },
+    bench(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) { frame(1 / 60, true); renderer.getContext().finish(); } return { msPerFrame: +((performance.now() - t0) / n).toFixed(2), ...api.stats() }; },
+  };
+
+  function frame(dt, forced = false) {
+    if (settings.clock === 'real') hour = localHour();
+    if (mode === 'title') flyby(dt);
+    else if (mode === 'spectate') { player.update(dt); spectator.update(dt); focus.set(camera.position.x, heightAt(camera.position.x, camera.position.z), camera.position.z); }
+    else { player.update(dt); focus.copy(player.pos); }
+    if (api.freeCam) { const [x, y, z, tx, ty, tz] = api.freeCam; camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); focus.set(tx, heightAt(tx, tz), tz); }
+    crowd?.update(dt, camera.position, mode === 'title' ? null : player.pos);
+    const st = sky.update(hour, focus);
+    facade.userData.uniforms.uNight.value = st.night; facadeIn.userData.uniforms.uNight.value = st.night;
+    props.userData.setNight(st.night);
+    trees.userData.updateLOD(camera.position);
+    interiors.userData.update(dt, camera.position);
+    renderer.render(scene, camera);
+    if (!forced) { ui.frame(dt, hour, mode); hudVehicle(); }
+  }
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const t0 = performance.now();
+    frame(dt);
+    frameMs = frameMs * 0.95 + (performance.now() - t0) * 0.05;
+    if (settings.quality === 'auto' && mode !== 'title') {
+      const real = dt * 1000;
+      if (real > 24 && autoDpr > 0.8) { autoDpr = Math.max(0.8, autoDpr - 0.1); applyQuality(); }
+      else if (real < 13 && autoDpr < Math.min(2, devicePixelRatio)) { autoDpr = Math.min(2, autoDpr + 0.05); applyQuality(); }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // URL-driven start for snapshots and links: ?play&x=..&z=..&yaw=..&pitch=..&dist=..&cam=..&ride
+  if (params.has('play') || params.has('shot')) {
+    if (params.has('x')) player.place(+params.get('x'), +params.get('z'), +(params.get('yaw') ?? 0));
+    if (params.has('pitch')) player.pitch = +params.get('pitch');
+    if (params.has('dist')) { player.dist = player.distNow = +params.get('dist'); }
+    if (params.has('yaw')) player.lastLook = 1e6;
+    if (params.has('cam')) api.freeCam = params.get('cam').split(',').map(Number);
+    setMode('play'); ui.setMode?.('play');
+    if (params.has('ride')) api.ride();
+    if (params.has('spectate')) api.spectate();
+  }
+  progress(1);
+  frame(1 / 60, true);
+  ui.ready();
+  // Snapshot and step modes render only on demand (pes.frames), so a software-GL browser stays responsive.
+  if (!params.has('shot') && !params.has('step')) requestAnimationFrame(t => { last = t; requestAnimationFrame(loop); });
+  await tick(); await tick();
+  api.ready = true;
+}
+
+boot().catch(e => { console.error(e); window.__fail?.(e.message); });
