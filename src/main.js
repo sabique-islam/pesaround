@@ -125,6 +125,10 @@ async function boot() {
 
   sky = createSky(scene);
   applyQuality();
+  // three.js shares one shadow depth material between all casters and re-resolves its shader whenever consecutive
+  // casters differ in instancing or instance colours; each kind gets its own so none ever switches.
+  const depth = [0, 1].map(() => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+  scene.traverse(o => { if (o.isInstancedMesh && o.castShadow) o.customDepthMaterial = depth[o.instanceColor ? 1 : 0]; });
 
   const look = Object.assign({}, DEFAULT_LOOK, store.get('look', {}));
   const player = new Player({ scene, camera, spatial, look, dom: canvas });
