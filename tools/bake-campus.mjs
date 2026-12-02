@@ -43,42 +43,18 @@ function frameFor(pts, axis) {
 }
 const localBox = (f, pts) => { const l = pts.map(p => f.l(p)); return [Math.min(...l.map(p => p[0])), Math.min(...l.map(p => p[1])), Math.max(...l.map(p => p[0])), Math.max(...l.map(p => p[1]))]; };
 
-// ---------------------------------------------------------------- terraced buildings
-/** Expand a campus building into stacked bands: ground floor alone (so it can have an interior), then floors that
- *  step back on the given side(s) every floor above `keep`. */
+// ---------------------------------------------------------------- buildings
+/** One volume per building, exactly on its footprint. Upper floors used to step inward by rewriting the
+ *  polygon as a shifted axis-aligned box; that walked the mass off the roof and into the road. */
 export function expandBuilding(b, padY, baseFallback) {
-  const out = [];
-  const levels = b.levels, t = b.terrace;
-  const rect = b.pts && b.pts.length === 4 ? bboxOf(b.pts) : null;
-  const footprint = f => {
-    if (!t || !rect) return b.pts;
-    const k = Math.max(0, f - t.keep + 1) * t.step;
-    let [x0, z0, x1, z1] = rect;
-    if (t.side.includes('n')) z0 += k; if (t.side.includes('s')) z1 -= k;
-    if (t.side.includes('w')) x0 += k; if (t.side.includes('e')) x1 -= k;
-    if (t.side === 'ew') { x0 = rect[0] + k / 2; x1 = rect[2] - k / 2; }
-    if (x1 - x0 < 4 || z1 - z0 < 4) return null;
-    return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-  };
-  const floorY = f => (padY ?? baseFallback) + PLINTH + f * LEVEL;
-  // Ground floor band.
-  const bands = [];
-  for (let f = 0; f < levels; f++) {
-    const fp = footprint(f); if (!fp) break;
-    const key = JSON.stringify(fp), last = bands.at(-1);
-    if (last && last.key === key && f > 1) last.f1 = f; else bands.push({ key, fp, f0: f, f1: f });
-  }
-  bands.forEach((band, i) => {
-    const top = i === bands.length - 1;
-    const base = band.f0 === 0 ? (padY ?? baseFallback) - 0.3 : floorY(band.f0);
-    const roofY = floorY(band.f1 + 1);
-    out.push({
-      id: i === 0 ? b.id : `${b.id}-t${i}`, src: b.id, name: b.name, group: b.group, pts: orient(band.fp.map(p => [r2(p[0]), r2(p[1])])),
-      levels: band.f1 - band.f0 + 1, base: r2(base), h: r1(roofY - base + (top || bands.length > 1 ? 1.1 : 0)), yOff: r2(floorY(band.f0) - base),
-      parapet: true, style: b.style, solar: !!b.solar, campus: true, curved: !!b.arc, roofShape: top ? b.roof : undefined,
-    });
-  });
-  return out;
+  const ground = padY ?? baseFallback;
+  const base = ground - 0.3;
+  const roofY = ground + PLINTH + b.levels * LEVEL;
+  return [{
+    id: b.id, name: b.name, group: b.group, pts: orient(b.pts.map(p => [r2(p[0]), r2(p[1])])),
+    levels: b.levels, base: r2(base), h: r1(roofY - base + 1.1), yOff: r2(PLINTH + 0.3),
+    parapet: b.roof !== 'hip', style: b.style, solar: !!b.solar, campus: true, curved: !!b.arc, roofShape: b.roof,
+  }];
 }
 
 // ---------------------------------------------------------------- interiors
