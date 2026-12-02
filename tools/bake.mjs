@@ -104,8 +104,8 @@ const minUnder = pts => { const [cx, cz] = centroid(pts); let m = heightAt(cx, c
 for (const w of ways) {
   const t = w.tags;
   if (!t.building || t['building:part'] || removed.has(w.id)) continue;
-  const pts = ring(w.geometry); if (!pts || Math.abs(area(pts)) < 12) continue;
   const o = campus.osm[w.id] ?? {};
+  const pts = o.pts ? orient(o.pts) : ring(w.geometry); if (!pts || Math.abs(area(pts)) < 12) continue;
   if (t.building === 'roof') { canopies.push({ id: `osm${w.id}`, pts, h: 4, ridge: 'flat', color: sampleColor(pts) ?? '#9aa3a8' }); continue; }
   const levels = o.levels ?? guessLevels(t, w.id);
   const height = o.height ?? (parseFloat(t.height) || levels * LEVEL + 1.2);
