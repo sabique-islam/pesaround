@@ -39,7 +39,7 @@ const p1 = await pos();
 check(Math.hypot(p1.x - p0.x, p1.z - p0.z) > 1, `W moves the student (${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1)} m)`);
 
 // Camera follow: strafe right for a while; the camera should swing round behind the new heading.
-await page.evaluate(() => window.pes.tp(40, -48, 0));
+await page.evaluate(() => window.pes.tp(-20, 140, 0)); // open outfield, nothing to bump into
 const yaw0 = await page.evaluate(() => window.pes.player.yaw);
 await page.evaluate(() => { window.pes.player.lastLook = -10; });
 await hold(['KeyW', 'KeyD'], 1.5);
@@ -76,7 +76,7 @@ check(kmh > 20, `the bike accelerates (${kmh} km/h)`);
 await hold(['Space'], 2);
 await page.evaluate(() => window.pes.player.dismount());
 check(await page.evaluate(() => !window.pes.player.vehicle), 'gets off the bike');
-await page.evaluate(() => window.pes.tp(64, -44, 3.14));
+await page.evaluate(() => window.pes.tp(66, 7, 3.14));
 const car = await page.evaluate(() => { window.pes.ride(); return window.pes.player.vehicle?.m.name; });
 check(car === 'Hatchback', `drives the hatchback (${car})`);
 await hold(['KeyW'], 3);

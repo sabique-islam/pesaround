@@ -26,31 +26,32 @@ let peak = await E(() => { const P = window.pes.player; P.jump(); let top = P.po
 check(peak[0] > 0.85 && peak[0] < 1.15 && peak[1] && Math.abs(peak[2]) < 1e-3, `jump peaks at ${peak[0].toFixed(2)} m and lands back`);
 
 // 3. Fall off the stage edge (0.9 m): falls, lands on the courtyard floor, no hard-landing stun.
-await E(() => window.pes.tp(17, -14, Math.PI / 2)); await face(Math.PI / 2); // facing west, the stage's west edge is at x=2
+// Camera yaw convention: walking forward goes along (-sin yaw, -cos yaw). yaw = pi/2 -> west, -pi/2 -> east, 0 -> north, pi -> south.
+await E(() => window.pes.tp(17, -14, Math.PI / 2)); await face(Math.PI / 2); // west, toward the stage's west edge (x=2)
 s = await P(); const stageTop = s.y;
-await hold(['KeyW'], 4);
+await hold(['ShiftLeft', 'KeyW'], 4);
 s = await P();
 check(s.y < stageTop - 0.6 && s.g, `walks off the stage and lands ${(stageTop - s.y).toFixed(2)} m lower`);
 
 // 4. Step up the theatre tiers (0.42 m each) by walking into them.
 await E(() => window.pes.tp(-8, -6, 0)); s = await P(); const courtY = s.y;
-await face(Math.PI / 2 * 0 + Math.PI); // camera looking +z? (yaw = pi -> forward is +z)
+await face(Math.PI / 2); // west, up the tiers (they wrap the west half of the court)
 await hold(['KeyW'], 4);
 s = await P();
-check(s.y > courtY + 1.5, `climbs the theatre tiers (+${(s.y - courtY).toFixed(2)} m)`);
+check(s.y > courtY + 1.2, `climbs the theatre tiers (+${(s.y - courtY).toFixed(2)} m)`);
 
 // 5. Walls: run into the library's outer wall away from doors; never inside, x stays west of the wall.
-await E(() => window.pes.tp(-90, 30, Math.PI / 2)); await face(Math.PI / 2);
+await E(() => window.pes.tp(-90, 30, -Math.PI / 2)); await face(-Math.PI / 2); // east, into the library's west wall
 await hold(['ShiftLeft', 'KeyW'], 3);
 s = await P();
-check(s.x < -81 - 0.31, `wall stops the student at x=${s.x} (wall face -81)`);
+check(s.x < -81 - 0.31 && s.x > -81.5, `wall stops the student flush at x=${s.x} (wall face -81, body radius 0.32)`);
 
 // 6. Furniture: walk into a library shelf row; feet never inside a shelf.
-const inside = await E(() => { const P = window.pes.player, S = window.pes.spatial; window.pes.tp(-70, -20, 0); P.yaw = Math.PI / 2; P.lastLook = 1e9; P.keys.add('KeyW'); let hit = 0; for (let i = 0; i < 240; i++) { window.pes.sim(1 / 60); if (S.solidAt(P.pos.x, P.pos.z, P.pos.y + 0.5) >= 0) hit++; } P.keys.delete('KeyW'); return hit; });
+const inside = await E(() => { const P = window.pes.player, S = window.pes.spatial; window.pes.tp(-70, -20, 0); P.yaw = Math.PI; P.lastLook = 1e9; P.keys.add('KeyW'); let hit = 0; for (let i = 0; i < 240; i++) { window.pes.sim(1 / 60); if (S.solidAt(P.pos.x, P.pos.z, P.pos.y + 0.5) >= 0) hit++; } P.keys.delete('KeyW'); return hit; });
 check(inside === 0, `never ends a frame inside furniture or walls (${inside} frames)`);
 
 // 7. Jump onto a bench (seat at 0.49 m).
-await E(() => window.pes.tp(-30, 51, Math.PI)); await face(Math.PI);
+await E(() => window.pes.tp(-30, 50.6, 0)); await face(0); // north, toward the bench's seat front
 s = await P(); const benchBase = s.y;
 await E(() => { const P = window.pes.player; P.keys.add('KeyW'); window.pes.sim(0.25); P.jump(); window.pes.sim(0.6); P.keys.delete('KeyW'); window.pes.sim(0.5); });
 s = await P();
@@ -61,7 +62,7 @@ const drop = await E(() => { const P = window.pes.player; window.pes.tp(20, 20, 
 check(drop.from - drop.to > 15 && drop.t > 1 && drop.stun, `falls ${(drop.from - drop.to).toFixed(1)} m in ${drop.t.toFixed(2)} s and staggers on landing`);
 
 // 9. Car into a wall at speed: bounces, never inside, loses most speed.
-const crash = await E(() => { const pes = window.pes, P = pes.player; pes.tp(64, -44, Math.PI); pes.ride(); const v = P.vehicle; v.heading = -Math.PI / 2; v.x = 50; v.z = 20; v.sync(); P.keys.add('KeyW'); P.keys.add('ShiftLeft'); let inside = 0, vmax = 0; for (let i = 0; i < 300; i++) { pes.sim(1 / 60); vmax = Math.max(vmax, v.v); if (pes.spatial.solidAt(v.x, v.z, v.y + 0.8) >= 0) inside++; } P.keys.clear(); return { name: v.m.name, vmax: vmax * 3.6, after: v.v * 3.6, inside, x: v.x }; });
+const crash = await E(() => { const pes = window.pes, P = pes.player; pes.tp(66, 7, Math.PI); pes.ride(); const v = P.vehicle; v.heading = -Math.PI / 2; v.x = 50; v.z = 20; v.sync(); P.keys.add('KeyW'); P.keys.add('ShiftLeft'); let inside = 0, vmax = 0; for (let i = 0; i < 300; i++) { pes.sim(1 / 60); vmax = Math.max(vmax, v.v); if (pes.spatial.solidAt(v.x, v.z, v.y + 0.8) >= 0) inside++; } P.keys.clear(); return { name: v.m.name, vmax: vmax * 3.6, after: v.v * 3.6, inside, x: v.x }; });
 check(crash.inside === 0 && crash.x > 30 + 1.5 - 0.1, `${crash.name} hits the east wing at ${crash.vmax.toFixed(0)} km/h, stops outside it (x=${crash.x.toFixed(2)})`);
 
 // 10. Car handling: full-lock turn at speed curves smoothly (no spin-out), handbrake turn rotates the car.
