@@ -1,0 +1,24 @@
+{
+  "name": "pes-ec-simulator",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "data:fetch": "node tools/fetch-osm.mjs && node tools/fetch-terrain.mjs",
+    "data:bake": "node tools/bake.mjs",
+    "snap": "node tools/snap.mjs",
+    "check": "node tools/check.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "jpeg-js": "^0.4.4",
+    "playwright": "^1.65.2",
+    "pngjs": "^7.0.0",
+    "vite": "^6.0.7"
+  }
+}

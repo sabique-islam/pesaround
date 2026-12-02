@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# Reference material: third-party imagery and screenshots, never committed or shipped
+data/raw/imagery/
+data/raw/ref/
+shots/
