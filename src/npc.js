@@ -161,28 +161,27 @@ export class Crowd {
   #poseOne(p, i) {
     const M = this._m, R = this._r, T = this._t, im = this.im;
     const sit = p.mode === 'sit', walk = p.mode === 'walk' && p.speed > 0.15;
-      const sw = Math.sin(p.phase), amp = walk ? 0.32 : 0;
-      const bob = walk ? Math.abs(Math.cos(p.phase)) * 0.04 : Math.sin(p.sway * 1.3) * 0.006;
-      const hipY = sit ? 0.47 : 0.92 + bob;
-      // root
-      const root = this._root.compose(this._v.set(p.x, p.y, p.z), this._q.setFromAxisAngle(UP, p.facing), this._s.setScalar(p.scale));
-      const at = (mesh, idx, x, y, z, rx = 0, ry = 0) => {
-        T.makeTranslation(x, y, z); R.makeRotationFromEuler(this._e.set(rx, ry, 0));
-        M.multiplyMatrices(root, T).multiply(R); mesh.setMatrixAt(idx, M);
-      };
-      const lean = sit ? 0.05 : walk ? 0.1 : 0;
-      const look = p.mode === 'stand' ? Math.sin(p.sway * 0.4) * 0.3 : 0;
-      at(im.torso, i, 0, hipY, 0, lean);
-      at(im.head, i, 0, hipY + 0.78, 0.02, 0, look);
-      at(im.hair, i, 0, hipY + 0.78, 0.02, 0, look);
-      if (p.bag) at(im.bag, i, 0, hipY, 0, lean); else im.bag.setMatrixAt(i, this._hide);
-      for (const k of [0, 1]) {
-        const s = k ? 1 : -1, ph = k ? -sw : sw;
-        const armX = sit ? -0.9 : -ph * amp * 0.8 + (p.mode === 'stand' && k ? Math.sin(p.sway) * 0.15 - 0.2 : 0);
-        at(im.sleeve, i * 2 + k, 0.27 * s, hipY + 0.56, 0, armX);
-        at(im.fore, i * 2 + k, 0.27 * s, hipY + 0.56, 0, armX);
-        const legX = sit ? -1.45 : ph * amp;
-        at(im.leg, i * 2 + k, 0.11 * s, hipY, 0, legX);
-      }
+    const sw = Math.sin(p.phase), amp = walk ? 0.32 : 0;
+    const bob = walk ? Math.abs(Math.cos(p.phase)) * 0.04 : Math.sin(p.sway * 1.3) * 0.006;
+    const hipY = sit ? 0.47 : 0.92 + bob;
+    const root = this._root.compose(this._v.set(p.x, p.y, p.z), this._q.setFromAxisAngle(UP, p.facing), this._s.setScalar(p.scale));
+    const at = (mesh, idx, x, y, z, rx = 0, ry = 0) => {
+      T.makeTranslation(x, y, z); R.makeRotationFromEuler(this._e.set(rx, ry, 0));
+      M.multiplyMatrices(root, T).multiply(R); mesh.setMatrixAt(idx, M);
+    };
+    const lean = sit ? 0.05 : walk ? 0.1 : 0;
+    const look = p.mode === 'stand' ? Math.sin(p.sway * 0.4) * 0.3 : 0;
+    at(im.torso, i, 0, hipY, 0, lean);
+    at(im.head, i, 0, hipY + 0.78, 0.02, 0, look);
+    at(im.hair, i, 0, hipY + 0.78, 0.02, 0, look);
+    if (p.bag) at(im.bag, i, 0, hipY, 0, lean); else im.bag.setMatrixAt(i, this._hide);
+    for (const k of [0, 1]) {
+      const s = k ? 1 : -1, ph = k ? -sw : sw;
+      const armX = sit ? -0.9 : -ph * amp * 0.8 + (p.mode === 'stand' && k ? Math.sin(p.sway) * 0.15 - 0.2 : 0);
+      at(im.sleeve, i * 2 + k, 0.27 * s, hipY + 0.56, 0, armX);
+      at(im.fore, i * 2 + k, 0.27 * s, hipY + 0.56, 0, armX);
+      const legX = sit ? -1.45 : ph * amp;
+      at(im.leg, i * 2 + k, 0.11 * s, hipY, 0, legX);
+    }
   }
 }
