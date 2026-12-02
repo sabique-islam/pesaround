@@ -11,7 +11,8 @@
 
   "osm": {
     "1349913932": { "name": "MRD Block", "levels": 5, "height": 19.5, "style": "beige", "solar": true, "campus": true, "pad": "north" },
-    "1267842328": { "name": "PES University Hospital", "levels": 4, "height": 16, "style": "pesLight", "campus": true, "pad": "north" },
+    "1267842328": { "name": "PES University Hospital", "levels": 4, "height": 16, "style": "pesLight", "campus": true, "pad": "north",
+      "pts": [[284.63, -155.44], [254.07, -57.92], [244.43, -60.94], [256.7, -100.3], [214.8, -113.4], [202.53, -74.07], [94.8, -107.84], [125.37, -205.35]] },
     "315319360": { "name": "Boys Hostel", "levels": 5, "height": 19.5, "style": "pes", "campus": true, "pad": "north" },
     "1456460838": { "name": "Food Truck", "levels": 1, "style": "kiosk", "campus": true },
     "520322075": { "name": "Security", "levels": 1, "style": "kiosk", "campus": true, "pad": "core" }
