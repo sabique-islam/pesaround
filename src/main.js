@@ -50,14 +50,20 @@ const QUALITY = {
   medium: { dpr: 1.5, shadow: 1, shadowSize: 2048, range: 90 },
   high: { dpr: 2, shadow: 1, shadowSize: 4096, range: 130 },
 };
-let autoDpr = 1.5, sky = null;
+let autoDpr = 1.5, autoTier = 'medium', sky = null;
 function applyQuality() {
   const q = QUALITY[settings.quality] ?? QUALITY.medium;
   const dpr = settings.quality === 'auto' ? Math.min(devicePixelRatio, autoDpr) : Math.min(devicePixelRatio, q.dpr);
   renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   if (!sky) return;
-  const sq = settings.quality === 'auto' ? QUALITY.medium : q;
+  // Auto keeps the medium shadow until the frame rate has already forced the resolution down, then turns it off.
+  // The gap between 1.15 and 1.35 keeps the map from being rebuilt on every small step.
+  if (settings.quality === 'auto') {
+    if (autoDpr < 1.15) autoTier = 'low';
+    else if (autoDpr > 1.35) autoTier = 'medium';
+  }
+  const sq = settings.quality === 'auto' ? QUALITY[autoTier] : q;
   sky.sun.castShadow = !!sq.shadow;
   if (sky.sun.shadow.mapSize.x !== sq.shadowSize) { sky.sun.shadow.mapSize.set(sq.shadowSize, sq.shadowSize); sky.sun.shadow.map?.dispose(); sky.sun.shadow.map = null; }
   const c = sky.sun.shadow.camera; c.left = -sq.range; c.right = sq.range; c.top = sq.range; c.bottom = -sq.range; c.near = 50; c.far = 900; c.updateProjectionMatrix();
