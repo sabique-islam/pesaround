@@ -15,6 +15,7 @@ import { Crowd } from './npc.js';
 import { Spectator } from './spectator.js';
 import { createUI } from './ui.js';
 import { PAL } from './palette.js';
+import { readMachine } from './machine.js';
 
 // Vercel serves /_vercel/insights. Local preview and the boot check do not, so skip them.
 const host = location.hostname;
@@ -48,6 +49,13 @@ const QUALITY = {
   high: { dpr: 2, shadow: 1, shadowSize: 4096, range: 130 },
 };
 let autoDpr = 1.5, autoTier = 'medium', sky = null;
+const machine = readMachine();
+// Auto starts from the machine. A saved Low / Med / High still wins, and a weak machine never gets the big texture.
+if (settings.quality === 'auto') {
+  if (machine.frail) { autoDpr = 1; autoTier = 'low'; }
+  else if (machine.weak) { autoDpr = 1.2; autoTier = 'medium'; }
+  else autoDpr = Math.min(2, Math.max(1.5, machine.dpr));
+}
 function applyQuality() {
   const q = QUALITY[settings.quality] ?? QUALITY.medium;
   const dpr = settings.quality === 'auto' ? Math.min(devicePixelRatio, autoDpr) : Math.min(devicePixelRatio, q.dpr);
@@ -81,9 +89,9 @@ async function boot() {
   const heightAt = makeHeight(world.terrain);
   const noise = noiseTexture();
 
-  // Ground: 4096 px is ~0.33 m per pixel; phones and Low quality get half that to keep memory down.
-  const small = matchMedia('(pointer: coarse)').matches || settings.quality === 'low';
-  const groundTex = new THREE.CanvasTexture(paintGround(world, small ? 2048 : 4096));
+  // Ground: 4096 px is ~0.33 m per pixel. The machine caps it, and an explicit Low stays at 1024.
+  const asked = settings.quality === 'low' ? 1024 : settings.quality === 'medium' ? 2048 : settings.quality === 'high' ? 4096 : machine.ground;
+  const groundTex = new THREE.CanvasTexture(paintGround(world, Math.min(asked, machine.ground)));
   groundTex.colorSpace = THREE.SRGBColorSpace; groundTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const groundMat = new THREE.MeshLambertMaterial({ map: groundTex });
   groundMat.onBeforeCompile = sh => {
