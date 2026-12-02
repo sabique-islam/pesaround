@@ -187,7 +187,7 @@ const [bx0, bz0] = project(BBOX.north, BBOX.west), [bx1, bz1] = project(BBOX.sou
 const trees = [];
 // No trees in the courtyard (theatre + stage), on the plaza, pool, garden or under canopies.
 const keepClear = [...features.paint.map(p => p.pts), ...(features.water ?? []).map(w => w.pts), [[-60, -26], [21, -26], [21, 12], [-60, 12]], ...canopies.map(c => c.pts)];
-if (campus.sunken) { const s = campus.sunken, f = 1 + s.tiers * 0.16 + 0.1; keepClear.push(ellipsePoly(s.c, s.rx * f, s.rz * f, s.rot, 24)); }
+if (campus.sunken) { const s = campus.sunken, f = 1 + s.tiers * 0.12 + 0.15; keepClear.push(ellipsePoly(s.c, s.rx * f, s.rz * f, s.rot, 24)); }
 if (img) {
   const C = 1.0, nx = Math.floor((bx1 - bx0) / C), nz = Math.floor((bz1 - bz0) / C);
   const canopy = new Uint8Array(nx * nz);

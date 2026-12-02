@@ -353,7 +353,7 @@ export function makeFeatures(c, pads, heightAt) {
     // Elliptical garden: lawn in the middle, a ring of seating steps rising to a rim (amphitheatre-like).
     const s = c.sunken, y = heightAt(...s.c), seg = 32;
     for (let k = 1; k <= s.tiers; k++) {
-      const fo = 1 + k * 0.16, fi = 1 + (k - 1) * 0.16;
+      const fo = 1 + k * 0.12, fi = 1 + (k - 1) * 0.12;
       const outer = ellipsePoly(s.c, s.rx * fo, s.rz * fo, s.rot, seg), inner = ellipsePoly(s.c, s.rx * fi, s.rz * fi, s.rot, seg);
       // Each tier is a ring: drawn as segments, walkable as one ring polygon (outer, slit, inner reversed).
       for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; prism([outer[i], outer[j], inner[j], inner[i]], y - 0.2, y + k * s.drop, k % 2 ? '#c9c1b2' : '#d4ccbd'); }
