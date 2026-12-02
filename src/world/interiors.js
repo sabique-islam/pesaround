@@ -50,7 +50,7 @@ export function buildInteriors(world, facade, phys) {
   for (const L of I.lights) bucket(L[0], L[1]).lights.push(L);
   for (const f of I.fans) bucket(f[0], f[1]).fans.push(f);
 
-  const FLOOR = { tile: '#cbc3b3', carpet: '#7c3036', step: '#cfc6b6', stage: '#7a5a3e' };
+  const FLOOR = { tile: '#cbc3b3', carpet: '#7c3036', step: '#cfc6b6', stage: '#7a5a3e', tread: '#b7ad9c', court: '#2f6b55' };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
   const mat = indoorLit(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.42);
   const tubeGeo = new THREE.BoxGeometry(1.2, 0.05, 0.09), tubeMat = new THREE.MeshBasicMaterial({ color: '#fbfbf6' });
@@ -58,7 +58,7 @@ export function buildInteriors(world, facade, phys) {
   const furnGeo = new Map();
   const fanSets = [];
   let linked = null, onMesh = () => {}, angle = 0;
-  const solid = (shape, y0, y1) => { if (linked) linked.addSolid(shape, y0, y1); else phys?.push([shape, y0, y1]); };
+  const solid = (shape, y0, y1, kind) => { if (linked) linked.addSolid(shape, y0, y1, kind); else phys?.push([shape, y0, y1, kind]); };
 
   group.userData.loadAround = (x, z, radius, budget = 1) => loadAround(pending, CELL, x, z, radius, budget, (_key, cell) => {
     const batch = new Batch();
@@ -72,11 +72,21 @@ export function buildInteriors(world, facade, phys) {
       } else { boxQuads(batch, w.a, w.b, w.y0, w.y1, w.t, c3(WALL_COLORS[w.col] ?? WALL_COLORS[0]), STYLE.kiosk, w.y0); solid(slabPts(w.a, w.b, w.t), w.y0, w.y1); }
     }
     for (const fl of cell.floors) {
-      const thin = fl.kind === 'tread' ? 0.04 : fl.kind === 'tile' || (fl.kind === 'carpet' && !fl.edge) ? 0.6 : 2.0;
-      solid(fl.pts, fl.y - thin, fl.y + (fl.kind === 'tile' || fl.kind === 'tread' ? 0.005 : 0));
+      if (fl.kind === 'ceil') { tileCap(batch, fl.pts, fl.y, c3('#f3f0ea'), false, false); continue; }
+      const thin = fl.kind === 'tread' || fl.kind === 'court' ? 0.04 : fl.kind === 'tile' || (fl.kind === 'carpet' && !fl.edge) ? 0.6 : 2.0;
+      solid(fl.pts, fl.y - thin, fl.y + (fl.kind === 'tile' || fl.kind === 'tread' ? 0.005 : 0), fl.kind === 'tread' ? 'tread' : undefined);
       const col = c3(FLOOR[fl.kind] ?? FLOOR.tile);
       tileCap(batch, fl.pts, fl.y + 0.005, col, true, fl.kind === 'tile');
       if (fl.ceil) tileCap(batch, fl.pts, fl.ceil, c3('#f3f0ea'), false, false);
+      if (fl.kind === 'tread') tileCap(batch, fl.pts, fl.y - 0.22, col.clone().multiplyScalar(0.8), false, false);
+      if (fl.kind === 'tread') {
+        const a = fl.pts[0], b = fl.pts[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L > 0.05) {
+          const nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L, yR = fl.y - 0.22, face = col.clone().multiplyScalar(0.88);
+          batch.quad([a[0], yR, a[1]], [a[0], fl.y, a[1]], [b[0], fl.y, b[1]], [b[0], yR, b[1]], [nx, 0, nz], face);
+          batch.quad([b[0], yR, b[1]], [b[0], fl.y, b[1]], [a[0], fl.y, a[1]], [a[0], yR, a[1]], [-nx, 0, -nz], face);
+        }
+      }
       if (fl.kind === 'step' || fl.edge) {
         for (let i = 0; i < fl.pts.length; i++) {
           const a = fl.pts[i], b = fl.pts[(i + 1) % fl.pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) continue;
@@ -189,6 +199,12 @@ const FURN = {
   notice: () => merged([[1.5, 1.0, 0.03, 0, 1.2, 0, '#9b6b42'], [1.4, 0.9, 0.01, 0, 1.25, 0.02, '#e7dfc9'], [0.3, 0.4, 0.01, -0.4, 1.6, 0.03, '#f3f0e8'], [0.3, 0.25, 0.01, 0.2, 1.5, 0.03, '#d8e6f3']]),
   cooler: () => merged([[0.6, 1.3, 0.55, 0, 0, 0, '#d8dadc'], [0.5, 0.15, 0.05, 0, 0.8, 0.28, '#3a6a9a']]),
   bin: () => merged([[0.4, 0.6, 0.4, 0, 0, 0, '#2f6b3a']]),
+  tt: () => merged([[2.74, 0.04, 1.525, 0, 0.72, 0, '#1f4f7a'], [0.02, 0.15, 1.6, 0, 0.76, 0, '#e8e8e8'], [0.06, 0.72, 0.06, -1.1, 0, -0.6, STEEL], [0.06, 0.72, 0.06, 1.1, 0, -0.6, STEEL], [0.06, 0.72, 0.06, -1.1, 0, 0.6, STEEL], [0.06, 0.72, 0.06, 1.1, 0, 0.6, STEEL]]),
+  carrom: () => merged([[0.9, 0.05, 0.9, 0, 0.68, 0, '#d9b98a'], [0.98, 0.07, 0.06, 0, 0.7, 0.46, WOOD], [0.98, 0.07, 0.06, 0, 0.7, -0.46, WOOD], [0.06, 0.07, 0.98, 0.46, 0.7, 0, WOOD], [0.06, 0.07, 0.98, -0.46, 0.7, 0, WOOD], [0.12, 0.68, 0.12, 0, 0, 0, WOOD], [0.38, 0.45, 0.38, 0, 0, 0.85, '#c4673f'], [0.38, 0.45, 0.38, 0, 0, -0.85, '#c4673f']]),
+  net: () => merged([[0.05, 1.55, 0.05, -3.1, 0, 0, STEEL], [0.05, 1.55, 0.05, 3.1, 0, 0, STEEL], [6.2, 0.76, 0.01, 0, 0.79, 0, '#e8e8e2'], [6.2, 0.04, 0.02, 0, 1.53, 0, '#f6f6f2']]),
+  treadmill: () => merged([[0.8, 0.18, 1.9, 0, 0, 0, DARK], [0.6, 0.02, 1.5, 0, 0.18, 0.1, '#3a3a3a'], [0.06, 1.2, 0.06, -0.36, 0.18, -0.85, STEEL], [0.06, 1.2, 0.06, 0.36, 0.18, -0.85, STEEL], [0.8, 0.3, 0.12, 0, 1.25, -0.85, DARK]]),
+  weights: () => merged([[1.6, 0.05, 0.5, 0, 0.0, 0, STEEL], [1.6, 0.05, 0.5, 0, 0.45, 0, STEEL], [1.6, 0.05, 0.5, 0, 0.9, 0, STEEL], [0.05, 1.0, 0.5, -0.78, 0, 0, STEEL], [0.05, 1.0, 0.5, 0.78, 0, 0, STEEL], [1.4, 0.12, 0.18, 0, 0.5, 0, DARK], [1.4, 0.12, 0.18, 0, 0.95, 0, DARK]]),
+  bench2: () => merged([[0.35, 0.06, 1.25, 0, 0.42, 0, '#7a1f2a'], [0.06, 0.42, 0.06, 0, 0, -0.5, STEEL], [0.06, 0.42, 0.06, 0, 0, 0.5, STEEL], [0.06, 1.3, 0.06, -0.55, 0, -0.55, STEEL], [0.06, 1.3, 0.06, 0.55, 0, -0.55, STEEL], [1.4, 0.04, 0.04, 0, 1.25, -0.55, '#c9cdd0']]),
   bed: () => merged([[2.05, 0.28, 0.95, 0, 0.15, 0, '#efeae2'], [1.9, 0.08, 0.82, 0, 0.43, 0, '#6a8fbe'], [0.06, 0.55, 0.95, -1.0, 0.15, 0, '#8a5a36'], [0.06, 0.28, 0.95, 1.0, 0.15, 0, '#8a5a36'], [0.35, 0.1, 0.55, -0.55, 0.5, 0, '#f7f4ee']]),
 };
 function fanGeometry() {
