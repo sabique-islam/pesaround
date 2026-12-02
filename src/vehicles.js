@@ -375,7 +375,9 @@ export class Garage {
       const rearCap = Math.sqrt(Math.max(0, (muR * Nr) ** 2 - (Math.max(0, Fx) * 0.6) ** 2)); // power eats rear grip
       let Fr = THREE.MathUtils.clamp(-Cr * ar, -rearCap, rearCap);
       const I = v.inertia;
-      let du = Fx / M + w * Om, dw = (Ff * Math.cos(delta) + Fr) / M - u * Om, dOm = (a * Ff * Math.cos(delta) - b * Fr) / I;
+      // Velocity lives in world space and is re-projected onto the turned body axes every step, which already
+      // supplies the rotating-frame terms (+wΩ, -uΩ); only the tyre and engine forces are added here.
+      let du = Fx / M, dw = (Ff * Math.cos(delta) + Fr) / M, dOm = (a * Ff * Math.cos(delta) - b * Fr) / I;
       let u2 = u + du * h, w2 = w + dw * h, Om2 = Om + dOm * h;
       // Low speed: exact kinematic steering (rear axle doesn't slide), blended in below ~4 m/s and when reversing.
       const t = u > 0 ? THREE.MathUtils.smoothstep(absU, 2.5, 5.5) : 0;
