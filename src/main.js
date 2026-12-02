@@ -12,6 +12,7 @@ import { createSky } from './sky.js';
 import { Player, DEFAULT_LOOK } from './player.js';
 import { Garage, MODELS } from './vehicles.js';
 import { Crowd } from './npc.js';
+import { Ragdoll } from './physics/ragdoll.js';
 import { Spectator } from './spectator.js';
 import { createUI } from './ui.js';
 import { PAL } from './palette.js';
@@ -162,6 +163,8 @@ async function boot() {
 
   const look = Object.assign({}, DEFAULT_LOOK, store.get('look', {}));
   const player = new Player({ scene, camera, spatial, look, dom: canvas });
+  const rag = new Ragdoll(scene, spatial);
+  player.rag = rag; if (crowd) crowd.rag = rag;
   player.garage = garage; player.crowd = crowd;
   player.sens = settings.sens; player.invertY = settings.invertY;
   player.place(world.spawn.x, world.spawn.z, world.spawn.yaw ?? 0);
