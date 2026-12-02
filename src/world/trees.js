@@ -1,0 +1,130 @@
+import * as THREE from 'three';
+import { PAL } from '../palette.js';
+
+// Tree prototypes. Positions and crown sizes come from canopy detected in imagery at bake time (type 0-3), palms
+// are hand placed (type 9). Each prototype is instanced per ~200 m chunk so chunks frustum-cull and shadow-cull.
+
+function crown(blobs, seed, detail = 1) {
+  const parts = [];
+  let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (const [x, y, z, r, sy] of blobs) {
+    const g = new THREE.IcosahedronGeometry(r, detail);
+    const p = g.attributes.position, jit = new Map(), off = rnd();
+    for (let i = 0; i < p.count; i++) {
+      // Jitter keyed by vertex position so the shared corners of neighbouring faces move together (no cracks).
+      const key = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+      if (!jit.has(key)) jit.set(key, 1 + (((Math.sin(jit.size * 12.9898 + off * 78.233) * 43758.5453) % 1 + 1) % 1 - 0.5) * 0.3);
+      const k = jit.get(key);
+      p.setXYZ(i, p.getX(i) * k + x, p.getY(i) * k * sy + y, p.getZ(i) * k + z);
+    }
+    parts.push(g);
+  }
+  const g = mergeGeos(parts);
+  // Soft foliage shading: normals point away from the crown centre instead of following facets.
+  const p = g.attributes.position, n = g.attributes.normal, c = new THREE.Vector3(0, blobs[0][1], 0), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)).sub(c); v.y *= 1.6; v.normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+  return g;
+}
+function mergeGeos(list) {
+  let count = 0; for (const g of list) count += g.attributes.position.count;
+  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3);
+  let o = 0;
+  for (const g of list) { g.computeVertexNormals(); pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  return out;
+}
+
+// Unit-sized crowns (radius ~1) sitting with their base at y = 0; scaled per instance.
+const PROTOS = [
+  d => crown([[0, 0.55, 0, 0.75, 0.62], [0.45, 0.5, 0.15, 0.55, 0.6], [-0.4, 0.5, -0.2, 0.55, 0.6], [0.05, 0.8, -0.35, 0.5, 0.6]], 5, d), // rain tree: wide, flat
+  d => crown([[0, 0.8, 0, 0.8, 0.95], [0.25, 1.15, 0.15, 0.55, 0.9]], 9, d), // mango / neem: round
+  d => crown([[0, 1.0, 0, 0.55, 1.9], [0.1, 1.7, 0.05, 0.4, 1.4]], 13, d), // tall columnar
+  d => crown([[0, 0.45, 0, 0.85, 0.45], [0.5, 0.42, 0.3, 0.5, 0.45], [-0.5, 0.42, 0.2, 0.5, 0.45]], 17, d), // gulmohar: umbrella
+];
+
+function palmGeometry() {
+  // Fronds: 10 drooping V-section leaves from a crown point at y = 0.
+  const pos = [];
+  const n = 10;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + (i % 2) * 0.2, ca = Math.cos(a), sa = Math.sin(a);
+    const L = 3.6 + (i % 3) * 0.4, segs = 5;
+    let prev = null;
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs, r = t * L, y = 0.6 * Math.sin(t * Math.PI * 0.9) - 1.9 * t * t, w = 0.55 * Math.sin(Math.min(1, t * 1.4) * Math.PI) + 0.05;
+      const c = [ca * r, y, sa * r], left = [c[0] - sa * w, c[1] - 0.12, c[2] + ca * w], right = [c[0] + sa * w, c[1] - 0.12, c[2] - ca * w];
+      if (prev) pos.push(...prev.c, ...prev.l, ...left, ...prev.c, ...left, ...c, ...prev.c, ...c, ...right, ...prev.c, ...right, ...prev.r);
+      prev = { c, l: left, r: right };
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return g;
+}
+
+export function buildTrees(world, heightAt, phys) {
+  const group = new THREE.Group(); group.name = 'trees';
+  const crownMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const trunkMat = new THREE.MeshLambertMaterial({ color: PAL.trunk });
+  const palmMat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
+  const palmTrunkMat = new THREE.MeshLambertMaterial({ color: PAL.palmTrunk });
+  const protos = PROTOS.map(f => f(1)), lowProtos = PROTOS.map(f => f(0));
+  const lod = [];
+  const trunk = new THREE.CylinderGeometry(0.11, 0.16, 1, 6).translate(0, 0.5, 0);
+  const palm = palmGeometry();
+  const palmTrunk = new THREE.CylinderGeometry(0.17, 0.24, 1, 7).translate(0, 0.5, 0);
+
+  // Bucket by chunk and type.
+  const buckets = new Map();
+  for (const t of world.trees) {
+    const k = `${Math.floor(t[0] / 200)},${Math.floor(t[1] / 200)},${t[3]}`;
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k).push(t);
+  }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
+  let seed = 21; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (const [key, list] of buckets) {
+    const type = Number(key.split(',')[2]);
+    if (type === 9) {
+      const fr = new THREE.InstancedMesh(palm, palmMat, list.length), tr = new THREE.InstancedMesh(palmTrunk, palmTrunkMat, list.length);
+      list.forEach(([x, z], i) => {
+        const y = heightAt(x, z), h = 8 + rnd() * 3, lean = (rnd() - 0.5) * 0.12;
+        e.set(lean, rnd() * 6.28, lean); q.setFromEuler(e);
+        m.compose(p.set(x, y, z), q, s.set(1, h, 1)); tr.setMatrixAt(i, m);
+        phys?.push([[x, z, 0.24], y - 0.2, y + h]);
+        const top = new THREE.Vector3(0, h, 0).applyQuaternion(q);
+        e.set(0, rnd() * 6.28, 0); q.setFromEuler(e);
+        m.compose(p.set(x + top.x, y + top.y, z + top.z), q, s.setScalar(0.9 + rnd() * 0.25)); fr.setMatrixAt(i, m);
+        fr.setColorAt(i, c.set(PAL.palm).offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.08));
+      });
+      for (const im of [fr, tr]) { im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im); }
+      continue;
+    }
+    const cr = new THREE.InstancedMesh(protos[type], crownMat, list.length), tk = new THREE.InstancedMesh(trunk, trunkMat, list.length);
+    const far = new THREE.InstancedMesh(lowProtos[type], crownMat, list.length);
+    list.forEach(([x, z, r], i) => {
+      const y = heightAt(x, z);
+      const R = r * (0.95 + rnd() * 0.2), trunkH = Math.max(1.6, R * (type === 2 ? 0.9 : 0.75)) + rnd();
+      e.set(0, rnd() * 6.28, 0); q.setFromEuler(e);
+      m.compose(p.set(x, y, z), q, s.set(R * 0.35, trunkH + R * 0.4, R * 0.35)); tk.setMatrixAt(i, m);
+      phys?.push([[x, z, 0.16 * R * 0.35], y - 0.2, y + trunkH]);
+      m.compose(p.set(x, y + trunkH, z), q, s.set(R, R * (type === 2 ? 1.1 : 0.95), R)); cr.setMatrixAt(i, m);
+      const base = PAL.crowns[(rnd() * PAL.crowns.length) | 0];
+      c.set(base).offsetHSL((rnd() - 0.5) * 0.04, (rnd() - 0.5) * 0.1, (rnd() - 0.5) * 0.1);
+      if (type === 3 && rnd() < 0.12) c.set('#bf6a3e').offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.08); // gulmohar in bloom
+      cr.setColorAt(i, c); far.setMatrixAt(i, m); far.setColorAt(i, c);
+    });
+    for (const im of [cr, tk, far]) { im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im); }
+    far.castShadow = false; far.visible = false;
+    lod.push({ center: cr.boundingSphere.center, radius: cr.boundingSphere.radius, near: cr, far, trunk: tk });
+  }
+  // Detailed crowns near the camera, 20-triangle blobs beyond; trunks vanish in the distance.
+  group.userData.updateLOD = cam => {
+    for (const c of lod) {
+      const d = cam.distanceTo(c.center) - c.radius;
+      const near = d < 220;
+      c.near.visible = near; c.far.visible = !near; c.trunk.visible = d < 420;
+    }
+  };
+  return group;
+}
