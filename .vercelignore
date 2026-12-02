@@ -1,0 +1,6 @@
+# Only the app sources and baked data are needed to build; keep reference material and tooling output out of uploads.
+node_modules
+dist
+shots
+data/raw
+.claude
