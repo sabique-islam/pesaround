@@ -46,7 +46,7 @@ function bikeCommon(p, { wb, r, tank, seatY, tankColor }) {
 }
 const MODELS = {
   duke: {
-    name: 'KTM Duke 250', kind: 'bike', wb: 1.36, r: 0.3, len: 2.0, width: 0.8, top: 142, accel: 6.2, mass: 230, brake: 9, mu: 1.15, hcg: 0.6, hull: [[0, 0, 0.42, 2.0, 0, 0.95], [0, 0.45, 0.7, 0.14, 0.9, 1.05]], seat: [0, 0.83, -0.18],
+    name: 'KTM Duke 250', kind: 'bike', wb: 1.36, r: 0.3, len: 2.0, width: 0.8, top: 140, accel: 3.9, mass: 236, brake: 9, mu: 1.15, hcg: 0.58, lean: 0.95, slide: 0.82, posture: 'bike', hull: [[0, 0, 0.42, 2.0, 0, 0.95], [0, 0.45, 0.7, 0.14, 0.9, 1.05]], seat: [0, 0.83, -0.18],
     colors: ['#f26b1d', '#f26b1d', '#e9e9e9', '#f26b1d'],
     build() {
       const p = bikeCommon([], { wb: 1.36, r: 0.3 });
@@ -69,7 +69,7 @@ const MODELS = {
     },
   },
   guerrilla: {
-    name: 'Royal Enfield Guerrilla 450', kind: 'bike', wb: 1.44, r: 0.31, len: 2.09, width: 0.83, top: 155, accel: 6.6, mass: 260, brake: 9, mu: 1.15, hcg: 0.62, hull: [[0, 0, 0.5, 2.09, 0, 0.98], [0, 0.5, 0.76, 0.14, 0.95, 1.08]], seat: [0, 0.8, -0.2],
+    name: 'Royal Enfield Guerrilla 450', kind: 'bike', wb: 1.44, r: 0.31, len: 2.09, width: 0.83, top: 160, accel: 4.2, mass: 255, brake: 9, mu: 1.12, hcg: 0.6, lean: 0.9, slide: 0.82, posture: 'classic', hull: [[0, 0, 0.5, 2.09, 0, 0.98], [0, 0.5, 0.76, 0.14, 0.95, 1.08]], seat: [0, 0.8, -0.2],
     colors: ['#2f6db5', '#e2b12a', '#252525', '#9ea4a8', '#b88a3e'],
     build() {
       const p = bikeCommon([], { wb: 1.44, r: 0.31 });
@@ -92,7 +92,7 @@ const MODELS = {
     },
   },
   scooter: {
-    name: 'Scooter', kind: 'bike', wb: 1.26, r: 0.24, len: 1.8, width: 0.7, top: 88, accel: 3.6, mass: 190, brake: 7, mu: 1.0, hcg: 0.55, hull: [[0, 0, 0.5, 1.8, 0, 0.82], [0, 0.45, 0.62, 0.22, 0.82, 1.08]], seat: [0, 0.74, -0.25], scooter: true,
+    name: 'Scooter', kind: 'bike', wb: 1.26, r: 0.24, len: 1.8, width: 0.7, top: 85, accel: 2.4, mass: 186, brake: 7, mu: 1.0, hcg: 0.55, lean: 0.75, slide: 0.84, hull: [[0, 0, 0.5, 1.8, 0, 0.82], [0, 0.45, 0.62, 0.22, 0.82, 1.08]], seat: [0, 0.74, -0.25], scooter: true,
     colors: ['#c9ccd0', '#1f1f22', '#8a1c1c', '#2b4c7e', '#e8e4da', '#6d6f63', '#a9a9a9'],
     build() {
       const p = bikeCommon([], { wb: 1.26, r: 0.24 });
@@ -107,7 +107,7 @@ const MODELS = {
     },
   },
   cycle: {
-    name: 'Bicycle', kind: 'cycle', wb: 1.05, r: 0.34, len: 1.72, width: 0.6, top: 30, accel: 1.8, mass: 85, brake: 5, mu: 0.95, hcg: 0.9, hull: [[0, 0, 0.32, 1.72, 0, 1.0], [0, 0.42, 0.6, 0.08, 0.97, 1.03]], seat: [0, 0.95, -0.28],
+    name: 'Bicycle', kind: 'cycle', wb: 1.05, r: 0.34, len: 1.72, width: 0.6, top: 32, accel: 1.6, mass: 85, brake: 5, mu: 0.95, hcg: 0.9, lean: 0.6, slide: 0.86, hull: [[0, 0, 0.32, 1.72, 0, 1.0], [0, 0.42, 0.6, 0.08, 0.97, 1.03]], seat: [0, 0.95, -0.28],
     colors: ['#1d1d1f', '#b0262a', '#2457a6', '#e6e6e6', '#3d7a3a'],
     build() {
       const p = [];
@@ -187,6 +187,135 @@ function car({ L, W, H, wb, r, cabin, hood, boot, tall }) {
   return p;
 }
 
+// Published road figures: top speed in km/h, accel is the low-speed m/s² that reaches 100 km/h on the (1-(u/top)²) curve
+// with a rider in the mass. Superbikes and the formula car get a little extra on Shift (nitro).
+function axle(p, wb, r, fw, rw) {
+  part(p, wheelGeo(r, fw), TYRE, 0, r, wb / 2, 0, 0, 0, 'wheelF');
+  part(p, wheelGeo(r * 0.62, fw + 0.012), STEEL, 0, r, wb / 2, 0, 0, 0, 'wheelF');
+  part(p, wheelGeo(r, rw), TYRE, 0, r, -wb / 2, 0, 0, 0, 'wheelR');
+  part(p, wheelGeo(r * 0.62, rw + 0.012), STEEL, 0, r, -wb / 2, 0, 0, 0, 'wheelR');
+}
+function bars(p, wb, y, wide) {
+  part(p, cyl(0.028, 0.028, 0.6), CHROME, 0.1, y, wb / 2 - 0.02, -0.4, 0, 0, 'steer');
+  part(p, cyl(0.028, 0.028, 0.6), CHROME, -0.1, y, wb / 2 - 0.02, -0.4, 0, 0, 'steer');
+  part(p, box(wide, 0.032, 0.032), BLACK, 0, y + 0.32, wb / 2 - 0.14, 0, 0, 0, 'steer');
+}
+Object.assign(MODELS, {
+  hunter: {
+    name: 'Royal Enfield Hunter 350', kind: 'bike', posture: 'classic', wb: 1.37, r: 0.32, len: 2.05, width: 0.8, top: 114, accel: 2.8, mass: 251, brake: 7, mu: 1.05, hcg: 0.62, lean: 0.82, slide: 0.84, travel: 0.06,
+    hull: [[0, 0, 0.46, 2.05, 0, 0.95], [0, 0.4, 0.72, 0.12, 0.9, 1.05]], seat: [0, 0.8, -0.22],
+    colors: ['#2a2a2a', '#8d1d22', '#1d4e89', '#c5b9a4'],
+    build() {
+      const p = [], wb = 1.37, r = 0.32;
+      axle(p, wb, r, 0.12, 0.15); bars(p, wb, 0.7, 0.7);
+      const tank = new THREE.SphereGeometry(0.2, 10, 7).scale(0.8, 0.65, 1.35);
+      part(p, tank, PAINT, 0, 0.8, 0.12);
+      part(p, box(0.28, 0.06, 0.55), SEAT, 0, 0.78, -0.32);
+      part(p, box(0.3, 0.32, 0.36), DARK, 0, 0.42, 0);
+      part(p, cyl(0.05, 0.06, 0.7), BLACK, 0.18, 0.38, -0.4, Math.PI / 2 - 0.2);
+      part(p, cyl(0.09, 0.09, 0.1, 12), DARK, 0, 0.9, 0.62, Math.PI / 2, 0, 0, 'steer');
+      part(p, cyl(0.065, 0.065, 0.02, 12), LAMP, 0, 0.9, 0.68, Math.PI / 2, 0, 0, 'steer');
+      return p;
+    },
+  },
+  mt15: {
+    name: 'Yamaha MT-15', kind: 'bike', posture: 'bike', wb: 1.34, r: 0.28, len: 1.98, width: 0.76, top: 123, accel: 3.2, mass: 211, brake: 8, mu: 1.16, hcg: 0.54, lean: 0.98, slide: 0.8, travel: 0.045,
+    hull: [[0, 0, 0.42, 1.98, 0, 0.9], [0, 0.42, 0.66, 0.12, 0.88, 1.02]], seat: [0, 0.78, -0.16],
+    colors: ['#1c1c1e', '#0e3a8a', '#c5c8cc', '#b42318'],
+    build() {
+      const p = [], wb = 1.34, r = 0.28;
+      axle(p, wb, r, 0.13, 0.18); bars(p, wb, 0.66, 0.64);
+      part(p, box(0.28, 0.26, 0.5), PAINT, 0, 0.78, 0.16, -0.18);
+      part(p, box(0.26, 0.06, 0.48), SEAT, 0, 0.8, -0.22, 0.12);
+      part(p, box(0.16, 0.08, 0.32), PAINT, 0, 0.86, -0.5, 0.35);
+      part(p, box(0.32, 0.3, 0.36), DARK, 0, 0.4, 0.02);
+      part(p, box(0.18, 0.16, 0.12), DARK, 0, 0.88, 0.58, -0.4, 0, 0, 'steer');
+      part(p, box(0.1, 0.08, 0.03), LAMP, 0, 0.88, 0.65, -0.4, 0, 0, 'steer');
+      return p;
+    },
+  },
+  rs457: {
+    name: 'Aprilia RS 457', kind: 'bike', posture: 'sport', wb: 1.35, r: 0.29, len: 2.0, width: 0.74, top: 190, accel: 5.4, mass: 245, brake: 11, mu: 1.28, hcg: 0.5, lean: 1.05, slide: 0.78, down: 0.02, travel: 0.04,
+    hull: [[0, 0, 0.5, 2.0, 0, 0.85], [0, 0.35, 0.62, 0.2, 0.8, 1.05]], seat: [0, 0.74, -0.2],
+    colors: ['#d0122d', '#111111', '#e8e8ea'],
+    build() {
+      const p = [], wb = 1.35, r = 0.29;
+      axle(p, wb, r, 0.14, 0.18); bars(p, wb, 0.62, 0.58);
+      part(p, box(0.42, 0.38, 0.7), PAINT, 0, 0.62, 0.28, -0.15); // nose
+      part(p, box(0.48, 0.28, 0.85), PAINT, 0, 0.55, -0.15);
+      part(p, box(0.36, 0.22, 0.4), GLASS, 0, 0.78, 0.15, -0.6);
+      part(p, box(0.24, 0.06, 0.4), SEAT, 0, 0.74, -0.28);
+      part(p, box(0.16, 0.1, 0.2), PAINT, 0, 0.7, 0.62, 0, 0, 0, 'steer');
+      part(p, box(0.12, 0.06, 0.03), LAMP, 0, 0.68, 0.7, 0, 0, 0, 'steer');
+      return p;
+    },
+  },
+  panigale: {
+    name: 'Ducati Panigale V4', kind: 'bike', posture: 'sport', wb: 1.47, r: 0.3, len: 2.1, width: 0.78, top: 299, accel: 7.5, mass: 268, brake: 14, mu: 1.38, hcg: 0.46, lean: 1.12, slide: 0.76, down: 0.045, nitro: true, travel: 0.035,
+    hull: [[0, 0, 0.52, 2.1, 0, 0.82], [0, 0.3, 0.64, 0.16, 0.78, 1.02]], seat: [0, 0.72, -0.22],
+    colors: ['#c8102e', '#1a1a1a', '#f2f2f2'],
+    build() {
+      const p = [], wb = 1.47, r = 0.3;
+      axle(p, wb, r, 0.15, 0.2); bars(p, wb, 0.58, 0.56);
+      part(p, box(0.46, 0.32, 0.9), PAINT, 0, 0.55, 0.25, -0.2);
+      part(p, box(0.5, 0.22, 0.7), PAINT, 0, 0.48, -0.25);
+      part(p, box(0.34, 0.16, 0.36), GLASS, 0, 0.72, 0.2, -0.7);
+      part(p, box(0.22, 0.05, 0.32), SEAT, 0, 0.7, -0.35, 0.2);
+      part(p, box(0.2, 0.04, 0.28), DARK, 0, 0.78, -0.62); // tail
+      part(p, box(0.14, 0.08, 0.1), LAMP, 0, 0.62, 0.72, 0, 0, 0, 'steer');
+      return p;
+    },
+  },
+  s1000rr: {
+    name: 'BMW S 1000 RR', kind: 'bike', posture: 'sport', wb: 1.46, r: 0.3, len: 2.08, width: 0.76, top: 303, accel: 7.4, mass: 267, brake: 14, mu: 1.36, hcg: 0.46, lean: 1.1, slide: 0.76, down: 0.04, nitro: true, travel: 0.035,
+    hull: [[0, 0, 0.5, 2.08, 0, 0.82], [0, 0.32, 0.66, 0.16, 0.78, 1.04]], seat: [0, 0.73, -0.2],
+    colors: ['#f2f2f2', '#1b6bd4', '#111111', '#c8102e'],
+    build() {
+      const p = [], wb = 1.46, r = 0.3;
+      axle(p, wb, r, 0.15, 0.2); bars(p, wb, 0.6, 0.58);
+      part(p, box(0.44, 0.34, 0.85), PAINT, 0, 0.58, 0.22, -0.18);
+      part(p, box(0.5, 0.24, 0.75), PAINT, 0, 0.5, -0.22);
+      part(p, box(0.2, 0.1, 0.16), DARK, 0.16, 0.72, 0.35); // asymmetric intake
+      part(p, box(0.32, 0.14, 0.34), GLASS, 0, 0.74, 0.18, -0.65);
+      part(p, box(0.22, 0.05, 0.36), SEAT, 0, 0.72, -0.32);
+      part(p, box(0.18, 0.08, 0.1), LAMP, 0, 0.64, 0.7, 0, 0, 0, 'steer');
+      return p;
+    },
+  },
+  f1: {
+    name: 'Formula car', kind: 'car', wb: 3.6, r: 0.33, len: 5.6, width: 2.0, top: 350, accel: 10.5, mass: 798, brake: 16, mu: 1.7, hcg: 0.28, slide: 0.86, down: 0.38, nitro: true, travel: 0.03, track: 1.65,
+    hull: [[0, 0.1, 1.2, 5.2, 0.05, 0.7], [0, 0.4, 2.0, 0.9, 0.15, 0.55]], seat: [-0.0, 0.35, 0.1],
+    colors: ['#e10600', '#ff8700', '#1a3d8f', '#111111'],
+    build() {
+      const p = [], r = 0.33;
+      part(p, box(0.7, 0.28, 2.4), PAINT, 0, 0.32, 1.5); // nose
+      part(p, box(1.15, 0.38, 2.2), PAINT, 0, 0.36, -0.3); // sidepods
+      part(p, box(0.55, 0.32, 0.7), DARK, 0, 0.48, 0.15); // cockpit
+      part(p, box(0.5, 0.28, 0.04), GLASS, 0, 0.55, 0.5, -0.4);
+      part(p, box(0.08, 0.18, 0.7), DARK, 0, 0.62, 0.1); // halo
+      part(p, box(1.8, 0.06, 0.35), PAINT, 0, 0.22, 2.55); // front wing
+      part(p, box(1.15, 0.28, 0.08), PAINT, 0, 0.7, -2.35); // rear wing
+      part(p, box(1.15, 0.04, 0.4), PAINT, 0, 0.88, -2.3);
+      for (const [z, tag, w] of [[1.8, 'wheelF', 0.28], [-1.8, 'wheelR', 0.4]]) for (const x of [-0.82, 0.82]) {
+        part(p, wheelGeo(r, w), TYRE, x, r, z, 0, 0, 0, tag);
+      }
+      return p;
+    },
+  },
+  nascar: {
+    name: 'Stock car', kind: 'car', wb: 2.8, r: 0.36, len: 5.1, width: 1.95, top: 320, accel: 7.2, mass: 1540, brake: 12, mu: 1.42, hcg: 0.42, slide: 0.84, down: 0.1, travel: 0.06, track: 1.6,
+    hull: carHull({ L: 5.1, W: 1.95, H: 1.3, r: 0.36, cabin: [-0.2, 1.7] }), seat: [-0.4, 0.5, 0.1],
+    colors: ['#f0c000', '#c8102e', '#1d4e9c', '#f4f4f4', '#111111'],
+    build() {
+      const p = car({ L: 5.1, W: 1.95, H: 1.3, wb: 2.8, r: 0.36, cabin: [-0.2, 1.7], hood: 0.55 });
+      part(p, box(1.6, 0.34, 0.08), PAINT, 0, 1.15, -2.2);
+      part(p, box(0.4, 0.32, 0.02), C('#111'), -0.99, 0.72, 0.15);
+      part(p, box(1.9, 0.04, 0.5), PAINT, 0, 0.5, 2.2);
+      return p;
+    },
+  },
+});
+
 // ---------- geometry cache ----------
 const CACHE = {};
 export function modelGeometry(key) {
@@ -233,6 +362,7 @@ export class Vehicle {
     this.x = x; this.z = z; this.y = y; this.heading = heading;
     this.vx = 0; this.vz = 0; this.w = 0; this.vy = 0; // world velocity, yaw rate dψ/dt, vertical speed
     this.steer = 0; this.lean = 0; this.pitch = 0; this.roll = 0; this.spin = 0; this.grounded = true; this.impact = 0;
+    this.comp = 0; this.compV = 0; this._gt = y; this.crash = false; this.down = false; this.downT = 0; this.slideT = 0; this.recover = false;
     this.ax = 0; this.ar = 0; // longitudinal / lateral acceleration (for body pitch and roll)
     const m = this.m;
     this.mass = m.mass; this.inertia = (m.mass * (m.len * m.len + m.width * m.width)) / 12;
@@ -259,9 +389,13 @@ export class Vehicle {
     this.root.position.set(this.x, this.y, this.z);
     this.root.rotation.set(0, this.heading, 0);
     // Lean: positive z-rotation tips the top toward -x, the rider's right.
-    const standLean = this.two && !this.ridden && Math.hypot(this.vx, this.vz) < 0.2 && this.m.kind !== 'cycle' ? -0.13 : 0;
-    this.tilt.rotation.set(this.pitch, 0, this.two ? (this.ridden ? this.lean : standLean) : this.roll, 'YXZ');
-    this.front.rotation.set(0, this.two ? this.steer : 0, 0);
+    const slow = Math.hypot(this.vx, this.vz) < 0.2;
+    const bank = this.down ? this.roll : this.two ? (this.ridden || !slow ? this.lean : (this.m.kind === 'cycle' ? 0 : -0.13)) : this.roll;
+    this.tilt.position.y = -(this.comp || 0);
+    this.tilt.rotation.set(this.pitch, 0, bank, 'YXZ');
+    this.front.position.y = this.m.r + (this.comp || 0);
+    this.rear.position.y = this.m.r + (this.comp || 0);
+    this.front.rotation.y = this.steer;
     this.wf.rotation.x = this.spin; this.wr.rotation.x = this.spin;
     if (!this.two) { /* car front wheels are merged into the body; nothing to steer visually */ }
   }
@@ -334,15 +468,17 @@ export class Garage {
 
   /** Drive v for dt. throttle -1..1 (W/S), steer -1..1 (A/D, + = right), handbrake (Space), boost (Shift). */
   drive(v, dt, throttle, steerIn, handbrake, boost) {
-    const m = v.m, top = (m.top / 3.6) * (boost ? 1 : 0.82);
+    const m = v.m, top = (m.top / 3.6) * (boost && m.nitro ? 1.05 : 1);
     const speed = Math.hypot(v.vx, v.vz, v.vy);
     const n = Math.min(24, Math.max(1, Math.ceil((speed * dt) / 0.15))), h = dt / n;
     v.impact = 0;
     for (let i = 0; i < n; i++) this.#step(v, h, throttle, steerIn, handbrake, top);
     v.spin += (v.v / m.r) * dt;
     // Visual body attitude.
-    const leanWant = v.two ? THREE.MathUtils.clamp(Math.atan2(v.ar, G), -0.8, 0.8) : 0;
-    v.lean += (leanWant - v.lean) * Math.min(1, dt * 6);
+    if (v.two && !v.down) {
+      const leanWant = THREE.MathUtils.clamp(Math.atan2(v.ar, G), -0.8, 0.8);
+      v.lean += (leanWant - v.lean) * Math.min(1, dt * 6);
+    }
     v.sync();
   }
   #step(v, h, throttle, steerIn, handbrake, top) {
@@ -365,26 +501,45 @@ export class Garage {
       if (handbrake) Fx -= Math.sign(u) * Math.min(M * m.brake * 0.7, (absU * M) / h);
       Fx -= 0.42 * (M / 1000) * u * absU + 0.012 * M * G * Math.sign(u) * Math.min(1, absU * 4); // drag + rolling
       // Weight transfer front/back.
-      const Nf = Math.max(0.15, (M * G * b) / L - (Fx * m.hcg) / L), Nr = Math.max(0.15, (M * G * a) / L + (Fx * m.hcg) / L);
-      const muR = m.mu * (handbrake ? 0.38 : 1);
-      // Dynamic model.
-      const Cf = (m.mu * Nf) / 0.12, Cr = (muR * Nr) / 0.12;
+      const surf = this.#surf(v), df = (m.down ?? 0) * u * u;
+      const Nf = Math.max(0.15, (M * G * b) / L - (Fx * m.hcg) / L + df * 0.4);
+      const Nr = Math.max(0.15, (M * G * a) / L + (Fx * m.hcg) / L + df * 0.6);
+      const mu = m.mu * surf, slide = mu * (m.slide ?? 0.8);
+      const muR = mu * (handbrake ? 0.38 : 1);
       const sgn = u >= 0 ? 1 : -1, ue = Math.max(absU, 0.5);
       const af = Math.atan2(w + Om * a, ue) - delta * sgn, ar = Math.atan2(w - Om * b, ue);
-      let Ff = THREE.MathUtils.clamp(-Cf * af, -m.mu * Nf, m.mu * Nf);
-      const rearCap = Math.sqrt(Math.max(0, (muR * Nr) ** 2 - (Math.max(0, Fx) * 0.6) ** 2)); // power eats rear grip
-      let Fr = THREE.MathUtils.clamp(-Cr * ar, -rearCap, rearCap);
+      // Same cornering stiffness as a saturated tyre up to about 7°, held through a full-lock corner,
+      // then a lower sliding grip once the tyre is sideways (past ~24°).
+      const lat = (alpha, peak, cap) => {
+        const ax = Math.abs(alpha);
+        if (ax < 1e-4) return 0;
+        const g = ax <= 0.12 ? peak * (ax / 0.12) : ax <= 0.42 ? peak : slide + (peak - slide) * Math.exp(-(ax - 0.42) * 4);
+        return -Math.sign(alpha) * Math.min(g, cap);
+      };
+      const Ff = lat(af, mu * Nf, mu * Nf);
+      const rearCap = Math.sqrt(Math.max(0, (muR * Nr) ** 2 - (Math.max(0, Fx) * 0.6) ** 2));
+      const Fr = lat(ar, muR * Nr, rearCap);
       const I = v.inertia;
       // Velocity lives in world space and is re-projected onto the turned body axes every step, which already
       // supplies the rotating-frame terms (+wΩ, -uΩ); only the tyre and engine forces are added here.
       let du = Fx / M, dw = (Ff * Math.cos(delta) + Fr) / M, dOm = (a * Ff * Math.cos(delta) - b * Fr) / I;
+      const sl = this.spatial.slopeAt(v.x, v.z, v.y);
+      if (sl) { const ax = -sl[0] * G, az = -sl[1] * G; du += ax * sh + az * ch; dw += -ax * ch + az * sh; }
       let u2 = u + du * h, w2 = w + dw * h, Om2 = Om + dOm * h;
       // Low speed: exact kinematic steering (rear axle doesn't slide), blended in below ~4 m/s and when reversing.
       const t = u > 0 ? THREE.MathUtils.smoothstep(absU, 2.5, 5.5) : 0;
       const OmK = (u2 * Math.tan(delta)) / L, wK = OmK * b;
       Om2 = Om2 * t + OmK * (1 - t); w2 = w2 * t + wK * (1 - t);
       // Two-wheelers can't corner harder than their lean allows (about 45°).
-      if (v.two) { const maxA = G * (m.kind === 'cycle' ? 0.7 : 0.95); if (Math.abs(u2 * Om2) > maxA) Om2 = (Math.sign(Om2) * maxA) / Math.max(0.5, Math.abs(u2)); }
+      if (v.two) {
+        const maxA = G * (m.lean ?? (m.kind === 'cycle' ? 0.7 : 0.95));
+        const demand = Math.abs(u2 * Om2);
+        if (demand > maxA) {
+          if (v.ridden && demand > maxA * 1.5 && absU > 18) v.slideT = (v.slideT || 0) + h;
+          Om2 = (Math.sign(Om2 || 1) * maxA) / Math.max(0.5, Math.abs(u2));
+        } else v.slideT = Math.max(0, (v.slideT || 0) - h);
+        if (v.ridden && (v.slideT || 0) > 0.35) v.crash = true;
+      }
       if (throttle === 0 && !handbrake && Math.abs(u2) < 0.05 && Math.sign(u2) !== Math.sign(u)) u2 = 0;
       v.ax = (u2 - u) / h; v.ar = u2 * Om2;
       u = u2; w = w2; Om = Om2;
@@ -396,6 +551,14 @@ export class Garage {
     v.x += v.vx * h; v.z += v.vz * h;
     this.#collide(v, h);
     this.#ground(v, h);
+    if (v.two && v.ridden && v.impact > 1.3 && Math.hypot(v.vx, v.vz) > 5) v.crash = true;
+  }
+  /** Asphalt and sports turf are 1. Dirt loses grip; water is slick. */
+  #surf(v) {
+    const g = this.spatial.gripAt?.(v.x, v.z) ?? 1;
+    if (g < 0.5) return g;
+    if (g >= 0.78) return 1;
+    return 0.55 + 0.45 * g;
   }
   #collide(v, h) {
     const m = v.m, S = this.spatial, { r, pts } = v.circles;
@@ -404,7 +567,8 @@ export class Garage {
     const e = v.two ? 0.12 : 0.22, mu = 0.35;
     let px = 0, pz = 0, pd = 0;
     const N = this._n ??= [];
-    for (const [lx, lz] of pts) {
+    const samples = v.two ? [...pts, [0, m.wb / 2], [0, -m.wb / 2]] : pts;
+    for (const [lx, lz] of samples) {
       const cx = v.x + lx * c + lz * s, cz = v.z - lx * s + lz * c, pos = { x: cx, z: cz };
       N.length = 0;
       const d = S.collide(pos, r, v.y + clear, v.y + top, v.id, N);
@@ -449,6 +613,12 @@ export class Garage {
     const pitchWant = -Math.atan2(yf - yr, m.wb) - (v.two ? 0 : THREE.MathUtils.clamp(v.ax * 0.006, -0.05, 0.05));
     const rollWant = v.two ? 0 : Math.atan2(yl - yri, (m.track ?? 1.5)) - THREE.MathUtils.clamp(v.ar * 0.008, -0.07, 0.07);
     const k = v.grounded ? Math.min(1, h * 14) : Math.min(1, h * 2);
-    v.pitch += (pitchWant - v.pitch) * k; v.roll += (rollWant - v.roll) * k;
+    v.pitch += (pitchWant - v.pitch) * k;
+    if (!v.down) v.roll += (rollWant - v.roll) * k;
+    // Shell spring on top of the contact patch. The patch stays on the ground sample; the body dips and returns.
+    const travel = m.travel ?? 0.05, bump = target - (v._gt ?? target);
+    v._gt = target;
+    v.compV = (v.compV || 0) + bump * 5 + (-220 * (v.comp || 0) - 34 * (v.compV || 0)) * h;
+    v.comp = THREE.MathUtils.clamp((v.comp || 0) + v.compV * h, -0.01, travel);
   }
 }

@@ -460,8 +460,13 @@ export function makeVehicles(c, blockedAt) {
   let seed = 99; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const pick = kind => {
     const r = rnd();
-    if (kind === 'bike') return r < 0.5 ? 'scooter' : r < 0.68 ? 'duke' : r < 0.86 ? 'guerrilla' : 'cycle';
-    if (kind === 'car') return r < 0.45 ? 'hatch' : r < 0.7 ? 'sedan' : 'suv';
+    if (kind === 'bike') {
+      if (r < 0.012) return 'panigale';
+      if (r < 0.024) return 's1000rr';
+      const pool = ['scooter', 'scooter', 'scooter', 'duke', 'duke', 'guerrilla', 'hunter', 'hunter', 'mt15', 'mt15', 'cycle', 'cycle', 'rs457'];
+      return pool[(r * pool.length) | 0];
+    }
+    if (kind === 'car') return r < 0.4 ? 'hatch' : r < 0.64 ? 'sedan' : r < 0.86 ? 'suv' : r < 0.96 ? 'nascar' : 'hatch';
     return kind;
   };
   const add = (m, x, z, h) => { if (!blockedAt(x, z)) V.push({ m, x: r2(x), z: r2(z), h: r2(h) }); };

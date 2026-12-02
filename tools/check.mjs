@@ -69,7 +69,7 @@ check(/Library/.test(place ?? ''), `place banner resolves ("${place}")`);
 // Ride the Duke and drive the hatchback.
 await page.evaluate(() => window.pes.tp(47.5, -58.5, 2.4));
 const bike = await page.evaluate(() => { window.pes.ride(); return window.pes.player.vehicle?.m.name; });
-check(/Duke|Guerrilla|Scooter|Bicycle/.test(bike ?? ''), `E mounts a two-wheeler (${bike})`);
+check(/Duke|Guerrilla|Scooter|Bicycle|Hunter|MT-15|Aprilia|Panigale|BMW/.test(bike ?? ''), `E mounts a two-wheeler (${bike})`);
 await hold(['KeyW'], 2.5);
 const kmh = await page.evaluate(() => Math.round(window.pes.player.vehicle.v * 3.6));
 check(kmh > 20, `the bike accelerates (${kmh} km/h)`);
