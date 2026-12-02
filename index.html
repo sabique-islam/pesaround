@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>PES Around</title>
+<meta name="description" content="pes around and find out. Walk PES University's Electronic City campus in your browser: the terracotta main block, Pixel Park, the round cricket ground and the lake, at 1:1 scale.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="PES Around">
+<meta property="og:description" content="pes around and find out">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PES Around">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="PES Around">
+<meta name="twitter:description" content="pes around and find out">
+<meta name="twitter:image" content="/og.png">
+<meta name="twitter:image:alt" content="PES Around">
+<link rel="icon" type="image/webp" href="/assets/icon.webp">
+<link rel="apple-touch-icon" href="/assets/icon.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- One font everywhere, UI and in-world signboards: JetBrains Mono. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700;800&display=swap">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- Loader: pitch black, monochrome, nothing but progress. Plain HTML so it paints before any script runs. -->
+<div id="loader" class="loader">
+  <div class="ld"><div class="ld-bar"><i id="bar"></i></div><span id="pct">0</span></div>
+  <p id="note" class="note" role="status"></p>
+</div>
+
+<section id="title" class="title">
+  <div class="title-wash"></div>
+  <div class="title-block">
+    <p class="kicker">PES University &middot; Electronic City</p>
+    <h1>PES&nbsp;EC<span>Simulator</span></h1>
+    <nav class="menu" id="menu">
+      <button data-act="play" class="primary">Walk the campus</button>
+      <button data-act="spectate">Spectate</button>
+      <button data-act="look">Your student</button>
+      <button data-act="settings">Settings</button>
+    </nav>
+  </div>
+  <p class="title-place" id="title-place"></p>
+</section>
+
+<!-- In-game HUD -->
+<div id="hud" class="hud" hidden>
+  <div id="banner" class="banner"><small></small><b></b></div>
+  <div class="map-wrap"><canvas id="minimap" width="200" height="200"></canvas><span class="map-n">N</span></div>
+  <div class="clock" id="clock"></div>
+  <div class="hint" id="hint">WASD move &middot; Shift run &middot; Space jump &middot; E ride / get off &middot; V spectate &middot; drag to look &middot; M map &middot; Esc menu</div>
+  <div class="spec" id="spec"></div>
+  <div class="fly"><button id="fly-up" aria-label="Fly up">&#9650;</button><button id="fly-down" aria-label="Fly down">&#9660;</button><button id="drop-btn" aria-label="Drop the student here">Drop</button></div>
+  <button class="jump-btn" id="jump-btn" aria-label="Jump">Jump</button>
+  <div class="prompt" id="prompt"></div>
+  <div class="speedo" id="speedo"><b>0</b><small>km/h</small></div>
+  <div class="stick" id="stick"><i></i></div>
+  <button class="pause-btn" id="pause-btn" aria-label="Menu">&#9776;</button>
+</div>
+
+<div id="bigmap" class="bigmap" hidden><canvas id="bigmap-c"></canvas><p>Click the map to walk there &middot; M to close</p></div>
+
+<!-- Panels -->
+<div id="panel" class="panel" hidden>
+  <div class="panel-card">
+    <header><h2 id="panel-title"></h2><button class="x" id="panel-close" aria-label="Close">&times;</button></header>
+    <div id="panel-body"></div>
+  </div>
+</div>
+
+<p class="credit">&copy; OpenStreetMap contributors &middot; Imagery reference: Esri</p>
+
+<script>
+  // Loading feedback that works before the game module loads: errors are shown, never a stuck bar.
+  (() => {
+    const note = document.getElementById('note');
+    const up = () => !!window.pes?.ready;
+    const say = m => { note.textContent = m; note.classList.add('on'); };
+    window.__fail = m => { if (!up()) say('Could not start: ' + String(m || 'unknown error').slice(0, 160) + '. Try reloading or another browser.'); };
+    addEventListener('error', e => { if (e.message) window.__fail(e.message); });
+    addEventListener('unhandledrejection', e => window.__fail(e.reason?.message ?? e.reason));
+    setTimeout(() => { if (!up() && !note.textContent) say('Still building the campus. Phones can take up to a minute.'); }, 12000);
+    try { if (!document.createElement('canvas').getContext('webgl2')) say('This browser has no WebGL 2, which the game needs.'); } catch {}
+  })();
+</script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
