@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
-    "three": "^0.170.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "jpeg-js": "^0.4.4",
