@@ -11,7 +11,7 @@ export class Spatial {
   constructor(world, heightAt, phys) {
     this.world = world; this.heightAt = heightAt;
     this.cw = new CollisionWorld(heightAt);
-    for (const [shape, y0, y1] of phys) this.addSolid(shape, y0, y1);
+    for (const [shape, y0, y1, kind] of phys) this.addSolid(shape, y0, y1, kind);
     this.#grip(world);
     this.places = new Map();
     this.placeArea = world.places.map(p => polyArea(p.pts));
@@ -23,9 +23,9 @@ export class Spatial {
     });
   }
   /** A solid that arrived after construction (a building, tree or room streamed in as the player approaches). */
-  addSolid(shape, y0, y1) {
+  addSolid(shape, y0, y1, kind) {
     const pts = typeof shape[0] === 'number' ? circlePts(shape[0], shape[1], shape[2], 8) : shape;
-    if (pts.length >= 3 && y1 > y0) this.cw.add(pts, y0, y1);
+    if (pts.length >= 3 && y1 > y0) this.cw.add(pts, y0, y1, kind ?? 'solid');
   }
   /** Highest walkable surface under (x, z) at or below maxY (default: just above the terrain, i.e. ground level). */
   groundAt(x, z, maxY = this.heightAt(x, z) + 1.2, r) { return this.cw.groundAt(x, z, maxY, r); }

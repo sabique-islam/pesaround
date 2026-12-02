@@ -84,7 +84,7 @@ export class CollisionWorld {
   ceilingAt(x, z, y, r = 0.2) {
     let c = Infinity;
     for (const s of this.at(x, z)) {
-      if (s.y0 < y || s.y0 >= c || s.kind === 'ghost') continue;
+      if (s.y0 < y || s.y0 >= c || s.kind === 'ghost' || s.kind === 'tread') continue;
       const b = s.bb; if (x < b[0] - r || x > b[2] + r || z < b[1] - r || z > b[3] + r) continue;
       const p = probe(s, x, z); if (p.inside || p.d < r) c = s.y0;
     }
