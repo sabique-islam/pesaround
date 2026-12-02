@@ -50,7 +50,7 @@ The look is a Bengaluru morning on campus. It's warm and a little hazy. The terr
 
 ## Loader
 
-Pitch black and monochrome: a hairline progress bar and a percentage, nothing else. Errors and the slow-phone note appear under it in the same monospace grey.
+Pitch black and monochrome: a hairline progress bar and a percentage, nothing else. Errors and a slow-start note appear under it in the same monospace grey.
 
 ## What the player does
 
@@ -64,7 +64,7 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
 
 ## Devices
 
-Desktop and phones (default). Touch shows a movement stick and a Ride button, and you drag elsewhere to look. Quality presets are Low, Medium, High and Auto. Auto adjusts resolution based on real frame time.
+Laptops and desktops. A phone or tablet shows a screen that says to open the link on a laptop, and the campus does not load. Quality presets are Low, Medium, High and Auto. Auto adjusts resolution based on real frame time.
 
 ## Hosting
 
