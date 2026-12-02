@@ -1,9 +1,9 @@
 /**
- * Procedural campus sound. No samples ship with the game: a slow drone, air, footsteps, a quiet engine,
+ * Procedural campus sound. No samples ship with the game: a slow drone, footsteps, a quiet engine,
  * nearby chatter and impact thuds are all synthesised. The context starts on the first gesture (autoplay).
  */
 export function createSound() {
-  let ctx = null, master = null, wind = null, windF = null, chatter = null, pan = null, engine = null, engineF = null, engineG = null;
+  let ctx = null, master = null, chatter = null, pan = null, engine = null, engineF = null, engineG = null;
   const want = new Map();
   let unlocked = false, dead = false, step = -1, cool = 0, voiceIn = 0, noise = null;
 
@@ -59,11 +59,6 @@ export function createSound() {
       const lfoG = ctx.createGain(); lfoG.gain.value = 0.04;
       lfo.connect(lfoG); lfoG.connect(bed.gain); lfo.start();
 
-      windF = ctx.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 640; windF.Q.value = 0.55;
-      wind = ctx.createGain(); wind.gain.value = 0;
-      const air = ctx.createBufferSource(); air.buffer = noise; air.loop = true;
-      air.connect(windF); windF.connect(wind); wind.connect(master); air.start();
-
       chatter = ctx.createGain(); chatter.gain.value = 0;
       const cf = ctx.createBiquadFilter(); cf.type = 'lowpass'; cf.frequency.value = 2200;
       pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
@@ -87,11 +82,6 @@ export function createSound() {
       unlocked = true;
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     },
-    /** A short rush of air when flight starts or stops. */
-    gust(amount = 0.5) {
-      if (!unlocked) return;
-      burst(0.35, 900, 0.4, 0.08 * amount, 'bandpass');
-    },
     /**
      * s: { muted, volume, mode, speed, vertical, alt, flying, grounded, onFoot, phase,
      *      vehicle, vSpeed, kind, hit, land, impact, murmur, pan }
@@ -101,11 +91,6 @@ export function createSound() {
       const hear = s.mode === 'title' || s.mode === 'play' || s.mode === 'spectate' || s.mode === 'paused' || s.mode === 'look';
       const vol = !hear || s.muted || document.hidden ? 0 : (s.volume ?? 0.75);
       towards(master.gain, vol, 0.4);
-
-      const moving = (s.speed ?? 0) + Math.abs(s.vertical ?? 0) * 0.65;
-      const breeze = Math.min(0.11, (s.mode === 'title' ? 0.022 : 0.014) + moving * 0.0032 + Math.max(0, s.alt ?? 0) * 0.00028 + (s.flying ? 0.028 : 0));
-      towards(wind.gain, breeze, 0.25);
-      towards(windF.frequency, 520 + Math.min(1600, moving * 28) + (s.flying ? 380 : 0), 0.3);
 
       const talk = Math.min(0.28, (s.murmur ?? 0) * 0.045);
       towards(chatter.gain, s.mode === 'play' || s.mode === 'spectate' ? talk : talk * 0.25, 0.35);
@@ -136,7 +121,7 @@ export function createSound() {
         if (n !== step) {
           step = n;
           const loud = Math.min(1, (s.speed - 0.4) / 5);
-          burst(0.045, 180 + loud * 220, 0.7, 0.05 + loud * 0.07, 'lowpass');
+          burst(0.03, 140, 0.8, 0.035 + loud * 0.04, 'lowpass');
         }
       } else if (s.phase != null) step = Math.floor(s.phase / Math.PI);
 
@@ -144,9 +129,8 @@ export function createSound() {
       const power = Math.max(s.hit ?? 0, (s.land ?? 0) * 0.5, (s.impact ?? 0) * 7);
       if (power > 0.85 && cool <= 0) {
         cool = 0.11;
-        const g = Math.min(0.45, 0.08 + power * 0.04);
-        burst(0.09, 90 + Math.min(180, power * 12), 0.6, g, 'lowpass');
-        burst(0.05, 1400, 0.8, g * 0.35, 'highpass');
+        const g = Math.min(0.4, 0.07 + power * 0.035);
+        burst(0.08, 80, 0.7, g, 'lowpass');
       }
     },
   };

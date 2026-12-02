@@ -62,7 +62,7 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
 - Students walk between buildings along the campus paths, chat in groups at the plaza, canteen and bus bay, and sit in classrooms, the library, the food court, the auditorium and on the theatre steps.
 - Place banners appear when you enter a landmark. The minimap turns with the camera, and pressing M opens a full map where clicking a spot moves you there.
 - Creative mode (the title menu, or G while walking) is a sandbox. Walls don't stop you, falls don't stagger you, and a crash won't throw you off a bike. Double-tap Space to fly, on foot or on whatever you're riding: Space climbs, C or Ctrl descends, Shift is fast. T puts you where you're looking. The map, and the place list in the pause menu, teleport anywhere, including indoors. G turns it off and the ordinary rules return.
-- Sound is procedural and stays quiet: a slow drone, air, footsteps, a soft engine, chatter when students are close, and a thud on a hard landing or a collision. No recorded samples. Settings can mute it or turn it down. It starts on the first click or key.
+- Sound is procedural and stays quiet: a slow drone, footsteps, a soft engine, chatter when students are close, and a thud on a hard landing or a collision. No recorded samples. Settings can mute it or turn it down. It starts on the first click or key.
 - **Signature mechanic: not chosen yet.** It should come from PES EC culture, for example a fest, a ritual route or a campus joke.
 
 ## Devices

@@ -224,7 +224,7 @@ async function boot() {
     player.teleport(hit[0], hit[2], hit[1]);
   }
   const ui = createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, setCreative, drop: () => drop() });
-  player.onFly = on => { document.body.classList.toggle('flying', !!on); ui.syncCreative(); sound.gust(on ? 0.8 : 0.4); };
+  player.onFly = on => { document.body.classList.toggle('flying', !!on); ui.syncCreative(); };
   ui.setHour = h => { hour = h; };
 
   /** Spectator -> student: put the student on the highest free floor under the camera (nearest free spot if that
