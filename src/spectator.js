@@ -1,0 +1,58 @@
+import * as THREE from 'three';
+
+/**
+ * Spectator: a free camera with no collision that can go anywhere (through walls, into rooms, up over the roofs).
+ * WASD / arrows fly where you look, Space / E up, C / Q / Ctrl down, Shift for speed, the wheel scales the base
+ * speed, drag to look. On touch: the stick flies, the up/down buttons climb and sink.
+ */
+export class Spectator {
+  constructor(camera, dom) {
+    this.camera = camera; this.enabled = false;
+    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
+    this.yaw = 0; this.pitch = 0; this.base = 12; this.keys = new Set(); this.stick = { x: 0, y: 0 }; this.lift = 0; this.sens = 1;
+    addEventListener('keydown', e => { if (this.enabled && !['INPUT', 'BUTTON'].includes(e.target?.tagName)) { this.keys.add(e.code); if (e.code === 'Space') e.preventDefault(); } });
+    addEventListener('keyup', e => this.keys.delete(e.code));
+    addEventListener('blur', () => this.keys.clear());
+    let drag = null;
+    dom.addEventListener('pointerdown', e => { if (!this.enabled || e.target !== dom) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; dom.setPointerCapture(e.pointerId); });
+    dom.addEventListener('pointermove', e => {
+      if (!this.enabled || !drag || e.pointerId !== drag.id) return;
+      const k = (e.pointerType === 'touch' ? 0.005 : 0.004) * this.sens;
+      this.yaw -= (e.clientX - drag.x) * k; this.pitch = THREE.MathUtils.clamp(this.pitch - (e.clientY - drag.y) * k, -1.5, 1.5);
+      drag.x = e.clientX; drag.y = e.clientY;
+    });
+    const end = e => { if (drag && e.pointerId === drag.id) drag = null; };
+    dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);
+    dom.addEventListener('wheel', e => { if (this.enabled) this.base = THREE.MathUtils.clamp(this.base * (e.deltaY > 0 ? 0.85 : 1.18), 1, 150); }, { passive: true });
+  }
+  /** Start from wherever the camera is now, looking the same way. */
+  enter() {
+    this.enabled = true; this.pos.copy(this.camera.position); this.vel.set(0, 0, 0); this.keys.clear();
+    const d = new THREE.Vector3(); this.camera.getWorldDirection(d);
+    this.yaw = Math.atan2(-d.x, -d.z); this.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
+  }
+  exit() { this.enabled = false; this.keys.clear(); this.vel.set(0, 0, 0); }
+  forward(out = new THREE.Vector3()) { return out.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
+  update(dt) {
+    const k = this.keys;
+    let f = 0, s = 0, u = this.lift;
+    if (k.has('KeyW') || k.has('ArrowUp')) f += 1; if (k.has('KeyS') || k.has('ArrowDown')) f -= 1;
+    if (k.has('KeyD') || k.has('ArrowRight')) s += 1; if (k.has('KeyA') || k.has('ArrowLeft')) s -= 1;
+    if (k.has('Space') || k.has('KeyE')) u += 1; if (k.has('KeyC') || k.has('KeyQ') || k.has('ControlLeft') || k.has('ControlRight')) u -= 1;
+    f -= this.stick.y; s += this.stick.x;
+    const speed = this.base * (k.has('ShiftLeft') || k.has('ShiftRight') ? 4 : 1);
+    const fw = this.forward(), right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const want = new THREE.Vector3().addScaledVector(fw, f).addScaledVector(right, s).addScaledVector(new THREE.Vector3(0, 1, 0), u);
+    if (want.lengthSq() > 1) want.normalize();
+    want.multiplyScalar(speed);
+    // Smooth, weighty glide: ease toward the wanted velocity.
+    this.vel.lerp(want, Math.min(1, dt * 6));
+    this.pos.addScaledVector(this.vel, dt);
+    this.pos.y = THREE.MathUtils.clamp(this.pos.y, -20, 1500);
+    this.camera.position.copy(this.pos);
+    this.camera.lookAt(this.pos.clone().add(fw));
+    const fovWant = innerHeight > innerWidth ? 72 : 60;
+    if (Math.abs(this.camera.fov - fovWant) > 0.05) { this.camera.fov += (fovWant - this.camera.fov) * Math.min(1, dt * 4); this.camera.updateProjectionMatrix(); }
+  }
+  get speed() { return this.vel.length(); }
+}
