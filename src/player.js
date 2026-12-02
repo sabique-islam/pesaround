@@ -106,14 +106,21 @@ export class Player {
     });
     addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'Space' && this.vel.y > 0 && !this.vehicle) this.vel.y *= 0.5; });
     addEventListener('blur', () => this.keys.clear());
-    let drag = null;
-    dom.addEventListener('pointerdown', e => { if (!this.enabled || e.target !== dom) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; dom.setPointerCapture(e.pointerId); });
-    dom.addEventListener('pointermove', e => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
-      const k = (e.pointerType === 'touch' ? 0.006 : 0.0045) * this.sens;
+    const look = (dx, dy, touch) => {
+      const k = (touch ? 0.006 : 0.0045) * this.sens;
       this.yaw -= dx * k; this.pitch = THREE.MathUtils.clamp(this.pitch + dy * k * (this.invertY ? -1 : 1), -0.5, 1.25);
       this.lastLook = this.time;
+    };
+    let drag = null;
+    dom.addEventListener('pointerdown', e => { if (!this.enabled || e.target !== dom || document.pointerLockElement) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId); });
+    dom.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id || document.pointerLockElement) return;
+      look(e.clientX - drag.x, e.clientY - drag.y, drag.touch); drag.x = e.clientX; drag.y = e.clientY;
+    });
+    // Pointer lock (fullscreen play): the camera follows the mouse itself, not a held drag.
+    document.addEventListener('mousemove', e => {
+      if (!this.enabled || document.pointerLockElement !== dom || (!e.movementX && !e.movementY)) return;
+      look(e.movementX, e.movementY, false);
     });
     const end = e => { if (drag && e.pointerId === drag.id) drag = null; };
     dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);

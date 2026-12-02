@@ -11,12 +11,29 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   let mode = 'title', placeT = 0, curPlace = -2, bannerTimer = 0, playT = 0, panelKind = null, returnTo = 'play';
 
   // ---------- title ----------
+  const scripted = new URLSearchParams(location.search).has('step') || new URLSearchParams(location.search).has('shot');
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  /** Full screen, and the mouse steers the camera. Needs the click that started play. */
+  function immerse() {
+    if (coarse || scripted) return;
+    const gl = $('gl');
+    try {
+      const root = document.documentElement;
+      const ask = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (document.fullscreenEnabled !== false && !document.fullscreenElement && !root.webkitFullscreenElement) ask?.call(root)?.catch?.(() => {});
+      if (document.pointerLockElement !== gl) gl.requestPointerLock?.()?.catch?.(() => {});
+    } catch { /* the browser can refuse without a gesture */ }
+  }
+  function releaseLook() { if (document.pointerLockElement) document.exitPointerLock(); }
   $('menu').addEventListener('click', e => {
     const act = e.target.closest('button')?.dataset.act; if (!act) return;
-    if (act === 'play') ui.startPlay();
+    if (act === 'play') { ui.startPlay(); immerse(); }
     if (act === 'look') openLook();
     if (act === 'settings') openSettings();
-    if (act === 'spectate') { setMode('spectate'); ui.setMode('spectate'); }
+    if (act === 'spectate') { setMode('spectate'); ui.setMode('spectate'); immerse(); }
+  });
+  $('gl').addEventListener('click', () => {
+    if ((mode === 'play' || mode === 'spectate') && !panelKind && $('bigmap').hidden) immerse();
   });
   $('fly-up')?.addEventListener('pointerdown', () => { spectator.lift = 1; });
   $('fly-down')?.addEventListener('pointerdown', () => { spectator.lift = -1; });
@@ -24,7 +41,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   $('drop-btn')?.addEventListener('click', () => drop());
   $('jump-btn')?.addEventListener('pointerdown', () => player.jump());
   $('pause-btn').addEventListener('click', () => openPause());
-  $('panel-close').addEventListener('click', () => closePanel());
+  $('panel-close').addEventListener('click', () => closePanel(true));
   addEventListener('keydown', e => {
     if (e.code === 'Escape') {
       if (!$('bigmap').hidden) { toggleMap(false); return; }
@@ -39,26 +56,27 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     panel.classList.toggle('side', side); panel.hidden = false;
     if (mode === 'play') { returnTo = 'play'; setMode('paused'); mode = 'paused'; }
   }
-  function closePanel() {
+  function closePanel(back) {
     const kind = panelKind; panelKind = null; panel.hidden = true;
     if (kind === 'look' && returnTo === 'title') { setMode('title'); mode = 'title'; title.classList.remove('gone'); return; }
-    if (mode === 'paused' || mode === 'look') { setMode('play'); mode = 'play'; }
+    if (mode === 'paused' || mode === 'look') { setMode('play'); mode = 'play'; if (back) immerse(); }
   }
   function openPause() {
+    releaseLook();
     openPanel('pause', 'Paused', `
       <button class="wide" data-p="resume">Resume</button>
       <div class="row"><label>Your student</label><button class="x" data-p="look" style="font-size:16px;width:auto;padding:0 6px">Edit &rsaquo;</button></div>
       <div class="row"><label>Settings</label><button class="x" data-p="settings" style="font-size:16px;width:auto;padding:0 6px">Open &rsaquo;</button></div>
       <div class="row"><label>Campus map</label><button class="x" data-p="map" style="font-size:16px;width:auto;padding:0 6px">M &rsaquo;</button></div>
       <div class="row"><label>Spectator mode</label><button class="x" data-p="spectate" style="font-size:16px;width:auto;padding:0 6px">V &rsaquo;</button></div>
-      <p class="small">An unofficial, fan-made walk through PES University's Electronic City campus. Map data &copy; OpenStreetMap contributors (ODbL).</p>`);
+      <p class="small">An unofficial walk through PES University's Electronic City campus. Map data &copy; OpenStreetMap contributors (ODbL).</p>`);
     panelBody.onclick = e => {
       const p = e.target.closest('[data-p]')?.dataset.p;
-      if (p === 'resume') closePanel();
+      if (p === 'resume') closePanel(true);
       if (p === 'look') openLook();
       if (p === 'settings') openSettings();
       if (p === 'map') { closePanel(); toggleMap(true); }
-      if (p === 'spectate') { closePanel(); setMode('spectate'); ui.setMode('spectate'); }
+      if (p === 'spectate') { closePanel(); setMode('spectate'); ui.setMode('spectate'); immerse(); }
     };
   }
   const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -107,7 +125,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       const b = e.target.closest('.seg button');
       if (b) { look.bag = b.dataset.v === 'true'; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
       if (s || b) { player.student.apply(full()); store.set('look', look); }
-      if (e.target.closest('[data-done]')) closePanel();
+      if (e.target.closest('[data-done]')) closePanel(returnTo !== 'title');
     };
   }
 
@@ -115,7 +133,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   const big = $('bigmap-c'), bctx = big.getContext('2d');
   function toggleMap(on = $('bigmap').hidden) {
     $('bigmap').hidden = !on;
-    if (on) { if (mode === 'play') { setMode('paused'); mode = 'paused'; } drawBig(); }
+    if (on) { releaseLook(); if (mode === 'play') { setMode('paused'); mode = 'paused'; } drawBig(); }
     else if (mode === 'paused' && !panelKind) { setMode('play'); mode = 'play'; }
   }
   // Crop the map to the campus and its surroundings.
@@ -173,9 +191,10 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     /** Keep the UI's idea of the mode in step with the game (spectator on/off, play). */
     setMode(m) {
       mode = m;
+      const look = coarse ? 'drag to look' : 'mouse looks';
       hint.innerHTML = m === 'spectate'
-        ? 'WASD fly &middot; Space up &middot; C down &middot; Shift fast &middot; wheel speed &middot; drag look &middot; T drop student here &middot; V back'
-        : 'WASD move &middot; Shift run &middot; Space jump &middot; E ride / get off &middot; V spectate &middot; drag to look &middot; M map &middot; Esc menu';
+        ? `WASD fly &middot; Space up &middot; C down &middot; Shift fast &middot; wheel speed &middot; ${look} &middot; T drop student here &middot; V back`
+        : `WASD move &middot; Shift run &middot; Space jump &middot; E ride / get off &middot; V spectate &middot; ${look} &middot; M map &middot; Esc menu`;
       hint.classList.remove('off'); playT = 0; curPlace = -2;
     },
     titlePlace(name, f) { const el = $('title-place'); el.textContent = name; el.style.opacity = Math.min(1, f * 6, (1 - f) * 6) * 0.6; },

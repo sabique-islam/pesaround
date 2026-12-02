@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /**
  * Spectator: a free camera with no collision that can go anywhere (through walls, into rooms, up over the roofs).
  * WASD / arrows fly where you look, Space / E up, C / Q / Ctrl down, Shift for speed, the wheel scales the base
- * speed, drag to look. On touch: the stick flies, the up/down buttons climb and sink.
+ * speed, and the mouse looks around (drag on touch). On touch: the stick flies, the up/down buttons climb and sink.
  */
 export class Spectator {
   constructor(camera, dom) {
@@ -13,13 +13,19 @@ export class Spectator {
     addEventListener('keydown', e => { if (this.enabled && !['INPUT', 'BUTTON'].includes(e.target?.tagName)) { this.keys.add(e.code); if (e.code === 'Space') e.preventDefault(); } });
     addEventListener('keyup', e => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
+    const look = (dx, dy, touch) => {
+      const k = (touch ? 0.005 : 0.004) * this.sens;
+      this.yaw -= dx * k; this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.5, 1.5);
+    };
     let drag = null;
-    dom.addEventListener('pointerdown', e => { if (!this.enabled || e.target !== dom) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; dom.setPointerCapture(e.pointerId); });
+    dom.addEventListener('pointerdown', e => { if (!this.enabled || e.target !== dom || document.pointerLockElement) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId); });
     dom.addEventListener('pointermove', e => {
-      if (!this.enabled || !drag || e.pointerId !== drag.id) return;
-      const k = (e.pointerType === 'touch' ? 0.005 : 0.004) * this.sens;
-      this.yaw -= (e.clientX - drag.x) * k; this.pitch = THREE.MathUtils.clamp(this.pitch - (e.clientY - drag.y) * k, -1.5, 1.5);
-      drag.x = e.clientX; drag.y = e.clientY;
+      if (!this.enabled || !drag || e.pointerId !== drag.id || document.pointerLockElement) return;
+      look(e.clientX - drag.x, e.clientY - drag.y, drag.touch); drag.x = e.clientX; drag.y = e.clientY;
+    });
+    document.addEventListener('mousemove', e => {
+      if (!this.enabled || document.pointerLockElement !== dom || (!e.movementX && !e.movementY)) return;
+      look(e.movementX, e.movementY, false);
     });
     const end = e => { if (drag && e.pointerId === drag.id) drag = null; };
     dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);
