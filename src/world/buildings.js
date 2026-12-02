@@ -269,6 +269,20 @@ export function buildBuildings(world, material, phys) {
   return group;
 }
 
+/** A drivable carriageway. Footways stay clear so a post may stand on a path. */
+function postInRoad(roads, x, z) {
+  for (const r of roads ?? []) {
+    if (r.kind === 'steps' || /footway|path|cycleway/.test(r.kind ?? '')) continue;
+    const hw = (r.w || 4) / 2 + 0.2, pts = r.pts ?? [];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
+      let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      if (Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t)) < hw) return true;
+    }
+  }
+  return false;
+}
+
 /** Roofs on columns: the parking sheds, the main block's porch, OSM building=roof. */
 export function buildCanopies(world, material, phys) {
   const batch = new Batch();
@@ -294,13 +308,54 @@ export function buildCanopies(world, material, phys) {
       }
       continue;
     }
+    // A rotated shed follows its own long edges. The axis-aligned box around that quad
+    // is what used to land the roof and the posts on the drive beside the lot.
+    if (c.ridge !== 'flat' && pts.length === 4) {
+      const seg = i => { const a = pts[i], b = pts[(i + 1) % 4]; return { a, b, dx: b[0] - a[0], dz: b[1] - a[1], L: Math.hypot(b[0] - a[0], b[1] - a[1]) }; };
+      let li = 0; for (let i = 1; i < 4; i++) if (seg(i).L > seg(li).L) li = i;
+      const eA = seg(li), eB = seg((li + 2) % 4);
+      let b0 = eB.a, b1 = eB.b;
+      if (eA.dx * (b1[0] - b0[0]) + eA.dz * (b1[1] - b0[1]) < 0) { const t = b0; b0 = b1; b1 = t; }
+      const len = eA.L || 1, ux = eA.dx / len, uz = eA.dz / len;
+      const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const mA = mid(eA.a, eA.b), mB = mid(b0, b1);
+      let ix = mB[0] - mA[0], iz = mB[1] - mA[1]; const span = Math.hypot(ix, iz) || 1; ix /= span; iz /= span;
+      const nPost = Math.max(1, Math.round(len / 8));
+      for (let i = 0; i <= nPost; i++) {
+        const t = (0.5 + ((len - 1) * i) / nPost) / len;
+        const ax = eA.a[0] + eA.dx * t + ix * 0.5, az = eA.a[1] + eA.dz * t + iz * 0.5;
+        const bx = b0[0] + (b1[0] - b0[0]) * t - ix * 0.5, bz = b0[1] + (b1[1] - b0[1]) * t - iz * 0.5;
+        if (!postInRoad(world.roads, ax, az)) box(ax, az, 0.18, 0.18, y0, y0 + h, post);
+        if (!postInRoad(world.roads, bx, bz)) box(bx, bz, 0.18, 0.18, y0, y0 + h, post);
+      }
+      const rise = Math.min(1.6, span * 0.12), side = 0.6, ext = 0.3, top = y0 + h;
+      const A0 = [eA.a[0] - ux * ext - ix * side, eA.a[1] - uz * ext - iz * side];
+      const A1 = [eA.b[0] + ux * ext - ix * side, eA.b[1] + uz * ext - iz * side];
+      const B0 = [b0[0] - ux * ext + ix * side, b0[1] - uz * ext + iz * side];
+      const B1 = [b1[0] + ux * ext + ix * side, b1[1] + uz * ext + iz * side];
+      const R0 = [(eA.a[0] + b0[0]) / 2 - ux * ext, (eA.a[1] + b0[1]) / 2 - uz * ext];
+      const R1 = [(eA.b[0] + b1[0]) / 2 + ux * ext, (eA.b[1] + b1[1]) / 2 + uz * ext];
+      const slope = (e0, e1, r0, r1) => {
+        const A = [e0[0], top, e0[1]], B = [r0[0], top + rise, r0[1]], C = [r1[0], top + rise, r1[1]], D = [e1[0], top, e1[1]];
+        const n = new THREE.Vector3().crossVectors(new THREE.Vector3(...B).sub(new THREE.Vector3(...A)), new THREE.Vector3(...C).sub(new THREE.Vector3(...A))).normalize();
+        const under = color.clone().multiplyScalar(0.82);
+        if (n.y >= 0) { batch.quad(A, B, C, D, [n.x, n.y, n.z], color); batch.quad(A, D, C, B, [-n.x, -n.y, -n.z], under); }
+        else { batch.quad(A, D, C, B, [-n.x, -n.y, -n.z], color); batch.quad(A, B, C, D, [n.x, n.y, n.z], under); }
+      };
+      slope(A0, A1, R0, R1); slope(B0, B1, R0, R1);
+      if (phys) phys.push([[A0, B0, B1, A1], top - 0.1, top + rise * 0.5 + 0.02]);
+      continue;
+    }
     // Gable along the long axis (or flat), columns every ~8 m along the long sides.
     const alongZ = c.ridge === 'z' || (c.ridge !== 'x' && z1 - z0 > x1 - x0);
     const len = alongZ ? z1 - z0 : x1 - x0, span = alongZ ? x1 - x0 : z1 - z0;
     const nPost = Math.max(1, Math.round(len / 8));
     for (let i = 0; i <= nPost; i++) {
       const t = (alongZ ? z0 : x0) + 0.5 + ((len - 1) * i) / nPost;
-      for (const s of [0.5, span - 0.5]) { const a = (alongZ ? x0 : z0) + s; alongZ ? box(a, t, 0.18, 0.18, y0, y0 + h, post) : box(t, a, 0.18, 0.18, y0, y0 + h, post); }
+      for (const s of [0.5, span - 0.5]) {
+        const a = (alongZ ? x0 : z0) + s, x = alongZ ? a : t, z = alongZ ? t : a;
+        if (!postInRoad(world.roads, x, z)) box(x, z, 0.18, 0.18, y0, y0 + h, post);
+      }
     }
     const rise = c.ridge === 'flat' ? 0 : Math.min(1.6, span * 0.12);
     const P = (a, b, y) => (alongZ ? [a, y, b] : [b, y, a]);
