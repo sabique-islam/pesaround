@@ -26,7 +26,7 @@ for (const [name, q] of shots) {
   const errors = [];
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()}: ${m.text()}`); });
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
-  const url = `${base}?${flag('title') ? '' : 'shot&'}${q}`;
+  const url = `${base}${process.env.SNAP_PAGE ?? ""}?${flag('title') ? '' : 'shot&'}${q}`;
   await page.goto(url);
   try { await page.waitForFunction(() => window.pes?.ready, null, { timeout: 180_000 }); }
   catch { console.log(`${name}: game never became ready`); failed = true; }
