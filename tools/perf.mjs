@@ -84,7 +84,7 @@ async function scenario(quality) {
   });
 
   const t0 = Date.now();
-  const url = `${base}?play&q=${quality}&t=9.25`;
+  const url = `${base}${process.env.PERF_PAGE ?? ''}?play&q=${quality}&t=9.25`;
   console.log(`→ ${quality} ${url}`);
   await page.goto(url, { waitUntil: 'commit' });
   await page.waitForFunction(() => window.pes?.ready, null, { timeout: 300_000 });
