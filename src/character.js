@@ -248,6 +248,11 @@ export function makeStudent(look) {
     for (const sh of [shinL, shinR]) put(sh.children[0], 'shin');
     for (const ft of [footL, footR]) put(ft.children[0], 'foot');
   }
+  // Palm centre: the fist of the Blender forearm, or the procedural hand box. The bar should pass through it.
+  const palmY = modelPiece('people', 'fore') ? -0.33 : -0.28;
+  const palmL = new THREE.Object3D(), palmR = new THREE.Object3D();
+  palmL.position.set(0, palmY, 0.02); palmR.position.set(0, palmY, 0.02);
+  foreL.add(palmL); foreR.add(palmR);
 
   let metrics = metricsOf(look);
   function layout(m) {
@@ -324,6 +329,63 @@ export function makeStudent(look) {
     head.rotation.set(kind === 'sport' ? 0.35 : 0, P.headY, 0);
   }
 
+  // Two-bone reach so the palms sit on a pair of world-space points (the handlebar grips).
+  // Elbows are kept out and slightly back, so the arms don't cross the chest or the tank.
+  const _gO = new THREE.Vector3(), _gA = new THREE.Vector3(), _gB = new THREE.Vector3();
+  const _gQ = new THREE.Quaternion(), _gP = new THREE.Quaternion();
+  const _gS = new THREE.Vector3(), _gE = new THREE.Vector3(), _gH = new THREE.Vector3();
+  const _gEff = new THREE.Vector3();
+  function ccd(bone, effector, target) {
+    bone.parent.updateWorldMatrix(true, false);
+    bone.getWorldPosition(_gO);
+    _gA.copy(effector).sub(_gO); _gB.copy(target).sub(_gO);
+    if (_gA.lengthSq() < 1e-6 || _gB.lengthSq() < 1e-6) return;
+    _gA.normalize(); _gB.normalize();
+    if (_gA.dot(_gB) > 0.9995) return;
+    _gQ.setFromUnitVectors(_gA, _gB);
+    bone.parent.getWorldQuaternion(_gP);
+    bone.quaternion.premultiply(_gP.clone().invert().multiply(_gQ).multiply(_gP));
+  }
+  function pole(arm, fore, palm, side) {
+    root.updateMatrixWorld(true);
+    arm.getWorldPosition(_gS); fore.getWorldPosition(_gE); palm.getWorldPosition(_gH);
+    const axis = _gH.clone().sub(_gS); if (axis.lengthSq() < 1e-6) return; axis.normalize();
+    const project = v => v.clone().sub(axis.clone().multiplyScalar(v.dot(axis)));
+    const want = _gS.clone(); want.x += side * 0.9; want.y -= 0.5; want.z -= 0.15;
+    const c = project(_gE.clone().sub(_gS)), d = project(want.sub(_gS));
+    if (c.lengthSq() < 1e-6 || d.lengthSq() < 1e-6) return;
+    c.normalize(); d.normalize(); if (c.dot(d) > 0.999) return;
+    _gQ.setFromUnitVectors(c, d);
+    arm.parent.updateWorldMatrix(true, false);
+    arm.parent.getWorldQuaternion(_gP);
+    arm.quaternion.premultiply(_gP.clone().invert().multiply(_gQ).multiply(_gP));
+  }
+  function solveArms(left, right) {
+    const pairs = [[armL, foreL, palmL, left, -1], [armR, foreR, palmR, right, 1]];
+    for (let i = 0; i < 8; i++) for (const [arm, fore, palm, target] of pairs) {
+      root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(fore, _gEff, target);
+      root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(arm, _gEff, target);
+    }
+    for (const [arm, fore, palm, , side] of pairs) pole(arm, fore, palm, side);
+    for (let i = 0; i < 5; i++) for (const [arm, fore, palm, target] of pairs) {
+      root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(fore, _gEff, target);
+      root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(arm, _gEff, target);
+    }
+    root.updateMatrixWorld(true);
+    let err = 0;
+    for (const [, , palm, target] of pairs) { palm.getWorldPosition(_gEff); err = Math.max(err, _gEff.distanceTo(target)); }
+    return err;
+  }
+  /** Put both palms on world-space grip points. Leans the chest toward the bars when the arms can't reach. */
+  function hold(left, right) {
+    let err = solveArms(left, right);
+    if (err > 0.03) {
+      torso.rotation.x = Math.min(1.05, torso.rotation.x + Math.min(0.4, err * 2));
+      err = solveArms(left, right);
+    }
+    return err;
+  }
+
   /** Point joints at world-space ragdoll particles. +Y bones (spine, head) and -Y bones (limbs). */
   function aim(W) {
     const aimAt = (group, target, up) => {
@@ -349,7 +411,7 @@ export function makeStudent(look) {
     footL.quaternion.identity(); footR.quaternion.identity();
   }
 
-  const api = { root, apply, pose, aim, metrics, look: normalizeLook(look) };
+  const api = { root, apply, pose, aim, hold, metrics, look: normalizeLook(look) };
   apply(look);
   return api;
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeStudent, normalizeLook } from './character.js';
+import { barGrips } from './vehicles.js';
 
 export { LOOKS, DEFAULT_LOOK, makeStudent, normalizeLook } from './character.js';
 
@@ -398,11 +399,26 @@ export class Player {
       const b = v.wt || 0;
       r.position.set(m.seat[0], m.seat[1] + 0.02 - Math.abs(b) * 0.04, m.seat[2] + b * 0.1);
       r.rotation.set(b * 0.3, 0, -THREE.MathUtils.clamp(v.lean, -1, 1) * 0.12);
+      this.#grip(v);
     }
     if (this.time - this.lastLook > 1.2) this.#follow(v.heading + Math.PI + (v.v < -0.5 ? Math.PI : 0), dt * (1.5 + Math.abs(v.v) * 0.12));
     if (v.impact > 0.3) this.shake = Math.min(1, this.shake + v.impact * 0.15);
     this.shake = Math.max(0, this.shake - dt * 3);
     this.#placeCamera(dt, m.kind === 'car' ? (m.bus ? 2.6 : 1.3) : 1.35);
+  }
+  /** Palms on the handlebar grips. The bars live on the steered front, so the hands follow a turn,
+   *  and both the rider and the bars are under the pitched frame, so a wheelie or stoppie keeps the grip. */
+  #grip(v) {
+    const m = v.m, grips = barGrips(v.key);
+    const th = v.steer, c = Math.cos(th), s = Math.sin(th), comp = v.comp || 0;
+    const targets = grips.map(([px, py, pz]) => {
+      const lz = pz - m.wb / 2;
+      const x = px * c + lz * s, z = -px * s + lz * c;
+      return new THREE.Vector3(x, py + comp, z + m.wb / 2);
+    });
+    v.tilt.updateMatrixWorld(true);
+    for (const t of targets) t.applyMatrix4(v.tilt.matrixWorld);
+    this.student.hold(targets[0], targets[1]);
   }
   /**
    * Riding and driving controls (GTA San Andreas layout), keyboard and gamepad together.

@@ -64,7 +64,8 @@
       "_note": "Brick-ribbed wing in the middle of the podium (Google satellite z19, Dec 2026); height judged from its facade lean.",
       "pts": [[186.0, -166.0], [200.0, -163.0], [190.0, -110.0], [176.0, -113.0]] },
     { "id": "food-point", "name": "PES FOOD POINT", "levels": 1, "style": "kiosk",
-      "pts": [[46, 116], [60, 116], [60, 128], [46, 128]] }
+      "_note": "Small stall on the east verge of the ring road, against the trees, clear of the carriageway (Google satellite z21, Dec 2026). An earlier box was centred on the road and the bake cut the carriageway through it.",
+      "pts": [[59, 113.5], [66.5, 113.5], [66.5, 122], [59, 122]] }
   ],
 
   "interiors": [
@@ -111,7 +112,7 @@
       "doors": [[43.2, -127.3, 2.6]] },
     { "building": "food-point", "layout": "hall", "use": "foodcourt",
       "sign": { "text": "PES FOOD POINT", "sub": "BY THE GROUND" },
-      "doors": [[53, 116, 2.4]] },
+      "doors": [[59, 117.8, 2.2]] },
     { "building": "osm1349913932", "layout": "hall", "use": "auditorium", "storeys": 5, "well": [200, -230],
       "floorUses": ["auditorium", "badminton", "games", "mess", "gym"],
       "sign": { "text": "MRD", "sub": "3 MESS · 4 GYM" },
@@ -180,7 +181,7 @@
     { "text": "MRD BLOCK", "sub": "STUDENT CENTER", "x": 175, "z": -203, "rot": 2.84, "w": 5, "h": 1.2, "y": 0.6 },
     { "text": "MRD STUDENT CENTER", "letters": "#4a4d52", "wall": true, "x": 156.36, "z": -228.65, "rot": -0.3036, "w": 15, "h": 1.1, "y": 6.75 },
     { "text": "KIMS HOSPITALS", "sub": "ELECTRONIC CITY", "x": 210, "z": -58, "rot": 0.3, "w": 6, "h": 1.4, "y": 0.6 },
-    { "text": "PES FOOD POINT", "sub": "CRICKET GROUND", "x": 53, "z": 114, "rot": 3.14, "w": 4.2, "h": 1.1, "y": 0.5 }
+    { "text": "PES FOOD POINT", "sub": "CRICKET GROUND", "x": 56.6, "z": 117.8, "rot": -1.57, "w": 3.6, "h": 1.1, "y": 0.5 }
   ],
   "fences": [
     { "h": 2.4, "gaps": [[-221, 306, 9], [124, -64, 10]], "pts": [
@@ -278,7 +279,7 @@
     { "name": "Plaza", "rank": 2, "frame": "main", "pts": [[44, -64], [82, -64], [82, -38], [44, -38]] },
     { "name": "Pixel Park", "rank": 1, "pts": [[4, -152], [62, -152], [62, -60], [4, -60]] },
     { "name": "Pixel Park Food Court", "rank": 2, "pts": [[36.84, -142.09], [33.12, -129.09], [53.18, -125.46], [55.04, -138.56]] },
-    { "name": "PES FOOD POINT", "rank": 2, "pts": [[46, 116], [60, 116], [60, 128], [46, 128]] },
+    { "name": "PES FOOD POINT", "rank": 2, "pts": [[59, 113.5], [66.5, 113.5], [66.5, 122], [59, 122]] },
     { "name": "KIMS Hospitals", "rank": 1, "pts": [[268.0, -155.0], [243.0, -52.0], [219.7, -57.7], [244.7, -160.7]] },
     { "name": "PESU IMSR", "rank": 2, "pts": [[140, -170], [190, -170], [190, -110], [140, -110]] },
     { "name": "Blood Centre", "rank": 2, "pts": [[165, -160], [185, -160], [185, -138], [165, -138]] },
