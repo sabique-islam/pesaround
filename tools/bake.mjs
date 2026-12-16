@@ -154,6 +154,36 @@ for (const c of canopies) c.base ??= r2(heightAt(...centroid(c.pts)));
 const interior = makeInteriors(campus.interiors ?? [], buildings, pads);
 
 // ---------- roads, rails, elevated decks ----------
+// Ways such as the Yellow Line run for many kilometres. Keep only the part over the playable map.
+const [limX0, limZ0] = project(BBOX.north, BBOX.west), [limX1, limZ1] = project(BBOX.south, BBOX.east);
+const PAD = 40;
+function clipSegRect(a, b, x0, z0, x1, z1) {
+  let t0 = 0, t1 = 1;
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const pk = [-dx, dx, -dz, dz], qk = [a[0] - x0, x1 - a[0], a[1] - z0, z1 - a[1]];
+  for (let i = 0; i < 4; i++) {
+    if (Math.abs(pk[i]) < 1e-12) { if (qk[i] < 0) return null; }
+    else {
+      const t = qk[i] / pk[i];
+      if (pk[i] < 0) { if (t > t1) return null; if (t > t0) t0 = t; }
+      else { if (t < t0) return null; if (t < t1) t1 = t; }
+    }
+  }
+  return [[a[0] + dx * t0, a[1] + dz * t0], [a[0] + dx * t1, a[1] + dz * t1]];
+}
+function clipPolylineRect(pts, x0, z0, x1, z1) {
+  const parts = []; let cur = null;
+  const flush = () => { if (cur && cur.length > 1) parts.push(cur.map(p => [r2(p[0]), r2(p[1])])); cur = null; };
+  for (let i = 1; i < pts.length; i++) {
+    const seg = clipSegRect(pts[i - 1], pts[i], x0, z0, x1, z1);
+    if (!seg) { flush(); continue; }
+    if (!cur) cur = [seg[0]];
+    else if (Math.hypot(cur.at(-1)[0] - seg[0][0], cur.at(-1)[1] - seg[0][1]) > 0.4) { flush(); cur = [seg[0]]; }
+    cur.push(seg[1]);
+  }
+  flush();
+  return parts.filter(part => part.reduce((s, p, i) => i ? s + Math.hypot(p[0] - part[i - 1][0], p[1] - part[i - 1][1]) : 0, 0) > 3);
+}
 const ROAD_W = { motorway: 11, trunk: 10, primary: 9, secondary: 8, tertiary: 7, motorway_link: 7, trunk_link: 7, tertiary_link: 6, unclassified: 6, residential: 5.5, service: 4.5, living_street: 5, track: 3, footway: 2, path: 1.5, pedestrian: 4, steps: 2, cycleway: 2 };
 const roads = [], decks = [];
 for (const w of ways) {
@@ -161,20 +191,25 @@ for (const w of ways) {
   if (t.highway && ROAD_W[t.highway] && t.area !== 'yes') {
     const lanes = parseFloat(t.lanes);
     const width = lanes && /motorway|trunk|primary|secondary|tertiary/.test(t.highway) ? Math.max(ROAD_W[t.highway] * 0.6, lanes * 3.3 + 1) : ROAD_W[t.highway];
-    const pts = line(w.geometry);
     const layer = parseInt(t.layer ?? '0', 10);
-    if (t.bridge && layer >= 1 && /motorway|trunk|primary/.test(t.highway)) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name });
-    else if (!t.tunnel) {
-      const road = { kind: t.highway, w: r1(width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', name: t.name, campus: pts.some(inCampus) };
-      // OSM maps some campus drives as one-way pairs where the ground has one carriageway; the authored cuts
-      // drop the copy that runs over lawns and parking.
-      const cut = (campus.roadCuts ?? []).filter(c => c.way === w.id).map(c => c.pts);
-      if (cut.length) for (const part of clipPolyline(pts, cut)) roads.push({ ...road, pts: part });
-      else roads.push(road);
+    const elevated = t.bridge && layer >= 1 && /motorway|trunk|primary/.test(t.highway);
+    for (const pts of clipPolylineRect(line(w.geometry), limX0 - PAD, limZ0 - PAD, limX1 + PAD, limZ1 + PAD)) {
+      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name });
+      else if (!t.tunnel) {
+        const road = { kind: t.highway, w: r1(width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', name: t.name, campus: pts.some(inCampus) };
+        // OSM maps some campus drives as one-way pairs where the ground has one carriageway; the authored cuts
+        // drop the copy that runs over lawns and parking.
+        const cut = (campus.roadCuts ?? []).filter(c => c.way === w.id).map(c => c.pts);
+        if (cut.length) for (const part of clipPolyline(pts, cut)) roads.push({ ...road, pts: part });
+        else roads.push(road);
+      }
     }
   }
-  if (t.railway && /subway|light_rail|rail/.test(t.railway) && t.bridge) decks.push({ kind: 'rail', w: 9, y: 15, pts: line(w.geometry), name: t.name });
+  if (t.railway && /subway|light_rail|rail/.test(t.railway) && t.bridge) {
+    for (const pts of clipPolylineRect(line(w.geometry), limX0 - PAD, limZ0 - PAD, limX1 + PAD, limZ1 + PAD)) decks.push({ kind: 'rail', w: 9, y: 15, pts, name: t.name });
+  }
 }
+for (const d of campus.decksAdd ?? []) decks.push({ kind: d.kind ?? 'road', w: d.w, y: d.y, pts: d.pts, name: d.name });
 
 // A road stops at a wall. Drop every span whose centreline runs through a building so the carriageway
 // is not painted, pathed or planted through the footprint.

@@ -3,8 +3,9 @@
 // Campus boundary in OSM: way 359626598 "PESU Electronic City Campus".
 export const CAMPUS_WAY = 359626598;
 
-// Area we bake: the campus plus a margin so the world doesn't end at the fence.
-export const BBOX = { south: 12.8555, west: 77.6595, north: 12.8678, east: 77.6716 };
+// Area we bake: the campus, Beratena Agrahara and Electronic City metro stations,
+// the NEXA showroom and the lane behind it to the lake, plus a margin.
+export const BBOX = { south: 12.8540, west: 77.6550, north: 12.8682, east: 77.6716 };
 
 // Local origin (0, 0, 0): in front of the main block. +x east, +z south, y up, metres.
 export const ORIGIN = { lat: 12.86161, lon: 77.66454 };

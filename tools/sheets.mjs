@@ -21,9 +21,6 @@ const GROUPS = {
   models: ['vehicles', 'town', 'ground', 'props', 'people', 'furniture'],
   env: ['env'],
 };
-const wanted = (args.length ? args : ['characters', 'models', 'env']).flatMap(a => GROUPS[a] || [a]);
-const studio = wanted.filter(n => n !== 'env');
-const doEnv = wanted.includes('env');
 
 // Centres are local metres (+x east, +z south). `half` is the ground half-width of the nadir pair.
 export const SPOTS = [
@@ -37,7 +34,17 @@ export const SPOTS = [
   { id: 'main-gate', title: 'Main gate', x: -220, z: 306, half: 80 },
   { id: 'streets-nagar', title: 'Lavakusha Nagar, streets outside the gate', x: -256, z: 21, half: 90 },
   { id: 'streets-north', title: 'North drive, between Pixel Park and the main block', x: 40, z: -58, half: 70 },
+  { id: 'beratena-metro', title: 'Beratena Agrahara metro and Hindustan Petroleum', x: -700, z: -240, half: 150 },
+  { id: 'ec-metro', title: 'Electronic City metro and Indian Oil', x: -90, z: 620, half: 150 },
+  { id: 'nexa-lane', title: 'NEXA and the lane behind it', x: -680, z: -390, half: 140 },
+  { id: 'lake-apts', title: 'SV Lake View, Adithya Garden and the lake', x: -480, z: -430, half: 160 },
 ];
+
+const spotPick = new Set(args.filter(a => SPOTS.some(s => s.id === a)));
+const wanted = (args.length ? args : ['characters', 'models', 'env']).flatMap(a => GROUPS[a] || [a]).filter(a => !spotPick.has(a));
+const studio = wanted.filter(n => n !== 'env');
+const doEnv = wanted.includes('env') || spotPick.size > 0;
+const spots = spotPick.size ? SPOTS.filter(s => spotPick.has(s.id)) : SPOTS;
 
 const OUT = 'sheets';
 const Z = 19;
@@ -222,7 +229,7 @@ if (doEnv) {
     for (const e of real.slice(0, 12)) console.log('console:', e.slice(0, 240));
   } else {
   await page.evaluate(() => window.pes.frames(8));
-  for (const spot of SPOTS) {
+  for (const spot of spots) {
     try {
       const cam = await page.evaluate(async ({ x, z, half }) => {
         const pes = window.pes;
