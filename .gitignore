@@ -4,8 +4,8 @@ dist/
 *.log
 
 # Reference material: third-party imagery and screenshots, never committed or shipped
-data/raw/imagery/
-data/raw/ref/
+data/*/raw/imagery/
+data/*/raw/ref/
 shots/
 # Environment sheets embed Esri imagery. The generator is committed; the PNGs are not.
 sheets/env-*.png

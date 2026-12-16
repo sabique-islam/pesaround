@@ -1,24 +1,24 @@
 // Reference sheet: stitch the Esri imagery tiles and draw OSM footprints, paths, labels and a local-metre grid
-// over them, then screenshot to data/raw/ref/<name>.png. Reference only (git-ignored), used to check OSM against
-// what is really there and to trace what OSM is missing (data/campus.json).
+// over them, then screenshot to data/<campus>/raw/ref/<name>.png. Reference only (git-ignored), used to check OSM against
+// what is really there and to trace what OSM is missing (data/<campus>/campus.json).
 //
 //   node tools/mosaic.mjs <zoom> <x0,z0,x1,z1 in local metres> <name> [--plain] [--grid] [--world]
 //   --plain  imagery only        --grid  10 m / 50 m grid with labels
-//   --world  also draw the baked world (public/data/world.json) footprints in cyan
+//   --world  also draw the baked world (public/data/<campus>/world.json) footprints in cyan
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
-import { project, unproject } from './config.mjs';
+import { project, unproject, RAW, WORLD } from './config.mjs';
 
 const args = process.argv.slice(2);
 const flags = new Set(args.filter(a => a.startsWith('--')));
 const [zArg = '19', boxArg = '-400,-400,400,400', name = 'ref'] = args.filter(a => !a.startsWith('--'));
 const Z = Number(zArg);
 const [lx0, lz0, lx1, lz1] = boxArg.split(',').map(Number);
-const idx = JSON.parse(await readFile(`data/raw/imagery/${Z}/index.json`, 'utf8'));
-const osm = JSON.parse(await readFile('data/raw/osm.json', 'utf8'));
+const idx = JSON.parse(await readFile(`${RAW}/imagery/${Z}/index.json`, 'utf8'));
+const osm = JSON.parse(await readFile(`${RAW}/osm.json`, 'utf8'));
 
 const N = 2 ** Z * 256;
 const fx = lon => ((lon + 180) / 360) * N;
@@ -36,7 +36,7 @@ let imgs = '';
 for (let y = idx.y0; y <= idx.y1; y++) for (let x = idx.x0; x <= idx.x1; x++) {
   const l = x * 256 - ox, t = y * 256 - oy;
   if (l > W || t > H || l < -256 || t < -256) continue;
-  imgs += `<img src="${pathToFileURL(resolve(`data/raw/imagery/${Z}/${x}_${y}.jpg`))}" style="left:${l}px;top:${t}px">`;
+  imgs += `<img src="${pathToFileURL(resolve(`${RAW}/imagery/${Z}/${x}_${y}.jpg`))}" style="left:${l}px;top:${t}px">`;
 }
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 let svg = '';
@@ -64,8 +64,8 @@ if (!flags.has('--plain')) for (const e of osm.elements) {
     svg += `<text x="${cx}" y="${cy}" fill="#fff" font-size="11" text-anchor="middle" stroke="#000" stroke-width="3" paint-order="stroke">${esc(t.name)}</text>`;
   }
 }
-if (flags.has('--world') && existsSync('public/data/world.json')) {
-  const world = JSON.parse(await readFile('public/data/world.json', 'utf8'));
+if (flags.has('--world') && existsSync(WORLD)) {
+  const world = JSON.parse(await readFile(WORLD, 'utf8'));
   for (const b of world.buildings) svg += `<polygon points="${b.pts.map(([x, z]) => P(x, z)).join(' ')}" fill="none" stroke="#00e5ff" stroke-width="1.5"/>`;
   for (const c of world.canopies) svg += `<polygon points="${c.pts.map(([x, z]) => P(x, z)).join(' ')}" fill="none" stroke="#ff9f0a" stroke-width="1.5"/>`;
   for (const [x, z, r, k] of world.trees) if (x > lx0 && x < lx1 && z > lz0 && z < lz1) svg += `<circle cx="${(x - lx0) * sx}" cy="${(z - lz0) * sz}" r="${r * sx}" fill="none" stroke="${k === 9 ? '#ff2d55' : '#ffe600'}" stroke-width="1"/>`;
@@ -74,13 +74,13 @@ const html = `<html><body style="margin:0;background:#000"><div style="position:
 <style>img{position:absolute;width:256px;height:256px}</style>${imgs}
 <svg width="${W}" height="${H}" style="position:absolute;left:0;top:0" font-family="sans-serif">${svg}</svg></div></body></html>`;
 
-await mkdir('data/raw/ref', { recursive: true });
+await mkdir(`${RAW}/ref`, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: W, height: H } });
-const tmp = resolve('data/raw/ref/_mosaic.html');
+const tmp = resolve(`${RAW}/ref/_mosaic.html`);
 await writeFile(tmp, html);
 await page.goto(pathToFileURL(tmp).href, { waitUntil: 'load' });
-const out = `data/raw/ref/${name}.png`;
+const out = `${RAW}/ref/${name}.png`;
 await page.screenshot({ path: out });
 await browser.close();
 console.log(`${out} ${W}x${H} (${((lx1 - lx0) / W).toFixed(2)} m/px)`);

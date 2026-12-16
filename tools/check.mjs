@@ -49,7 +49,7 @@ const follow = await page.evaluate(() => { const P = window.pes.player; let d = 
 check(Math.abs(follow.turned - yaw0) > 0.5 && follow.behind < 0.25, `camera swings behind while walking (off by ${follow.behind.toFixed(2)} rad)`);
 
 // The main block is laid out on a grid turned 8 degrees (campus.json frames.main). F(u, v) gives world x, z.
-const FR = JSON.parse(readFileSync('data/campus.json', 'utf8')).frames.main;
+const FR = JSON.parse(readFileSync('data/ec/campus.json', 'utf8')).frames.main;
 const F = (u, v) => { const a = (FR.rot * Math.PI) / 180; return [FR.origin[0] + u * Math.cos(a) - v * Math.sin(a), FR.origin[1] + u * Math.sin(a) + v * Math.cos(a)]; };
 
 // Walls: run west into the east wing's outer face (u = 62), away from its doors.

@@ -1,14 +1,28 @@
-// Shared constants for the data pipeline. Everything the game knows about where the campus is lives here.
+// Shared constants for the data pipeline. Each campus keeps its own data under data/<campus>/:
+// config.json (where it is), campus.json (hand knowledge), raw/ (fetched OSM + terrain), and bakes to
+// public/data/<campus>/world.json. Pick the campus with --campus=<id> or PES_CAMPUS=<id>; the default is ec.
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
-// Campus boundary in OSM: way 359626598 "PESU Electronic City Campus".
-export const CAMPUS_WAY = 359626598;
+const arg = process.argv.find(a => a.startsWith('--campus='));
+export const CAMPUS = (arg ? arg.slice('--campus='.length) : process.env.PES_CAMPUS) || 'ec';
 
-// Area we bake: the campus, Beratena Agrahara and Electronic City metro stations,
-// the NEXA showroom and the lane behind it to the lake, plus a margin.
-export const BBOX = { south: 12.8540, west: 77.6550, north: 12.8682, east: 77.6716 };
+/** Every campus that has a data folder with a config.json. */
+export const CAMPUSES = readdirSync('data', { withFileTypes: true })
+  .filter(d => d.isDirectory() && existsSync(`data/${d.name}/config.json`)).map(d => d.name).sort();
+if (!CAMPUSES.includes(CAMPUS)) throw new Error(`unknown campus "${CAMPUS}" (have: ${CAMPUSES.join(', ')})`);
 
-// Local origin (0, 0, 0): in front of the main block. +x east, +z south, y up, metres.
-export const ORIGIN = { lat: 12.86161, lon: 77.66454 };
+const cfg = JSON.parse(readFileSync(`data/${CAMPUS}/config.json`, 'utf8'));
+
+/** Folders and files of the selected campus. */
+export const DATA = `data/${CAMPUS}`;
+export const RAW = `${DATA}/raw`;
+export const OUT_DIR = `public/data/${CAMPUS}`;
+export const WORLD = `${OUT_DIR}/world.json`;
+
+// Campus boundary in OSM (a closed way), the area we bake, and the local origin (0, 0, 0).
+export const CAMPUS_WAY = cfg.campusWay;
+export const BBOX = cfg.bbox;
+export const ORIGIN = cfg.origin;
 
 export const OVERPASS = [
   'https://overpass-api.de/api/interpreter',

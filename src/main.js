@@ -27,6 +27,7 @@ import { createGamepad } from './gamepad.js';
 import { PAL } from './palette.js';
 import { readMachine } from './machine.js';
 import { loadPack } from './pack.js';
+import { CAMPUS } from './campus.js';
 
 const host = location.hostname;
 
@@ -98,7 +99,7 @@ addEventListener('resize', applyQuality);
 // ---------- load ----------
 function fetchWorld() {
   const fresh = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || params.has('step') || params.has('shot');
-  return loadPack(`${import.meta.env.BASE_URL}data/world.json`, { fresh });
+  return loadPack(`${import.meta.env.BASE_URL}data/${CAMPUS.id}/world.json`, { fresh });
 }
 const tick = () => new Promise(r => requestAnimationFrame(() => r()));
 

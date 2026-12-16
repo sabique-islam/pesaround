@@ -27,15 +27,19 @@ The time of day follows your local clock. You can walk into the main block (clas
 
 ## Data
 
-`public/data/world.json` is baked and committed, so you don't need to fetch anything to run the game. To rebuild it:
+Each campus has its own data folder, `data/<campus>/` (`ec` is Electronic City), and its own baked world,
+`public/data/<campus>/world.json`. The worlds are committed, so you don't need to fetch anything to run the game.
+Each campus is its own page: `index.html` is Electronic City at `/`, and the menu switches between campuses.
+To rebuild a world (the default campus is `ec`; pick another with `--campus=<id>` or `PES_CAMPUS=<id>`):
 
 ```sh
-npm run data:fetch                 # OSM (Overpass) + terrain -> data/raw/
+npm run data:fetch                 # OSM (Overpass) + terrain -> data/ec/raw/
 node tools/fetch-imagery.mjs 19    # reference imagery, git-ignored; used for roof colours and trees
-npm run data:bake                  # -> public/data/world.json
+npm run data:bake                  # -> public/data/ec/world.json
 ```
 
-Hand-traced buildings, names and overrides live in `data/campus.json`. Design decisions live in [DESIGN.md](DESIGN.md).
+Where a campus is lives in `data/<campus>/config.json` (bbox, origin, OSM campus way). Hand-traced buildings,
+names and overrides live in `data/<campus>/campus.json`. Design decisions live in [DESIGN.md](DESIGN.md).
 
 ---
 
@@ -45,7 +49,7 @@ Hand-traced buildings, names and overrides live in `data/campus.json`. Design de
 | --- | --- |
 | `npm run check` | Boots the game headless, then walks, enters the library, rides a bike and drives a car; fails on errors |
 | `node tools/drive-test.mjs 47.5 -58.5 2.4 name KeyW:2 KeyW+KeyA:1` | Rides the nearest vehicle with scripted keys and screenshots it |
-| `node tools/earth-refs.mjs [view]` | Google Earth 3D reference captures of each campus view (`data/raw/ref/earth/`) |
+| `node tools/earth-refs.mjs [view]` | Google Earth 3D reference captures of each campus view (`data/<campus>/raw/ref/earth/`) |
 | `node tools/gsat.mjs x,z 19 name` | Google Maps satellite with the local-metre grid over it |
 | `npm run snap -- name:x=0&z=60&t=9` | Screenshots a viewpoint into `shots/` |
 | `npm run sheets` | Character, model and campus reference sheets into `sheets/` |
