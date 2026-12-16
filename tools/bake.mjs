@@ -150,6 +150,33 @@ if (sur) {
     });
   });
 }
+// Blender parts placed by the campus data (tools/blender/<model>.py): ['kit', model, part, x, y, z, rot, sx, sy, sz].
+// { fins: id, spacing } stands a fin on every bay of a building's walls; { part: 'bridge', from, to, level } spans two
+// points at a floor level; anything else sits at x, z on the ground, or on the roof of building `on`.
+const kits = [];
+for (const k of campus.kits ?? []) {
+  const model = k.model ?? 'ringroad';
+  const roofOf = id => { const b = buildings.find(b => b.id === id); if (!b) throw new Error(`kit: no building ${id}`); return b; };
+  if (k.fins) {
+    const b = roofOf(k.fins), pts = orient(b.pts), s = k.spacing ?? 1.5, y = b.base + 0.3, h = b.base + b.h - 1.1 - y + (k.above ?? 0.6);
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], c = pts[(i + 1) % pts.length], len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      if (len < (k.minEdge ?? 3)) continue;
+      const nx = (c[1] - a[1]) / len, nz = -(c[0] - a[0]) / len, n = Math.max(1, Math.round(len / s));
+      for (let j = 0; j < n; j++) {
+        const t = (j + 0.5) / n, x = a[0] + (c[0] - a[0]) * t + nx * 0.02, z = a[1] + (c[1] - a[1]) * t + nz * 0.02;
+        kits.push(['kit', model, 'fin', r2(x), r2(y), r2(z), r2(Math.atan2(nx, nz)), 1, r2(h), 1]);
+      }
+    }
+  } else if (k.part === 'bridge') {
+    const [ax, az] = k.from, [bx, bz] = k.to, len = Math.hypot(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    const ground = Math.max(heightAt(ax, az), heightAt(bx, bz));
+    kits.push(['kit', model, 'bridge', r2(mx), r2(ground + 0.3 + (k.level ?? 1) * LEVEL), r2(mz), r2(Math.atan2(bz - az, bx - ax) * -1), r2(len), 1, 1]);
+  } else {
+    const y = k.on ? (b => b.base + b.h - 1.1)(roofOf(k.on)) : heightAt(k.x, k.z);
+    kits.push(['kit', model, k.part, r2(k.x), r2(y + (k.y ?? 0)), r2(k.z), r2(k.rot ?? 0), k.sx ?? 1, k.sy ?? 1, k.sz ?? 1]);
+  }
+}
 for (const c of campus.canopies) canopies.push({ ...c, pts: orient(c.pts), base: r2(heightAt(...centroid(c.pts))) });
 for (const c of canopies) c.base ??= r2(heightAt(...centroid(c.pts)));
 
@@ -404,7 +431,7 @@ const world = {
   pads, campus: campusPts,
   buildings: buildings.map(({ padY, _doors, ...b }) => b), canopies, roads, decks, areas, trees, places,
   interior: { floors: [...interior.floors, ...features.floors], walls: interior.walls, furn: interior.furn, lights: interior.lights, fans: interior.fans, signs: interior.signs, lifts: interior.lifts ?? [] },
-  features: { prims: [...features.prims, ...props.prims], water: features.water, walls: [...features.walls, ...props.walls], lamps: props.lamps, signs: props.signs, trunks: props.trunks },
+  features: { prims: [...features.prims, ...props.prims, ...kits], water: features.water, walls: [...features.walls, ...props.walls], lamps: props.lamps, signs: props.signs, trunks: props.trunks },
   vehicles, nav, spots,
   spawn: { ...campus.spawn, y: r2(heightAt(campus.spawn.x, campus.spawn.z)) }, flyby: campus.flyby, sails: campus.sails ?? [], courts: (campus.clear ?? []).map(c => c.pts),
   credits: ['Map data (c) OpenStreetMap contributors (ODbL).', ...(campus.credits ?? []), 'Elevation: AWS Terrain Tiles (SRTM, Copernicus). Tree positions and roof colours derived from Esri World Imagery.'].join(' '),

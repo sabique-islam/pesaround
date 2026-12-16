@@ -61,12 +61,13 @@ export function buildProps(world, material, heightAt, phys) {
   PHYS = phys ?? null;
   const F = world.features; const g = new THREE.Group(); g.name = 'props';
   if (!F) return g;
-  const batch = new Batch(), benchBatch = new Batch(), benches = [];
+  const batch = new Batch(), benchBatch = new Batch(), benches = [], kits = {};
   for (const p of F.prims) {
     if (p[0] === 'b') box(batch, p[1], p[2], p[3], p[4], p[5], p[6], p[8], p[7]);
     else if (p[0] === 'p') prism(batch, p[1], p[2], p[3], p[4]);
     else if (p[0] === 'c') cyl(batch, p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
     else if (p[0] === 'bench') { bench(benchBatch, p[1], p[2], p[3], p[4]); benches.push(p.slice(1, 5)); }
+    else if (p[0] === 'kit') ((kits[p[1]] ??= {})[p[2]] ??= []).push(p.slice(3));
   }
   const mesh = new THREE.Mesh(batch.geometry(), material); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh);
   // Simple benches stand in until the Blender bench (public/models/bench.glb) has loaded.
@@ -123,6 +124,13 @@ export function buildProps(world, material, heightAt, phys) {
     for (const im of [poles, heads]) im.computeBoundingSphere();
   }).catch(() => {});
   loadModel('bench').then(s => { g.add(instanced(s, at(benches))); g.remove(benchStandIn); benchStandIn.geometry.dispose(); }).catch(() => {});
+  // Campus-specific Blender parts (tools/blender/ringroad.py and the like), one InstancedMesh per part and material.
+  for (const [model, parts] of Object.entries(kits)) loadModel(model).then(s => {
+    for (const [part, list] of Object.entries(parts)) {
+      const o = s.getObjectByName(part); if (!o) continue;
+      g.add(instanced(o, list.map(([x, y, z, rot, sx, sy, sz]) => { e.set(0, rot, 0); q.setFromEuler(e); return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz)); })));
+    }
+  }).catch(() => {});
   if (bins.length) loadModel('bins').then(s => g.add(instanced(s, at(bins)))).catch(() => {});
 
   // Signboards.
