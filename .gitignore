@@ -7,3 +7,5 @@ dist/
 data/raw/imagery/
 data/raw/ref/
 shots/
+# Environment sheets embed Esri imagery. The generator is committed; the PNGs are not.
+sheets/env-*.png

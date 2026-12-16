@@ -202,16 +202,16 @@ export function makeStudent(look) {
   const hairL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.12), mats.hair);
   hairL.position.set(0, -0.08, -0.08); hairL.castShadow = true; head.add(hairL);
   const bun = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mats.hair);
-  bun.position.set(0, 0.08, -0.12); head.add(bun);
+  bun.position.set(0, 0.08, -0.12); bun.name = 'bun'; head.add(bun);
   const beard = box(0.12, 0.06, 0.06, mats.beard); beard.position.set(0, -0.07, 0.08); head.add(beard);
   const glasses = box(0.14, 0.028, 0.02, mats.glass); glasses.position.set(0, 0.025, 0.11); head.add(glasses);
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), mats.helmet);
-  helmet.position.set(0, 0.03, 0); helmet.scale.set(1, 1.08, 1.12); helmet.visible = false; head.add(helmet);
-  const strapL = box(0.025, 0.28, 0.01, mats.strap); strapL.position.set(-0.07, 0.42, 0.12); strapL.rotation.z = -0.25; torso.add(strapL);
-  const strapR = box(0.025, 0.28, 0.01, mats.strap); strapR.position.set(0.07, 0.42, 0.12); strapR.rotation.z = 0.25; torso.add(strapR);
-  const card = box(0.07, 0.1, 0.01, mats.card); card.position.set(0, 0.24, 0.125); torso.add(card);
+  helmet.position.set(0, 0.03, 0); helmet.scale.set(1, 1.08, 1.12); helmet.visible = false; helmet.name = 'helmet'; head.add(helmet);
+  const strapL = box(0.025, 0.28, 0.01, mats.strap); strapL.position.set(-0.07, 0.42, 0.12); strapL.rotation.z = -0.25; strapL.name = 'lanyard'; torso.add(strapL);
+  const strapR = box(0.025, 0.28, 0.01, mats.strap); strapR.position.set(0.07, 0.42, 0.12); strapR.rotation.z = 0.25; strapR.name = 'lanyard'; torso.add(strapR);
+  const card = box(0.07, 0.1, 0.01, mats.card); card.position.set(0, 0.24, 0.125); card.name = 'idcard'; torso.add(card);
   const pack = box(0.32, 0.4, 0.14, mats.bag); pack.position.set(0, 0.28, -0.2); torso.add(pack);
-  const sideBag = box(0.12, 0.2, 0.08, mats.side); sideBag.position.set(-0.26, 0.16, 0.04); torso.add(sideBag);
+  const sideBag = box(0.12, 0.2, 0.08, mats.side); sideBag.position.set(-0.26, 0.16, 0.04); sideBag.name = 'sidebag'; torso.add(sideBag);
 
   const limb = (x, y) => { const g = new THREE.Group(); g.position.set(x, y, 0); return g; };
   const armL = limb(-0.27, 0.52), armR = limb(0.27, 0.52);
@@ -225,8 +225,8 @@ export function makeStudent(look) {
 
   const thighL = limb(-0.11, 0), thighR = limb(0.11, 0);
   const thM_L = box(0.15, 0.44, 0.16, mats.pants, -0.22), thM_R = box(0.15, 0.44, 0.16, mats.pants, -0.22);
-  const pocketL = box(0.08, 0.1, 0.04, mats.pocket); pocketL.position.set(-0.08, -0.16, 0.08);
-  const pocketR = box(0.08, 0.1, 0.04, mats.pocket); pocketR.position.set(0.08, -0.16, 0.08);
+  const pocketL = box(0.08, 0.1, 0.04, mats.pocket); pocketL.position.set(-0.08, -0.16, 0.08); pocketL.name = 'cargo';
+  const pocketR = box(0.08, 0.1, 0.04, mats.pocket); pocketR.position.set(0.08, -0.16, 0.08); pocketR.name = 'cargo';
   thighL.add(thM_L, pocketL); thighR.add(thM_R, pocketR);
   const shinL = limb(0, -0.44), shinR = limb(0, -0.44);
   shinL.add(box(0.12, 0.4, 0.13, mats.pants, -0.2));
