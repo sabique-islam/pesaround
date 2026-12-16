@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { asset } from '../url.js';
 import { waterMaterial } from './water.js';
 import { Batch } from './buildings.js';
 import { boxPts, circlePts } from '../physics/collide.js';
@@ -131,7 +132,7 @@ export function buildProps(world, material, heightAt, phys) {
 }
 const MODELS = {};
 function loadModel(name) {
-  MODELS[name] ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then(gl => { gl.scene.updateMatrixWorld(true); return gl.scene; });
+  MODELS[name] ??= new GLTFLoader().loadAsync(asset(`models/${name}.glb`)).then(gl => { gl.scene.updateMatrixWorld(true); return gl.scene; });
   return MODELS[name];
 }
 /** One InstancedMesh per mesh in a loaded model, placed at each matrix; Lambert to match the rest of the campus. */

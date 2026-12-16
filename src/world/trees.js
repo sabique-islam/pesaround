@@ -172,18 +172,51 @@ export function buildTrees(world, heightAt, phys) {
       if (type === 3 && rnd() < 0.12) c.set('#bf6a3e').offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.08); // gulmohar in bloom
       cr.setColorAt(i, c); far.setMatrixAt(i, m); far.setColorAt(i, c);
     });
-    far.visible = false;
+    far.count = 0;
     add(cr); add(tk); add(far, false);
-    lod.push({ center: cr.boundingSphere.center, radius: cr.boundingSphere.radius, near: cr, far, trunk: tk });
+    const items = [];
+    for (let i = 0; i < list.length; i++) {
+      const [x0, z0] = list[i];
+      cr.getMatrixAt(i, m); const crownM = m.clone();
+      tk.getMatrixAt(i, m); const trunkM = m.clone();
+      cr.getColorAt(i, c);
+      items.push({ x: x0, z: z0, crownM, trunkM, col: c.clone() });
+    }
+    lod.push({ items, near: cr, far, trunk: tk, center: cr.boundingSphere.center.clone(), radius: cr.boundingSphere.radius });
+    group.userData._lodDirty = true;
   });
   group.userData.use = s => { linked = s; };
   group.userData.arm = fn => { onMesh = fn; };
-  // Detailed crowns near the camera, 20-triangle blobs beyond; trunks vanish in the distance.
+  // Each tree, not each chunk: a chunk's bounding sphere reaches the camera long before most of its trees do,
+  // and that used to keep hundreds of full crowns in the shadow and colour passes. Close trees keep the
+  // detailed crown and a trunk. The rest are the 20-triangle blob, which does not cast.
+  const NEAR = 80, FAR = 460;
+  let lx = 1e9, lz = 1e9;
+  const flush = mesh => { mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; };
   group.userData.updateLOD = cam => {
+    const moved = (cam.x - lx) ** 2 + (cam.z - lz) ** 2 >= 36;
+    if (!moved && !group.userData._lodDirty) return;
+    group.userData._lodDirty = false;
+    lx = cam.x; lz = cam.z;
     for (const c of lod) {
-      const d = cam.distanceTo(c.center) - c.radius;
-      const near = d < 220;
-      c.near.visible = near; c.far.visible = !near; c.trunk.visible = d < 420;
+      const rough = Math.hypot(cam.x - c.center.x, cam.z - c.center.z) - c.radius;
+      if (rough > FAR) {
+        if (c.near.count || c.far.count || c.trunk.count) { c.near.count = c.far.count = c.trunk.count = 0; c.near.visible = c.far.visible = c.trunk.visible = false; }
+        continue;
+      }
+      let n = 0, f = 0;
+      for (const it of c.items) {
+        const d2 = (it.x - cam.x) ** 2 + (it.z - cam.z) ** 2;
+        if (d2 < NEAR * NEAR) {
+          c.near.setMatrixAt(n, it.crownM); c.near.setColorAt(n, it.col);
+          c.trunk.setMatrixAt(n, it.trunkM); n++;
+        } else if (d2 < FAR * FAR) {
+          c.far.setMatrixAt(f, it.crownM); c.far.setColorAt(f, it.col); f++;
+        }
+      }
+      c.near.count = n; c.far.count = f; c.trunk.count = n;
+      c.near.visible = n > 0; c.far.visible = f > 0; c.trunk.visible = n > 0;
+      flush(c.near); flush(c.far); flush(c.trunk);
     }
   };
   return group;

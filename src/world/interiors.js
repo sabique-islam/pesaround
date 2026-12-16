@@ -32,7 +32,7 @@ function tileCap(batch, pts, y, color, up, tiled) {
   }
 }
 
-const CELL = 250;
+const CELL = 120;
 const cellKey = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 
 export function buildInteriors(world, facade, phys) {

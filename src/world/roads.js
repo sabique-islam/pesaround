@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { asset } from '../url.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PAL } from '../palette.js';
 import { readKit } from './town.js';
@@ -223,7 +224,7 @@ export function buildRoads(world, heightAt, noise) {
     const mesh = new THREE.Mesh(o.geometry(), mat); mesh.receiveShadow = true; mesh.name = name;
     group.add(mesh);
   }
-  new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/street.glb`).then(g => {
+  new GLTFLoader().loadAsync(asset('models/street.glb')).then(g => {
     const kit = readKit(g.scene), p = [], n = [], c = [];
     for (const [name, x, y, z, rx, rz, tx, tz, sx] of parts) {
       const part = kit[name]; if (!part) continue;
