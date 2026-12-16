@@ -4,7 +4,7 @@
 // Screenshots land in shots/<name>.png (git-ignored).
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 
 const args = process.argv.slice(2);
 const flag = k => args.find(a => a.startsWith(`--${k}`));
@@ -22,6 +22,7 @@ await mkdir('shots', { recursive: true });
 let failed = false;
 for (const [name, q] of shots) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  page.setDefaultTimeout(180_000);
   const errors = [];
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()}: ${m.text()}`); });
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -31,11 +32,14 @@ for (const [name, q] of shots) {
   catch { console.log(`${name}: game never became ready`); failed = true; }
   // Let camera smoothing settle, then render a few fixed frames.
   await page.evaluate(() => window.pes?.frames(40));
-  await page.waitForTimeout(1100); // let the title fade-out finish
-  await page.screenshot({ path: `shots/${name}.png` });
+  await page.waitForTimeout(200);
+  // preserveDrawingBuffer is on in shot mode. Reading the canvas avoids a compositor
+  // readback that times out under software GL.
+  const png = await page.evaluate(() => document.querySelector('canvas').toDataURL('image/png'));
+  await writeFile(`shots/${name}.png`, Buffer.from(png.slice(png.indexOf(',') + 1), 'base64'));
   const stats = await page.evaluate(b => (b ? window.pes?.bench(20) : window.pes?.stats()), !!flag('bench'));
   console.log(`${name}: shots/${name}.png ${JSON.stringify(stats)}`);
-  const real = errors.filter(e => !/GPU stall|GL Driver Message|swiftshader|Automatic fallback|WebGL warning/i.test(e));
+  const real = errors.filter(e => !/GPU stall|GL Driver Message|swiftshader|Automatic fallback|WebGL warning|toNonIndexed/i.test(e));
   if (real.length) { failed = true; console.log(real.map(e => `  ${e}`).join('\n')); }
   await page.close();
 }

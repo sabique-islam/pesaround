@@ -336,6 +336,44 @@ export function modelGeometry(key) {
   return CACHE[key];
 }
 export { MODELS };
+
+// Handlebar grip centres in bike space (origin on the ground, +z forward), read off the steer mesh so a
+// Blender bar and a procedural one both work. The grip is inset from the outer end of the widest high bar.
+const GRIPS = {};
+function gripsFrom(geo) {
+  const pos = geo.attributes.position, pts = [];
+  for (let i = 0; i < pos.count; i++) pts.push([pos.getX(i), pos.getY(i), pos.getZ(i)]);
+  const bins = new Map();
+  for (const p of pts) {
+    if (Math.abs(p[0]) < 0.15) continue;
+    const k = Math.round(p[1] / 0.02);
+    let b = bins.get(k); if (!b) bins.set(k, b = { n: 0, ax: 0, y: 0 });
+    b.n++; b.ax = Math.max(b.ax, Math.abs(p[0])); b.y += p[1];
+  }
+  let best = null;
+  for (const b of bins.values()) {
+    if (b.ax < 0.22) continue;
+    const by = b.y / b.n, bestY = best ? best.y / best.n : 0;
+    if (!best || b.n > best.n + 8 || (Math.abs(b.n - best.n) <= 8 && by < bestY)) best = b;
+  }
+  if (!best) return [[-0.28, 1, 0.4], [0.28, 1, 0.4]];
+  const y0 = best.y / best.n;
+  const band = pts.filter(p => Math.abs(p[1] - y0) < 0.04 && Math.abs(p[0]) > 0.12);
+  const ax = Math.max(...band.map(p => Math.abs(p[0])));
+  const grip = s => {
+    // Outer stretch of the bar, then sit the hand just in from the end cap so it wraps the grip.
+    const near = band.filter(p => (s < 0 ? p[0] < -0.05 : p[0] > 0.05) && Math.abs(p[0]) > ax - 0.12);
+    if (!near.length) return [s * (ax - 0.05), y0, 0.35];
+    const c = near.reduce((a, p) => [a[0] + p[1], a[1] + p[2]], [0, 0]);
+    return [s * (ax - 0.05), c[0] / near.length, c[1] / near.length];
+  };
+  return [grip(-1), grip(1)];
+}
+/** [left, right] grip positions in bike space for a two-wheeler model key. */
+export function barGrips(key) {
+  if (!GRIPS[key]) GRIPS[key] = gripsFrom(modelGeometry(key).steer);
+  return GRIPS[key];
+}
 /** Thin the baked parking to about 60% (the buses and the featured show vehicles all stay) and drop any vehicle
  *  whose footprint overlaps one already placed, so no two are ever parked inside each other. Deterministic, so a
  *  vehicle keeps its id (`p<i>`) and spot between visits. */
