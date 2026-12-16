@@ -403,7 +403,7 @@ function tidyParking(list) {
 const LOD_NEAR = 55, HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 const LOW = {};
 /** The procedural build of a model in one geometry: the far stand-in for its Blender version. */
-function lowGeometry(key) { return (LOW[key] ??= merge(MODELS[key].build(), () => true)); }
+export function lowGeometry(key) { return (LOW[key] ??= merge(MODELS[key].build(), () => true)); }
 
 const vmat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const vmatTint = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffffff });

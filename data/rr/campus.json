@@ -1534,6 +1534,198 @@
    "h": 5,
    "ridge": "flat",
    "color": "#b9b4ab"
+  },
+  {
+   "id": "sutta-stall-0",
+   "pts": [
+    [
+     216.1,
+     58.35
+    ],
+    [
+     218.68,
+     58.69
+    ],
+    [
+     218.89,
+     57.11
+    ],
+    [
+     216.32,
+     56.76
+    ]
+   ],
+   "h": 2.6,
+   "ridge": "flat",
+   "color": "#c23b2a"
+  },
+  {
+   "id": "sutta-stall-1",
+   "pts": [
+    [
+     220.07,
+     58.88
+    ],
+    [
+     222.65,
+     59.22
+    ],
+    [
+     222.86,
+     57.64
+    ],
+    [
+     220.28,
+     57.29
+    ]
+   ],
+   "h": 2.6,
+   "ridge": "flat",
+   "color": "#2f6fb0"
+  },
+  {
+   "id": "sutta-stall-2",
+   "pts": [
+    [
+     224.03,
+     59.41
+    ],
+    [
+     226.61,
+     59.75
+    ],
+    [
+     226.82,
+     58.16
+    ],
+    [
+     224.25,
+     57.82
+    ]
+   ],
+   "h": 2.6,
+   "ridge": "flat",
+   "color": "#e0a422"
+  },
+  {
+   "id": "sutta-stall-3",
+   "pts": [
+    [
+     231.96,
+     60.46
+    ],
+    [
+     234.54,
+     60.8
+    ],
+    [
+     234.75,
+     59.22
+    ],
+    [
+     232.18,
+     58.88
+    ]
+   ],
+   "h": 2.6,
+   "ridge": "flat",
+   "color": "#3d8a4a"
+  },
+  {
+   "id": "sutta-stall-4",
+   "pts": [
+    [
+     235.93,
+     60.99
+    ],
+    [
+     238.51,
+     61.33
+    ],
+    [
+     238.72,
+     59.75
+    ],
+    [
+     236.14,
+     59.4
+    ]
+   ],
+   "h": 2.6,
+   "ridge": "flat",
+   "color": "#b0b0aa"
+  },
+  {
+   "id": "sutta-stall-5",
+   "pts": [
+    [
+     221.06,
+     66.58
+    ],
+    [
+     223.64,
+     66.92
+    ],
+    [
+     223.85,
+     65.33
+    ],
+    [
+     221.27,
+     64.99
+    ]
+   ],
+   "h": 2.6,
+   "ridge": "flat",
+   "color": "#d4602a"
+  },
+  {
+   "id": "sutta-stall-6",
+   "pts": [
+    [
+     227.01,
+     67.37
+    ],
+    [
+     229.59,
+     67.71
+    ],
+    [
+     229.8,
+     66.13
+    ],
+    [
+     227.22,
+     65.78
+    ]
+   ],
+   "h": 2.6,
+   "ridge": "flat",
+   "color": "#c23b2a"
+  },
+  {
+   "id": "sutta-stall-7",
+   "pts": [
+    [
+     237.91,
+     68.82
+    ],
+    [
+     240.49,
+     69.16
+    ],
+    [
+     240.7,
+     67.58
+    ],
+    [
+     238.12,
+     67.23
+    ]
+   ],
+   "h": 2.6,
+   "ridge": "flat",
+   "color": "#2f6fb0"
   }
  ],
  "palms": [],
@@ -2359,5 +2551,12 @@
    -1.571
   ]
  ],
- "_life": "Step 6 (Dec 16): parking uses OSM amenity=parking polygons that Google satellite z20 shows full of two-wheelers; crowds at the BE/GJB courtyard, PES Lawn, food court, South Thindies, gate and the Sutta Galli Road food lane (name from its Google Maps listing, plus code WGMP+MJ). Benches line the lawn's south walk."
+ "_life": "Step 6 (Dec 16): parking uses OSM amenity=parking polygons that Google satellite z20 shows full of two-wheelers; crowds at the BE/GJB courtyard, PES Lawn, food court, South Thindies, gate and the Sutta Galli Road food lane (name from its Google Maps listing, plus code WGMP+MJ). Benches line the lawn's south walk. Sutta Galli Road has eight food-stall awnings along both kerbs (layout illustrative; the listing calls it a food street).",
+ "traffic": {
+  "c": [
+   0,
+   -40
+  ],
+  "r": 450
+ }
 }
