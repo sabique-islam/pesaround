@@ -90,7 +90,31 @@
    75
   ]
  ],
- "grade": [],
+ "grade": [
+  {
+   "name": "core",
+   "_note": "The built-up campus is one graded plaza; SRTM noise here varies up to 10 m inside a single footprint, which put the ground of the hill side through the floors. Flattened to the mean, feathered over 25 m.",
+   "pts": [
+    [
+     -72,
+     -122
+    ],
+    [
+     138,
+     -122
+    ],
+    [
+     138,
+     232
+    ],
+    [
+     -72,
+     232
+    ]
+   ],
+   "feather": 25
+  }
+ ],
  "remove": [
   691137802,
   1257468893,
@@ -208,7 +232,8 @@
      99.8
     ]
    ],
-   "wall": "#a8553f"
+   "wall": "#a8553f",
+   "pad": "core"
   },
   "351161043": {
    "name": "G Block",
@@ -255,7 +280,8 @@
      -44.45,
      141.65
     ]
-   ]
+   ],
+   "pad": "core"
   },
   "199314274": {
    "name": "Mechanical Lab Complex",
@@ -434,7 +460,8 @@
      75.83,
      177.19
     ]
-   ]
+   ],
+   "pad": "core"
   },
   "1182315667": {
    "name": "PES Boys Hostel",
@@ -501,7 +528,8 @@
      -15.3,
      179.88
     ]
-   ]
+   ],
+   "pad": "core"
   },
   "691137806": {
    "name": "South Thindies",
@@ -749,7 +777,8 @@
      110.07
     ]
    ],
-   "name": "PES Food Court"
+   "name": "PES Food Court",
+   "pad": "core"
   },
   "347417795": {
    "campus": true,
@@ -882,7 +911,8 @@
      -20.83
     ]
    ],
-   "wall": "#5d6266"
+   "wall": "#5d6266",
+   "pad": "core"
   },
   {
    "id": "gjb-north",
@@ -912,7 +942,8 @@
      -22.94
     ]
    ],
-   "wall": "#5d6266"
+   "wall": "#5d6266",
+   "pad": "core"
   },
   {
    "id": "gjb-east",
@@ -978,7 +1009,8 @@
      66.0
     ]
    ],
-   "wall": "#5d6266"
+   "wall": "#5d6266",
+   "pad": "core"
   },
   {
    "id": "gjb-south",
@@ -1058,7 +1090,8 @@
      10.0,
      93.19
     ]
-   ]
+   ],
+   "pad": "core"
   },
   {
    "id": "gjb-annex",
@@ -1134,7 +1167,8 @@
      -29.0,
      69.42
     ]
-   ]
+   ],
+   "pad": "core"
   },
   {
    "id": "be-deck",
@@ -1295,7 +1329,8 @@
       -46
      ]
     ]
-   ]
+   ],
+   "pad": "core"
   },
   {
    "id": "mrd-auditorium",
@@ -1354,7 +1389,8 @@
     ]
    ],
    "roof": "hip",
-   "wall": "#eee4cc"
+   "wall": "#eee4cc",
+   "pad": "core"
   },
   {
    "id": "mrd-front",
@@ -1408,7 +1444,8 @@
      -62.0
     ]
    ],
-   "wall": "#eee4cc"
+   "wall": "#eee4cc",
+   "pad": "core"
   },
   {
    "id": "mrd-main",
@@ -1482,10 +1519,433 @@
      -67.66
     ]
    ],
-   "wall": "#eee4cc"
+   "wall": "#eee4cc",
+   "pad": "core"
   }
  ],
- "interiors": [],
+ "interiors": [
+  {
+   "building": "be-main",
+   "layout": "corridor",
+   "storeys": 13,
+   "room": 7,
+   "uses": [
+    "class",
+    "class",
+    "lab",
+    "class",
+    "staff",
+    "class"
+   ],
+   "floorUses": [
+    "lobby",
+    "class",
+    "lab",
+    "class",
+    "class",
+    "class",
+    "lab",
+    "class",
+    "class",
+    "class",
+    "lab",
+    "class",
+    "foodcourt"
+   ],
+   "sign": {
+    "text": "BE BLOCK",
+    "sub": "13TH FLOOR CAFE"
+   },
+   "doors": [
+    {
+     "dir": "e",
+     "f": 0.5,
+     "w": 3.6
+    },
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 2.4
+    }
+   ]
+  },
+  {
+   "building": "mrd-main",
+   "layout": "hall",
+   "use": "lobby",
+   "storeys": 6,
+   "floorUses": [
+    "lobby",
+    "library",
+    "library",
+    "office",
+    "office",
+    "seminar"
+   ],
+   "sign": {
+    "text": "MRD BLOCK",
+    "sub": "LIBRARY 1ST FLOOR"
+   },
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 3.2
+    },
+    {
+     "dir": "w",
+     "f": 0.5,
+     "w": 2.4
+    }
+   ],
+   "well": [
+    60,
+    -80
+   ]
+  },
+  {
+   "building": "mrd-auditorium",
+   "layout": "hall",
+   "use": "auditorium",
+   "sign": {
+    "text": "MRD AUDITORIUM",
+    "sub": ""
+   },
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 3.2
+    },
+    {
+     "dir": "e",
+     "f": 0.4,
+     "w": 2.4
+    }
+   ]
+  },
+  {
+   "building": "mrd-front",
+   "layout": "hall",
+   "use": "office",
+   "storeys": 3,
+   "floorUses": [
+    "lobby",
+    "office",
+    "office"
+   ],
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 3.2
+    }
+   ]
+  },
+  {
+   "building": "gjb-west",
+   "layout": "hall",
+   "use": "foodcourt",
+   "storeys": 10,
+   "floorUses": [
+    "foodcourt",
+    "library",
+    "library",
+    "library",
+    "class",
+    "class",
+    "lab",
+    "class",
+    "seminar",
+    "auditorium"
+   ],
+   "sign": {
+    "text": "CANTEEN",
+    "sub": "GJB GROUND FLOOR"
+   },
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 3.6
+    },
+    {
+     "dir": "e",
+     "f": 0.5,
+     "w": 2.8
+    },
+    {
+     "dir": "w",
+     "f": 0.5,
+     "w": 2.4
+    }
+   ]
+  },
+  {
+   "building": "gjb-north",
+   "layout": "hall",
+   "use": "shop",
+   "storeys": 4,
+   "floorUses": [
+    "shop",
+    "games",
+    "office",
+    "seminar"
+   ],
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 3.2
+    },
+    {
+     "dir": "s",
+     "f": 0.5,
+     "w": 2.8
+    }
+   ]
+  },
+  {
+   "building": "gjb-east",
+   "layout": "hall",
+   "use": "gym",
+   "storeys": 10,
+   "floorUses": [
+    "gym",
+    "gym",
+    "badminton",
+    "games",
+    "class",
+    "class",
+    "lab",
+    "class",
+    "class",
+    "office"
+   ],
+   "sign": {
+    "text": "GYM",
+    "sub": "GJB"
+   },
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 3.2
+    },
+    {
+     "dir": "w",
+     "f": 0.5,
+     "w": 2.8
+    }
+   ]
+  },
+  {
+   "building": "gjb-south",
+   "layout": "corridor",
+   "storeys": 10,
+   "room": 7,
+   "uses": [
+    "class",
+    "lab",
+    "class",
+    "staff"
+   ],
+   "floorUses": [
+    "class",
+    "lab",
+    "class",
+    "class",
+    "lab",
+    "class",
+    "class",
+    "lab",
+    "class",
+    "class"
+   ],
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 2.8
+    },
+    {
+     "dir": "s",
+     "f": 0.5,
+     "w": 2.4
+    }
+   ]
+  },
+  {
+   "building": "gjb-annex",
+   "layout": "corridor",
+   "storeys": 3,
+   "room": 8,
+   "uses": [
+    "lab",
+    "lab",
+    "class"
+   ],
+   "floorUses": [
+    "lab",
+    "lab",
+    "lab"
+   ],
+   "doors": [
+    {
+     "dir": "w",
+     "f": 0.5,
+     "w": 2.6
+    }
+   ]
+  },
+  {
+   "building": "osm199315793",
+   "layout": "corridor",
+   "storeys": 8,
+   "room": 7,
+   "uses": [
+    "class",
+    "lab",
+    "class",
+    "staff"
+   ],
+   "floorUses": [
+    "lobby",
+    "class",
+    "lab",
+    "class",
+    "lab",
+    "class",
+    "lab",
+    "class"
+   ],
+   "sign": {
+    "text": "F BLOCK",
+    "sub": ""
+   },
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 3.2
+    },
+    {
+     "dir": "w",
+     "f": 0.5,
+     "w": 2.4
+    }
+   ]
+  },
+  {
+   "building": "osm351161043",
+   "layout": "corridor",
+   "storeys": 4,
+   "room": 7,
+   "uses": [
+    "class",
+    "class",
+    "lab"
+   ],
+   "floorUses": [
+    "class",
+    "class",
+    "lab",
+    "class"
+   ],
+   "doors": [
+    {
+     "dir": "e",
+     "f": 0.5,
+     "w": 2.6
+    }
+   ]
+  },
+  {
+   "building": "osm351160549",
+   "layout": "hall",
+   "use": "foodcourt",
+   "storeys": 2,
+   "floorUses": [
+    "foodcourt",
+    "foodcourt"
+   ],
+   "sign": {
+    "text": "PES FOOD COURT",
+    "sub": ""
+   },
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 3.2
+    },
+    {
+     "dir": "e",
+     "f": 0.5,
+     "w": 2.6
+    }
+   ]
+  },
+  {
+   "building": "osm199316660",
+   "layout": "hall",
+   "use": "mess",
+   "storeys": 6,
+   "room": 3.6,
+   "depth": 6,
+   "floorUses": [
+    "mess",
+    "dorm",
+    "dorm",
+    "dorm",
+    "dorm",
+    "dorm"
+   ],
+   "sign": {
+    "text": "HOSTEL MESS",
+    "sub": "BOYS HOSTEL"
+   },
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 3.0
+    },
+    {
+     "dir": "w",
+     "f": 0.5,
+     "w": 2.4
+    }
+   ]
+  },
+  {
+   "building": "osm1182315667",
+   "layout": "hall",
+   "use": "mess",
+   "storeys": 6,
+   "room": 3.6,
+   "depth": 6,
+   "floorUses": [
+    "mess",
+    "dorm",
+    "dorm",
+    "dorm",
+    "dorm",
+    "dorm"
+   ],
+   "sign": {
+    "text": "NAMDHARI MESS",
+    "sub": "BOYS HOSTEL"
+   },
+   "doors": [
+    {
+     "dir": "n",
+     "f": 0.5,
+     "w": 3.0
+    }
+   ]
+  }
+ ],
  "canopies": [
   {
    "id": "gjb-north-shed",
