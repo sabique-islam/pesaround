@@ -8,7 +8,7 @@
     { "name": "cricket", "_note": "Playing field sits about a metre below its surroundings, with a short bank up to the boundary wall (Google satellite z19 field outline, Dec 2026).", "circle": [-19.6, 138, 63], "feather": 7, "offset": -1.0 }
   ],
 
-  "remove": [315319359, 520321682, 345017070, 345017071, 345017150, 345015227, 345016906, 1456460837],
+  "remove": [315319359, 520321682, 345017070, 345017071, 345017150, 345015227, 345016906, 1456460837, 1240080113, 1240080114],
 
   "osm": {
     "1349913932": { "name": "MRD Student Center", "levels": 5, "height": 19.5, "style": "mrd", "wall": "#3d3f43", "solar": true, "campus": true, "pad": "north" },
@@ -17,7 +17,19 @@
       "pts": [[284.63, -155.44], [254.07, -57.92], [94.8, -107.84], [125.37, -205.35]] },
     "315319360": { "name": "Boys Hostel", "levels": 4, "height": 15.6, "style": "pes", "solar": true, "campus": true, "pad": "north", "_note": "Hub of the fanned hostel; the five terraced wings are authored as hostel-* buildings (Google satellite z20, Dec 2026).", "pts": [[86.5, -281.6], [97.4, -290.3], [106.1, -288.1], [126.5, -283.0], [123.6, -275.0], [117.8, -265.6], [114.1, -259.7], [101.7, -264.8], [94.5, -271.4], [86.5, -277.2]] },
     "1456460838": { "name": "Food Truck", "levels": 1, "style": "kiosk", "campus": true },
-    "520322075": { "name": "Security", "levels": 1, "style": "kiosk", "campus": true, "pad": "core" }
+    "520322075": { "name": "Security", "levels": 1, "style": "kiosk", "campus": true, "pad": "core" },
+    "1349913894": { "name": "NEXA", "levels": 2, "style": "plain", "wall": "#e6e0d4",
+      "_note": "Surakshaa Car Care NEXA, SR 201/2 Beratena Agrahara, Hosur Main Road. Google pin 12.865085, 77.657608 falls on this footprint (way 1349913894). Two storeys from the low white roof on Esri z19, not an OSM level tag." },
+    "1349913895": { "name": "Adithya Garden", "levels": 4, "style": "plain",
+      "_note": "Adithya Garden listing coordinate 12.86459, 77.659469 (behind the Audi showroom, Lavakusha Nagar). Four floors from the Housing.com listing, April 2026." },
+    "1349913896": { "name": "SV Lake View", "levels": 4, "style": "plain",
+      "_note": "Northern tower inside OSM landuse 1559229390 SV Lake View. Four floors from the SV Lakeview Housing.com listing." },
+    "1349913897": { "name": "SV Lake View", "levels": 4, "style": "plain",
+      "_note": "Western tower inside OSM landuse 1559229390 SV Lake View. Four floors from the same listing." },
+    "1349913945": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
+    "1349913946": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
+    "1349913947": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
+    "1349913948": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." }
   },
 
   "frames": {
@@ -160,7 +172,11 @@
   "canopies": [
     { "id": "parking-shed-w", "name": "Parking Lot", "pts": [[69.67, 59.31], [80.6, 60.53], [92.9, -49.47], [81.97, -50.69]], "h": 4.2, "ridge": "z", "color": "#c97a64" },
     { "id": "parking-shed-e", "name": "Parking Lot", "pts": [[83.16, 59.28], [93.45, 60.84], [110.1, -49.16], [99.82, -50.72]], "h": 4.2, "ridge": "z", "color": "#c27060" },
-    { "id": "bus-shelter", "name": "Bus Bay", "pts": [[-14, -64], [6, -64], [6, -61], [-14, -61]], "h": 3, "ridge": "flat", "color": "#b9b3a8" }
+    { "id": "bus-shelter", "name": "Bus Bay", "pts": [[-14, -64], [6, -64], [6, -61], [-14, -61]], "h": 3, "ridge": "flat", "color": "#b9b3a8" },
+    { "id": "hp-beratena", "name": "Hindustan Petroleum", "_note": "OSM way 1074881569, brand Hindustan Petroleum, east of Beratena Agrahara station. Canopy sits on the forecourt; posts skip the service road.",
+      "pts": [[-628, -216], [-598, -216], [-598, -192], [-628, -192]], "h": 5.4, "ridge": "flat", "color": "#1a4a78" },
+    { "id": "iocl-ec", "name": "Indian Oil", "_note": "OSM way 1422502698, Indian Oil on Hewlett Packard Avenue, south of Electronic City metro.",
+      "pts": [[-118, 678], [-96, 678], [-96, 700], [-118, 700]], "h": 5.4, "ridge": "flat", "color": "#c45512" }
   ],
 
   "palms": [
@@ -181,7 +197,14 @@
     { "text": "MRD BLOCK", "sub": "STUDENT CENTER", "x": 175, "z": -203, "rot": 2.84, "w": 5, "h": 1.2, "y": 0.6 },
     { "text": "MRD STUDENT CENTER", "letters": "#4a4d52", "wall": true, "x": 156.36, "z": -228.65, "rot": -0.3036, "w": 15, "h": 1.1, "y": 6.75 },
     { "text": "KIMS HOSPITALS", "sub": "ELECTRONIC CITY", "x": 210, "z": -58, "rot": 0.3, "w": 6, "h": 1.4, "y": 0.6 },
-    { "text": "PES FOOD POINT", "sub": "CRICKET GROUND", "x": 56.6, "z": 117.8, "rot": -1.57, "w": 3.6, "h": 1.1, "y": 0.5 }
+    { "text": "PES FOOD POINT", "sub": "CRICKET GROUND", "x": 56.6, "z": 117.8, "rot": -1.57, "w": 3.6, "h": 1.1, "y": 0.5 },
+    { "text": "BERATENA AGRAHARA", "sub": "NAMMA METRO", "x": -748, "z": -230, "rot": 0.67, "w": 7.2, "h": 1.5, "y": 0.8 },
+    { "text": "ELECTRONIC CITY", "sub": "NAMMA METRO", "x": -160, "z": 600, "rot": 0.7, "w": 7.2, "h": 1.5, "y": 0.8 },
+    { "text": "NEXA", "sub": "MARUTI SUZUKI", "x": -760, "z": -400, "rot": 0.2, "w": 5.2, "h": 1.3, "y": 0.6 },
+    { "text": "HINDUSTAN PETROLEUM", "x": -590, "z": -200, "rot": 0.7, "w": 6.4, "h": 1.2, "y": 0.5 },
+    { "text": "INDIAN OIL", "x": -140, "z": 690, "rot": 0.3, "w": 5, "h": 1.2, "y": 0.5 },
+    { "text": "ADITHYA GARDEN", "x": -532, "z": -358, "rot": 0.1, "w": 5.4, "h": 1.15, "y": 0.5 },
+    { "text": "SV LAKE VIEW", "x": -600, "z": -300, "rot": 0.1, "w": 5.2, "h": 1.15, "y": 0.5 }
   ],
   "fences": [
     { "h": 2.4, "gaps": [[-221, 306, 9], [124, -64, 10]], "pts": [
@@ -194,24 +217,14 @@
       "gaps": [[-20, 71.4, 2.5], [46.2, 135, 2.5], [-86.2, 140, 2.5]], "pts": [[47.0, 138.0], [46.6, 145.5], [45.3, 152.8], [43.3, 160.0], [40.4, 166.9], [36.8, 173.4], [32.5, 179.5], [27.5, 185.1], [21.9, 190.1], [15.8, 194.4], [9.3, 198.0], [2.4, 200.9], [-4.8, 202.9], [-12.1, 204.2], [-19.6, 204.6], [-27.1, 204.2], [-34.4, 202.9], [-41.6, 200.9], [-48.5, 198.0], [-55.0, 194.4], [-61.1, 190.1], [-66.7, 185.1], [-71.7, 179.5], [-76.0, 173.4], [-79.6, 166.9], [-82.5, 160.0], [-84.5, 152.8], [-85.8, 145.5], [-86.2, 138.0], [-85.8, 130.5], [-84.5, 123.2], [-82.5, 116.0], [-79.6, 109.1], [-76.0, 102.6], [-71.7, 96.5], [-66.7, 90.9], [-61.1, 85.9], [-55.0, 81.6], [-48.5, 78.0], [-41.6, 75.1], [-34.4, 73.1], [-27.1, 71.8], [-19.6, 71.4], [-12.1, 71.8], [-4.8, 73.1], [2.4, 75.1], [9.3, 78.0], [15.8, 81.6], [21.9, 85.9], [27.5, 90.9], [32.5, 96.5], [36.8, 102.6], [40.4, 109.1], [43.3, 116.0], [45.3, 123.2], [46.6, 130.5]] }
   ],
   "shops": [
-    { "name": "SLV CORNER", "sub": "TEA · SNACKS", "at": [-284, 92] },
-    { "name": "CITROËN SERVICE", "sub": "AKIRA", "at": [-273, 76] },
-    { "name": "ROYAL GRANDE", "at": [-283, 57] },
-    { "name": "COMFORT PRINTS", "sub": "PRINT SHOP", "at": [-281, 50] },
-    { "name": "ZAINOOS BIRYANI", "at": [-259, 50] },
-    { "name": "AYODHYA GENTS PG", "at": [-247, 45] },
-    { "name": "SECURE LIFE", "sub": "COSMETICS", "at": [-279, 34] },
-    { "name": "RUCHI RASTA", "sub": "RESTAURANT", "at": [-252, 35] },
-    { "name": "J24 SUVARNA", "sub": "ESSENTIALS", "at": [-245, 22.5] },
-    { "name": "HAIR BOND", "sub": "FAMILY SALON", "at": [-240, 15] },
-    { "name": "MANJUNATH S", "sub": "STORE", "at": [-228, -19] },
-    { "name": "DILLICIOUS JUNCTION", "sub": "CLOUD KITCHEN", "at": [-254, -36] },
-    { "name": "NEW DELHI TAILOR", "at": [-234, -56] }
-  ],
-  "shopStreets": [
-    { "_note": "Lavakusha Nagar 2nd Main Rd, the first right after turning right out of the main gate: ground-floor shops on both sides (Google Maps listings, Dec 2026). Shops Google does not name get common local trades.",
-      "seg": [[-292, 93], [-220, -51]], "every": 6.5, "max": 24,
-      "names": ["FIVE STAR CHICKEN", "SRI SAI MEDICALS", "STOP CAFÉ", "MOBILE WORLD", "IYENGAR BAKERY", "XEROX · PRINTS", "FRESH JUICE", "SRI LAKSHMI STORES", "DARSHINI", "FRUITS & VEG", "NANDINI MILK", "STATIONERY", "LAUNDRY", "FANCY STORE", "TEA STALL", "CHICKEN CENTRE"] }
+    { "name": "J24 ESSENTIALS", "sub": "CONVENIENCE", "at": [-244.6, 24.6],
+      "_note": "J24 Essentials, VM66+HW3, Lavakusha Nagar 2nd Main Rd. Listing coordinate 12.861389, 77.662286." },
+    { "name": "MAHAVEER BAKERY", "at": [-219.7, -78.3],
+      "_note": "Mahaveer Bakery, VM67+W2C, Lavakusha Nagar 2nd Main Rd. Listing coordinate 12.862313, 77.662516. OSM way 1558911797 only says Bakery, Grocery, Workshop." },
+    { "name": "NEXA", "sub": "MARUTI SUZUKI", "at": [-742, -391] },
+    { "name": "SHOP", "at": [-718, -392], "_note": "Unnamed OSM way 1349913893 beside NEXA. No business name on OSM or in a listing." },
+    { "name": "SHOP", "at": [-724, -373], "_note": "Unnamed OSM way 1349913892. No business name found." },
+    { "name": "SHOP", "at": [-715, -357], "_note": "Unnamed OSM way 1349913891. No business name found." }
   ],
   "gates": [{ "a": [-226, 300], "b": [-216, 313], "booth": [-208, 302] }],
   "cricket": { "c": [-19.6, 138] },
@@ -225,6 +238,14 @@
   "roadsAdd": [
     { "kind": "service", "_note": "Joins the south road to the east road at the corner.", "pts": [[47, 50], [52, 52], [57, 51]] },
     { "kind": "service", "_note": "Keeps the drive to the cricket ground joined to the south road.", "pts": [[38, 54.3], [39, 70]] }
+  ],
+  "decksAdd": [
+    { "_note": "Beratena Agrahara station (OSM node 5760198153, 12.86388, 77.65790; building way 1240080113). The footprint is removed as a ground building so Hosur Road passes under. Concourse then platform, under the Yellow Line deck.",
+      "name": "Beratena Agrahara", "kind": "road", "w": 24, "y": 8, "pts": [[-768.2, -303.4], [-680.6, -193.6]] },
+    { "name": "Beratena Agrahara", "kind": "road", "w": 16, "y": 14.2, "pts": [[-768.2, -303.4], [-680.6, -193.6]] },
+    { "_note": "Electronic City station (OSM node 5760198145, 12.85651, 77.66352; building way 1240080114). Same elevated treatment.",
+      "name": "Electronic City", "kind": "road", "w": 22, "y": 8, "pts": [[-155.5, 518.3], [-67.6, 623.3]] },
+    { "name": "Electronic City", "kind": "road", "w": 16, "y": 14.2, "pts": [[-155.5, 518.3], [-67.6, 623.3]] }
   ],
   "hoops": [{ "c": [62.2, -159], "rot": -0.052, "len": 27 }],
 
@@ -263,7 +284,10 @@
     { "m": "panigale", "x": 56, "z": -72, "h": 1.2, "c": "#c8102e" },
     { "m": "s1000rr", "x": 57.5, "z": -74, "h": 1.2, "c": "#f2f2f2" },
     { "m": "f1", "x": -30, "z": -52, "h": 1.2, "c": "#e10600" },
-    { "m": "nascar", "x": -44, "z": -52, "h": 1.2, "c": "#f0c000" }
+    { "m": "nascar", "x": -44, "z": -52, "h": 1.2, "c": "#f0c000" },
+    { "m": "hatch", "x": -640, "z": -400, "h": 1.57, "c": "#d8d4cc", "_note": "Shoulder of the lane behind NEXA, north of OSM way 391790515." },
+    { "m": "hatch", "x": -752, "z": -226, "h": 0.67, "c": "#2a2a2a", "_note": "West verge beside Beratena Agrahara station, off Hosur Road." },
+    { "m": "hatch", "x": -150, "z": 590, "h": 0.7, "c": "#1f4e89", "_note": "West verge beside Electronic City station." }
   ],
 
   "crowds": [
@@ -287,7 +311,14 @@
     { "name": "Parking Lot", "rank": 3, "pts": [[62, -62], [112, -62], [112, 70], [62, 70]] },
     { "name": "Mini Canteen", "rank": 2, "pts": [[58, 70], [100, 70], [100, 112], [58, 112]] },
     { "name": "Basketball Court", "rank": 2, "pts": [[52.4, -176.9], [75.7, -175.4], [71.5, -140.7], [51.7, -140.8]] },
-    { "name": "Campus Entrance", "rank": 2, "pts": [[-240, 280], [-190, 280], [-190, 330], [-240, 330]] }
+    { "name": "Campus Entrance", "rank": 2, "pts": [[-240, 280], [-190, 280], [-190, 330], [-240, 330]] },
+    { "name": "Beratena Agrahara Metro", "rank": 1, "pts": [[-778.9, -294.8], [-757.5, -311.9], [-669.8, -202.1], [-691.3, -185], [-735, -239.7]] },
+    { "name": "Electronic City Metro", "rank": 1, "pts": [[-165.9, 527], [-145.1, 509.6], [-57.1, 614.6], [-78, 632], [-121.8, 579.7]] },
+    { "name": "NEXA", "rank": 2, "pts": [[-753, -401], [-732, -401], [-732, -381], [-753, -381]] },
+    { "name": "Hindustan Petroleum", "rank": 2, "pts": [[-636, -223], [-601, -223], [-605, -180]] },
+    { "name": "Indian Oil", "rank": 2, "pts": [[-129, 710], [-129, 660], [-80, 660], [-80, 710]] },
+    { "name": "Adithya Garden", "rank": 2, "pts": [[-550, -347], [-515, -347], [-515, -312], [-550, -312]] },
+    { "name": "SV Lake View", "rank": 2, "pts": [[-591, -398], [-509, -398], [-509, -273], [-591, -273]] }
   ],
 
   "spawn": { "x": 44.5, "z": -61.5, "yaw": 2.45 },

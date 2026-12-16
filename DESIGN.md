@@ -8,8 +8,8 @@ an explicit decision yet; change them here first, then in code.
 PES University, Electronic City campus (formerly PESIT Bangalore South Campus), Hosur Road, Bengaluru 560100.
 
 - OSM boundary: way `359626598` "PESU Electronic City Campus", about 735 x 706 m.
-- Baked area: lat 12.8555 to 12.8678, lon 77.6595 to 77.6716, about 1.3 x 1.4 km, so the flyover, metro and lake
-  are in view.
+- Baked area: lat 12.8540 to 12.8682, lon 77.6550 to 77.6716, about 1.8 x 1.6 km, so the flyover, the Yellow Line
+  between Beratena Agrahara and Electronic City stations, the NEXA lane and both lakes are in view.
 - Origin (0, 0, 0): lat 12.86161, lon 77.66454, at the main block. +x is east, +z is south, y is up, all in metres.
 - Spawn: on the north drive between Pixel Park and the main block, next to the featured Duke 250, Guerrilla 450, scooter and cycle.
 - The campus is graded: the core, the north block and the cricket ground sit on flat pads (`grade` in `data/campus.json`). Everything outside the campus is left as OSM and terrain give it.
@@ -26,7 +26,7 @@ These are the places a student recognises first, most important first. They are 
 6. **Floors.** The engineering block, Pixel Park, MRD, the hostel, the hospital and KIMS can be walked storey by storey. Each has a dog-leg stair (eight risers to a half landing, eight back to the next floor) opening onto the corridor, and a lift beside it: E at the door calls it, E inside goes up, Shift+E goes down. Every storey has a ceiling, full classrooms, labs and staff rooms; deep plates get parallel corridors joined by a cross corridor. KIMS and the hospital have wards above a reception hall; the hostel has twin-sharing rooms. Ground of the west wing is the bookstore, the library occupies the three floors above it, canteens are on the 4th floor of the north wing and the 5th of the south wing. Pixel's canteen door is on the north face. The nursing canteen is the hip-roof annex. Vakula is the hostel mess. MRD's mess is on the 3rd floor and the gym office on the 4th.
 7. **Parking Lot.** Twin long red-roofed sheds east of the main block, full of two-wheelers, with cars along the east kerb, the college buses lined up on the north drive and the mini canteen's bike park at the south end.
 8. **Beratana Agrahara Lake.** A wetland with green algae, south-east of the main block.
-9. **Context:** the Electronic City Elevated Expressway and the Namma Metro Yellow Line run on viaducts to the south-west. The campus fence follows the built edge, with a separate wall around the medical plot and the hostel.
+9. **Context:** the Electronic City Elevated Expressway and the Namma Metro Yellow Line run on viaducts along Hosur Road. Beratena Agrahara and Electronic City are elevated stations on that line, with the road passing underneath. Hindustan Petroleum is the pump east of Beratena Agrahara. NEXA (Surakshaa Car Care) stands at the west end of the lane that runs east to the unnamed lake, with Adithya Garden and SV Lake View beside it. The campus fence follows the built edge, with a separate wall around the medical plot and the hostel.
 
 ## Look and feel (default)
 
