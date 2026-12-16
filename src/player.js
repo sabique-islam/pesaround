@@ -27,6 +27,7 @@ export class Player {
     this.pad = { x: 0, y: 0 }; this.trig = { gas: 0, brake: 0 }; // gamepad left stick and triggers (gamepad.js)
     this.view = 'third'; this.waveT = 0; this.seat = null; this.benches = [];
     this.camTarget = new THREE.Vector3(); this.camPos = new THREE.Vector3();
+    this._tgt = new THREE.Vector3(); this._dir = new THREE.Vector3(); this._side = new THREE.Vector3(); this._look = new THREE.Vector3();
     this.lastLook = -10; this.vehicle = null; this.wreck = null; this.garage = null; this.crowd = null; this.rag = null;
     this.creative = false; this.flying = false; this.lift = 0; this.hit = 0; this.land = 0; this._flyTap = -1e9;
     this._n = []; this._prev = new THREE.Vector3();
@@ -450,11 +451,11 @@ export class Player {
     const fp = this.view === 'first' && !(this.rag?.active && this.rag.owner === 'player');
     this.student.root.visible = !fp && !(this.vehicle && this.vehicle.m.kind === 'car');
     if (fp) return this.#placeEye(dt);
-    const tgt = new THREE.Vector3(this.pos.x, this.visY + lift - this.crouch * 0.25, this.pos.z);
+    const tgt = this._tgt.set(this.pos.x, this.visY + lift - this.crouch * 0.25, this.pos.z);
     this.camTarget.lerp(tgt, Math.min(1, dt * (this.vehicle ? 20 : 14)));
     const fast = this.vehicle ? Math.abs(this.vehicle.v) > 8 : Math.hypot(this.vel.x, this.vel.z) > 4;
     const want = this.dist * (fast ? 1.12 : 1);
-    const dir = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
+    const dir = this._dir.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     // March out from the target; stop short of the first wall, ceiling, floor or the ground.
     // Creative keeps the full distance so the camera can follow you through a building.
     let free = want;
@@ -465,15 +466,15 @@ export class Player {
     this.camPos.copy(this.camTarget).addScaledVector(dir, this.distNow);
     if (this.shake > 0) { const s = this.shake * 0.12; this.camPos.x += (Math.random() - 0.5) * s; this.camPos.y += (Math.random() - 0.5) * s; this.camPos.z += (Math.random() - 0.5) * s; }
     this.camera.position.copy(this.camPos);
-    const side = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(this.vehicle ? 0 : 0.35);
-    this.camera.lookAt(this.camTarget.clone().add(side));
+    const side = this._side.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(this.vehicle ? 0 : 0.35);
+    this.camera.lookAt(this._look.copy(this.camTarget).add(side));
     const fovWant = (innerHeight > innerWidth ? 72 : 55) + (fast ? 6 : 0);
     if (Math.abs(this.camera.fov - fovWant) > 0.05) { this.camera.fov += (fovWant - this.camera.fov) * Math.min(1, dt * 4); this.camera.updateProjectionMatrix(); }
   }
   /** First person: the camera is the student's eyes, or the driver's seat; it looks the way the mouse points. */
   #placeEye(dt) {
     const v = this.vehicle, cam = this.camera;
-    const look = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
+    const look = this._look.set(-Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
     if (v) {
       // The bus: the driver's seat behind the big windscreen. Cars: a hood camera just ahead of the windscreen,
       // with the bonnet in view (the cars have no modelled cabin yet). Two wheels: the rider's eyes over the bars.
@@ -485,12 +486,12 @@ export class Player {
     } else {
       const bob = Math.hypot(this.vel.x, this.vel.z) > 0.3 && this.grounded ? Math.abs(Math.sin(this.phase)) * 0.035 * (0.6 + this.gait) : 0;
       const eye = this.seat ? 1.15 : 1.62 - this.crouch * 0.45;
-      this.camPos.set(this.pos.x, this.visY + eye + bob, this.pos.z).addScaledVector(look.clone().setY(0).normalize(), 0.12);
+      this.camPos.set(this.pos.x, this.visY + eye + bob, this.pos.z).addScaledVector(this._dir.copy(look).setY(0).normalize(), 0.12);
     }
     this.camTarget.copy(this.camPos);
     if (this.shake > 0) { const s = this.shake * 0.06; this.camPos.x += (Math.random() - 0.5) * s; this.camPos.y += (Math.random() - 0.5) * s; }
     cam.position.copy(this.camPos);
-    cam.lookAt(this.camPos.clone().add(look));
+    cam.lookAt(this._tgt.copy(this.camPos).add(look));
     const fast = v ? Math.abs(v.v) > 8 : Math.hypot(this.vel.x, this.vel.z) > 4;
     const fovWant = (innerHeight > innerWidth ? 80 : 70) + (fast ? 5 : 0);
     if (Math.abs(cam.fov - fovWant) > 0.05) { cam.fov += (fovWant - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }

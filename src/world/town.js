@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { asset } from '../url.js';
 
 // The streets around campus, dressed with the Blender building kit (tools/blender/town.py): a sunshade over every
 // window the facade shader draws, balconies on apartment blocks, stair rooms, water tanks, solar water heaters,
@@ -21,7 +22,7 @@ const waiting = [];
 
 /** Start fetching the kit; `ready` callbacks run once it is in (or never, if it fails: the game carries on). */
 export function loadTownKit() {
-  new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/town.glb`).then(g => {
+  new GLTFLoader().loadAsync(asset('models/town.glb')).then(g => {
     kit = readKit(g.scene);
     for (const fn of waiting.splice(0)) fn();
   }, err => console.warn('town kit:', err?.message ?? err));

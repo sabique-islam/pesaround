@@ -36,7 +36,7 @@ function mergePos(a, b) {
 const KEYS = Object.keys(PARTS);
 const DOUBLED = new Set(['sleeve', 'fore', 'thigh', 'shin', 'foot']);
 const UP = new THREE.Vector3(0, 1, 0);
-const FAR = 260, NEAR = 240, HI = 45, CAP = 150;
+const HI = 45, CAP = 150;
 const fill = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.16;'); }; m.customProgramCacheKey = () => 'npcfill'; return m; };
 
 function rollLook(rnd) {
@@ -104,6 +104,7 @@ export class Crowd {
     if (this.hi) for (let j = 0; j < CAP; j++) this.#hideIn(this.hi, j);
     for (const set of [this.im, this.hi]) if (set) for (const mesh of Object.values(set)) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     this._m = new THREE.Matrix4(); this._root = new THREE.Matrix4(); this._v = new THREE.Vector3(); this._v2 = new THREE.Vector3();
+    this._fwd = new THREE.Vector3(); this._fx = 0; this._fz = 1;
     this._s = new THREE.Vector3(); this._s2 = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion();
     this._e = new THREE.Euler(); this._r = new THREE.Matrix4(); this._t = new THREE.Matrix4();
     this.frame = 0; this.time = 0;
@@ -237,19 +238,28 @@ export class Crowd {
   update(dt, cam, player) {
     if (this.rag?.active && this.rag.owner === 'npc') this.rag.update(dt);
     this.frame++; this.time += dt;
-    const cx = cam.x, cz = cam.z;
+    const pos = cam.position ?? cam;
+    const cx = pos.x, cz = pos.z, cy = pos.y ?? 2;
+    if (cam.position) { cam.getWorldDirection(this._fwd); this._fx = this._fwd.x; this._fz = this._fwd.z; }
+    // Simulation range is unchanged. Drawing is a smaller bubble: upper floors stay unposed from the street,
+    // and students behind the camera are only drawn when they are close enough that a turn would reveal them.
+    const outdoors = cy < 2.6;
     let j = 0, top = -1, imColor = false, hiColor = false;
     for (let i = 0; i < this.list.length; i++) {
       const p = this.list[i];
-      const d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
-      const limit = p.asleep ? NEAR * NEAR : FAR * FAR;
-      if (d2 > limit) { if (!p.asleep) { if (p.slot >= 0) this.#release(p); p.asleep = true; } continue; }
+      const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
+      const sim = p.asleep ? 240 * 240 : 260 * 260;
+      if (d2 > sim) { if (!p.asleep) { if (p.slot >= 0) this.#release(p); p.asleep = true; } continue; }
       p.asleep = false;
       if (p.down) { if (p.slot >= 0) this.#release(p); continue; }
+      const ahead = dx * this._fx + dz * this._fz;
+      const show = !(outdoors && p.y > 3.2) && d2 <= (ahead > 4 ? 96 : 52) ** 2;
+      if (!show && p.slot >= 0) this.#release(p);
       if (p.waveT > 0) p.waveT -= dt;
       if (p.hurry > 0) p.hurry -= dt;
       if (p.mode === 'walk') this.#walk(p, dt, player);
       else if (p.mode === 'stand') p.sway += dt;
+      if (!show) continue;
       const near = this.hi && d2 < (p.slot >= 0 ? HI + 4 : HI) ** 2;
       if (near && !(p.slot >= 0) && this.free.length) { p.slot = this.free.pop(); this.#paint(this.hi, p.slot, p, i); hiColor = true; }
       else if (!near && p.slot >= 0) this.#release(p);

@@ -47,7 +47,10 @@ const localHour = () => { const d = new Date(); return d.getHours() + d.getMinut
 // ---------- renderer ----------
 const canvas = document.getElementById('gl');
 // Logarithmic depth: no z-fighting anywhere from 10 cm to 5 km (roof parapets, floor tiles, far terraces).
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot'), logarithmicDepthBuffer: true });
+// FXAA in the post chain replaces MSAA. Software GL pays for every sample of the facade shader.
+// Logarithmic depth disables early-z on every shader, so walls hidden behind other walls still run the
+// facade fragment shader. The camera near/far and polygon offset hold the coplanar surfaces.
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot'), logarithmicDepthBuffer: params.has('log') });
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
@@ -55,7 +58,7 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 50
 const QUALITY = {
   low: { dpr: 1, shadow: 0, shadowSize: 1024, range: 60 },
   medium: { dpr: 1.5, shadow: 1, shadowSize: 2048, range: 90 },
-  high: { dpr: 2, shadow: 1, shadowSize: 4096, range: 130 },
+  high: { dpr: 1.5, shadow: 1, shadowSize: 2048, range: 130 },
 };
 let autoDpr = 1.5, autoTier = 'medium', sky = null, post = null;
 const machine = readMachine();
@@ -63,7 +66,7 @@ const machine = readMachine();
 if (settings.quality === 'auto') {
   if (machine.frail) { autoDpr = 1; autoTier = 'low'; }
   else if (machine.weak) { autoDpr = 1.2; autoTier = 'medium'; }
-  else autoDpr = Math.min(2, Math.max(1.5, machine.dpr));
+  else autoDpr = Math.min(1.5, Math.max(1.25, machine.dpr));
 }
 function applyQuality() {
   const q = QUALITY[settings.quality] ?? QUALITY.medium;
@@ -71,8 +74,11 @@ function applyQuality() {
   renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   if (post) {
-    // Low (chosen, or Auto pushed all the way down) renders straight to the screen with no post effects.
-    post.enabled = settings.quality === 'auto' ? autoDpr >= 0.95 : settings.quality !== 'low';
+    // Low skips the grade and the bloom. FXAA stays, in place of MSAA, on every preset.
+    post.rich = settings.quality === 'auto' ? autoDpr >= 0.95 : settings.quality !== 'low';
+    post.grade.enabled = post.rich;
+    // Low draws straight to the canvas. The composer is the bloom and the grade, which Low skips.
+    post.enabled = post.rich;
     post.setSize(innerWidth, innerHeight, dpr);
   }
   if (!sky) return;
@@ -97,8 +103,11 @@ function fetchWorld() {
 const tick = () => new Promise(r => requestAnimationFrame(() => r()));
 
 async function boot() {
+  const mark = label => { (window.__boot ??= []).push([label, Math.round(performance.now())]); };
+  mark('boot');
   const modelsReady = preloadModels(['hatch', 'sedan', 'suv', 'duke', 'guerrilla', 'scooter', 'cycle', 'people']); // Blender cars, bikes and students, fetched alongside the world
   const world = await fetchWorld();
+  mark('world');
   await tick();
   const heightAt = makeHeight(world.terrain);
   const noise = noiseTexture();
@@ -113,9 +122,10 @@ async function boot() {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWXZ = (modelMatrix * vec4(position, 1.0)).xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; uniform sampler2D uNoise;')
       .replace('#include <map_fragment>', `#include <map_fragment>
-        float n1 = texture2D(uNoise, vWXZ * 0.031).r, n2 = texture2D(uNoise, vWXZ * 0.23).g, n3 = texture2D(uNoise, vWXZ * 1.7).b;
-        diffuseColor.rgb *= 0.86 + 0.14 * n1 + 0.10 * (n2 - 0.5) + 0.08 * (n3 - 0.5);`);
+        float n1 = texture2D(uNoise, vWXZ * 0.031).r, n2 = texture2D(uNoise, vWXZ * 0.23).g;
+        diffuseColor.rgb *= 0.88 + 0.16 * n1 + 0.10 * (n2 - 0.5);`);
   };
+  mark('paint');
   const ground = new THREE.Mesh(terrainGeometry(world.terrain, world.bounds), groundMat);
   ground.receiveShadow = true; ground.name = 'ground'; scene.add(ground);
   const outer = new THREE.Mesh(outerGround(world.bounds, Math.min(...world.terrain.h)), new THREE.MeshLambertMaterial({ color: PAL.groundBase }));
@@ -142,15 +152,19 @@ async function boot() {
   const scripted = params.has('step') || params.has('shot');
   // The boot check and screenshots need the whole campus. A player gets the disk around spawn
   // (it covers the title flyby); everything past that appears as the camera gets close.
-  const bootRadius = scripted ? 1e9 : 420;
+  const bootRadius = scripted ? 1e9 : 260;
+  // Rooms stream in as you approach a door. Building them for the whole neighbourhood dominated boot
+  // and filled the frame with furniture that is behind a wall.
+  const roomRadius = scripted ? bootRadius : 28;
   const [sx, sz] = [world.spawn.x, world.spawn.z];
   for (;;) {
     const n = buildings.userData.loadAround(sx, sz, bootRadius, 1)
-      + interiors.userData.loadAround(sx, sz, bootRadius, 1)
+      + interiors.userData.loadAround(sx, sz, roomRadius, 1)
       + trees.userData.loadAround(sx, sz, bootRadius, scripted ? 4 : 1);
     if (!n) break;
     await tick();
   }
+  mark('geom');
   const spatial = new Spatial(world, heightAt, phys);
   buildings.userData.use(spatial); interiors.userData.use(spatial); trees.userData.use(spatial);
   const lifts = new Lifts(scene, spatial, world.interior?.lifts);
@@ -202,6 +216,7 @@ async function boot() {
   // ---------- state ----------
   let mode = 'title', hour = settings.clock === 'real' ? localHour() : settings.hour, last = performance.now(), frameMs = 16, flyT = 0, saved = null;
   const focus = new THREE.Vector3();
+  const shadowSnap = { x: 1e9, z: 0, h: -1 };
   function setMode(m) {
     if (mode === 'look' && m !== 'look' && saved) { Object.assign(player, saved); saved = null; }
     if (mode === 'spectate' && m !== 'spectate') spectator.exit();
@@ -361,9 +376,35 @@ async function boot() {
     ride() { const hit = garage.nearest(player.pos.x, player.pos.z, 6); if (hit) player.mount(garage.take(hit)); return !!hit; },
     frames(n = 1, withUI = false) { for (let i = 0; i < n; i++) frame(1 / 60, !withUI); },
     /** Advance the simulation by `seconds` in fixed 1/60 s steps without rendering (deterministic tests). */
-    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera.position, player.pos); } },
+    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); } },
     stats() { const i = renderer.info; return { ms: +frameMs.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, dpr: renderer.getPixelRatio() }; },
-    bench(n = 60) { const t0 = performance.now(); for (let i = 0; i < n; i++) { frame(1 / 60, true); renderer.getContext().finish(); } return { msPerFrame: +((performance.now() - t0) / n).toFixed(2), ...api.stats() }; },
+    bench(n = 60) {
+      const gl = renderer.getContext(), pix = new Uint8Array(4);
+      const t0 = performance.now();
+      for (let i = 0; i < n; i++) {
+        frame(1 / 60, true);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pix);
+      }
+      return { msPerFrame: +((performance.now() - t0) / n).toFixed(2), ...api.stats() };
+    },
+    boot: () => window.__boot ?? [],
+    /** Triangles actually queued, by mesh name, so a profile can see what the frame is made of. */
+    triangles() {
+      const groups = {};
+      scene.traverse(o => {
+        if (!o.visible || !(o.isMesh || o.isInstancedMesh) || !o.geometry) return;
+        const geo = o.geometry;
+        const base = geo.index ? geo.index.count / 3 : (geo.attributes.position ? geo.attributes.position.count / 3 : 0);
+        const n = o.isInstancedMesh ? o.count : 1;
+        if (!n || !base) return;
+        let p = o, named = '';
+        for (let k = 0; k < 4 && p; k++) { if (p.name) { named = p.name; break; } p = p.parent; }
+        const key = named || `${o.type}/${o.parent?.type || ''}`;
+        const g = groups[key] ?? (groups[key] = { tris: 0, calls: 0 });
+        g.tris += base * n; g.calls += 1;
+      });
+      return Object.entries(groups).map(([k, v]) => [k, v.tris | 0, v.calls]).sort((a, b) => b[1] - a[1]).slice(0, 14);
+    },
   };
 
   function pull() {
@@ -371,7 +412,7 @@ async function boot() {
     const z = mode === 'play' ? player.pos.z : camera.position.z;
     const r = machine.near, b = machine.perFrame;
     buildings.userData.loadAround(x, z, r, b);
-    interiors.userData.loadAround(x, z, r, b);
+    interiors.userData.loadAround(x, z, Math.min(r, 70), b);
     trees.userData.loadAround(x, z, r, b);
     if (mode === 'title' && world.flyby?.length) {
       const i = Math.floor(flyT / 14) % world.flyby.length;
@@ -390,7 +431,7 @@ async function boot() {
     else if (mode === 'spectate') { player.update(dt); spectator.update(dt); focus.set(camera.position.x, heightAt(camera.position.x, camera.position.z), camera.position.z); }
     else { player.update(dt); focus.copy(player.pos); }
     if (api.freeCam) { const [x, y, z, tx, ty, tz] = api.freeCam; camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); focus.set(tx, heightAt(tx, tz), tz); }
-    crowd?.update(dt, camera.position, mode === 'title' ? null : player.pos);
+    crowd?.update(dt, camera, mode === 'title' ? null : player.pos);
     murmurT -= dt;
     if (murmurT <= 0) {
       murmurT = 0.25;
@@ -423,6 +464,18 @@ async function boot() {
       murmur: murmur.level, pan: murmur.pan,
     });
     const st = sky.update(hour, focus);
+    // The shadow map is snapped to an 8 m grid and redrawn only when that cell or the sun moves.
+    // Walking does not re-render every caster into the shadow map on every frame.
+    if (sky.sun.castShadow) {
+      sky.sun.shadow.autoUpdate = false;
+      const qx = Math.round(focus.x / 8) * 8, qz = Math.round(focus.z / 8) * 8, hk = (hour * 2) | 0;
+      sky.sun.target.position.set(qx, focus.y, qz);
+      sky.sun.position.copy(sky.sun.target.position).addScaledVector(ENV.uSunDir.value, 400);
+      if (qx !== shadowSnap.x || qz !== shadowSnap.z || hk !== shadowSnap.h) {
+        shadowSnap.x = qx; shadowSnap.z = qz; shadowSnap.h = hk;
+        sky.sun.shadow.needsUpdate = true;
+      }
+    }
     facade.userData.uniforms.uNight.value = st.night; facadeIn.userData.uniforms.uNight.value = st.night;
     props.userData.setNight(st.night);
     {
@@ -455,7 +508,7 @@ async function boot() {
     if (settings.quality === 'auto' && mode !== 'title') {
       const real = dt * 1000;
       if (real > 24 && autoDpr > 0.8) { autoDpr = Math.max(0.8, autoDpr - 0.1); applyQuality(); }
-      else if (real < 13 && autoDpr < Math.min(2, devicePixelRatio)) { autoDpr = Math.min(2, autoDpr + 0.05); applyQuality(); }
+      else if (real < 13 && autoDpr < Math.min(1.5, devicePixelRatio)) { autoDpr = Math.min(1.5, autoDpr + 0.05); applyQuality(); }
     }
     requestAnimationFrame(loop);
   }
@@ -472,6 +525,7 @@ async function boot() {
     if (params.has('ride')) api.ride();
     if (params.has('spectate')) api.spectate();
   }
+  mark('ready');
   frame(1 / 60, true);
   ui.ready();
   // Snapshot and step modes render only on demand (pes.frames), so a software-GL browser stays responsive.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { asset } from './url.js';
 
 // Blender-made models (tools/blender/*.py) that replace procedural parts. They are loaded once at boot, before the
 // garage and the crowd are built, and read back as plain parts: geometry in the model's own frame, the colour of
@@ -11,7 +12,7 @@ const loader = new GLTFLoader();
 
 /** Load models by name from public/models; resolves when all settle or after `ms`, whichever is first. */
 export function preloadModels(names, ms = 8000) {
-  const one = name => loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then(g => { loaded[name] = read(g.scene); }, err => console.warn(`model ${name}:`, err?.message ?? err));
+  const one = name => loader.loadAsync(asset(`models/${name}.glb`)).then(g => { loaded[name] = read(g.scene); }, err => console.warn(`model ${name}:`, err?.message ?? err));
   return Promise.race([Promise.all(names.map(one)), new Promise(r => setTimeout(r, ms))]);
 }
 

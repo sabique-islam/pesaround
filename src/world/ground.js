@@ -73,11 +73,16 @@ export function paintGround(world, size, opts = {}) {
     if (!map && a.kind === 'court' && a.pts.length > 12) badmintonLines(g, a.pts, P, sx);
   }
 
-  // Contact shadow (ambient occlusion) around every building and canopy footprint.
+  // Contact shadow around every footprint. The polygons are drawn once, then blurred once: a filter on
+  // each of hundreds of fills re-blurs the whole canvas every time and dominates boot.
   if (!map) {
-    g.save(); g.filter = `blur(${Math.max(1, 2.2 * sx)}px)`; g.fillStyle = 'rgba(30,22,15,0.5)';
-    for (const b of world.buildings) { poly(b.pts); g.fill(); }
-    g.restore();
+    const off = document.createElement('canvas'); off.width = off.height = size;
+    const og = off.getContext('2d');
+    og.fillStyle = 'rgba(30,22,15,0.5)';
+    for (const b of world.buildings) {
+      og.beginPath(); b.pts.forEach((p, i) => { const [a, c] = P(p); i ? og.lineTo(a, c) : og.moveTo(a, c); }); og.closePath(); og.fill();
+    }
+    g.save(); g.filter = `blur(${Math.max(1, 2.2 * sx)}px)`; g.drawImage(off, 0, 0); g.restore();
   }
 
   // Roads: kerb, then surface, then markings. Small roads first so junctions with big roads stay clean.
