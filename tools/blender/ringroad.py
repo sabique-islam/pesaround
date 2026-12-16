@@ -7,6 +7,9 @@ and src/world/props.js instances them. References are photos of the campus (2019
 - fin: the tall precast fins that clad BE Block, one per bay; 1 m tall, scaled to the building's height.
 - cafe: the steel lattice canopy over the open-air cafe on BE Block's 13th-floor terrace, hexagon cells on posts.
 - bridge: the enclosed footbridge over the gate road between MRD and Golden Jubilee Block; 1 m long, scaled to span.
+- gate: the main gate on the service road, a white portal of two wall piers under a deep cantilevered slab, with a
+  granite planter at its foot (Street View, Jan 2026). x runs across the road.
+- skylight: 1 m of a glazed roof light, 1 m wide (scaled), as on Electrical (D) Block's roof (satellite).
 
 Frame of every part after export: +z is the part's front (out of the wall for a fin), y up, origin at the middle of
 its footprint at floor level. Blender is Z-up and the glTF export turns Blender -Y into +z, so "front" here is -Y.
@@ -77,6 +80,30 @@ def bridge(frame, glass, slab):
     return join('bridge', parts)
 
 
+def gate(white, granite):
+    span, depth, H = 12.0, 6.0, 7.2
+    parts = []
+    for sx in (-1, 1):
+        parts.append(box(f'pier{sx}', (1.1, depth, H), (sx * (span / 2 + 0.55), 0, H / 2), white))
+    parts.append(box('slab', (span + 6.0, depth + 1.0, 1.1), (1.0, 0, H + 0.55), white))
+    parts.append(box('planter', (4.0, 1.2, 0.8), (span / 2 + 3.2, -depth / 2 - 0.2, 0.4), granite))
+    parts.append(box('planterCap', (4.2, 1.4, 0.08), (span / 2 + 3.2, -depth / 2 - 0.2, 0.84), white))
+    return join('gate', parts)
+
+
+def skylight(frame, glass):
+    parts = [box('kerb', (1.0, 1.0, 0.3), (0, 0, 0.15), frame)]
+    bm = bmesh.new()
+    v = [bm.verts.new(p) for p in ((-0.5, -0.45, 0.3), (0.5, -0.45, 0.3), (0.5, 0, 0.75), (-0.5, 0, 0.75),
+                                   (-0.5, 0.45, 0.3), (0.5, 0.45, 0.3))]
+    bm.faces.new((v[0], v[1], v[2], v[3])); bm.faces.new((v[3], v[2], v[5], v[4]))
+    bm.faces.new((v[0], v[3], v[4])); bm.faces.new((v[1], v[5], v[2]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    from props import obj_from_bm
+    parts.append(obj_from_bm('glassRidge', bm, glass))
+    return join('skylight', parts)
+
+
 def build():
     reset()
     beige = mat('beige', (0.86, 0.79, 0.66), 0.85)
@@ -88,6 +115,10 @@ def build():
     fin(beige)
     cafe(steel, deck).location = (0, 0, 0)
     bridge(frame, glass, slab)
+    white = mat('white', (0.93, 0.92, 0.89), 0.85)
+    granite = mat('granite', (0.55, 0.55, 0.54), 0.6)
+    gate(white, granite)
+    skylight(frame, glass)
     export('ringroad.glb')
 
 
