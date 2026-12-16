@@ -1,6 +1,7 @@
 // Bake a campus's world pack: data/<campus>/raw/{osm,terrain}.json + data/<campus>/campus.json (+ local imagery for colours and trees)
 // -> public/data/<campus>/world.json, all in local metres (+x east, +z south, y up, origin y = 0).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { makeTraffic } from './traffic.mjs';
 import { gzipSync } from 'node:zlib';
 import { project, CAMPUS_WAY, BBOX, DATA, RAW, OUT_DIR, WORLD } from './config.mjs';
 import { openImagery } from './imagery.mjs';
@@ -224,9 +225,9 @@ for (const w of ways) {
     const layer = parseInt(t.layer ?? '0', 10);
     const elevated = t.bridge && layer >= 1 && /motorway|trunk|primary/.test(t.highway);
     for (const pts of clipPolylineRect(line(w.geometry), limX0 - PAD, limZ0 - PAD, limX1 + PAD, limZ1 + PAD)) {
-      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name });
+      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name, ...(t.oneway === 'yes' ? { oneway: true } : {}) });
       else if (!t.tunnel) {
-        const road = { kind: t.highway, w: r1(width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', name: t.name, campus: pts.some(inCampus) };
+        const road = { kind: t.highway, w: r1(width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
         // OSM maps some campus drives as one-way pairs where the ground has one carriageway; the authored cuts
         // drop the copy that runs over lawns and parking.
         const cut = (campus.roadCuts ?? []).filter(c => c.way === w.id).map(c => c.pts);
@@ -423,6 +424,9 @@ for (const b of buildings) if (b.name && b.campus && !seen.has(b.name) && !b.gro
 for (const a of areas) if (a.name && !seen.has(a.name) && /field|court|water|wetland|grass/.test(a.kind)) { places.push({ name: a.name, rank: a.kind === 'field' ? 1 : 2, pts: a.pts }); seen.add(a.name); }
 places.push({ name: campus.title ?? 'PES University', rank: 4, pts: campusPts });
 
+// ---------- traffic ----------
+const traffic = campus.traffic ? makeTraffic(roads, decks, campus.traffic) : undefined;
+
 // ---------- write ----------
 const world = {
   v: 2,
@@ -432,7 +436,7 @@ const world = {
   buildings: buildings.map(({ padY, _doors, ...b }) => b), canopies, roads, decks, areas, trees, places,
   interior: { floors: [...interior.floors, ...features.floors], walls: interior.walls, furn: interior.furn, lights: interior.lights, fans: interior.fans, signs: interior.signs, lifts: interior.lifts ?? [] },
   features: { prims: [...features.prims, ...props.prims, ...kits], water: features.water, walls: [...features.walls, ...props.walls], lamps: props.lamps, signs: props.signs, trunks: props.trunks },
-  vehicles, nav, spots,
+  vehicles, nav, spots, ...(traffic ? { traffic } : {}),
   spawn: { ...campus.spawn, y: r2(heightAt(campus.spawn.x, campus.spawn.z)) }, flyby: campus.flyby, sails: campus.sails ?? [], courts: (campus.clear ?? []).map(c => c.pts),
   credits: ['Map data (c) OpenStreetMap contributors (ODbL).', ...(campus.credits ?? []), 'Elevation: AWS Terrain Tiles (SRTM, Copernicus). Tree positions and roof colours derived from Esri World Imagery.'].join(' '),
 };
@@ -441,4 +445,5 @@ const json = JSON.stringify(world);
 writeFileSync(WORLD, json);
 console.log(`${WORLD} ${(json.length / 1024).toFixed(0)} KB (gzip ${(gzipSync(json).length / 1024).toFixed(0)} KB): ${buildings.length} buildings, ${canopies.length} canopies, ${roads.length} roads, ${areas.length} areas, ${trees.length} trees`);
 console.log(`  interiors: ${interior.floors.length} floors, ${interior.walls.length} walls, ${interior.furn.length} furniture, ${interior.lights.length} lights, ${interior.fans.length} fans`);
+if (traffic) console.log(`  traffic: ${traffic.lanes.length} lanes, ${traffic.lanes.reduce((s, l) => s + l.len, 0).toFixed(0)} m`);
 console.log(`  props: ${world.features.prims.length} prims, ${props.lamps.length} street lights; vehicles: ${vehicles.length}; nav: ${nav.nodes.length} nodes / ${nav.edges.length} edges; spots: ${spots.length}; pads ${JSON.stringify(pads)}`);

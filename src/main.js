@@ -15,6 +15,7 @@ import { ENV } from './env.js';
 import { buildWater } from './world/water.js';
 import { Player, DEFAULT_LOOK } from './player.js';
 import { Garage, MODELS } from './vehicles.js';
+import { Traffic } from './world/traffic.js';
 import { specFor } from './physics/handling.js';
 import { Crowd } from './npc.js';
 import { preloadModels } from './models.js';
@@ -171,6 +172,7 @@ async function boot() {
   const lifts = new Lifts(scene, spatial, world.interior?.lifts);
   await modelsReady; await tick();
   const garage = new Garage(scene, world, spatial);
+  const traffic = world.traffic ? new Traffic(scene, world, heightAt) : null;
   const crowd = settings.npcs ? new Crowd(scene, world, spatial) : null;
   garage.crowd = crowd;
   await tick();
@@ -494,6 +496,7 @@ async function boot() {
     trees.userData.updateLOD(camera.position);
     cover.userData.update(camera.position);
     garage.lod(camera.position, dt);
+    traffic?.update(dt);
     interiors.userData.update(dt, camera.position);
     if (mode !== 'title') lifts.update(dt, mode === 'play' ? player : null);
     renderer.info.reset();
