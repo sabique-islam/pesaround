@@ -73,7 +73,8 @@ function relRings(rel) {
   }
   return rings;
 }
-const campusPts = ring(ways.find(w => w.id === CAMPUS_WAY).geometry, 0.5);
+// The campus outline: an OSM way (config campusWay), or one traced by hand in campus.json "boundary".
+const campusPts = campus.boundary ? orient(campus.boundary.map(([x, z]) => [x, z])) : ring(ways.find(w => w.id === CAMPUS_WAY).geometry, 0.5);
 const inCampus = p => inside(p, campusPts);
 
 // ---------- imagery sampling ----------
@@ -287,8 +288,8 @@ if (campus.bball) for (let i = areas.length - 1; i >= 0; i--) {
   const cx = a.pts.reduce((s, p) => s + p[0], 0) / a.pts.length, cz = a.pts.reduce((s, p) => s + p[1], 0) / a.pts.length;
   if (Math.hypot(cx - campus.bball.c[0], cz - campus.bball.c[1]) < 15) areas.splice(i, 1);
 }
-// A paved apron around the main block and Pixel Park so they don't sit in dry grass.
-areas.push({ kind: 'pave', pts: [[-92, -60], [62, -60], [62, 50], [-92, 50]] });
+// Paved aprons (campus.json "aprons"), e.g. around EC's main block and Pixel Park so they don't sit in dry grass.
+for (const pts of campus.aprons ?? []) areas.push({ kind: 'pave', pts });
 // Beratana and Komapana Agrahara lakes are reed-choked or dry beds today; Beratena's open ponds are authored in campus.json paving.
 for (const a of areas) if (/Berat[ae]na|Komapana/.test(a.name ?? '') && a.kind === 'water') a.kind = 'wetland';
 areas.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || Math.abs(area(b.pts)) - Math.abs(area(a.pts)));
@@ -391,7 +392,7 @@ for (const p of campus.places) places.push({ name: p.name, rank: p.rank, pts: p.
 const seen = new Set(places.map(p => p.name));
 for (const b of buildings) if (b.name && b.campus && !seen.has(b.name) && !b.group) { places.push({ name: b.name, rank: 1, pts: b.pts }); seen.add(b.name); }
 for (const a of areas) if (a.name && !seen.has(a.name) && /field|court|water|wetland|grass/.test(a.kind)) { places.push({ name: a.name, rank: a.kind === 'field' ? 1 : 2, pts: a.pts }); seen.add(a.name); }
-places.push({ name: 'PES University, EC Campus', rank: 4, pts: campusPts });
+places.push({ name: campus.title ?? 'PES University', rank: 4, pts: campusPts });
 
 // ---------- write ----------
 const world = {
@@ -404,7 +405,7 @@ const world = {
   features: { prims: [...features.prims, ...props.prims], water: features.water, walls: [...features.walls, ...props.walls], lamps: props.lamps, signs: props.signs, trunks: props.trunks },
   vehicles, nav, spots,
   spawn: { ...campus.spawn, y: r2(heightAt(campus.spawn.x, campus.spawn.z)) }, flyby: campus.flyby, sails: campus.sails ?? [], courts: (campus.clear ?? []).map(c => c.pts),
-  credits: 'Map data (c) OpenStreetMap contributors (ODbL). Elevation: AWS Terrain Tiles (SRTM, Copernicus). Tree positions and roof colours derived from Esri World Imagery.',
+  credits: ['Map data (c) OpenStreetMap contributors (ODbL).', ...(campus.credits ?? []), 'Elevation: AWS Terrain Tiles (SRTM, Copernicus). Tree positions and roof colours derived from Esri World Imagery.'].join(' '),
 };
 mkdirSync(OUT_DIR, { recursive: true });
 const json = JSON.stringify(world);

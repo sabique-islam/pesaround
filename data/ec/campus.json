@@ -1,6 +1,9 @@
 {
   "_about": "Hand-authored campus knowledge layered over OpenStreetMap by tools/bake.mjs. Local metres (+x east, +z south) from tools/config.mjs ORIGIN. Footprints traced from Esri World Imagery (tools/mosaic.mjs --grid); massing, terraces, plaza, pool, amphitheatre and parking read from Google Earth 3D and Google Maps (tools/earth-refs.mjs, tools/gsat.mjs). Names follow OSM and Google Maps listings.",
 
+  "title": "PES University, EC Campus",
+  "aprons": [[[-92, -60], [62, -60], [62, 50], [-92, 50]]],
+
   "grade": [
     { "name": "core", "pts": [[-105, -155], [115, -155], [115, 68], [-105, 68]], "feather": 25 },
     { "name": "north", "pts": [[60, -320], [320, -320], [320, -40], [60, -40]], "feather": 25 },
