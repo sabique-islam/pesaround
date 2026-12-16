@@ -246,3 +246,6 @@ function fanGeometry() {
   for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; parts.push([0.14, 0.015, 0.62, Math.sin(a) * 0.42, -0.2, Math.cos(a) * 0.42, '#d6d3cc', a]); }
   return merged(parts);
 }
+
+// Reference sheets (tools/sheets.mjs) draw these. The game still builds furniture inside buildInteriors.
+export { FURN, fanGeometry };

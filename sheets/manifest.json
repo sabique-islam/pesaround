@@ -1,0 +1,27 @@
+{
+  "made": [
+    "sheets/characters-npc.png",
+    "sheets/characters-player.png",
+    "sheets/characters-variants.png",
+    "sheets/env-cricket.png",
+    "sheets/env-flyover.png",
+    "sheets/env-hospital.png",
+    "sheets/env-lake.png",
+    "sheets/env-main-block.png",
+    "sheets/env-main-gate.png",
+    "sheets/env-mrd.png",
+    "sheets/env-pixel-park.png",
+    "sheets/env-streets-nagar.png",
+    "sheets/env-streets-north.png",
+    "sheets/models-furniture.png",
+    "sheets/models-ground-street.png",
+    "sheets/models-people.png",
+    "sheets/models-props.png",
+    "sheets/models-town.png",
+    "sheets/models-vehicles.png"
+  ],
+  "failed": [],
+  "earth": "Google Earth web loaded the campus in 2D with a promo dialog over it, so the sheets use Esri World Imagery for a clean nadir pair.",
+  "envCommitted": false,
+  "imagery": "Esri World Imagery z19, nadir, matched to the in-game ground extent. Tiles are cached in data/raw/imagery and are not committed."
+}

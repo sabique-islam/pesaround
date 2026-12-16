@@ -48,6 +48,7 @@ Hand-traced buildings, names and overrides live in `data/campus.json`. Design de
 | `node tools/earth-refs.mjs [view]` | Google Earth 3D reference captures of each campus view (`data/raw/ref/earth/`) |
 | `node tools/gsat.mjs x,z 19 name` | Google Maps satellite with the local-metre grid over it |
 | `npm run snap -- name:x=0&z=60&t=9` | Screenshots a viewpoint into `shots/` |
+| `npm run sheets` | Character, model and campus reference sheets into `sheets/` |
 | `node tools/mosaic.mjs 19 -100,-100,100,100 ref --grid` | Imagery reference sheet with a local-metre grid |
 | `python3 tools/blender/ground.py` | Rebuilds the Blender ground cover (grass, lantana scrub, rocks, reeds) in `public/models/ground.glb` |
 | `python3 tools/blender/street.py` | Rebuilds the Blender street parts (manholes, speed breakers) in `public/models/street.glb` |
