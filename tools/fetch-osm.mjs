@@ -1,7 +1,7 @@
-// Fetch every map feature in BBOX from Overpass into data/raw/osm.json.
+// Fetch every map feature in BBOX from Overpass into data/<campus>/raw/osm.json.
 // The browser never talks to Overpass; bake.mjs turns this into the game's world pack.
 import { writeFile, mkdir } from 'node:fs/promises';
-import { BBOX, OVERPASS, UA } from './config.mjs';
+import { BBOX, OVERPASS, UA, RAW } from './config.mjs';
 
 const b = `${BBOX.south},${BBOX.west},${BBOX.north},${BBOX.east}`;
 const query = `[out:json][timeout:120];
@@ -60,6 +60,6 @@ for (let round = 0; round < 4 && !data; round++) {
 }
 if (!data) throw new Error('All Overpass endpoints failed');
 
-await mkdir('data/raw', { recursive: true });
-await writeFile('data/raw/osm.json', JSON.stringify(data));
-console.log('wrote data/raw/osm.json');
+await mkdir(RAW, { recursive: true });
+await writeFile(`${RAW}/osm.json`, JSON.stringify(data));
+console.log(`wrote ${RAW}/osm.json`);

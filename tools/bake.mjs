@@ -1,21 +1,21 @@
-// Bake the game's world pack: data/raw/{osm,terrain}.json + data/campus.json (+ local imagery for colours and trees)
-// -> public/data/world.json, all in local metres (+x east, +z south, y up, origin y = 0).
+// Bake a campus's world pack: data/<campus>/raw/{osm,terrain}.json + data/<campus>/campus.json (+ local imagery for colours and trees)
+// -> public/data/<campus>/world.json, all in local metres (+x east, +z south, y up, origin y = 0).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { project, CAMPUS_WAY, BBOX } from './config.mjs';
+import { project, CAMPUS_WAY, BBOX, DATA, RAW, OUT_DIR, WORLD } from './config.mjs';
 import { openImagery } from './imagery.mjs';
 import { r1, r2, hash, area, inside, segDist, simplify, bboxOf, centroid, arcPoly, orient, ellipsePoly } from './geo.mjs';
 import { applyFrames } from './frames.mjs';
 import { gradeTerrain, expandBuilding, makeInteriors, makeFeatures, makeProps, makeVehicles, makeNav, makeSpots, roadOverlap, LEVEL } from './bake-campus.mjs';
 
-const osm = JSON.parse(readFileSync('data/raw/osm.json', 'utf8'));
-const rawTerrain = JSON.parse(readFileSync('data/raw/terrain.json', 'utf8'));
-const campus = applyFrames(JSON.parse(readFileSync('data/campus.json', 'utf8')));
+const osm = JSON.parse(readFileSync(`${RAW}/osm.json`, 'utf8'));
+const rawTerrain = JSON.parse(readFileSync(`${RAW}/terrain.json`, 'utf8'));
+const campus = applyFrames(JSON.parse(readFileSync(`${DATA}/campus.json`, 'utf8')));
 const img = openImagery(19);
 // Without imagery, reuse roof colours and imagery trees from an earlier bake (PES_CARRY=path/to/world.json).
 const carry = !img && process.env.PES_CARRY ? JSON.parse(readFileSync(process.env.PES_CARRY, 'utf8')) : null;
 const carryRoof = new Map([...(carry?.buildings ?? []), ...(carry?.canopies ?? [])].map(b => [b.id, b.roof ?? b.color]));
-if (!img) console.warn(carry ? `! no imagery: carrying roof colours and trees from ${process.env.PES_CARRY}` : '! no imagery in data/raw/imagery/19: roof colours and trees fall back to defaults');
+if (!img) console.warn(carry ? `! no imagery: carrying roof colours and trees from ${process.env.PES_CARRY}` : `! no imagery in ${RAW}/imagery/19: roof colours and trees fall back to defaults`);
 
 function ring(geom, eps = 0.4) {
   let pts = geom.map(p => project(p.lat, p.lon));
@@ -57,7 +57,7 @@ const pads = gradeTerrain(T, campus.grade ?? [], heightAt);
 const ways = osm.elements.filter(e => e.type === 'way' && e.geometry && e.tags);
 const rels = osm.elements.filter(e => e.type === 'relation' && e.tags && e.members);
 // Buildings around campus traced by hand from satellite imagery; its drop list retires the OSM ways they replace.
-const sur = (() => { try { return JSON.parse(readFileSync('data/surroundings.json', 'utf8')); } catch { return null; } })();
+const sur = (() => { try { return JSON.parse(readFileSync(`${DATA}/surroundings.json`, 'utf8')); } catch { return null; } })();
 const removed = new Set([...campus.remove, ...(sur?.drop ?? [])]);
 function relRings(rel) {
   const segs = rel.members.filter(m => m.type === 'way' && m.role !== 'inner' && m.geometry).map(m => m.geometry.slice());
@@ -406,9 +406,9 @@ const world = {
   spawn: { ...campus.spawn, y: r2(heightAt(campus.spawn.x, campus.spawn.z)) }, flyby: campus.flyby, sails: campus.sails ?? [], courts: (campus.clear ?? []).map(c => c.pts),
   credits: 'Map data (c) OpenStreetMap contributors (ODbL). Elevation: AWS Terrain Tiles (SRTM, Copernicus). Tree positions and roof colours derived from Esri World Imagery.',
 };
-mkdirSync('public/data', { recursive: true });
+mkdirSync(OUT_DIR, { recursive: true });
 const json = JSON.stringify(world);
-writeFileSync('public/data/world.json', json);
-console.log(`world.json ${(json.length / 1024).toFixed(0)} KB (gzip ${(gzipSync(json).length / 1024).toFixed(0)} KB): ${buildings.length} buildings, ${canopies.length} canopies, ${roads.length} roads, ${areas.length} areas, ${trees.length} trees`);
+writeFileSync(WORLD, json);
+console.log(`${WORLD} ${(json.length / 1024).toFixed(0)} KB (gzip ${(gzipSync(json).length / 1024).toFixed(0)} KB): ${buildings.length} buildings, ${canopies.length} canopies, ${roads.length} roads, ${areas.length} areas, ${trees.length} trees`);
 console.log(`  interiors: ${interior.floors.length} floors, ${interior.walls.length} walls, ${interior.furn.length} furniture, ${interior.lights.length} lights, ${interior.fans.length} fans`);
 console.log(`  props: ${world.features.prims.length} prims, ${props.lamps.length} street lights; vehicles: ${vehicles.length}; nav: ${nav.nodes.length} nodes / ${nav.edges.length} edges; spots: ${spots.length}; pads ${JSON.stringify(pads)}`);

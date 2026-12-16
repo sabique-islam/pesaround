@@ -157,7 +157,7 @@ async function scenario(quality) {
     const n = r.encoded || 0;
     let k = 'other';
     if (u.endsWith('.glb')) k = 'glb';
-    else if (u.includes('/data/world')) k = 'world';
+    else if (/\/data\/(?:[^/]+\/)?world\.json/.test(u)) k = 'world';
     else if (u.endsWith('.js') || u.includes('/src/') || r.mime?.includes('javascript')) k = 'js';
     else if (u.endsWith('.css') || r.mime?.includes('css')) k = 'css';
     else if (/font|\.woff/.test(u)) k = 'font';
@@ -167,7 +167,7 @@ async function scenario(quality) {
     const u = r.name.split('?')[0];
     const n = r.decoded || 0;
     if (u.endsWith('.glb')) decoded.glb += n;
-    else if (u.includes('/data/world')) decoded.world += n;
+    else if (/\/data\/(?:[^/]+\/)?world\.json/.test(u)) decoded.world += n;
     else if (u.endsWith('.js') || u.includes('/src/')) decoded.js += n;
   }
 

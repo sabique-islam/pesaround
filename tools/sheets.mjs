@@ -12,7 +12,7 @@ import { mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import jpeg from 'jpeg-js';
-import { unproject, UA } from './config.mjs';
+import { unproject, UA, RAW } from './config.mjs';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const gpu = process.argv.includes('--gpu');
@@ -114,7 +114,7 @@ if (studio.length) {
   await page.close();
 }
 
-await mkdir('data/raw/imagery/' + Z, { recursive: true });
+await mkdir(`${RAW}/imagery/` + Z, { recursive: true });
 
 function merc(lat, lon) {
   const n = 2 ** Z * 256;
@@ -125,7 +125,7 @@ function merc(lat, lon) {
 }
 
 async function tile(tx, ty) {
-  const path = `data/raw/imagery/${Z}/${tx}_${ty}.jpg`;
+  const path = `${RAW}/imagery/${Z}/${tx}_${ty}.jpg`;
   if (existsSync(path)) return readFile(path);
   const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${Z}/${ty}/${tx}`;
   const res = await fetch(url, { headers: { 'User-Agent': UA } });
@@ -306,7 +306,7 @@ const manifest = {
   failed,
   earth: earthNote,
   envCommitted: false,
-  imagery: 'Esri World Imagery z19, nadir, matched to the in-game ground extent. Tiles are cached in data/raw/imagery and are not committed.',
+  imagery: 'Esri World Imagery z19, nadir, matched to the in-game ground extent. Tiles are cached in data/<campus>/raw/imagery and are not committed.',
 };
 await writeFile(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 2));
 console.log(JSON.stringify(manifest, null, 2));

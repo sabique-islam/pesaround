@@ -1,4 +1,5 @@
 import { LOOKS, normalizeLook } from './player.js';
+import { CAMPUS, CAMPUSES } from './campus.js';
 
 const $ = id => document.getElementById(id);
 
@@ -25,6 +26,8 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     } catch { /* the browser can refuse without a gesture */ }
   }
   function releaseLook() { if (document.pointerLockElement) document.exitPointerLock(); }
+  const campusBtn = $('menu').querySelector('[data-act=campus]');
+  if (campusBtn && CAMPUSES.length > 1) { campusBtn.hidden = false; campusBtn.textContent = `Campus: ${CAMPUS.short}`; }
   $('menu').addEventListener('click', e => {
     const act = e.target.closest('button')?.dataset.act; if (!act) return;
     if (act === 'play') { setCreative?.(false); ui.startPlay(); immerse(); }
@@ -32,6 +35,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     if (act === 'look') openLook();
     if (act === 'settings') openSettings();
     if (act === 'spectate') { setMode('spectate'); ui.setMode('spectate'); immerse(); }
+    if (act === 'campus') openCampus();
   });
   $('gl').addEventListener('click', () => {
     if ((mode === 'play' || mode === 'spectate') && !panelKind && $('bigmap').hidden) immerse();
@@ -74,8 +78,9 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       <div class="row"><label>Campus map</label><button class="x" data-p="map" style="font-size:16px;width:auto;padding:0 6px">M &rsaquo;</button></div>
       <div class="row"><label>Spectator mode</label><button class="x" data-p="spectate" style="font-size:16px;width:auto;padding:0 6px">V &rsaquo;</button></div>
       <div class="row"><label>Creative</label><button class="x" data-p="creative" style="font-size:16px;width:auto;padding:0 6px">${player.creative ? 'On' : 'Off'} &rsaquo;</button></div>
+      ${CAMPUSES.length > 1 ? `<div class="row"><label>Campus</label><button class="x" data-p="campus" style="font-size:16px;width:auto;padding:0 6px">${CAMPUS.short} &rsaquo;</button></div>` : ''}
       ${player.creative ? '<div class="row"><label>Teleport</label><button class="x" data-p="goto" style="font-size:16px;width:auto;padding:0 6px">Places &rsaquo;</button></div>' : ''}
-      <p class="small">An unofficial walk through PES University's Electronic City campus. Map data &copy; OpenStreetMap contributors (ODbL).</p>`);
+      <p class="small">${CAMPUS.about} Map data &copy; OpenStreetMap contributors (ODbL).</p>`);
     panelBody.onclick = e => {
       const p = e.target.closest('[data-p]')?.dataset.p;
       if (p === 'resume') closePanel(true);
@@ -86,6 +91,19 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       if (p === 'spectate') { closePanel(); setMode('spectate'); ui.setMode('spectate'); immerse(); }
       if (p === 'creative') { setCreative?.(!player.creative); openPause(); }
       if (p === 'goto') openCreative();
+      if (p === 'campus') openCampus();
+    };
+  }
+  // Campus switcher: each campus is its own page (/ is Electronic City, /rr is Ring Road).
+  function openCampus() {
+    releaseLook();
+    openPanel('campus', 'Campus', `
+      ${CAMPUSES.map(c => `<button class="wide${c.id === CAMPUS.id ? ' on' : ''}" data-campus="${c.id}">${c.name}${c.id === CAMPUS.id ? ' &middot; here' : ''}</button>`).join('')}`);
+    panelBody.onclick = e => {
+      const id = e.target.closest('[data-campus]')?.dataset.campus;
+      if (!id) return;
+      if (id === CAMPUS.id) { closePanel(true); return; }
+      location.href = CAMPUSES.find(c => c.id === id).path;
     };
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -285,7 +303,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
           const p = world.places[pi];
           if (p && p.rank <= 3) {
             const onCampus = spatial.inPlace(world.places.length - 1, V.x, V.z);
-            banner.querySelector('small').textContent = onCampus && p.rank < 4 ? 'PES University · EC Campus' : 'Electronic City';
+            banner.querySelector('small').textContent = onCampus && p.rank < 4 ? CAMPUS.banner : CAMPUS.name;
             banner.querySelector('b').textContent = p.name;
             banner.classList.add('on'); bannerTimer = 3.2;
           }

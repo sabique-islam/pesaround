@@ -1,8 +1,8 @@
-// Download Esri World Imagery tiles over BBOX into data/raw/imagery/ for reference while modelling:
+// Download Esri World Imagery tiles over BBOX into data/<campus>/raw/imagery/ for reference while modelling:
 // checking footprints, finding what OSM is missing, sampling roof and ground colours.
 // These tiles are reference only. They are git-ignored and never shipped in the game.
 import { mkdir, writeFile, access } from 'node:fs/promises';
-import { BBOX, UA } from './config.mjs';
+import { BBOX, UA, RAW } from './config.mjs';
 
 const Z = Number(process.argv[2] ?? 18);
 const tx = lon => Math.floor(((lon + 180) / 360) * 2 ** Z);
@@ -11,7 +11,7 @@ const ty = lat => {
   return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** Z);
 };
 const x0 = tx(BBOX.west), x1 = tx(BBOX.east), y0 = ty(BBOX.north), y1 = ty(BBOX.south);
-const dir = `data/raw/imagery/${Z}`;
+const dir = `${RAW}/imagery/${Z}`;
 await mkdir(dir, { recursive: true });
 
 const jobs = [];

@@ -1,10 +1,10 @@
-// Capture Google Earth 3D reference views of the campus (reference only; written to data/raw/ref/earth/, git-ignored).
+// Capture Google Earth 3D reference views of the campus (reference only; written to data/<campus>/raw/ref/earth/, git-ignored).
 //   node tools/earth-refs.mjs [name ...]      default: every view below
 // Views are given in local metres (target x, z), heading (deg, direction the camera looks), tilt (deg from straight
 // down) and range (m from camera to target).
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
-import { unproject } from './config.mjs';
+import { unproject, RAW } from './config.mjs';
 
 export const VIEWS = {
   overview: [40, -60, 200, 55, 950],
@@ -24,7 +24,7 @@ export const VIEWS = {
 
 const want = process.argv.slice(2);
 const list = Object.entries(VIEWS).filter(([n]) => !want.length || want.includes(n));
-await mkdir('data/raw/ref/earth', { recursive: true });
+await mkdir(`${RAW}/ref/earth`, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 for (const [name, [x, z, hd, tilt, range]] of list) {
   const [lat, lon] = unproject(x, z);
@@ -35,7 +35,7 @@ for (const [name, [x, z, hd, tilt, range]] of list) {
     await page.keyboard.press('Escape'); // dismiss the "new from Google Earth" card
     await page.mouse.click(1003, 259).catch(() => {});
     await page.waitForTimeout(10_000);
-    await page.screenshot({ path: `data/raw/ref/earth/${name}.png`, clip: { x: 0, y: 90, width: 1600, height: 870 } });
+    await page.screenshot({ path: `${RAW}/ref/earth/${name}.png`, clip: { x: 0, y: 90, width: 1600, height: 870 } });
     console.log(`ok ${name}`);
   } catch (e) { console.log(`fail ${name}: ${e.message.split('\n')[0]}`); }
   await page.close();

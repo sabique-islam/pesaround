@@ -1,11 +1,12 @@
 // The world pack stays in the browser for a week, so a return visit does not download it again. Each build carries a
 // hash of the world it shipped with, and a saved copy from another build is ignored, so a new deploy shows at once.
 // Localhost and the boot check always fetch.
+import { CAMPUS, WORLD_VERSION } from './campus.js';
+
 const CACHE = 'pes-world';
 const WEEK = 7 * 24 * 60 * 60 * 1000;
-const KEY = 'https://pes.local/data/world.json';
-// eslint-disable-next-line no-undef
-const VERSION = typeof __PES_WORLD_VERSION__ === 'string' ? __PES_WORLD_VERSION__ : '';
+const KEY = `https://pes.local/data/${CAMPUS.id}/world.json`; // one saved world per campus
+const VERSION = WORLD_VERSION;
 
 async function open() {
   try { return 'caches' in self ? await caches.open(CACHE) : null; } catch { return null; }

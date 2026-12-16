@@ -3,7 +3,7 @@
 // The map centre is the requested point; metres per pixel = 156543.03 * cos(lat) / 2^zoom.
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
-import { unproject } from './config.mjs';
+import { unproject, RAW } from './config.mjs';
 
 const [c = '0,0', zArg = '19', name = 'gsat'] = process.argv.slice(2);
 const [cx, cz] = c.split(',').map(Number), Z = Number(zArg);
@@ -25,7 +25,7 @@ await page.evaluate(({ W, H, mpp, cx, cz }) => {
   document.body.appendChild(svg);
 }, { W, H, mpp, cx, cz });
 await page.waitForTimeout(500);
-await mkdir('data/raw/ref', { recursive: true });
-await page.screenshot({ path: `data/raw/ref/${name}.png` });
-console.log(`data/raw/ref/${name}.png  ${mpp.toFixed(3)} m/px  x ${(cx - (W / 2) * mpp).toFixed(0)}..${(cx + (W / 2) * mpp).toFixed(0)}  z ${(cz - (H / 2) * mpp).toFixed(0)}..${(cz + (H / 2) * mpp).toFixed(0)}`);
+await mkdir(`${RAW}/ref`, { recursive: true });
+await page.screenshot({ path: `${RAW}/ref/${name}.png` });
+console.log(`${RAW}/ref/${name}.png  ${mpp.toFixed(3)} m/px  x ${(cx - (W / 2) * mpp).toFixed(0)}..${(cx + (W / 2) * mpp).toFixed(0)}  z ${(cz - (H / 2) * mpp).toFixed(0)}..${(cz + (H / 2) * mpp).toFixed(0)}`);
 await browser.close();

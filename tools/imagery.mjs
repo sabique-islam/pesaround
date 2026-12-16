@@ -1,11 +1,11 @@
-// Pixel access to the local Esri World Imagery reference tiles (data/raw/imagery/<z>/), in local metres.
+// Pixel access to the local Esri World Imagery reference tiles (data/<campus>/raw/imagery/<z>/), in local metres.
 // Used at bake time only, to derive roof colours and tree positions. No imagery is written into the game.
 import { readFileSync, existsSync } from 'node:fs';
 import jpeg from 'jpeg-js';
-import { unproject } from './config.mjs';
+import { unproject, RAW } from './config.mjs';
 
 export function openImagery(z = 19) {
-  const dir = `data/raw/imagery/${z}`;
+  const dir = `${RAW}/imagery/${z}`;
   if (!existsSync(`${dir}/index.json`)) return null;
   const idx = JSON.parse(readFileSync(`${dir}/index.json`, 'utf8'));
   const cache = new Map();

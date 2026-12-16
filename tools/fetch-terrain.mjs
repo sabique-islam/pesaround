@@ -1,8 +1,8 @@
 // Fetch open elevation (AWS Terrain Tiles, Terrarium encoding; SRTM/Copernicus-derived) over BBOX and resample
-// it onto a regular grid in local metres -> data/raw/terrain.json { x0, z0, step, nx, nz, h[] }.
+// it onto a regular grid in local metres -> data/<campus>/raw/terrain.json { x0, z0, step, nx, nz, h[] }.
 import { writeFile, mkdir } from 'node:fs/promises';
 import { PNG } from 'pngjs';
-import { BBOX, UA, project, unproject } from './config.mjs';
+import { BBOX, UA, project, unproject, RAW } from './config.mjs';
 
 const Z = 15;
 const n = 2 ** Z;
@@ -53,6 +53,6 @@ for (let j = 0; j < nz; j++)
     h.push(await sample(lat, lon));
   }
 const min = Math.min(...h), max = Math.max(...h);
-await mkdir('data/raw', { recursive: true });
-await writeFile('data/raw/terrain.json', JSON.stringify({ x0, z0, step, nx, nz, h: h.map(v => Math.round(v * 100) / 100) }));
+await mkdir(RAW, { recursive: true });
+await writeFile(`${RAW}/terrain.json`, JSON.stringify({ x0, z0, step, nx, nz, h: h.map(v => Math.round(v * 100) / 100) }));
 console.log(`terrain ${nx}x${nz} @${step} m, elevation ${min.toFixed(1)}..${max.toFixed(1)} m, ${tiles.size} tiles`);

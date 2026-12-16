@@ -5,17 +5,18 @@ description: Work on PES EC Simulator, the walkable three.js model of PES Univer
 
 # PES EC campus
 
-The game is a static Vite + three.js site. All world content is baked into `public/data/world.json` by
+The game is a static Vite + three.js site. All world content is baked into `public/data/<campus>/world.json` (`ec` here) by
 `tools/bake.mjs`. The design rules are in `DESIGN.md`; read them before changing the look, the landmarks or the UI.
 
 ## Map of the repo
 
 | Path | Role |
 | --- | --- |
-| `tools/config.mjs` | bbox, origin, projection (local metres: +x east, +z south) |
-| `tools/fetch-osm.mjs`, `fetch-terrain.mjs`, `fetch-imagery.mjs` | raw data -> `data/raw/` (imagery is git-ignored, reference only) |
-| `data/campus.json` | hand knowledge: grading pads, removed/overridden OSM ids, traced buildings (with `terrace` step-backs), interiors, theatre/plaza/pool/garden, canopies, palms, props (lights, benches, signs, gates, masts), parking rows/areas, featured vehicles, crowds, places, spawn, flyby |
-| `tools/bake.mjs` + `tools/bake-campus.mjs` | OSM + terrain + campus.json + imagery samples -> `public/data/world.json` (grading, terraced bands, interiors, props, parked vehicles, nav graph, NPC spots) |
+| `tools/config.mjs` | picks the campus (`--campus=<id>` / `PES_CAMPUS`, default `ec`) and reads its `data/<id>/config.json`: bbox, origin, projection (local metres: +x east, +z south) |
+| `src/campus.js` | the page's campus (`<html data-campus>`), its strings, and the campus switcher list |
+| `tools/fetch-osm.mjs`, `fetch-terrain.mjs`, `fetch-imagery.mjs` | raw data -> `data/<campus>/raw/` (imagery is git-ignored, reference only) |
+| `data/ec/campus.json` | hand knowledge: grading pads, removed/overridden OSM ids, traced buildings (with `terrace` step-backs), interiors, theatre/plaza/pool/garden, canopies, palms, props (lights, benches, signs, gates, masts), parking rows/areas, featured vehicles, crowds, places, spawn, flyby |
+| `tools/bake.mjs` + `tools/bake-campus.mjs` | OSM + terrain + campus.json + imagery samples -> `public/data/<campus>/world.json` (grading, terraced bands, interiors, props, parked vehicles, nav graph, NPC spots) |
 | `src/world/*` | terrain, painted ground, buildings + facade shader, interiors + furniture, props, decks, trees, spatial grid (walls, floors, ceilings, obstacles) |
 | `src/vehicles.js`, `src/npc.js` | drivable vehicles (parked instances turn live on E) and the instanced student crowd |
 | `src/sky.js` | time-of-day keyframes, sun, fog, sky dome |
@@ -24,7 +25,7 @@ The game is a static Vite + three.js site. All world content is baked into `publ
 ## Adding or fixing a building
 
 1. Make a reference sheet around it: `node tools/mosaic.mjs 19 x0,z0,x1,z1 name --grid` (add `--world` to overlay
-   what the bake currently produces). Read the PNG in `data/raw/ref/`.
+   what the bake currently produces). Read the PNG in `data/ec/raw/ref/`.
 2. Read coordinates off the grid (labels are local metres). Roofs of tall buildings lean a few metres in the
    imagery; trace the base where shadows meet the ground.
 3. Prefer fixing OSM-derived data with an override in `campus.json` (`osm.<id>`: name, levels, style, solar).

@@ -12,11 +12,11 @@ PES University, Electronic City campus (formerly PESIT Bangalore South Campus), 
   between Beratena Agrahara and Electronic City stations, the NEXA lane and both lakes are in view.
 - Origin (0, 0, 0): lat 12.86161, lon 77.66454, at the main block. +x is east, +z is south, y is up, all in metres.
 - Spawn: on the north drive between Pixel Park and the main block, next to the featured Duke 250, Guerrilla 450, scooter and cycle.
-- The campus is graded: the core, the north block and the cricket ground sit on flat pads (`grade` in `data/campus.json`). Everything outside the campus is left as OSM and terrain give it.
+- The campus is graded: the core, the north block and the cricket ground sit on flat pads (`grade` in `data/ec/campus.json`). Everything outside the campus is left as OSM and terrain give it.
 
 ## Landmarks
 
-These are the places a student recognises first, most important first. They are hand-traced or overridden in `data/campus.json`. Everything else comes from OSM.
+These are the places a student recognises first, most important first. They are hand-traced or overridden in `data/ec/campus.json`. Everything else comes from OSM.
 
 1. **PES Main Block.** A ring of seven-storey terracotta wings that step back floor by floor into the courtyard, with deep square windows and solar panels on every terrace (as seen in Google Earth 3D). In the courtyard is an open-air theatre: a white-canopied stage facing a stepped half-ring of seats around a badminton court. A four-storey quarter-circle wing (the main lobby) wraps it on the north-east. Outside the lobby are a red star-shaped plaza, a long blue pool and a sunken elliptical garden. A palm drive runs along the south and east. The PESU Library is in the west wing.
 2. **Pixel Park.** Nine storeys of terracotta, a two-storey glass wing on the west, and a hip-roofed nursing canteen at the north. The canteen door is on the north face. Health-science classrooms are on the floors above.
@@ -77,9 +77,9 @@ Not chosen yet. The game is a static build in `dist/`, so any static host works.
 
 | Source | Used for | Shipped? |
 | --- | --- | --- |
-| OpenStreetMap via Overpass (`data/raw/osm.json`) | Footprints, roads, land cover, names | Yes, derived (ODbL, credited in game) |
+| OpenStreetMap via Overpass (`data/ec/raw/osm.json`) | Footprints, roads, land cover, names | Yes, derived (ODbL, credited in game) |
 | AWS Terrain Tiles (SRTM / Copernicus) | Terrain | Yes, derived |
-| Esri World Imagery (`data/raw/imagery/`, git-ignored) | Tracing missing buildings, roof colours, tree positions and sizes | No: only derived numbers |
+| Esri World Imagery (`data/<campus>/raw/imagery/`, git-ignored) | Tracing missing buildings, roof colours, tree positions and sizes | No: only derived numbers |
 | Google Maps listings | Building and road names (Pixel Park, MRD Block, Parking Lot, Mini Canteen, Pixel Park Rd) | No |
 | Google Earth 3D (`tools/earth-refs.mjs`, git-ignored captures) | Massing, terraces, courtyard theatre, plaza, pool, parking and roof layout of every campus building | No |
 | Google Maps satellite (`tools/gsat.mjs`) | Newer (2026) layout check: Pixel Park Rd, bus bay, parking lot, food point | No |
