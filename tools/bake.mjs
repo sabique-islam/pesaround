@@ -140,7 +140,9 @@ if (sur) {
     const b = buildings[i];
     if (!b.campus && b.id.startsWith('osm') && traced.some(t => inside(centroid(b.pts), t))) buildings.splice(i, 1);
   }
+  // The campus outline is hand-traced and every campus building in it is curated: extra house outlines never stand inside it.
   sur.buildings.forEach((s, i) => {
+    if (inCampus(centroid(s.pts))) return;
     const pts = orient(s.pts), height = s.levels * LEVEL + 1.2;
     buildings.push({
       id: s.id, pts, levels: s.levels, h: r1(height), base: r2(minUnder(pts) - 0.3), style: s.style ?? 'plain',
