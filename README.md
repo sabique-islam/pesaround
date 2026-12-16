@@ -58,6 +58,7 @@ names and overrides live in `data/<campus>/campus.json`. Design decisions live i
 | `python3 tools/blender/street.py` | Rebuilds the Blender street parts (manholes, speed breakers) in `public/models/street.glb` |
 | `python3 tools/blender/bikes.py` | Rebuilds the Blender two-wheelers (KTM Duke, RE Guerrilla, scooter, bicycle) in `public/models/` |
 | `python3 tools/blender/town.py` | Rebuilds the Blender kit for the streets around campus (`public/models/town.glb`); needs `pip install bpy` |
+| `python3 tools/blender/ringroad.py` | Rebuilds the Ring Road campus parts (BE Block fins, rooftop cafe canopy, gate road footbridge) in `public/models/ringroad.glb`; needs `pip install bpy` |
 
 ---
 

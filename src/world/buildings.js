@@ -158,7 +158,7 @@ function addBuilding(batch, b, phys, courts = []) {
       if (phys) phys.push([[P, Q, q, p], yr, y1]); // parapet ring, edge by edge
     }
     cap(batch, inner, yr, col.set(b.roof ?? '#9a948a').clone());
-    if (b.solar) solarRows(batch, inner, yr, phys);
+    if (b.solar) solarRows(batch, inner, yr, phys, b.solarSkip);
   } else {
     cap(batch, pts, y1, col.set(b.style === 'shed' ? (b.roof ?? '#8d9499') : b.roof ?? '#9a948a').clone());
   }
@@ -181,7 +181,7 @@ function hipRoof(batch, pts, y, phys) {
 }
 
 /** Rows of south-tilted panels over a flat roof, as seen on every PES EC roof. */
-function solarRows(batch, ring, y, phys) {
+function solarRows(batch, ring, y, phys, skip = []) {
   const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
   const panel = new THREE.Color(PAL.solar), frame = new THREE.Color('#8b8f94');
@@ -189,6 +189,7 @@ function solarRows(batch, ring, y, phys) {
   const keep = inset(ring, 1.4);
   for (let z = z0 + 1.6; z < z1 - 1.2; z += gapZ) for (let x = x0 + 1.4; x < x1 - 1.4; x += W + 0.15) {
     if (!inside([x, z], keep) || !inside([x + W, z + D], keep) || !inside([x + W, z], keep) || !inside([x, z + D], keep)) continue;
+    if (skip.some(s => inside([x + W / 2, z + D / 2], s))) continue; // a terrace or skylight kept clear of panels
     // Panel top surface tilted toward the south (+z), low edge at z + D.
     const a = [x, y + 0.25 + rise, z], b = [x + W, y + 0.25 + rise, z], c = [x + W, y + 0.25, z + D], d = [x, y + 0.25, z + D];
     const n = new THREE.Vector3(0, D, rise).normalize();

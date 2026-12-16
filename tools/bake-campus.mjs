@@ -54,7 +54,7 @@ export function expandBuilding(b, padY, baseFallback) {
   return [{
     id: b.id, name: b.name, group: b.group, pts: orient(b.pts.map(p => [r2(p[0]), r2(p[1])])),
     levels: b.levels, base: r2(base), h: r1(roofY - base + 1.1), yOff: r2(PLINTH + 0.3),
-    parapet: b.roof !== 'hip', style: b.style, solar: !!b.solar, campus: true, curved: !!b.arc, roofShape: b.roof, ...(b.peaks ? { peaks: b.peaks } : {}),
+    parapet: b.roof !== 'hip', style: b.style, ...(b.wall ? { wall: b.wall } : {}), ...(b.solarSkip ? { solarSkip: b.solarSkip } : {}), solar: !!b.solar, campus: true, curved: !!b.arc, roofShape: b.roof, ...(b.peaks ? { peaks: b.peaks } : {}),
     // Facade strips are authored on an edge of the authored outline; store the strip's centre so the renderer can
     // find the edge again after it orients the ring.
     ...(b.strips ? { strips: b.strips.map(sp => { const p = b.pts[sp.edge], q = b.pts[(sp.edge + 1) % b.pts.length]; return { c: [r2(p[0] + (q[0] - p[0]) * sp.at), r2(p[1] + (q[1] - p[1]) * sp.at)], w: sp.w, from: sp.from }; }) } : {}),
