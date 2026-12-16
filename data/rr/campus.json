@@ -1,0 +1,229 @@
+{
+ "_about": "Hand knowledge for PES University's Ring Road campus, layered over OpenStreetMap by tools/bake.mjs. Local metres (+x east, +z south) from data/rr/config.json origin (Google Maps pin 12.93475, 77.53455). Step 2 grey box: OSM footprints with names and floor counts; the boundary is traced from Esri World Imagery z19 and is refined in step 3.",
+ "title": "PES University, RR Campus",
+ "credits": [
+  "Extra house outlines: Google Open Buildings v3 (CC BY 4.0)."
+ ],
+ "boundary": [
+  [
+   -190,
+   -25
+  ],
+  [
+   -76,
+   -25
+  ],
+  [
+   -76,
+   -116
+  ],
+  [
+   -8,
+   -118
+  ],
+  [
+   78,
+   -100
+  ],
+  [
+   88,
+   -48
+  ],
+  [
+   185,
+   -48
+  ],
+  [
+   188,
+   -22
+  ],
+  [
+   122,
+   -22
+  ],
+  [
+   122,
+   60
+  ],
+  [
+   150,
+   62
+  ],
+  [
+   152,
+   100
+  ],
+  [
+   140,
+   100
+  ],
+  [
+   140,
+   160
+  ],
+  [
+   64,
+   170
+  ],
+  [
+   45,
+   225
+  ],
+  [
+   -42,
+   228
+  ],
+  [
+   -45,
+   150
+  ],
+  [
+   -75,
+   145
+  ],
+  [
+   -80,
+   95
+  ],
+  [
+   -190,
+   75
+  ]
+ ],
+ "grade": [],
+ "remove": [],
+ "osm": {
+  "424687846": {
+   "name": "BE Block",
+   "levels": 13,
+   "campus": true
+  },
+  "199316438": {
+   "name": "MRD Block",
+   "levels": 6,
+   "campus": true
+  },
+  "1257468893": {
+   "name": "Golden Jubilee Block",
+   "levels": 6,
+   "campus": true
+  },
+  "199315793": {
+   "name": "F Block",
+   "levels": 8,
+   "campus": true
+  },
+  "351161043": {
+   "name": "G Block",
+   "levels": 4,
+   "campus": true
+  },
+  "199314274": {
+   "name": "Mechanical Lab Complex",
+   "levels": 2,
+   "style": "shed",
+   "campus": true
+  },
+  "199316660": {
+   "name": "PES Boys Hostel",
+   "levels": 6,
+   "campus": true
+  },
+  "1182315667": {
+   "name": "PES Boys Hostel",
+   "levels": 6,
+   "campus": true
+  },
+  "691137806": {
+   "name": "South Thindies",
+   "levels": 1,
+   "campus": true
+  },
+  "691138811": {
+   "name": "High Performance Computing Lab",
+   "levels": 2,
+   "campus": true
+  },
+  "347418529": {
+   "name": "Admission Enquiry",
+   "levels": 2,
+   "campus": true
+  }
+ },
+ "buildings": [],
+ "interiors": [],
+ "canopies": [],
+ "palms": [],
+ "lights": {
+  "every": 26,
+  "offset": 1.2,
+  "h": 8
+ },
+ "places": [
+  {
+   "name": "PES Lawn",
+   "rank": 2,
+   "pts": [
+    [
+     95,
+     -95
+    ],
+    [
+     150,
+     -80
+    ],
+    [
+     150,
+     -50
+    ],
+    [
+     78,
+     -50
+    ]
+   ]
+  }
+ ],
+ "spawn": {
+  "x": 82,
+  "z": -78,
+  "yaw": 2.47
+ },
+ "flyby": [
+  {
+   "target": [
+    0,
+    40
+   ],
+   "radius": 140,
+   "height": 70,
+   "name": "Golden Jubilee Block"
+  },
+  {
+   "target": [
+    -34,
+    -80
+   ],
+   "radius": 90,
+   "height": 60,
+   "name": "BE Block"
+  },
+  {
+   "target": [
+    -270,
+    40
+   ],
+   "radius": 120,
+   "height": 45,
+   "name": "PES University Cricket Ground"
+  },
+  {
+   "target": [
+    150,
+    -110
+   ],
+   "radius": 150,
+   "height": 40,
+   "name": "Outer Ring Road"
+  }
+ ]
+}

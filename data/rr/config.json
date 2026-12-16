@@ -1,0 +1,6 @@
+{
+  "name": "Ring Road",
+  "campusWay": 1,
+  "bbox": { "south": 12.9290, "west": 77.5280, "north": 12.9405, "east": 77.5405 },
+  "origin": { "lat": 12.93475, "lon": 77.53455 }
+}
