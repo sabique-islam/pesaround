@@ -2083,9 +2083,21 @@
    "rot": -1.571,
    "sx": 37.3,
    "sz": 6.5
+  },
+  {
+   "part": "nets",
+   "x": -145.15,
+   "z": 28.85,
+   "rot": 0
+  },
+  {
+   "part": "nets",
+   "x": -123.65,
+   "z": 27.35,
+   "rot": 0
   }
  ],
- "_facades": "Step 5 facades. BE Block: beige precast fins on every bay and the steel lattice canopy of the 13th-floor open-air cafe (BE exterior and rooftop cafe photos on Google Maps); the canopy sits on the clear terrace at the east end of the roof's south half, the one patch without panels on Google satellite; panels also skip the two skylight strips. F Block brick red (2019 photo). MRD cream (gate road photos). Footbridge over the gate road between MRD and Golden Jubilee Block (gate road photos, 2022 and 2024); its exact line and floor are estimated, at x 48 on the second floor. Parts: tools/blender/ringroad.py. Step 5b, from Google Maps labels and Street View (Jan 2026): the block south of Golden Jubilee is labelled Electrical(D) Block and the one west of it Tech Park E Block, so they are named apart from Golden Jubilee, which is dark grey in Street View. Electrical (D) Block keeps its three roof lights (satellite). The main gate (Google pin 12.93505, 77.53609) is a white portal of two piers under a deep slab with a granite planter. The football turf (Google satellite, green with stripes) replaces OSM's 'former football ground' dirt. The second building south of G Block is labelled PES Food Court.",
+ "_facades": "Step 5 facades. BE Block: beige precast fins on every bay and the steel lattice canopy of the 13th-floor open-air cafe (BE exterior and rooftop cafe photos on Google Maps); the canopy sits on the clear terrace at the east end of the roof's south half, the one patch without panels on Google satellite; panels also skip the two skylight strips. F Block brick red (2019 photo). MRD cream (gate road photos). Footbridge over the gate road between MRD and Golden Jubilee Block (gate road photos, 2022 and 2024); its exact line and floor are estimated, at x 48 on the second floor. Parts: tools/blender/ringroad.py. Step 5b, from Google Maps labels and Street View (Jan 2026): the block south of Golden Jubilee is labelled Electrical(D) Block and the one west of it Tech Park E Block, so they are named apart from Golden Jubilee, which is dark grey in Street View. Electrical (D) Block keeps its three roof lights (satellite). The main gate (Google pin 12.93505, 77.53609) is a white portal of two piers under a deep slab with a granite planter. The football turf (Google satellite, green with stripes) replaces OSM's 'former football ground' dirt. The second building south of G Block is labelled PES Food Court. Step 5c: two concrete practice strips on the turf (satellite) get a pair of cricket net lanes each; nets are inferred from the strips' size and the white structures at their north ends.",
  "paving": [
   {
    "kind": "field",
@@ -2105,6 +2117,48 @@
     [
      -150.4,
      41
+    ]
+   ]
+  },
+  {
+   "kind": "court",
+   "pts": [
+    [
+     -148.4,
+     17.85
+    ],
+    [
+     -141.9,
+     17.85
+    ],
+    [
+     -141.9,
+     39.85
+    ],
+    [
+     -148.4,
+     39.85
+    ]
+   ]
+  },
+  {
+   "kind": "court",
+   "pts": [
+    [
+     -126.9,
+     16.35
+    ],
+    [
+     -120.4,
+     16.35
+    ],
+    [
+     -120.4,
+     38.35
+    ],
+    [
+     -126.9,
+     38.35
     ]
    ]
   }

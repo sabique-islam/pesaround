@@ -10,6 +10,8 @@ and src/world/props.js instances them. References are photos of the campus (2019
 - gate: the main gate on the service road, a white portal of two wall piers under a deep cantilevered slab, with a
   granite planter at its foot (Street View, Jan 2026). x runs across the road.
 - skylight: 1 m of a glazed roof light, 1 m wide (scaled), as on Electrical (D) Block's roof (satellite).
+- nets: a pair of cricket net lanes, 6.4 m wide and 22 m long, steel posts with netting on the sides, the middle
+  and the top, open at the bowler's end, for the two concrete practice strips on the turf (satellite).
 
 Frame of every part after export: +z is the part's front (out of the wall for a fin), y up, origin at the middle of
 its footprint at floor level. Blender is Z-up and the glTF export turns Blender -Y into +z, so "front" here is -Y.
@@ -104,6 +106,21 @@ def skylight(frame, glass):
     return join('skylight', parts)
 
 
+def nets(steel, net):
+    W, L, H = 6.4, 22.0, 3.2
+    parts = []
+    for i in range(6):
+        z = -L / 2 + i * L / 5
+        for x in (-W / 2, 0.0, W / 2):
+            parts.append(cyl(f'post{i}{x}', 0.04, 0.04, H, (x, z, H / 2), steel, seg=6))
+    for x in (-W / 2, 0.0, W / 2):
+        parts.append(box(f'rail{x}', (0.05, L, 0.05), (x, 0, H), steel))
+    nets_ = [box(f'side{x}', (0.02, L, H), (x, 0, H / 2), net) for x in (-W / 2, 0.0, W / 2)]
+    nets_.append(box('roof', (W, L, 0.02), (0, 0, H), net))
+    nets_.append(box('back', (W, 0.02, H), (0, L / 2, H / 2), net))
+    return join('nets', parts + nets_)
+
+
 def build():
     reset()
     beige = mat('beige', (0.86, 0.79, 0.66), 0.85)
@@ -119,6 +136,12 @@ def build():
     granite = mat('granite', (0.55, 0.55, 0.54), 0.6)
     gate(white, granite)
     skylight(frame, glass)
+    net = mat('net', (0.10, 0.11, 0.10), 0.9)
+    bsdf = net.node_tree.nodes.get('Principled BSDF')
+    if bsdf: bsdf.inputs['Alpha'].default_value = 0.35
+    if hasattr(net, 'surface_render_method'): net.surface_render_method = 'BLENDED'
+    else: net.blend_method = 'BLEND'
+    nets(steel, net)
     export('ringroad.glb')
 
 
