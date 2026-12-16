@@ -149,10 +149,10 @@ function instanced(scene, mats) {
   scene.traverse(o => {
     if (!o.isMesh || !mats.length) return;
     const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
-    const src = o.material, m = new THREE.MeshLambertMaterial({ color: src.color });
+    const src = o.material, m = new THREE.MeshLambertMaterial({ color: src.color, transparent: src.transparent, opacity: src.opacity, depthWrite: !src.transparent, side: src.transparent ? THREE.DoubleSide : THREE.FrontSide });
     const im = new THREE.InstancedMesh(geo, m, mats.length);
     mats.forEach((M, i) => im.setMatrixAt(i, M));
-    im.computeBoundingSphere(); im.castShadow = im.receiveShadow = true; g.add(im);
+    im.computeBoundingSphere(); im.castShadow = !src.transparent; im.receiveShadow = true; g.add(im);
   });
   return g;
 }
