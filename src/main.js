@@ -25,6 +25,7 @@ import { Spectator } from './spectator.js';
 import { createUI } from './ui.js';
 import { createSound } from './audio.js';
 import { createGamepad } from './gamepad.js';
+import { createTouch } from './touch.js';
 import { PAL } from './palette.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
 import { createLife } from './world/life.js';
@@ -41,7 +42,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('pesec:' + k, JSON.stringify(v)); } catch {} },
 };
 const SETTINGS_V = 2;
-const settings = Object.assign({ quality: 'auto', hour: 9.25, clock: 'real', sens: 1, invertY: false, minimap: true, npcs: true, sound: true, vol: 0.75 }, store.get('settings', {}));
+const settings = Object.assign({ quality: 'auto', hour: 9.25, clock: 'real', sens: 1, invertY: false, minimap: true, npcs: true, sound: true, vol: 0.75, touchSize: 1, touchOpacity: 0.9, touchLefty: false, touchSens: 1, touchSprintToggle: false, haptics: true }, store.get('settings', {}));
 // v1 saved a fixed clock by default; the clock now follows the player's local time unless they choose otherwise.
 if ((settings.v ?? 1) < SETTINGS_V) { settings.clock = 'real'; settings.v = SETTINGS_V; }
 if (params.has('q')) settings.quality = params.get('q');
@@ -70,6 +71,7 @@ const machine = readMachine();
 // Auto starts from the machine. A saved Low / Med / High still wins, and a weak machine never gets the big texture.
 if (settings.quality === 'auto') {
   if (machine.frail) { autoDpr = 1; autoTier = 'low'; }
+  else if (machine.tablet) { autoDpr = machine.weak ? 1.1 : 1.3; autoTier = 'medium'; } // adaptive res climbs if the GPU keeps up
   else if (machine.weak) { autoDpr = 1.2; autoTier = 'medium'; }
   else autoDpr = Math.min(1.5, Math.max(1.25, machine.dpr));
 }
@@ -102,6 +104,9 @@ function applyQuality() {
   const c = sky.sun.shadow.camera; c.left = -sq.range; c.right = sq.range; c.top = sq.range; c.bottom = -sq.range; c.near = 50; c.far = 900; c.updateProjectionMatrix();
 }
 addEventListener('resize', applyQuality);
+addEventListener('orientationchange', () => setTimeout(applyQuality, 60));
+// Safari toolbars shrink the visual viewport without a window resize; follow it so HUD/renderer stay put.
+window.visualViewport?.addEventListener('resize', applyQuality);
 
 // ---------- load ----------
 function fetchWorld() {
@@ -291,6 +296,8 @@ async function boot() {
     tourTeleport: i => tourTeleport(i),
   });
   ui.setGameplay?.(gameplay);
+  const touch = createTouch({ player, settings });
+  ui.setTouch?.(touch);
   player.onBail = why => { ui.say?.(why); gameplay.social?.addAttention(0.3, 'crash'); };
   player.onFly = on => { document.body.classList.toggle('flying', !!on); ui.syncCreative(); };
   ui.setHour = h => { hour = h; };
@@ -388,11 +395,18 @@ async function boot() {
     if (student) return `<kbd>F</kbd>Talk to ${student.p.name}`;
     return '';
   }
+  function gameplayInteractLabel() {
+    if (mode !== 'play' || player.vehicle || player.flying || gameplay.panelOpen) return '';
+    const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
+    const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
+    const student = gameplay.social.nearestStudent(); if (student) return `Talk · ${student.p.name.split(' ')[0]}`;
+    return '';
+  }
   const seatTaken = (x, z) => crowd?.occupied(x, z) ?? false;
 
   // Ride / get off with E (or the on-screen button).
   const prompt = document.getElementById('prompt'), speedo = document.getElementById('speedo');
-  let nearHit = null;
+  let nearHit = null, rideLabel = '';
   function interact() {
     if (mode !== 'play') return;
     if (player.vehicle) { if (player.creative || Math.abs(player.vehicle.v) < 3) { player.dismount(); } return; }
@@ -418,13 +432,13 @@ async function boot() {
         gearEl.dataset.k = key;
         gearEl.innerHTML = g ? `${g}<span class="bar"><u class="${rf > 0.92 ? 'red' : ''}" style="width:${(rf * 100).toFixed(0)}%"></u></span>` : '';
       }
-      rideBtn.textContent = 'Off'; rideBtn.classList.add('on');
+      rideBtn.textContent = 'Off'; rideBtn.classList.add('on'); rideLabel = 'Exit';
       return;
     }
     speedo.classList.remove('on');
-    if (player.seat && mode === 'play') { prompt.innerHTML = '<kbd>E</kbd>Stand up'; prompt.classList.add('on'); rideBtn.textContent = 'Stand'; rideBtn.classList.add('on'); nearHit = null; return; }
+    if (player.seat && mode === 'play') { prompt.innerHTML = '<kbd>E</kbd>Stand up'; prompt.classList.add('on'); rideBtn.textContent = 'Stand'; rideBtn.classList.add('on'); rideLabel = 'Stand'; nearHit = null; return; }
     const lift = mode === 'play' && !player.vehicle ? lifts.label(player.pos) : '';
-    if (lift) { prompt.innerHTML = `<kbd>E</kbd>${lift}`; prompt.classList.add('on'); rideBtn.textContent = 'Lift'; rideBtn.classList.add('on'); nearHit = null; return; }
+    if (lift) { prompt.innerHTML = `<kbd>E</kbd>${lift}`; prompt.classList.add('on'); rideBtn.textContent = 'Lift'; rideBtn.classList.add('on'); rideLabel = 'Lift'; nearHit = null; return; }
     nearHit = mode === 'play' ? garage.nearest(player.pos.x, player.pos.z) : null;
     const m = nearHit ? MODELS[nearHit.live ? nearHit.live.key : nearHit.parked.key] : null;
     const bench = !m && mode === 'play' && !player.flying && player.benchNear(seatTaken);
@@ -433,6 +447,7 @@ async function boot() {
     prompt.innerHTML = gp && ride ? `${gp} &nbsp;·&nbsp; ${ride}` : gp || ride;
     prompt.classList.toggle('on', !!(m || bench || gp));
     rideBtn.textContent = bench ? 'Sit' : 'Ride'; rideBtn.classList.toggle('on', !!(m || bench));
+    rideLabel = m ? (m.kind === 'car' ? 'Drive' : 'Ride') : bench ? 'Sit' : '';
   }
 
   // Title flyby: orbit each landmark in turn.
@@ -451,6 +466,7 @@ async function boot() {
   const api = window.pes = {
     ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight, gameplay,
     cheat: code => gameplay.phone.cheatByCode(code),
+    touch,
     tp(x, z, yaw) { if (player.vehicle) player.dismount(); player.place(x, z, yaw ?? player.yaw); },
     cam(yaw, pitch, dist) { player.yaw = yaw; player.lastLook = player.time + 1e6; if (pitch != null) player.pitch = pitch; if (dist != null) { player.dist = dist; player.distNow = dist; } },
     time(h) { hour = h; settings.clock = 'fixed'; },
@@ -608,7 +624,16 @@ async function boot() {
     }
     life?.update(dt, camera, st.night);
     post.render(st.night, Math.min(1, golden), ENV.uTime.value);
-    if (!forced) { ui.frame(dt, hour, mode); hudVehicle(); }
+    if (!forced) {
+      ui.frame(dt, hour, mode); hudVehicle();
+      touch.frame({
+        mode, vehicle: !!player.vehicle, bike: !!player.vehicle && player.vehicle.m.kind !== 'car',
+        creative: player.creative, flying: player.flying,
+        panelOpen: gameplay.panelOpen || !document.getElementById('panel').hidden || !document.getElementById('bigmap').hidden,
+        interactLabel: gameplayInteractLabel(), rideLabel,
+        impact: player.vehicle?.impact ?? player.hit ?? 0,
+      });
+    }
   }
   function loop(now) {
     const rawDt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -618,7 +643,7 @@ async function boot() {
     frameMs = frameMs * 0.95 + (performance.now() - t0) * 0.05;
     if (settings.quality === 'auto' && mode !== 'title') {
       const real = rawDt * 1000;
-      if (real > 24 && autoDpr > 0.8) { autoDpr = Math.max(0.8, autoDpr - 0.1); applyQuality(); }
+      if (real > (machine.tablet ? 21 : 24) && autoDpr > 0.8) { autoDpr = Math.max(0.8, autoDpr - 0.1); applyQuality(); }
       else if (real < 13 && autoDpr < Math.min(1.5, devicePixelRatio)) { autoDpr = Math.min(1.5, autoDpr + 0.05); applyQuality(); }
     }
     requestAnimationFrame(loop);

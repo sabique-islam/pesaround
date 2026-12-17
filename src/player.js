@@ -33,6 +33,7 @@ export class Player {
     this.yaw = 0; this.pitch = 0.24; this.dist = 6.5; this.distNow = 6.5;
     this.keys = new Set(); this.stick = { x: 0, y: 0 }; this.enabled = false; this.sens = 1; this.invertY = false;
     this.pad = { x: 0, y: 0 }; this.trig = { gas: 0, brake: 0 }; // gamepad left stick and triggers (gamepad.js)
+    this.touch = { x: 0, y: 0, gas: 0, brake: 0, aim: false, sprint: false }; this.touchSens = 1; // tablet controls (touch.js)
     this.view = 'third'; this.waveT = 0; this.seat = null; this.benches = [];
     this.camTarget = new THREE.Vector3(); this.camPos = new THREE.Vector3();
     this._tgt = new THREE.Vector3(); this._dir = new THREE.Vector3(); this._side = new THREE.Vector3(); this._look = new THREE.Vector3();
@@ -84,19 +85,33 @@ export class Player {
     addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'Space' && this.enabled && this.vel.y > 0 && !this.vehicle && !this.flying && !this.swimming && !this.vaulting) this.vel.y *= 0.5; });
     addEventListener('blur', () => { this.keys.clear(); this.rmb = false; });
     const look = (dx, dy, touch) => {
-      const k = (touch ? 0.006 : 0.0045) * this.sens * (this.aiming ? 0.62 : 1);
+      const k = (touch ? 0.006 * this.touchSens : 0.0045) * this.sens * (this.aiming ? 0.62 : 1);
       this.yaw -= dx * k; this.pitch = THREE.MathUtils.clamp(this.pitch + dy * k * (this.invertY ? -1 : 1), this.#pitchMin(), 1.25);
       this.lastLook = this.time;
     };
     let drag = null;
+    const touches = new Map(); let pinchD = 0;
     dom.addEventListener('contextmenu', e => e.preventDefault()); // right mouse is aim, never a menu
     dom.addEventListener('pointerdown', e => {
       if (e.button === 2) { if (this.enabled && e.target === dom) this.rmb = true; return; }
-      if (!this.enabled || e.target !== dom || document.pointerLockElement) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId);
+      if (!this.enabled || e.target !== dom || document.pointerLockElement) return;
+      if (e.pointerType === 'touch') {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) { const [a, b] = [...touches.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); drag = null; return; }
+      }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId);
     });
     addEventListener('pointerup', e => { if (e.button === 2) this.rmb = false; });
     addEventListener('pointercancel', () => { this.rmb = false; });
     dom.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) { // pinch to zoom, GTA-mobile style
+          const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (pinchD > 0 && d > 0) this.dist = THREE.MathUtils.clamp(this.dist * (pinchD / d), 2.2, 22);
+          pinchD = d; this.lastLook = this.time; return;
+        }
+      }
       if (!drag || e.pointerId !== drag.id || document.pointerLockElement) return;
       look(e.clientX - drag.x, e.clientY - drag.y, drag.touch); drag.x = e.clientX; drag.y = e.clientY;
     });
@@ -105,7 +120,7 @@ export class Player {
       if (!this.enabled || document.pointerLockElement !== dom || (!e.movementX && !e.movementY)) return;
       look(e.movementX, e.movementY, false);
     });
-    const end = e => { if (drag && e.pointerId === drag.id) drag = null; };
+    const end = e => { touches.delete(e.pointerId); if (touches.size < 2) pinchD = 0; if (drag && e.pointerId === drag.id) drag = null; };
     dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);
     dom.addEventListener('wheel', e => { if (!this.enabled) return; this.dist = THREE.MathUtils.clamp(this.dist * (1 + Math.sign(e.deltaY) * 0.12), 2.2, 22); }, { passive: true });
   }
@@ -272,7 +287,7 @@ export class Player {
     if (this.enabled) {
       if (k.has('KeyW') || k.has('ArrowUp')) iz -= 1; if (k.has('KeyS') || k.has('ArrowDown')) iz += 1;
       if (k.has('KeyA') || k.has('ArrowLeft')) ix -= 1; if (k.has('KeyD') || k.has('ArrowRight')) ix += 1;
-      ix += this.stick.x + this.pad.x; iz += this.stick.y + this.pad.y;
+      ix += this.stick.x + this.pad.x + this.touch.x; iz += this.stick.y + this.pad.y + this.touch.y;
     }
     return [ix, iz];
   }
@@ -336,7 +351,7 @@ export class Player {
   update(dt) {
     this.time += dt;
     this.hit = 0; this.land = 0;
-    if (!this.enabled) { this.keys.clear(); this.rmb = false; } // never carry stale keys across menus/spectate
+    if (!this.enabled) { this.keys.clear(); this.rmb = false; this.touch.gas = this.touch.brake = 0; this.touch.aim = this.touch.sprint = false; } // never carry stale keys across menus/spectate
     this.#coast(dt);
     if (this.rag?.active && this.rag.owner === 'player') {
       this.stopAct(); this.aiming = false; this.sprinting = false;
@@ -379,7 +394,7 @@ export class Player {
     if (Math.abs(this.sneak - (sneakWant ? 1 : 0)) < 0.01) this.sneak = sneakWant ? 1 : 0;
     this.crouching = this.sneak > 0.5;
     const aimWant = this.enabled && this.stun === 0 && !this.swimming && !this.vaulting &&
-      (this.rmb || k.has('KeyR') || this.trig.brake > 0.35);
+      (this.rmb || k.has('KeyR') || this.trig.brake > 0.35 || this.touch.aim);
     this.aiming = aimWant;
     this.aimAmt += ((aimWant ? 1 : 0) - this.aimAmt) * Math.min(1, dt * 11);
     if (this.aimAmt < 0.01 && !aimWant) this.aimAmt = 0;
@@ -387,7 +402,7 @@ export class Player {
     if (this._vault) return this.#updateVault(dt, ix, iz);
 
     // Sprint + stamina: ~9 s of full sprint, regen walking/idle, exhaustion locks sprint until > 25.
-    const wantRun = this.enabled && (k.has('ShiftLeft') || k.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.92);
+    const wantRun = this.enabled && (k.has('ShiftLeft') || k.has('ShiftRight') || this.touch.sprint || Math.hypot(this.stick.x + this.touch.x, this.stick.y + this.touch.y) > 0.92);
     const canSprint = wantRun && il > 0.1 && this.grounded && this.sneak < 0.4 && !this.aiming &&
       !this.swimming && depth < 0.7 && !this.exhausted && this.stamina > 0;
     this.sprinting = canSprint && !this.creative;
@@ -708,7 +723,7 @@ export class Player {
     const k = this.keys;
     let [ix, iz] = this.enabled ? this.#input() : [0, 0];
     const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
-    const fast = this.enabled && (k.has('ShiftLeft') || k.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.92);
+    const fast = this.enabled && (k.has('ShiftLeft') || k.has('ShiftRight') || this.touch.sprint || Math.hypot(this.stick.x + this.touch.x, this.stick.y + this.touch.y) > 0.92);
     const speed = fast ? 42 : 12;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     let up = 0;
@@ -745,7 +760,7 @@ export class Player {
     v.noclip = !!this.creative;
     if (this.creative) { v.crash = false; v.slideT = 0; }
     const [ix, iz] = this.#input();
-    const boost = k.has('ShiftLeft') || k.has('ShiftRight');
+    const boost = k.has('ShiftLeft') || k.has('ShiftRight') || this.touch.sprint;
     if (v.fly || (this.creative && this.flying)) {
       v.fly = true;
       let up = 0;
@@ -826,18 +841,18 @@ export class Player {
    */
   #controls(v, dt, boost) {
     const on = this.enabled, k = c => on && this.keys.has(c), two = v.two;
-    let thr = (k('KeyW') ? 1 : 0) + (on ? this.trig.gas : 0), brk = (k('KeyS') ? 1 : 0) + (on ? this.trig.brake : 0);
+    let thr = (k('KeyW') ? 1 : 0) + (on ? this.trig.gas + this.touch.gas : 0), brk = (k('KeyS') ? 1 : 0) + (on ? this.trig.brake + this.touch.brake : 0);
     let lean = 0;
     if (two) {
-      lean = (k('ArrowUp') || k('Numpad8') ? 1 : 0) - (k('ArrowDown') || k('Numpad2') ? 1 : 0) - (on ? this.pad.y : 0);
+      lean = (k('ArrowUp') || k('Numpad8') ? 1 : 0) - (k('ArrowDown') || k('Numpad2') ? 1 : 0) - (on ? this.pad.y + this.touch.y : 0);
     } else {
       if (k('ArrowUp')) thr += 1; if (k('ArrowDown')) brk += 1;
-      if (on) { thr += Math.max(0, -this.pad.y); brk += Math.max(0, this.pad.y); }
+      if (on) { thr += Math.max(0, -this.pad.y) + Math.max(0, -this.touch.y); brk += Math.max(0, this.pad.y) + Math.max(0, this.touch.y); }
     }
     const keyS = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
     const ks = this._ks ?? 0, rate = keyS === 0 || Math.sign(keyS) !== Math.sign(ks) ? 7 : 5;
     this._ks = ks + THREE.MathUtils.clamp(keyS - ks, -rate * dt, rate * dt);
-    const steer = THREE.MathUtils.clamp(this._ks + (on ? this.pad.x + this.stick.x : 0), -1, 1);
+    const steer = THREE.MathUtils.clamp(this._ks + (on ? this.pad.x + this.stick.x + this.touch.x : 0), -1, 1);
     const c01 = x => THREE.MathUtils.clamp(x, 0, 1);
     return { thr: c01(thr), brk: c01(brk), rear: k('Space') ? 1 : 0, steer, lean: THREE.MathUtils.clamp(lean, -1, 1), boost };
   }

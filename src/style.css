@@ -198,3 +198,104 @@ html.handheld #gate { display: flex; }
 .gp-panel .gp-tabs button { justify-content: center; padding: 6px 4px; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
 .gp-panel .gp-tabs button.on { background: var(--text); color: var(--ink); font-weight: 700; opacity: 1; }
 @media (max-width: 600px) { .gp-top { top: 160px; width: 108px; right: 12px; } .gp-objective { max-width: 240px; } }
+
+/* ---------- tablet touch controls (touch.js) ---------- */
+.tc { display: none; position: absolute; inset: 0; pointer-events: none; --tc-scale: 1; --tc-opacity: 0.9; }
+body.touch-active .tc.on { display: block; }
+body.touch-active .stick, body.touch-active .jump-btn, body.touch-active .ride-btn { display: none !important; }
+body.touch-active .hint { display: none; }
+.tc-btn { position: relative; width: calc(64px * var(--tc-scale)); height: calc(64px * var(--tc-scale)); border: 0; border-radius: 50%;
+  background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 6px 22px rgba(0,0,0,0.35); pointer-events: auto;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.02em; opacity: var(--tc-opacity); touch-action: none;
+  -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+.tc-btn span { pointer-events: none; display: block; padding: 0 4px; line-height: 1.15; }
+.tc-btn.down, .tc-btn.on { background: var(--text); color: var(--ink); opacity: 1; }
+.tc-btn.dim { opacity: calc(var(--tc-opacity) * 0.45); }
+.tc-primary { width: calc(78px * var(--tc-scale)); height: calc(78px * var(--tc-scale)); font-size: 12px; }
+.tc-cluster { position: absolute; display: flex; pointer-events: none; }
+.tc-actions { right: calc(16px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom));
+  flex-wrap: wrap-reverse; flex-direction: row-reverse; justify-content: flex-start; align-content: flex-start;
+  gap: 10px; width: calc(240px * var(--tc-scale)); }
+.tc-vehicle { right: calc(16px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom));
+  flex-wrap: wrap-reverse; flex-direction: row-reverse; gap: 10px; width: calc(250px * var(--tc-scale)); align-items: flex-end; }
+.tc-pedal { width: calc(76px * var(--tc-scale)); height: calc(104px * var(--tc-scale)); border-radius: 18px; font-size: 13px; }
+.tc-steer { position: fixed; bottom: calc(26px + env(safe-area-inset-bottom)); width: calc(78px * var(--tc-scale)); height: calc(78px * var(--tc-scale)); font-size: 22px; }
+.tc-btn[data-tc="steer-left"] { left: calc(22px + env(safe-area-inset-left)); }
+.tc-btn[data-tc="steer-right"] { left: calc(112px * var(--tc-scale) + env(safe-area-inset-left)); }
+.tc-small { width: calc(56px * var(--tc-scale)); height: calc(56px * var(--tc-scale)); font-size: 10px; }
+.tc-top { left: calc(66px + env(safe-area-inset-left)); top: calc(14px + env(safe-area-inset-top)); gap: 8px; }
+.tc-topbtn { width: 48px; height: 48px; border-radius: var(--r); font-size: 11px; }
+.tc-stick-zone { position: absolute; left: 0; bottom: 0; width: 44%; height: 62%; pointer-events: auto; touch-action: none; }
+.tc-stick { position: absolute; left: calc(30px + env(safe-area-inset-left)); bottom: calc(36px + env(safe-area-inset-bottom));
+  width: calc(124px * var(--tc-scale)); height: calc(124px * var(--tc-scale)); border-radius: 50%;
+  background: rgba(0,0,0,0.32); box-shadow: 0 0 0 1px var(--line); opacity: calc(var(--tc-opacity) * 0.85); }
+.tc-stick.live { bottom: auto; background: rgba(0,0,0,0.45); }
+.tc-stick i { position: absolute; left: 50%; top: 50%; width: calc(54px * var(--tc-scale)); height: calc(54px * var(--tc-scale));
+  margin: calc(-27px * var(--tc-scale)) 0 0 calc(-27px * var(--tc-scale)); border-radius: 50%; background: rgba(255,255,255,0.85); }
+.tc-portrait-hint { display: none; position: absolute; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%);
+  margin: 0; padding: 6px 12px; font-size: 11px; background: var(--panel); border-radius: 999px; box-shadow: 0 0 0 1px var(--line); opacity: 0.75; }
+@media (orientation: portrait) { body.touch-active .tc.on .tc-portrait-hint { display: block; } }
+/* Left-handed: stick and steering swap sides with the action cluster. */
+body.tc-lefty .tc-stick-zone { left: auto; right: 0; }
+body.tc-lefty .tc-stick { left: auto; right: calc(30px + env(safe-area-inset-right)); }
+body.tc-lefty .tc-stick.live { right: auto; }
+body.tc-lefty .tc-actions, body.tc-lefty .tc-vehicle { right: auto; left: calc(16px + env(safe-area-inset-left)); flex-direction: row; }
+body.tc-lefty .tc-btn[data-tc="steer-left"] { left: auto; right: calc(112px * var(--tc-scale) + env(safe-area-inset-right)); }
+body.tc-lefty .tc-btn[data-tc="steer-right"] { left: auto; right: calc(22px + env(safe-area-inset-right)); }
+body.touch-active.creative:not(.spectating) .fly { bottom: calc(300px * var(--tc-scale, 1)); }
+
+/* ---------- tablet / coarse-pointer layout ---------- */
+html, body { height: 100dvh; overscroll-behavior: none; -webkit-touch-callout: none; }
+#bigmap-close { position: absolute; right: calc(16px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top));
+  width: 52px; height: 52px; border: 0; border-radius: var(--r); background: var(--panel); font-size: 26px;
+  box-shadow: 0 0 0 1px var(--line); }
+.bigmap canvas { max-height: 78dvh; }
+@media (pointer: coarse) {
+  .menu button { padding: 13px 10px 13px 0; font-size: 17px; min-height: 48px; }
+  .menu button.primary { font-size: 19px; }
+  .pause-btn { width: 48px; height: 48px; left: calc(14px + env(safe-area-inset-left)); top: calc(14px + env(safe-area-inset-top)); }
+  .map-wrap { width: 118px; height: 118px; right: calc(14px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); }
+  .clock { right: calc(14px + env(safe-area-inset-right)); top: calc(138px + env(safe-area-inset-top)); width: 118px; }
+  .gp-top { right: calc(14px + env(safe-area-inset-right)); top: calc(162px + env(safe-area-inset-top)); width: 118px; }
+  .gp-objective { left: calc(14px + env(safe-area-inset-left)); top: calc(124px + env(safe-area-inset-top)); max-width: min(320px, 42vw); }
+  .prompt { bottom: calc(196px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
+  .gp-dialogue { left: 50%; transform: translateX(-50%); bottom: calc(238px + env(safe-area-inset-bottom));
+    width: min(520px, calc(100vw - 40px)); min-width: 0; }
+  .gp-panel { right: calc(14px + env(safe-area-inset-right)); bottom: calc(210px + env(safe-area-inset-bottom));
+    width: min(380px, 48vw); max-height: calc(100dvh - 250px); }
+  .gp-panel button { min-height: 46px; padding: 10px 9px; }
+  .gp-panel .gp-tabs button { min-height: 44px; }
+  body.driving .speedo { right: calc(20px + env(safe-area-inset-right)); bottom: calc(396px + env(safe-area-inset-bottom)); }
+  .panel { padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  .panel-card { width: min(560px, 100%); max-height: 100%; -webkit-overflow-scrolling: touch; }
+  .panel.side .panel-card { width: min(440px, 62vw); }
+  .row { min-height: 48px; padding: 8px 0; }
+  .row input[type=range] { width: 170px; height: 36px; }
+  .seg button { min-height: 44px; padding: 8px 13px; }
+  .swatches button { width: 38px; height: 38px; }
+  .x { width: 46px; height: 46px; }
+  .panel-card .wide { min-height: 50px; }
+  .spots button { min-height: 44px; padding: 8px 12px; }
+  .title { padding-bottom: clamp(32px, 7vh, 72px); }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .map-wrap { width: 104px; height: 104px; }
+  .clock { top: calc(124px + env(safe-area-inset-top)); width: 104px; }
+  .gp-top { top: calc(148px + env(safe-area-inset-top)); width: 104px; }
+  .gp-objective { top: calc(170px + env(safe-area-inset-top)); max-width: 58vw; }
+  .gp-panel { left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right));
+    width: auto; bottom: calc(252px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 430px); }
+  .gp-dialogue { bottom: calc(300px + env(safe-area-inset-bottom)); }
+  .prompt { bottom: calc(252px + env(safe-area-inset-bottom)); }
+  .tc-stick-zone { width: 52%; height: 50%; }
+  .tc-actions, .tc-vehicle { width: calc(220px * var(--tc-scale)); }
+  body.driving .speedo { bottom: calc(340px + env(safe-area-inset-bottom)); }
+  .title-place { display: none; }
+  .banner b { font-size: clamp(20px, 6vw, 32px); }
+  .gp-banner { white-space: normal; width: calc(100vw - 40px); }
+}
+
+.gp-close { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: 0; border-radius: var(--r);
+  background: transparent; font-size: 24px; line-height: 1; z-index: 2; }
+.gp-panel { padding-right: 52px; }
+body.touch-active .prompt kbd { display: none; }

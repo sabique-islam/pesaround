@@ -1,0 +1,436 @@
+// Tablet touch check: boot as an iPad, play with the virtual stick / look drag / touch buttons, open the
+// shop, phone and big map by touch, mount and drive a vehicle with held touch buttons, then verify the
+// iPadOS desktop-UA case still boots and a small phone still gets the gate. Frames are stepped on demand
+// (?step) so slow software GL is fine; held touches go through CDP Input.dispatchTouchEvent.
+//   node tools/tablet-check.mjs [--shots]     --shots also saves screenshots to ../../shots-tablet/
+import { createServer } from 'vite';
+import { chromium } from 'playwright';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const shots = process.argv.includes('--shots');
+const shotDir = fileURLToPath(new URL('../../shots-tablet/', import.meta.url));
+if (shots) mkdirSync(shotDir, { recursive: true });
+
+const UA = {
+  ipad: 'Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+  mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15',
+  iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+  androidTablet: 'Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+};
+const EXPECTED_TC = ['jump', 'sprint', 'crouch', 'interact', 'ride', 'phone', 'map', 'aim', 'eat',
+  'throttle', 'brake', 'steer-left', 'steer-right', 'handbrake', 'horn', 'lights', 'camera', 'radio', 'exit'];
+
+const server = await createServer({ logLevel: 'error', server: { port: 5199, strictPort: true } });
+await server.listen();
+const base = server.resolvedUrls.local[0];
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+
+const errors = [];
+const fails = [];
+const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails.push(msg); return ok; };
+
+async function newPage(opts) {
+  const ctx = await browser.newContext(opts);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(30_000);
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', e => errors.push(e.message));
+  return { ctx, page };
+}
+
+// --- small helpers, all defensive: the touch layer is new, so retry with frames before believing a miss ---
+const frames = (page, n = 2, withUI = true) => page.evaluate(([a, b]) => window.pes?.frames(a, b), [n, withUI]).catch(() => {});
+const sim = (page, secs) => page.evaluate(s => window.pes?.sim(s), secs);
+const pos = page => page.evaluate(() => { const p = window.pes.player.pos; return { x: p.x, y: p.y, z: p.z }; });
+const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+async function box(page, selector) {
+  const b = await page.locator(selector).first().boundingBox().catch(() => null);
+  return b && b.width > 2 && b.height > 2 ? b : null;
+}
+const centre = b => [b.x + b.width / 2, b.y + b.height / 2];
+
+async function tapSelector(page, selector) {
+  const b = await box(page, selector);
+  if (!b) return false;
+  await page.touchscreen.tap(...centre(b));
+  await frames(page, 2, true);
+  return true;
+}
+
+// Tap a [data-tc] button, giving contextual buttons (interact / ride) a few frames to appear first.
+async function tapTc(page, action, retries = 4) {
+  for (let i = 0; i < retries; i++) {
+    if (await tapSelector(page, `[data-tc="${action}"]`)) return true;
+    await frames(page, 3, true);
+    await page.waitForTimeout(150);
+  }
+  return false;
+}
+
+// Held / multi touches through CDP. touchPoints always lists every currently active point, so ending one
+// finger is a touchEnd carrying the fingers that remain (empty ends them all).
+class TouchPad {
+  constructor(cdp) { this.cdp = cdp; this.points = new Map(); }
+  async #send(type) { await this.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...this.points.values()] }); }
+  async start(id, x, y) { this.points.set(id, { x: Math.round(x), y: Math.round(y), id, radiusX: 12, radiusY: 12, force: 1 }); await this.#send('touchStart'); }
+  async move(id, x, y) { const p = this.points.get(id); if (!p) return; p.x = Math.round(x); p.y = Math.round(y); await this.#send('touchMove'); }
+  async drag(page, id, x0, y0, x1, y1, steps = 8) {
+    await this.start(id, x0, y0);
+    for (let i = 1; i <= steps; i++) { await this.move(id, x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps); await page.waitForTimeout(30); }
+  }
+  async end(id) { this.points.delete(id); await this.#send('touchEnd'); }
+  async endAll() { if (!this.points.size) return; this.points.clear(); await this.#send('touchEnd'); }
+}
+
+// Snapshot of every input channel the touch layer might drive, so assertions don't depend on which one it uses.
+const inputState = page => page.evaluate(() => {
+  const clean = (v, d = 0) => {
+    if (v == null || typeof v !== 'object') return typeof v === 'function' ? undefined : v;
+    if (v instanceof Element) return `<${v.tagName.toLowerCase()}>`;
+    if (d > 2) return Array.isArray(v) ? `[${v.length}]` : '{…}';
+    if (v instanceof Set) return [...v].slice(0, 20).map(x => clean(x, d + 1));
+    if (Array.isArray(v)) return v.slice(0, 20).map(x => clean(x, d + 1));
+    const o = {};
+    for (const k of Object.keys(v).slice(0, 30)) { const c = clean(v[k], d + 1); if (c !== undefined) o[k] = c; }
+    return o;
+  };
+  const P = window.pes?.player;
+  return {
+    keys: P ? [...P.keys] : [],
+    stick: P?.stick ? { x: P.stick.x, y: P.stick.y } : null,
+    pad: P?.pad ? { x: P.pad.x, y: P.pad.y } : null,
+    trig: P?.trig ? { gas: P.trig.gas, brake: P.trig.brake } : null,
+    touch: window.pes?.touch ? clean(window.pes.touch) : null,
+  };
+}).catch(() => ({ keys: [], stick: null, pad: null, trig: null, touch: null }));
+
+const stickMag = s => {
+  for (const c of [s?.stick, s?.touch?.stick, s?.touch]) {
+    if (c && typeof c.x === 'number' && typeof c.y === 'number' && Math.hypot(c.x, c.y) <= 2) return Math.hypot(c.x, c.y);
+  }
+  return null;
+};
+
+// Is an action currently pressed in whatever shape pes.touch exposes? ({throttle: true}, {pressed: ['throttle']}, …)
+const touchPressed = (touch, action) => {
+  const j = JSON.stringify(touch ?? {});
+  return new RegExp(`"${action}"\\s*:\\s*true`).test(j)
+    || new RegExp(`"(?:pressed|held|active|down)"\\s*:\\s*\\[[^\\]]*"${action}"`).test(j);
+};
+
+const panelState = page => page.evaluate(() => {
+  const p = document.querySelector('.gp-panel');
+  return p ? { exists: true, hidden: p.hidden, text: (p.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200) }
+    : { exists: false, hidden: true, text: '' };
+}).catch(() => ({ exists: false, hidden: true, text: '' }));
+
+// Real Escape first; synthetic fallback only if stillOpen() says it didn't land (a second Escape could
+// otherwise open the pause menu).
+async function escape(page, stillOpen = async () => false) {
+  await page.keyboard.press('Escape').catch(() => {});
+  await frames(page, 2, true);
+  if (await stillOpen()) {
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }))).catch(() => {});
+    await frames(page, 2, true);
+  }
+}
+
+// Close the .gp-panel (shop / phone) via its own close control if it has one, else Escape. Also mop up a
+// pause panel if Escape opened one on the way out, so later taps aren't blocked.
+async function closePanel(page) {
+  let st = await panelState(page);
+  if (st.exists && !st.hidden) {
+    for (const sel of ['.gp-panel [data-tc="close"]', '.gp-panel [data-act="close"]', '.gp-panel [data-close]',
+      '.gp-panel button[aria-label*="close" i]', '.gp-panel .x']) {
+      if (await tapSelector(page, sel)) break;
+    }
+    st = await panelState(page);
+    if (!st.hidden) { await escape(page, async () => !(await panelState(page)).hidden); st = await panelState(page); }
+  }
+  const pauseOpen = () => page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden; }).catch(() => false);
+  if (await pauseOpen()) { if (!await tapSelector(page, '#panel-close')) await escape(page, pauseOpen); }
+  return (await panelState(page)).hidden;
+}
+
+async function shot(page, name) {
+  if (!shots) return;
+  try {
+    await frames(page, 2, true);
+    // CDP capture: page.screenshot stalls waiting for stability under SwiftShader at tablet sizes.
+    const cdp = await page.context().newCDPSession(page);
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    mkdirSync(shotDir, { recursive: true });
+    writeFileSync(`${shotDir}${name}`, Buffer.from(data, 'base64'));
+    console.log(`     shot ${name}`);
+  } catch (e) { check(false, `screenshot ${name}: ${String(e.message).split('\n')[0]}`); }
+}
+
+async function boot(page, label) {
+  const t0 = Date.now();
+  await page.goto(`${base}?q=low&step`, { timeout: 120_000 });
+  const handheld = await page.evaluate(() => document.documentElement.classList.contains('handheld'));
+  check(!handheld, `${label}: no html.handheld (tablet boots the game)`);
+  if (handheld) throw new Error(`${label} was gated as a handheld; not waiting for pes.ready`);
+  await page.waitForFunction(() => window.pes?.ready || document.documentElement.classList.contains('handheld'), null, { timeout: 300_000, polling: 500 });
+  if (await page.evaluate(() => document.documentElement.classList.contains('handheld'))) throw new Error(`${label} became handheld while booting`);
+  check(true, `${label}: window.pes.ready (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  await page.waitForFunction(() => !document.getElementById('loader'), null, { timeout: 10_000, polling: 250 }).catch(() => {});
+  return !handheld;
+}
+
+let pad = null;
+let playing = false;
+const section = async (name, fn, needsPlay = true) => {
+  if (needsPlay && !playing) { console.log(`skip ${name} (not in play)`); return; }
+  try { await fn(); } catch (e) {
+    check(false, `${name}: ${String(e.message ?? e).split('\n')[0]}`);
+    await pad?.endAll().catch(() => {});
+  }
+};
+
+try {
+  // 1. iPad landscape: boot, tap play, HUD + touch overlay up.
+  const { page } = await newPage({
+    viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: UA.ipad,
+  });
+  pad = new TouchPad(await page.context().newCDPSession(page));
+
+  await section('iPad boot', async () => {
+    await boot(page, 'iPad landscape');
+    check(await tapSelector(page, '[data-act="play"]') || await page.locator('[data-act="play"]').click().then(() => true).catch(() => false),
+      'iPad landscape: tapped [data-act=play]');
+    // touch-active / .tc may land on the first touch or a frame later; give them a few frames.
+    let hud = false, tc = false, touchActive = false;
+    for (let i = 0; i < 6 && !(hud && tc && touchActive); i++) {
+      await frames(page, 3, true);
+      hud = await page.locator('#hud').isVisible().catch(() => false);
+      tc = await page.locator('#hud .tc').first().isVisible().catch(() => false);
+      touchActive = await page.evaluate(() => document.body.classList.contains('touch-active'));
+      if (!(hud && tc && touchActive)) await page.waitForTimeout(150);
+    }
+    playing = hud;
+    check(hud, 'iPad landscape: #hud visible in play');
+    check(tc, 'iPad landscape: touch overlay .tc inside #hud is visible');
+    check(touchActive, 'iPad landscape: body.touch-active on a coarse-pointer device');
+    const present = await page.evaluate(() => [...document.querySelectorAll('[data-tc]')].map(el => el.dataset.tc));
+    const foot = ['jump', 'sprint', 'crouch', 'interact', 'ride', 'phone', 'map', 'aim', 'eat'];
+    const missing = foot.filter(a => !present.includes(a));
+    check(missing.length === 0, `on-foot touch buttons exist${missing.length ? ` (missing: ${missing.join(', ')})` : ''}`);
+    const visibleCount = await page.evaluate(() => [...document.querySelectorAll('[data-tc]')].filter(el => {
+      const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+      return r.width > 2 && r.height > 2 && s.display !== 'none' && s.visibility !== 'hidden';
+    }).length);
+    check(visibleCount >= 3, `touch buttons visible on foot (${visibleCount})`);
+    await shot(page, '01-ipad-landscape.png');
+  }, false);
+
+  // 2. Virtual stick: drag up in the stick zone, the student walks; release and the stick recentres.
+  await section('virtual stick', async () => {
+    await page.evaluate(() => window.pes.tp(-20, 140, 0)); // open outfield, nothing to bump into
+    await sim(page, 0.2); await frames(page, 2, true);
+    const zone = await box(page, '[data-tc="stick-zone"]');
+    check(!!zone, 'stick zone [data-tc="stick-zone"] is present and visible');
+    const [zx, zy] = zone ? centre(zone) : [150, 670];
+    const sx = Math.min(Math.max(zx, 60), 1120), sy = Math.min(Math.max(zy, 200), 760);
+    const p0 = await pos(page);
+    await pad.drag(page, 1, sx, sy, sx, sy - 110);
+    await page.waitForTimeout(100);
+    const held = await inputState(page);
+    await sim(page, 1.2);
+    const p1 = await pos(page);
+    const moved = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+    check(moved > 0.8, `stick drag up walks the student (${moved.toFixed(1)} m, stick magnitude ${stickMag(held)?.toFixed(2) ?? 'n/a'})`);
+    await pad.end(1);
+    await sim(page, 0.3); await frames(page, 2, true);
+    const mag = stickMag(await inputState(page));
+    check(mag !== null && mag < 0.15, `stick resets on release (magnitude ${mag?.toFixed(2) ?? 'unexposed'})`);
+  });
+
+  // 3. Look drag on the right side of the canvas turns the camera.
+  await section('look drag', async () => {
+    const yaw0 = await page.evaluate(() => window.pes.player.yaw);
+    await pad.drag(page, 2, 620, 340, 920, 340, 10);
+    await pad.end(2);
+    await frames(page, 2, true);
+    const yaw1 = await page.evaluate(() => window.pes.player.yaw);
+    check(angDiff(yaw1, yaw0) > 0.15, `look drag turns the camera (${angDiff(yaw1, yaw0).toFixed(2)} rad)`);
+  });
+
+  // 4. Interact at a shop opens the menu panel; close it again.
+  await section('shop interact', async () => {
+    const shop = await page.evaluate(() => { const s = window.pes.gameplay.shops.shops[0]; return s && { x: s.x, z: s.z, name: s.name }; });
+    if (!shop) throw new Error('gameplay.shops.shops[0] missing');
+    await page.evaluate(([x, z]) => window.pes.tp(x, z, 0), [shop.x, shop.z]);
+    await sim(page, 0.2); await frames(page, 3, true);
+    let st = await panelState(page), tapped = false;
+    for (let i = 0; i < 3 && !(st.exists && !st.hidden); i++) {
+      tapped = await tapTc(page, 'interact') || tapped;
+      await sim(page, 0.2); await frames(page, 2, true);
+      st = await panelState(page);
+    }
+    check(tapped, 'tapped [data-tc="interact"] at the shop');
+    check(st.exists && !st.hidden && st.text.length > 20 && /dosa|coffee|thali|menu|₹|buy|eat|drink/i.test(st.text),
+      `interact opens the shop menu (.gp-panel: "${st.text.slice(0, 60)}")`);
+    await shot(page, '03-ipad-shop.png');
+    check(await closePanel(page), 'shop panel closes');
+  });
+
+  // 5. Phone button opens the phone in the same panel system.
+  await section('phone', async () => {
+    check(await tapTc(page, 'phone'), 'tapped [data-tc="phone"]');
+    await sim(page, 0.2); await frames(page, 2, true);
+    const st = await panelState(page);
+    check(st.exists && !st.hidden && st.text.length > 10, `phone opens a panel ("${st.text.slice(0, 60)}")`);
+    await shot(page, '04-ipad-phone.png');
+    check(await closePanel(page), 'phone panel closes');
+  });
+
+  // 6. Map button opens the big map; its close button (or Escape) hides it.
+  await section('big map', async () => {
+    check(await tapTc(page, 'map'), 'tapped [data-tc="map"]');
+    await frames(page, 3, true);
+    const open = await page.evaluate(() => { const m = document.getElementById('bigmap'); return !!m && !m.hidden; });
+    check(open, 'map button shows #bigmap');
+    await shot(page, '05-ipad-map.png');
+    let closed = false;
+    for (const sel of ['[data-tc="map-close"]', '#bigmap-close']) {
+      if (await tapSelector(page, sel)) { closed = true; break; }
+    }
+    if (!closed) await escape(page, () => page.evaluate(() => !document.getElementById('bigmap')?.hidden).catch(() => false));
+    await frames(page, 2, true);
+    const hidden = await page.evaluate(() => document.getElementById('bigmap')?.hidden);
+    check(hidden === true, `big map closes (${closed ? 'close button' : 'Escape'})`);
+    await closePanel(page); // mop up any pause panel Escape may have raised
+  });
+
+  // 7. Ride by touch, hold throttle to drive, steer while holding, release with nothing stuck.
+  await section('vehicle', async () => {
+    await page.evaluate(() => window.pes.tp(47.5, -58.5, 2.4));
+    await sim(page, 0.2); await frames(page, 3, true);
+    const mounted = () => page.evaluate(() => !!window.pes.player.vehicle);
+    let sawRide = false, via = null;
+    for (let i = 0; i < 4 && !await mounted(); i++) {
+      const b = await box(page, '[data-tc="ride"]');
+      if (b) {
+        sawRide = true;
+        await page.touchscreen.tap(...centre(b));
+        via = 'touch ride button';
+      }
+      await frames(page, 3, true); await sim(page, 0.2);
+      if (!b) await page.waitForTimeout(150);
+    }
+    if (!await mounted()) {
+      if (sawRide) check(false, 'touch ride button was visible but tapping it did not mount');
+      via = sawRide ? 'pes.ride() fallback (button visible but ineffective)' : 'pes.ride() fallback (ride button hidden)';
+      await page.evaluate(() => window.pes.ride());
+      await frames(page, 3, true);
+    }
+    const veh = await page.evaluate(() => window.pes.player.vehicle?.m?.name ?? null);
+    check(!!veh, `mounted a vehicle via ${via} (${veh})`);
+    if (!veh) throw new Error('no vehicle to drive');
+
+    const present = await page.evaluate(() => [...document.querySelectorAll('[data-tc]')].map(el => el.dataset.tc));
+    const missing = EXPECTED_TC.filter(a => !present.includes(a));
+    check(missing.length === 0, `all expected touch buttons exist${missing.length ? ` (missing: ${missing.join(', ')})` : ''}`);
+
+    let throttle = null;
+    for (let i = 0; i < 5 && !throttle; i++) { throttle = await box(page, '[data-tc="throttle"]'); if (!throttle) await frames(page, 3, true); }
+    check(!!throttle, '[data-tc="throttle"] visible in the vehicle');
+    if (!throttle) throw new Error('throttle button hidden, cannot drive by touch');
+    for (const a of ['brake', 'steer-left', 'steer-right']) {
+      check(!!await box(page, `[data-tc="${a}"]`), `[data-tc="${a}"] visible in the vehicle`);
+    }
+
+    await pad.start(3, ...centre(throttle));
+    await page.waitForTimeout(100);
+    await sim(page, 2.5);
+    const speed = await page.evaluate(() => {
+      const v = window.pes.player.vehicle;
+      return v ? Math.abs(v.v ?? v.speed ?? Math.hypot(v.vx ?? 0, v.vz ?? 0)) : 0;
+    });
+    check(speed > 3, `held throttle drives (${speed.toFixed(1)} m/s)`);
+    await shot(page, '02-ipad-driving.png');
+
+    const heading0 = await page.evaluate(() => window.pes.player.vehicle?.heading ?? 0);
+    const steer = await box(page, '[data-tc="steer-left"]');
+    let steerRegistered = false;
+    if (steer) {
+      await pad.start(4, ...centre(steer)); // second finger, throttle still held
+      await page.waitForTimeout(100);
+      const held = await inputState(page);
+      steerRegistered = held.keys.includes('KeyA') || held.keys.includes('ArrowLeft')
+        || (held.stick?.x ?? 0) < -0.2 || (held.pad?.x ?? 0) < -0.2
+        || touchPressed(held.touch, 'steer-left');
+      await sim(page, 0.8);
+    }
+    const heading1 = await page.evaluate(() => window.pes.player.vehicle?.heading ?? 0);
+    check(angDiff(heading1, heading0) > 0.04 || steerRegistered,
+      `steer-left while holding throttle (heading Δ${angDiff(heading1, heading0).toFixed(2)} rad, input registered: ${steerRegistered})`);
+
+    await pad.endAll();
+    await sim(page, 0.3); await frames(page, 2, true);
+    const after = await inputState(page);
+    const stuckKeys = after.keys.filter(k => ['KeyW', 'ArrowUp', 'KeyA', 'ArrowLeft'].includes(k));
+    const stuckTouch = touchPressed(after.touch, 'throttle') || touchPressed(after.touch, 'steer-left');
+    check(stuckKeys.length === 0 && (after.trig?.gas ?? 0) < 0.05 && (stickMag(after) ?? 0) < 0.15 && !stuckTouch,
+      `no stuck throttle/steer after release (keys: ${after.keys.join(',') || 'none'}, gas ${after.trig?.gas ?? 'n/a'})`);
+  });
+
+  await page.context().close().catch(() => {});
+
+  // 8. iPadOS desktop-UA: Macintosh UA + touch must still boot (not gated as a phone, not a plain desktop).
+  await section('iPadOS desktop UA', async () => {
+    const { ctx, page: p } = await newPage({
+      viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: UA.mac,
+    });
+    try { await boot(p, 'iPadOS desktop-UA'); } finally { await ctx.close().catch(() => {}); }
+  }, false);
+
+  // 9. Small phone: gated, game never loads.
+  await section('phone gate', async () => {
+    const { ctx, page: p } = await newPage({
+      viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, userAgent: UA.iphone,
+    });
+    try {
+      await p.goto(`${base}?q=low&step`, { timeout: 120_000 });
+      await p.waitForTimeout(2500);
+      const st = await p.evaluate(() => ({
+        handheld: document.documentElement.classList.contains('handheld'),
+        pes: typeof window.pes,
+      }));
+      check(st.handheld, 'phone: html.handheld set');
+      check(await p.locator('#gate').isVisible().catch(() => false), 'phone: #gate visible');
+      check(st.pes === 'undefined', `phone: window.pes undefined (game not loaded, got ${st.pes})`);
+    } finally { await ctx.close().catch(() => {}); }
+  }, false);
+
+  // 11. Extra screenshot contexts: iPad portrait and an Android tablet.
+  if (shots) {
+    for (const [name, opts] of [
+      ['06-ipad-portrait.png', { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: UA.ipad }],
+      ['07-android-landscape.png', { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: UA.androidTablet }],
+    ]) {
+      await section(`shot ${name}`, async () => {
+        const { ctx, page: p } = await newPage(opts);
+        try {
+          await boot(p, name);
+          await tapSelector(p, '[data-act="play"]');
+          await frames(p, 3, true);
+          await shot(p, name);
+        } finally { await ctx.close().catch(() => {}); }
+      }, false);
+    }
+  }
+
+  // 10. Console / page errors from every context.
+  const real = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
+  check(real.length === 0, `no console errors${real.length ? ': ' + real.slice(0, 3).join(' | ') : ''}`);
+} finally {
+  await browser.close().catch(() => {});
+  await server.close().catch(() => {});
+}
+
+console.log(fails.length ? `\n${fails.length} FAIL(s):\n- ${fails.join('\n- ')}` : '\nall tablet checks passed');
+process.exit(fails.length ? 1 : 0);

@@ -1,0 +1,259 @@
+// Tablet touch controls, GTA-mobile layout in Pesaround's monochrome style. A dynamic left stick
+// (walk -> run by magnitude), right-thumb drag on the canvas to look (player.js, with pinch zoom),
+// and context buttons that feed the same input state as keyboard/gamepad: held buttons set
+// player.touch, taps dispatch the keyboard codes the game already listens for.
+// Touch controls show for coarse pointers and hide when a keyboard/mouse is in use, so a tablet
+// with a keyboard case behaves like a laptop until a finger touches the screen.
+
+const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true }));
+
+// act, label, kind: tap | hold | toggle, context: foot | vehicle | both, extra class
+const BUTTONS = [
+  ['interact', 'Talk', 'tap', 'foot', 'tc-primary'],
+  ['ride', 'Ride', 'tap', 'foot', 'tc-primary'],
+  ['exit', 'Exit', 'tap', 'vehicle', 'tc-primary'],
+  ['jump', 'Jump', 'hold', 'foot', 'tc-primary'],
+  ['sprint', 'Sprint', 'sprint', 'foot', ''],
+  ['crouch', 'Crouch', 'tap', 'foot', ''],
+  ['aim', 'Aim', 'hold', 'foot', ''],
+  ['eat', 'Eat', 'tap', 'foot', ''],
+  ['throttle', 'Gas', 'hold', 'vehicle', 'tc-pedal'],
+  ['brake', 'Brake', 'hold', 'vehicle', 'tc-pedal'],
+  ['steer-left', '◀', 'hold', 'vehicle', 'tc-steer'],
+  ['steer-right', '▶', 'hold', 'vehicle', 'tc-steer'],
+  ['handbrake', 'Handbrake', 'hold', 'vehicle', ''],
+  ['boost', 'Boost', 'hold', 'vehicle', ''],
+  ['horn', 'Horn', 'tap', 'vehicle', ''],
+  ['lights', 'Lights', 'tap', 'vehicle', ''],
+  ['camera', 'Camera', 'tap', 'vehicle', ''],
+  ['radio', 'Radio', 'tap', 'vehicle', ''],
+  ['lean-back', 'Lean back', 'hold', 'bike', 'tc-small'],
+  ['lean-fwd', 'Lean fwd', 'hold', 'bike', 'tc-small'],
+  ['phone', 'Phone', 'tap', 'top', 'tc-topbtn'],
+  ['map', 'Map', 'tap', 'top', 'tc-topbtn'],
+  ['fullscreen', '⛶', 'tap', 'top', 'tc-topbtn'],
+];
+
+export function createTouch({ player, settings }) {
+  const hud = document.getElementById('hud');
+  const root = document.createElement('div');
+  root.className = 'tc';
+  root.innerHTML = `
+    <div class="tc-stick-zone" data-tc="stick-zone"><div class="tc-stick"><i></i></div></div>
+    <div class="tc-cluster tc-actions"></div>
+    <div class="tc-cluster tc-vehicle"></div>
+    <div class="tc-cluster tc-top"></div>
+    <p class="tc-portrait-hint">Landscape recommended</p>`;
+  hud.append(root);
+  const zone = root.querySelector('.tc-stick-zone');
+  const base = root.querySelector('.tc-stick');
+  const knob = base.querySelector('i');
+  const clusters = {
+    foot: root.querySelector('.tc-actions'), vehicle: root.querySelector('.tc-vehicle'),
+    bike: root.querySelector('.tc-vehicle'), top: root.querySelector('.tc-top'),
+  };
+  clusters.both = clusters.foot;
+
+  const buzz = ms => { if (settings.haptics !== false) try { navigator.vibrate?.(ms); } catch { /* unsupported */ } };
+  const held = new Map(); // pointerId -> release fn
+  let sprintToggled = false, steerTarget = 0, lastBuzz = 0;
+
+  function releaseAll() {
+    for (const rel of held.values()) rel();
+    held.clear();
+    player.touch.gas = player.touch.brake = 0;
+    player.touch.aim = false;
+    if (!sprintToggled) player.touch.sprint = false;
+    steerTarget = 0; player.touch.x = 0;
+    stickEnd();
+    root.querySelectorAll('.tc-btn.down').forEach(b => b.classList.remove('down'));
+  }
+
+  const TAP = {
+    interact: () => key('keydown', 'KeyF'),
+    ride: () => key('keydown', 'KeyE'),
+    exit: () => key('keydown', 'KeyE'),
+    crouch: () => { key('keydown', 'KeyX'); key('keyup', 'KeyX'); },
+    eat: () => { key('keydown', 'KeyI'); key('keyup', 'KeyI'); },
+    horn: () => { key('keydown', 'KeyH'); key('keyup', 'KeyH'); },
+    lights: () => { key('keydown', 'KeyL'); key('keyup', 'KeyL'); },
+    camera: () => { key('keydown', 'KeyC'); key('keyup', 'KeyC'); },
+    radio: () => { key('keydown', 'KeyN'); key('keyup', 'KeyN'); },
+    phone: () => { key('keydown', 'KeyP'); key('keyup', 'KeyP'); },
+    map: () => { key('keydown', 'KeyM'); key('keyup', 'KeyM'); },
+    fullscreen: () => {
+      try {
+        if (document.fullscreenElement) document.exitFullscreen?.();
+        else document.documentElement.requestFullscreen?.()?.catch?.(() => {});
+      } catch { /* iPad Safari: no element fullscreen, the game already fills the screen */ }
+    },
+  };
+  // Held state per action: [press, release]. Analogue pedals read the touch height in the button.
+  const HOLD = {
+    jump: [() => { player.jump(); key('keydown', 'Space'); }, () => key('keyup', 'Space')],
+    aim: [() => { player.touch.aim = true; }, () => { player.touch.aim = false; }],
+    throttle: [e => { player.touch.gas = pedal(e); }, () => { player.touch.gas = 0; }],
+    brake: [e => { player.touch.brake = pedal(e); }, () => { player.touch.brake = 0; }],
+    'steer-left': [() => { steerTarget = -1; player.touch.x = -1; }, () => { if (steerTarget < 0) { steerTarget = 0; player.touch.x = 0; } }],
+    'steer-right': [() => { steerTarget = 1; player.touch.x = 1; }, () => { if (steerTarget > 0) { steerTarget = 0; player.touch.x = 0; } }],
+    handbrake: [() => key('keydown', 'Space'), () => key('keyup', 'Space')],
+    boost: [() => { player.touch.sprint = true; }, () => { if (!sprintToggled) player.touch.sprint = false; }],
+    'lean-back': [() => { player.touch.y = 1; }, () => { if (player.touch.y > 0) player.touch.y = 0; }],
+    'lean-fwd': [() => { player.touch.y = -1; }, () => { if (player.touch.y < 0) player.touch.y = 0; }],
+  };
+  function pedal(e) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const f = 1 - Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    return 0.45 + f * 0.55; // press higher on the pedal for more
+  }
+
+  const btns = {};
+  for (const [act, label, kind, ctx, cls] of BUTTONS) {
+    const b = document.createElement('button');
+    b.className = `tc-btn ${cls}`.trim();
+    b.dataset.tc = act; b.dataset.ctx = ctx;
+    b.setAttribute('aria-label', label);
+    b.innerHTML = `<span>${label}</span>`;
+    (ctx === 'vehicle' || ctx === 'bike' ? clusters.vehicle : ctx === 'top' ? clusters.top : clusters.foot).append(b);
+    btns[act] = b;
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault(); b.blur();
+      try { b.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
+      b.classList.add('down'); buzz(8);
+      if (kind === 'tap') { TAP[act]?.(); return; }
+      if (kind === 'sprint') {
+        if (settings.touchSprintToggle) {
+          sprintToggled = !sprintToggled;
+          player.touch.sprint = sprintToggled;
+          b.classList.toggle('on', sprintToggled);
+          return;
+        }
+        player.touch.sprint = true;
+        held.set(e.pointerId, () => { if (!sprintToggled) player.touch.sprint = false; });
+        return;
+      }
+      const [press, release] = HOLD[act] ?? [];
+      press?.(e);
+      held.set(e.pointerId, () => release?.());
+    });
+    b.addEventListener('pointermove', e => {
+      if ((act === 'throttle' || act === 'brake') && held.has(e.pointerId)) HOLD[act][0](e);
+    });
+    const up = e => {
+      b.classList.remove('down');
+      const rel = held.get(e.pointerId);
+      if (rel) { held.delete(e.pointerId); rel(); }
+    };
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  }
+
+  // Dynamic stick: the base appears where the thumb lands in the zone, magnitude is walk -> run.
+  let stickId = null, ox = 0, oy = 0;
+  const R = () => 54 * (settings.touchSize ?? 1);
+  function stickMove(e) {
+    if (e.pointerId !== stickId) return;
+    let dx = e.clientX - ox, dy = e.clientY - oy;
+    const l = Math.hypot(dx, dy), max = R();
+    if (l > max) { dx *= max / l; dy *= max / l; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    let x = dx / max, y = dy / max;
+    const m = Math.hypot(x, y);
+    if (m < 0.12) { x = 0; y = 0; }
+    else { const s = (m - 0.12) / 0.88 / m; x *= s; y *= s; }
+    player.touch.x = x; player.touch.y = y;
+    player.stick.x = x; player.stick.y = y; // spectator camera shares the stick
+  }
+  function stickEnd() {
+    stickId = null;
+    knob.style.transform = '';
+    base.classList.remove('live');
+    base.style.left = base.style.top = '';
+    player.touch.x = player.touch.y = 0;
+    player.stick.x = player.stick.y = 0;
+  }
+  zone.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault();
+    stickId = e.pointerId; ox = e.clientX; oy = e.clientY;
+    const zr = zone.getBoundingClientRect(), half = 62 * (settings.touchSize ?? 1);
+    ox = Math.min(Math.max(ox, zr.left + half * 0.6), zr.right - half * 0.6);
+    oy = Math.min(Math.max(oy, zr.top + half * 0.6), zr.bottom - half * 0.6);
+    base.style.left = `${ox - zr.left - half}px`;
+    base.style.top = `${oy - zr.top - half}px`;
+    base.classList.add('live');
+    try { zone.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
+    stickMove(e);
+  });
+  zone.addEventListener('pointermove', stickMove);
+  zone.addEventListener('pointerup', e => { if (e.pointerId === stickId) stickEnd(); });
+  zone.addEventListener('pointercancel', e => { if (e.pointerId === stickId) stickEnd(); });
+  zone.addEventListener('contextmenu', e => e.preventDefault());
+
+  // Input-mode switching: touch shows the controls, keyboard/mouse hides them.
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  if (coarse || document.documentElement.classList.contains('tablet')) document.body.classList.add('touch', 'touch-active');
+  addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') document.body.classList.add('touch', 'touch-active');
+    else if (e.pointerType === 'mouse') document.body.classList.remove('touch-active');
+  }, true);
+  addEventListener('wheel', e => { if (e.isTrusted) document.body.classList.remove('touch-active'); }, { passive: true, capture: true });
+  addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else wake(); });
+  document.addEventListener('gesturestart', e => e.preventDefault()); // Safari page pinch-zoom
+
+  // Keep the screen awake while playing, where the browser allows it.
+  let wakeLock = null, playing = false;
+  async function wake() {
+    if (!playing || wakeLock || !navigator.wakeLock) return;
+    try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener?.('release', () => { wakeLock = null; }); }
+    catch { /* not allowed here; fine */ }
+  }
+
+  function applySettings() {
+    root.style.setProperty('--tc-scale', settings.touchSize ?? 1);
+    root.style.setProperty('--tc-opacity', settings.touchOpacity ?? 0.9);
+    document.body.classList.toggle('tc-lefty', !!settings.touchLefty);
+    player.touchSens = settings.touchSens ?? 1;
+    if (!settings.touchSprintToggle && sprintToggled) { sprintToggled = false; player.touch.sprint = false; btns.sprint.classList.remove('on'); }
+  }
+  applySettings();
+
+  let lastCtx = '';
+  /** Per-frame context from main: {mode, vehicle, bike, creative, flying, panelOpen, interactLabel, rideLabel, impact} */
+  function frame(ctx) {
+    playing = ctx.mode === 'play';
+    if (playing) wake();
+    // Smooth analogue steering toward the held steer button.
+    if (ctx.vehicle) player.touch.x += (steerTarget - player.touch.x) * 0.35;
+    if (ctx.impact > 0.6 && performance.now() - lastBuzz > 400) { lastBuzz = performance.now(); buzz(35); }
+    const key2 = [ctx.mode, ctx.vehicle ? (ctx.bike ? 'bike' : 'car') : 'foot', ctx.creative, ctx.flying, ctx.panelOpen,
+      ctx.interactLabel ?? '', ctx.rideLabel ?? ''].join('|');
+    if (key2 === lastCtx) return;
+    lastCtx = key2;
+    if (ctx.panelOpen) releaseAll();
+    const show = ctx.mode === 'play' && !ctx.panelOpen;
+    root.classList.toggle('on', show);
+    document.body.classList.toggle('driving', !!ctx.vehicle && show);
+    zone.style.display = show && !ctx.vehicle ? '' : 'none';
+    for (const [act, , , c] of BUTTONS) {
+      const b = btns[act];
+      let vis = show;
+      if (c === 'foot') vis = show && !ctx.vehicle;
+      else if (c === 'vehicle') vis = show && !!ctx.vehicle;
+      else if (c === 'bike') vis = show && !!ctx.vehicle && !!ctx.bike;
+      else if (c === 'both') vis = show;
+      else if (c === 'top') vis = ctx.mode === 'play' || ctx.mode === 'spectate';
+      b.style.display = vis ? '' : 'none';
+    }
+    // Context labels: the interact button says what F would do; ride says Ride/Drive/Off/Stand/Lift.
+    const il = btns.interact.querySelector('span');
+    il.textContent = ctx.interactLabel || 'Interact';
+    btns.interact.classList.toggle('dim', !ctx.interactLabel);
+    btns.ride.querySelector('span').textContent = ctx.rideLabel || 'Ride';
+    btns.ride.classList.toggle('dim', !ctx.rideLabel);
+  }
+
+  return { root, frame, applySettings, buzz, releaseAll, get state() { return { ...player.touch, stickId, sprintToggled }; } };
+}

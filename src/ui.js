@@ -10,14 +10,18 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   const mapCanvas = paintGround(world, 1600, { map: true });
   const mpx = mapCanvas.width / (bx1 - bx0);
   let mode = 'title', placeT = 0, curPlace = -2, bannerTimer = 0, playT = 0, panelKind = null, returnTo = 'play';
-  let gameplay = null;
+  let gameplay = null, touch = null;
 
   // ---------- title ----------
   const scripted = new URLSearchParams(location.search).has('step') || new URLSearchParams(location.search).has('shot');
   const coarse = matchMedia('(pointer: coarse)').matches;
   /** Full screen, and the mouse steers the camera. Needs the click that started play. */
   function immerse() {
-    if (coarse || scripted) return;
+    if (scripted) return;
+    if (coarse) { // tablet: fullscreen where supported (Android yes, iPad Safari no-op), never pointer lock
+      try { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()?.catch?.(() => {}); } catch { /* refused */ }
+      return;
+    }
     const gl = $('gl');
     try {
       const root = document.documentElement;
@@ -49,6 +53,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   $('drop-btn')?.addEventListener('click', () => drop());
   $('jump-btn')?.addEventListener('pointerdown', () => player.jump());
   $('pause-btn').addEventListener('click', () => openPause());
+  $('bigmap-close')?.addEventListener('click', () => toggleMap(false));
   $('panel-close').addEventListener('click', () => closePanel(true));
   addEventListener('keydown', e => {
     if (e.code === 'Escape') {
@@ -149,10 +154,16 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       <div class="row"><label>Volume</label><input type="range" min="0" max="1" step="0.05" value="${settings.vol ?? 0.75}" data-k="vol"></div>
       <div class="row"><label>Look speed</label><input type="range" min="0.3" max="2.5" step="0.05" value="${settings.sens}" data-k="sens"></div>
       <div class="row"><label>Invert look</label>${seg('invertY', [[false, 'Off'], [true, 'On']], settings.invertY)}</div>
-      <div class="row"><label>Minimap</label>${seg('minimap', [[true, 'On'], [false, 'Off']], settings.minimap)}</div>`);
+      <div class="row"><label>Minimap</label>${seg('minimap', [[true, 'On'], [false, 'Off']], settings.minimap)}</div>
+      <div class="row"><label>Touch buttons</label>${seg('touchSize', [[0.85, 'Small'], [1, 'Med'], [1.2, 'Large']], settings.touchSize ?? 1)}</div>
+      <div class="row"><label>Touch opacity</label><input type="range" min="0.35" max="1" step="0.05" value="${settings.touchOpacity ?? 0.9}" data-k="touchOpacity"></div>
+      <div class="row"><label>Touch look speed</label><input type="range" min="0.3" max="2.5" step="0.05" value="${settings.touchSens ?? 1}" data-k="touchSens"></div>
+      <div class="row"><label>Left-handed touch</label>${seg('touchLefty', [[false, 'Off'], [true, 'On']], !!settings.touchLefty)}</div>
+      <div class="row"><label>Sprint button</label>${seg('touchSprintToggle', [[false, 'Hold'], [true, 'Toggle']], !!settings.touchSprintToggle)}</div>
+      <div class="row"><label>Haptics</label>${seg('haptics', [[true, 'On'], [false, 'Off']], settings.haptics !== false)}</div>`);
     panelBody.onclick = e => {
       const b = e.target.closest('.seg button'); if (!b) return;
-      const k = b.parentElement.dataset.seg; let v = b.dataset.v; if (v === 'true' || v === 'false') v = v === 'true';
+      const k = b.parentElement.dataset.seg; let v = b.dataset.v; if (v === 'true' || v === 'false') v = v === 'true'; else if (k === 'touchSize') v = parseFloat(v);
       settings[k] = v; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); save();
       if (k === 'clock') { $('hour-row').style.display = v === 'real' ? 'none' : ''; if (v === 'fixed') ui.setHour?.(settings.hour); }
       if (k === 'npcs') { const p = document.createElement('p'); p.className = 'small'; p.textContent = 'Takes effect the next time the page loads.'; b.closest('.row').after(p); }
@@ -166,6 +177,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   function save() {
     player.sens = settings.sens; player.invertY = settings.invertY; spectator.sens = settings.sens;
     $('minimap').parentElement.style.display = settings.minimap ? '' : 'none'; clock.style.display = settings.minimap ? '' : 'none';
+    touch?.applySettings();
     applyQuality(); store.set('settings', settings);
   }
   function openLook() {
@@ -208,7 +220,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     if (on) {
       releaseLook(); if (mode === 'play') { setMode('paused'); mode = 'paused'; }
       const cap = $('bigmap').querySelector('p');
-      if (cap) cap.textContent = player.creative ? 'Click anywhere to teleport · M to close' : 'Click the map to walk there · M to close';
+      if (cap) cap.textContent = coarse ? (player.creative ? 'Tap anywhere to teleport' : 'Tap the map to walk there') : (player.creative ? 'Click anywhere to teleport · M to close' : 'Click the map to walk there · M to close');
       drawBig();
     }
     else if (mode === 'paused' && !panelKind) { setMode('play'); mode = 'play'; }
@@ -353,6 +365,10 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     },
   };
   function hintText(m = mode) {
+    if (document.body.classList.contains('touch-active')) {
+      if (player.vehicle) return 'Steer buttons · Gas / Brake pedals · drag to look · pinch to zoom';
+      return 'Left stick move · drag to look · pinch to zoom · buttons interact, ride, phone, map';
+    }
     const look = coarse ? 'drag to look' : 'mouse looks';
     if (m === 'spectate') return `WASD fly &middot; Space up &middot; C down &middot; Shift fast &middot; wheel speed &middot; ${look} &middot; T drop student here &middot; V back`;
     if (player.creative && player.flying) return `FLYING &middot; WASD move &middot; Space up &middot; C down &middot; Shift fast &middot; double-tap Space to land &middot; T teleport &middot; M map &middot; G creative off`;
@@ -365,6 +381,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   function openControls() {
     const row = (k, d) => `<tr><td><kbd>${k}</kbd></td><td>${d}</td></tr>`;
     openPanel('controls', 'Controls', `
+      <p class="small"><b>Tablet touch</b>. Left stick moves (push further to run), drag anywhere on the right to look, pinch to zoom. On foot: Interact (canteen, student, mission), Ride, Jump, Sprint, Crouch, Aim, Eat; Phone and Map sit at the top. Driving swaps in steering buttons and Gas/Brake pedals (press higher on a pedal for more), plus handbrake, boost, horn, lights, camera and radio; bikes get lean buttons for wheelies and stoppies. Button size, opacity, left-handed layout, look speed, sprint hold/toggle and haptics live in Settings. A keyboard or mouse hides the touch controls until you touch the screen again.</p>
       <p class="small"><b>Bikes and scooters</b>. You steer by leaning, so the bike rolls into a turn and stands up again. Hold a wheelie or stoppie and the rider works the throttle or lever to keep it at a steady angle; let go of &darr; or &uarr; to bring it down. Brake hard while leaned over, or open the throttle hard mid-corner, and the tyres can let go.</p>
       <table class="keys">
         ${row('W', 'Throttle')}${row('S', 'Front brake. Held at a stop: push back with your feet')}${row('Space', 'Rear brake')}
@@ -388,5 +405,6 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   }
   ui.startPlay = () => { setMode('play'); };
   ui.setGameplay = g => { gameplay = g; };
+  ui.setTouch = t => { touch = t; };
   return ui;
 }

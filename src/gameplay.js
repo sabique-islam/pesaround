@@ -201,7 +201,7 @@ export function createGameplay(ctx) {
   let panelKind = null, panelRestore = true;
   function openPanel(kind, html) {
     panelKind = kind;
-    el.panel.innerHTML = html;
+    el.panel.innerHTML = '<button class="gp-close" data-close aria-label="Close">×</button>' + html;
     el.panel.hidden = false;
     panelRestore = player.enabled;
     player.enabled = false;
@@ -217,6 +217,7 @@ export function createGameplay(ctx) {
     else player.enabled = panelRestore;
   }
 
+  el.panel.addEventListener('click', e => { if (e.target.closest('.gp-close')) closePanel(); });
   const api = {
     state, cheats, rewardsOff, earn, spend, gainXp, say, dialogue, banner, setMarker,
     place: name => placePoint(world, name),

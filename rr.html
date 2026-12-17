@@ -7,6 +7,9 @@
 <meta name="description" content="pes around and find out. Walk PES University's Ring Road campus in your browser: BE Block, the Golden Jubilee Block, F Block, the cricket ground and the Outer Ring Road outside the gate, at 1:1 scale.">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="__SITE__/rr">
 <meta property="og:site_name" content="PES Around">
@@ -37,13 +40,20 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700;800&display=swap">
 <link rel="stylesheet" href="/src/style.css">
 <script>
-  // Phones and tablets never boot the game. This runs before first paint; src/boot.js reads the class.
+  // Device gate, before first paint; src/boot.js reads the class. Tablets boot the full game with touch
+  // controls; only small phones are turned away, decided by screen size and pointer, not UA alone.
+  // iPadOS reports a Macintosh UA, so touch points are part of the tablet test.
   (() => {
     const ua = navigator.userAgent || '';
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    const touch = navigator.maxTouchPoints > 0;
+    const minSide = Math.min(screen.width, screen.height), maxSide = Math.max(screen.width, screen.height);
     const ipad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
-    const handheld = ipad || /Android|iPhone|iPod|webOS|BlackBerry|IEMobile|Opera Mini|Mobi/i.test(ua)
-      || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 720);
-    if (handheld) document.documentElement.classList.add('handheld');
+    const tablet = ipad || (touch && minSide >= 600);
+    const phone = !tablet && (coarse || touch) && minSide < 600 && maxSide < 1000
+      && (/iPhone|iPod|Android|webOS|BlackBerry|IEMobile|Opera Mini|Mobi/i.test(ua) || coarse);
+    if (tablet) document.documentElement.classList.add('tablet');
+    if (phone) document.documentElement.classList.add('handheld');
   })();
 </script>
 </head>
@@ -60,7 +70,7 @@
   <div class="title-block">
     <p class="kicker">PES University &middot; Ring Road</p>
     <h1>PES&nbsp;RR<span>Simulator</span></h1>
-    <p class="gate-copy">Open this on a laptop.<span>It needs a keyboard and a mouse.</span></p>
+    <p class="gate-copy">Open this on a tablet or laptop.<span>The campus needs a bigger screen than a phone.</span></p>
   </div>
 </section>
 
@@ -96,7 +106,7 @@
   <button class="pause-btn" id="pause-btn" aria-label="Menu">&#9776;</button>
 </div>
 
-<div id="bigmap" class="bigmap" hidden><canvas id="bigmap-c"></canvas><p>Click the map to walk there &middot; M to close</p></div>
+<div id="bigmap" class="bigmap" hidden><canvas id="bigmap-c"></canvas><p>Click the map to walk there &middot; M to close</p><button id="bigmap-close" data-tc="map-close" aria-label="Close map">&times;</button></div>
 
 <!-- Panels -->
 <div id="panel" class="panel" hidden>

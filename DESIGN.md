@@ -83,7 +83,15 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
 
 ## Devices
 
-Laptops and desktops. A phone or tablet shows a screen that says to open the link on a laptop, and the campus does not load. Quality presets are Low, Medium, High and Auto. Auto adjusts resolution based on real frame time.
+Laptops, desktops and tablets. A tablet (iPad including iPadOS desktop-UA, Android tablets) boots the full
+game, landscape-first with portrait playable, and gets touch controls: a dynamic left stick, right-thumb
+drag to look with pinch zoom, context buttons on foot (interact, ride, jump, sprint, crouch, aim, eat),
+steering buttons and analogue pedals in vehicles, phone and map at the top. Touch button size, opacity,
+left-handed layout, look speed, sprint hold/toggle and haptics are settings. A keyboard, mouse or gamepad
+on a tablet works as on a laptop and hides the touch controls until the screen is touched again. Only
+small phones are turned away, decided by screen size and pointer rather than user agent alone: the HUD,
+menus and driving controls genuinely do not fit. Quality presets are Low, Medium, High and Auto; Auto
+starts tablets at a capped resolution with medium shadows and adjusts from real frame time.
 
 ## Hosting
 

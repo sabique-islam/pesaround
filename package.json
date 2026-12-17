@@ -12,6 +12,7 @@
     "snap": "node tools/snap.mjs",
     "sheets": "node tools/sheets.mjs",
     "check": "node tools/check.mjs",
+    "check:tablet": "node tools/tablet-check.mjs",
     "test:handling": "node tools/handling-test.mjs"
   },
   "dependencies": {
