@@ -38,9 +38,9 @@ export function createPhone(deps) {
   ];
   player.mods = player.mods ?? { speed: 1, gravity: 1, staminaInf: false, bigHead: 1 };
 
-  function activate(cheat) {
+  function activate(cheat, repeat = false) {
     const code = cheat.code;
-    if (api.cheats.has(code) && !cheat.instant) {
+    if (api.cheats.has(code) && (!cheat.instant || !repeat)) {
       api.cheats.delete(code);
       cheat.off?.();
       say(`Cheat off: ${cheat.name}`);
@@ -161,7 +161,7 @@ export function createPhone(deps) {
       typed = (typed + e.key.toUpperCase()).slice(-14);
       typedT = 2.5;
       const cheat = CHEATS.find(c => typed.endsWith(c.code));
-      if (cheat) { typed = ''; activate(cheat); }
+      if (cheat) { typed = ''; activate(cheat, true); }
     }
   });
 
