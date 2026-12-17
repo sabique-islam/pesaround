@@ -5,6 +5,7 @@ import { Batch } from './buildings.js';
 import { boxPts, circlePts } from '../physics/collide.js';
 import { basketballLines } from './ground.js';
 import { detailMaterial } from '../surface.js';
+import { ENV } from '../env.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 let PHYS = null; // collision collector for the current build
@@ -70,6 +71,7 @@ export function buildProps(world, material, heightAt, phys) {
     else if (p[0] === 'bench') { bench(benchBatch, p[1], p[2], p[3], p[4]); benches.push(p.slice(1, 5)); }
     else if (p[0] === 'kit') ((kits[p[1]] ??= {})[p[2]] ??= []).push(p.slice(3));
   }
+  const extra = campusFurniture(world, batch, benchBatch, benches, phys, heightAt);
   const mesh = new THREE.Mesh(batch.geometry(), material); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh);
   // Simple benches stand in until the Blender bench (public/models/bench.glb) has loaded.
   const benchStandIn = new THREE.Mesh(benchBatch.geometry(), material); benchStandIn.castShadow = benchStandIn.receiveShadow = true; g.add(benchStandIn);
@@ -116,10 +118,22 @@ export function buildProps(world, material, heightAt, phys) {
   });
   for (const im of [poles, heads, lenses, glows]) im.computeBoundingSphere();
   poles.castShadow = true; g.add(poles, heads, lenses, glows);
+  // Fest string lights: one instanced bulb mesh + one line mesh for every catenary, glowing at night.
+  const bulbMat = new THREE.MeshBasicMaterial({ color: '#8a7a5c' });
+  if (extra.bulbs.length) {
+    const bulbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 0.14, 0.09), bulbMat, extra.bulbs.length);
+    extra.bulbs.forEach((b, i) => bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(b[0], b[1], b[2])));
+    bulbs.computeBoundingSphere(); g.add(bulbs);
+    const wireGeo = new THREE.BufferGeometry();
+    wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(extra.wires, 3));
+    g.add(new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: '#2e2a26', transparent: true, opacity: 0.75 })));
+  }
+  if (extra.flag) g.add(pesFlag(extra.flag));
   g.userData.setNight = n => {
     headMat.color.setRGB(0.23 + n * 0.77, 0.23 + n * 0.62, 0.21 + n * 0.35);
     lensMat.color.setRGB(0.81 + n * 0.85, 0.83 + n * 0.45, 0.82 - n * 0.3);
     glowMat.opacity = Math.max(0, (n - 0.3) / 0.7) * 0.55;
+    bulbMat.color.setRGB(0.54 + n * 0.9, 0.48 + n * 0.62, 0.36 + n * 0.18);
   };
 
   // Blender models (tools/blender/props.py): the lamp swaps its geometry in place under the same instances, the
@@ -143,7 +157,7 @@ export function buildProps(world, material, heightAt, phys) {
   if (bins.length) loadModel('bins').then(s => g.add(instanced(s, at(bins)))).catch(() => {});
 
   // Signboards.
-  for (const s of [...(F.signs ?? []), ...(world.interior?.signs ?? [])]) g.add(signboard(s, phys));
+  for (const s of [...(F.signs ?? []), ...(world.interior?.signs ?? []), ...extra.signs]) g.add(signboard(s, phys));
   PHYS = null;
   return g;
 }
@@ -202,13 +216,20 @@ function signboard(s, phys) {
   if (s.letters) {
     // Stretch the lettering to the board's width, like letters spaced out along a facade.
     const m = x.measureText(s.text).width; x.save(); x.translate(W / 2, H / 2); x.scale(W * 0.97 / m, 1); x.fillText(s.text, 0, 0); x.restore();
-  } else x.fillText(s.text, W / 2, H * (s.sub ? 0.4 : 0.5));
+  } else {
+    // Shrink long names to fit the board instead of spilling off both edges.
+    const m = x.measureText(s.text).width;
+    if (m > W * 0.92) x.font = `800 ${Math.round(fs * (W * 0.92) / m)}px 'JetBrains Mono', ui-monospace, monospace`;
+    x.fillText(s.text, W / 2, H * (s.sub ? 0.4 : 0.5));
+  }
   if (s.sub) { x.globalAlpha = 0.85; x.font = `400 ${Math.round(H * 0.14)}px 'JetBrains Mono', ui-monospace, monospace`; x.fillText(s.sub.split('').join(String.fromCharCode(8202)), W / 2, H * 0.76); }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshLambertMaterial({ map: tex, transparent: !!s.letters, alphaTest: s.letters ? 0.4 : 0 }));
   face.position.z = 0.051; g.add(face);
-  if (!s.letters) g.add(new THREE.Mesh(new THREE.BoxGeometry(s.w + 0.12, s.h + 0.12, 0.1), signFrameMat));
-  if (!s.wall) for (const d of [-s.w * 0.35, s.w * 0.35]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.y + s.h / 2, 0.14), signPostMat); post.position.set(d, -(s.y + s.h / 2) / 2, -0.06); g.add(post); }
+  // Freestanding boards read from both sides, never mirrored.
+  if (!s.wall && !s.letters && s.double !== false) { const back = new THREE.Mesh(face.geometry, face.material); back.position.z = -0.051; back.rotation.y = Math.PI; g.add(back); }
+  if (!s.letters && !s.noFrame) g.add(new THREE.Mesh(new THREE.BoxGeometry(s.w + 0.12, s.h + 0.12, 0.1), signFrameMat));
+  if (!s.wall && !s.noFrame) for (const d of [-s.w * 0.35, s.w * 0.35]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.y + s.h / 2, 0.14), signPostMat); post.position.set(d, -(s.y + s.h / 2) / 2, -0.06); g.add(post); }
   g.position.set(s.x, (s.wall ? s.y : (s.ground ?? 0) + s.y + s.h / 2), s.z); g.rotation.y = s.rot;
   if (phys && !s.wall && !s.letters) {
     // Same placement as the group: board centred at g.position, posts behind it reaching the ground.
@@ -218,4 +239,222 @@ function signboard(s, phys) {
   }
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
+}
+
+// ---------- campus furniture, signage and landmark dressing (phase 2) ----------
+// Everything merges into the props batch (no new draw calls) except the flag, the fest bulbs/wires and
+// the signboards. Placements key off place names in the baked world, so each campus only gets its own;
+// coordinates sit on the doors, plaza, pool and food spots those places describe. Solid bodies register
+// collision prisms; small detail (papers, cups, lines, rope) is non-solid.
+function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
+  const signs = [], bulbs = [], wires = [];
+  let flag = null;
+  const has = name => (world.places ?? []).some(p => p.name === name);
+  const place = name => (world.places ?? []).find(p => p.name === name);
+  const solid = on => { PHYS = on ? phys : null; };
+  const addBench = (x, z, rot) => { const y = heightAt(x, z); bench(benchBatch, x, y, z, rot); benches.push([x, y, z, rot]); };
+  // Frame and posts merge into the props batch; only the two printed faces are meshes per sign.
+  const sign = (text, x, z, rot, w = 3.8, sub) => {
+    const h = w > 4.4 ? 1.15 : 1.0, ground = heightAt(x, z), f = frame(x, z, rot);
+    f.box(0, 0, 0.55 + h / 2 - (h + 0.12) / 2, w + 0.12, h + 0.12, 0.1, '#3b3330');
+    for (const u of [-w * 0.35, w * 0.35]) f.box(u, -0.06, 0, 0.14, 0.55 + h / 2, 0.14, '#4a4440');
+    signs.push({ text, sub, x, z, rot, w, h, y: 0.55, ground, double: true, noFrame: true, small: w < 3 });
+  };
+  // Local frame: u across the front, v out of the front (front direction is (sin rot, cos rot)).
+  const frame = (x, z, rot) => {
+    const c = Math.cos(rot), s = Math.sin(rot), y = heightAt(x, z);
+    return { y, at: (u, v) => [x + u * c + v * s, z - u * s + v * c],
+      box(u, v, dy, w, h, d, col, isSolid = false) { const [px, pz] = this.at(u, v); solid(isSolid); box(batch, px, y + dy, pz, w, h, d, col, rot); solid(true); } };
+  };
+  const bollard = (x, z) => { const y = heightAt(x, z); solid(true); cyl(batch, x, y, z, 0.09, 0.78, '#3c4043', 8); solid(false); cyl(batch, x, y + 0.52, z, 0.098, 0.14, '#e8c33a', 8); solid(true); };
+  const twinBin = (x, z, rot) => { const f = frame(x, z, rot);
+    f.box(-0.32, 0, 0, 0.58, 0.92, 0.5, '#2f6b3a', true); f.box(0.32, 0, 0, 0.58, 0.92, 0.5, '#2b5f8a', true);
+    f.box(-0.32, 0, 0.92, 0.62, 0.07, 0.54, '#24512c'); f.box(0.32, 0, 0.92, 0.62, 0.07, 0.54, '#1f4768');
+    f.box(-0.32, 0.27, 0.62, 0.4, 0.22, 0.03, '#e8e4d8'); f.box(0.32, 0.27, 0.62, 0.4, 0.22, 0.03, '#e8e4d8'); };
+  const notice = (x, z, rot) => { const f = frame(x, z, rot);
+    f.box(-0.75, 0, 0, 0.07, 2.1, 0.07, '#4a4440', true); f.box(0.75, 0, 0, 0.07, 2.1, 0.07, '#4a4440', true);
+    f.box(0, 0, 0.95, 1.7, 1.15, 0.06, '#6b4a2a', true); f.box(0, 0.045, 1.02, 1.54, 1.0, 0.02, '#e7dfc9');
+    const papers = ['#f3f0e8', '#d8e6f3', '#f6e3c8', '#e3f0dc', '#f3f0e8', '#f0d8d8'];
+    papers.forEach((col, i) => f.box(-0.52 + (i % 3) * 0.52, 0.065, 1.62 - Math.floor(i / 3) * 0.48, 0.36, 0.4, 0.012, col));
+    f.box(0, 0.1, 2.14, 1.84, 0.06, 0.3, '#c4673f'); };
+  const cycleStand = (x, z, rot) => { const f = frame(x, z, rot);
+    for (let i = 0; i < 5; i++) { const u = -1.6 + i * 0.8;
+      f.box(u, -0.35, 0, 0.05, 0.75, 0.05, '#7c8086'); f.box(u, 0.35, 0, 0.05, 0.75, 0.05, '#7c8086'); f.box(u, 0, 0.72, 0.05, 0.05, 0.75, '#7c8086'); }
+    f.box(0, 0, 0, 3.6, 0.06, 0.9, '#9a948a', true); };
+  const vending = (x, z, rot, col = '#b3312c') => { const f = frame(x, z, rot);
+    f.box(0, 0, 0, 1.15, 1.92, 0.78, col, true);
+    f.box(-0.14, 0.4, 0.42, 0.78, 1.28, 0.03, '#1d262e');
+    const drinks = ['#d8521e', '#2b7a4a', '#e8c33a', '#2b5f8a', '#c23a6e', '#e8e4d8'];
+    for (let r = 0; r < 4; r++) { f.box(-0.14, 0.42, 0.52 + r * 0.32, 0.72, 0.025, 0.02, '#cfd2d0');
+      for (let k = 0; k < 6; k++) f.box(-0.43 + k * 0.115, 0.42, 0.56 + r * 0.32, 0.075, 0.2, 0.02, drinks[(r * 2 + k) % drinks.length]); }
+    f.box(0.42, 0.4, 1.25, 0.2, 0.42, 0.03, '#26282a'); f.box(0.42, 0.42, 1.45, 0.13, 0.1, 0.02, '#7fd4c9');
+    f.box(-0.14, 0.4, 0.08, 0.78, 0.26, 0.03, '#26282a'); f.box(0, 0.4, 1.78, 1.0, 0.12, 0.02, '#f4f2ee'); };
+  const coffeeKiosk = (x, z, rot) => { const f = frame(x, z, rot);
+    f.box(0, 0.35, 0, 2.7, 1.04, 0.8, '#8a5a36', true); f.box(0, 0.35, 1.04, 2.85, 0.06, 0.95, '#e9e2d4');
+    f.box(0, -0.55, 0, 2.7, 0.9, 0.45, '#6b4a2a', true);
+    for (const u of [-1.3, 1.3]) { f.box(u, 0.72, 0, 0.07, 2.55, 0.07, '#4a4440', true); f.box(u, -0.72, 0, 0.07, 2.55, 0.07, '#4a4440', true); }
+    f.box(0, 0, 2.55, 3.1, 0.09, 1.9, '#c4673f'); f.box(0, 0.92, 2.28, 3.1, 0.3, 0.05, '#3b3330');
+    f.box(-0.75, -0.1, 1.1, 0.85, 0.52, 0.55, '#3a3d40'); f.box(-0.75, 0.2, 1.32, 0.5, 0.16, 0.04, '#c9cdd0');
+    f.box(0.55, -0.72, 1.55, 1.15, 0.75, 0.04, '#26282a'); f.box(0.55, -0.69, 1.66, 1.0, 0.12, 0.02, '#e8c33a');
+    for (let k = 0; k < 3; k++) f.box(0.55, -0.69, 1.78 + k * 0.16, 0.85 - k * 0.15, 0.05, 0.02, '#e8e4d8');
+    solid(false); for (const u of [0.25, 0.5, 0.75]) { const [px, pz] = f.at(u, 0.45); cyl(batch, px, f.y + 1.1, pz, 0.045, 0.16, '#f4f2ee', 6); }
+    for (const u of [-0.8, 0, 0.8]) { const [px, pz] = f.at(u, 1.25); cyl(batch, px, f.y, pz, 0.19, 0.62, '#c4673f', 8); } solid(true); };
+  const atm = (x, z, rot) => { const f = frame(x, z, rot);
+    f.box(0, 0, 0, 1.5, 2.45, 1.05, '#d8d2c4', true);
+    f.box(0, 0.54, 2.08, 1.5, 0.34, 0.04, '#1f4f8a'); f.box(0, 0.57, 2.2, 0.9, 0.12, 0.02, '#f4f2ee');
+    f.box(-0.22, 0.54, 1.05, 0.62, 0.5, 0.04, '#1d262e'); f.box(-0.22, 0.57, 1.13, 0.5, 0.34, 0.02, '#7fd4c9');
+    f.box(0.38, 0.54, 0.95, 0.3, 0.45, 0.04, '#3a3d40'); f.box(-0.22, 0.54, 0.72, 0.62, 0.09, 0.04, '#26282a');
+    f.box(0, 0.75, 2.45, 1.7, 0.08, 0.7, '#c4673f'); };
+  const shelter = (x, z, rot) => { const f = frame(x, z, rot);
+    for (const u of [-2.3, 2.3]) { f.box(u, 0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); f.box(u, -0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); }
+    f.box(0, 0, 2.55, 5.3, 0.1, 2.0, '#5c7a8a'); f.box(0, 0.98, 2.32, 5.3, 0.26, 0.05, '#3b5566');
+    f.box(0, -0.78, 0.45, 4.7, 1.75, 0.04, '#9fc4d4', true);
+    f.box(-2.38, 0, 0.45, 0.04, 1.75, 1.5, '#9fc4d4', true);
+    const [bx, bz] = f.at(0, -0.35); addBench(bx, bz, rot);
+    const [sx, sz] = f.at(2.9, 0.9); sign('BUS STOP', sx, sz, rot, 1.7); };
+  const festRect = (corners, diagonals = false) => {
+    const tops = corners.map(([x, z]) => { const y = heightAt(x, z);
+      solid(true); cyl(batch, x, y, z, 0.06, 5.2, '#4a4440', 6); solid(false); cyl(batch, x, y + 5.2, z, 0.11, 0.16, '#e8c33a', 6); solid(true);
+      return [x, y + 5.15, z]; });
+    const pairs = [[0, 1], [1, 2], [2, 3], [3, 0], ...(diagonals ? [[0, 2], [1, 3]] : [])];
+    const bunt = ['#c4673f', '#e8c33a', '#2b7a4a', '#2b5f8a', '#c23a6e'].map(h => new THREE.Color(h));
+    for (const [i, j] of pairs) {
+      const A = tops[i], B = tops[j]; let prev = null;
+      for (let k = 0; k <= 16; k++) { const t = k / 16;
+        const p = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t - Math.sin(Math.PI * t) * 0.75, A[2] + (B[2] - A[2]) * t];
+        if (prev) wires.push(...prev, ...p);
+        if (k > 0 && k < 16 && k % 2 === 0) bulbs.push([p[0], p[1] - 0.1, p[2]]);
+        if (diagonals && k > 0 && k < 16) { // bunting triangles along the plaza strings
+          const dx = (B[0] - A[0]) / 16, dz = (B[2] - A[2]) / 16, col = bunt[k % bunt.length];
+          const a = [p[0] - dx * 0.45, p[1], p[2] - dz * 0.45], b = [p[0] + dx * 0.45, p[1], p[2] + dz * 0.45], c = [p[0], p[1] - 0.34, p[2]];
+          batch.tri(a, b, c, [0, 0, 1], col); batch.tri(b, a, c, [0, 0, -1], col);
+        }
+        prev = p;
+      }
+    }
+  };
+  const flagPole = (x, z, rot) => { const y = heightAt(x, z);
+    solid(true); cyl(batch, x, y, z, 0.07, 8.0, '#c9cdd0', 8); cyl(batch, x, y, z, 0.38, 0.5, '#9a948a', 10);
+    solid(false); cyl(batch, x, y + 8.0, z, 0.12, 0.18, '#e8c33a', 8); solid(true);
+    flag = [x, y + 7.95, z, rot]; };
+  const cricket = () => {
+    const p = place('PES Cricket Ground') ?? place('PES University Cricket Ground'); if (!p) return;
+    const cx = p.pts.reduce((a, q) => a + q[0], 0) / p.pts.length, cz = p.pts.reduce((a, q) => a + q[1], 0) / p.pts.length;
+    const y = heightAt(cx, cz), f = frame(cx, cz, 0);
+    solid(false);
+    f.box(0, 0, 0.01, 3.05, 0.05, 20.12, '#cbb98d'); // the pitch strip
+    for (const s of [-1, 1]) {
+      f.box(0, s * 10.06, 0.065, 2.64, 0.015, 0.06, '#f4f2ee');  // bowling crease
+      f.box(0, s * 8.84, 0.065, 3.66, 0.015, 0.06, '#f4f2ee');   // popping crease
+      f.box(-1.32, s * 9.45, 0.065, 0.06, 0.015, 1.22, '#f4f2ee'); f.box(1.32, s * 9.45, 0.065, 0.06, 0.015, 1.22, '#f4f2ee');
+      for (const u of [-0.11, 0, 0.11]) cyl(batch, cx + u, y + 0.05, cz + s * 10.06, 0.035, 0.71, '#e8c33a', 6);
+      f.box(0, s * 10.06, 0.78, 0.24, 0.03, 0.05, '#e8c33a'); // bails
+    }
+    const ring = p.pts.map(q => [cx + (q[0] - cx) * 0.94, cz + (q[1] - cz) * 0.94]);
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+      if (L < 0.5) continue;
+      box(batch, (a[0] + b[0]) / 2, heightAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) + 0.04, (a[1] + b[1]) / 2, L, 0.09, 0.09, i % 2 ? '#e8e4d8' : '#c23a2e', Math.atan2(-dz, dx));
+    }
+    solid(true);
+  };
+  cricket();
+
+  if (has('Plaza')) { // ---- Electronic City ----
+    sign('PESU LIBRARY', -72, -2, -Math.PI / 2, 4.2, 'WEST WING');
+    sign('PIXEL PARK FOOD COURT', 43.2, -123.5, Math.PI, 5.2);
+    sign('VAKULA CANTEEN', 125, -266, 0, 4.4, 'BOYS HOSTEL');
+    sign('BOYS HOSTEL', 108, -258.5, 0.2, 4.2);
+    sign('MINI CANTEEN', 61, 91, -Math.PI / 2, 4.0);
+    sign('SECURITY', 90, -63.5, 0, 3.2);
+    sign('CAMPUS ENTRANCE', -210, 303, 0.6, 4.6);
+    sign('PARKING LOT', 66, -18, -Math.PI / 2, 4.0, 'TWO-WHEELERS');
+    // Plaza: flag at the red star, fest strings over it, bollards, benches, coffee + ATM at its edges.
+    flagPole(40, -30, -0.5);
+    festRect([[33, -23], [47, -23], [47, -37], [33, -37]], true);
+    for (const [x, z] of [[31, -21], [40, -20], [49, -21], [50, -30], [49, -39], [40, -40], [31, -39], [30, -30]]) bollard(x, z);
+    addBench(34, -24, Math.PI); addBench(46, -24, Math.PI); addBench(34, -36, 0); addBench(46, -36, 0);
+    coffeeKiosk(29.5, -25.5, -2.2); atm(36, -19.8, 0.8); twinBin(31.5, -33, Math.PI / 2); notice(42.5, -23.5, 0.8);
+    // Pool lane ropes + ladder (long blue pool north of the lobby).
+    solid(false);
+    for (const off of [-2.2, 2.2]) for (let k = 0; k < 22; k++) { const t = k / 21;
+      box(batch, -2 + t * 27 + off * -0.14, -0.38, -52.4 + t * 3.9 + off * 0.99, 0.55, 0.09, 0.16, k % 2 ? '#2b5f8a' : '#e8e4d8', -0.14); }
+    for (const dz of [-0.25, 0.25]) cyl(batch, 25.6, -0.75, -43.4 + dz, 0.035, 1.15, '#c9cdd0', 6);
+    for (let k = 0; k < 3; k++) box(batch, 25.6, -0.55 + k * 0.32, -43.4, 0.05, 0.04, 0.55, '#c9cdd0', 0);
+    // Sunken elliptical garden: hedge ring and flower beds inside the stepped terraces.
+    for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2, x = 51 + Math.cos(a) * 6.2, z = -36 + Math.sin(a) * 5.2;
+      box(batch, x, -0.2, z, 1.5, 0.5, 0.55, k % 3 ? '#4f7a33' : '#5f8a3a', -a); }
+    for (let k = 0; k < 18; k++) { const a = k * 2.4, x = 51 + Math.cos(a) * (2 + (k % 3)), z = -36 + Math.sin(a) * (1.6 + (k % 3) * 0.8);
+      box(batch, x, -0.18, z, 0.32, 0.22, 0.32, ['#c23a6e', '#e8c33a', '#d8521e'][k % 3], a); }
+    solid(true);
+    // Open-air theatre badminton court: lines, net posts and a string net.
+    { const f = frame(5.26, 0.21, -0.61); solid(false);
+      f.box(-3.05, 0, 0.02, 0.07, 0.02, 13.4, '#f4f2ee'); f.box(3.05, 0, 0.02, 0.07, 0.02, 13.4, '#f4f2ee');
+      f.box(0, -6.7, 0.02, 6.17, 0.02, 0.07, '#f4f2ee'); f.box(0, 6.7, 0.02, 6.17, 0.02, 0.07, '#f4f2ee');
+      f.box(0, -1.98, 0.02, 6.17, 0.02, 0.07, '#f4f2ee'); f.box(0, 1.98, 0.02, 6.17, 0.02, 0.07, '#f4f2ee');
+      for (let k = 0; k <= 12; k++) f.box(-3.05 + k * 0.51, 0, 0.85, 0.015, 0.7, 0.015, '#d8d8d2');
+      f.box(0, 0, 1.5, 6.2, 0.07, 0.03, '#f4f2ee'); f.box(0, 0, 1.18, 6.2, 0.02, 0.02, '#d8d8d2'); f.box(0, 0, 0.86, 6.2, 0.02, 0.02, '#d8d8d2');
+      solid(true); f.box(-3.2, 0, 0, 0.07, 1.62, 0.07, '#4a6a7a', true); f.box(3.2, 0, 0, 0.07, 1.62, 0.07, '#4a6a7a', true); }
+    // Food spots: vending + coffee where students queue (coordinator interact points in the report).
+    vending(39.5, -124.8, Math.PI); coffeeKiosk(49, -124.5, Math.PI); twinBin(44.5, -122.8, Math.PI); notice(35.5, -124.8, Math.PI);
+    festRect([[36, -120.5], [52, -120.5], [52, -128.5], [36, -128.5]]);
+    addBench(38, -120, 0); addBench(50, -120, 0); cycleStand(58, -66, 0);
+    vending(63, 84, -Math.PI / 2, '#2b5f8a'); twinBin(63, 98, -Math.PI / 2); cycleStand(64, 106, Math.PI / 2);
+    addBench(52, 120, -Math.PI / 2); addBench(52, 155, -Math.PI / 2); twinBin(55, 128, -Math.PI / 2);
+    coffeeKiosk(55, 126, -Math.PI / 2);
+    vending(116, -259.5, 0, '#2b7a4a'); notice(110, -257.5, 0); twinBin(120, -259.5, 0); cycleStand(126, -257, 0);
+    vending(169, -219, 2.84); notice(173, -215.5, 2.84); twinBin(165.5, -221.5, 2.84); cycleStand(160, -216, 2.84);
+    notice(34, -64, Math.PI); notice(-71, 6, -Math.PI / 2); addBench(-74, -10, Math.PI / 2);
+    // Bus bay shelter on the north drive + one at the campus entrance, gate leaves swung open.
+    shelter(8, -63.5, Math.PI); shelter(-198, 292, 0.6); twinBin(-204, 300, 0.6); addBench(-200, 306, 0.6);
+    for (const [x, z, rot] of [[-228.5, 297.5, 2.36], [-213.5, 315.5, -0.79]]) { const f = frame(x, z, rot);
+      for (const dy of [0.35, 1.15, 1.95]) f.box(0, 0, dy, 5.2, 0.07, 0.07, '#4a4440', true);
+      for (const u of [-2.5, -1.25, 0, 1.25, 2.5]) f.box(u, 0, 0.2, 0.06, 1.95, 0.06, '#4a4440'); }
+    for (let k = 0; k < 6; k++) bollard(70, -24 + k * 10); // parking shed west edge
+    cycleStand(72, 66, 0);
+  }
+  if (has('PES Lawn')) { // ---- Ring Road ----
+    sign('PES FOOD COURT', -19.3, 106, Math.PI, 4.6);
+    sign('SOUTH THINDIES', 136, 74, -Math.PI / 2, 4.4);
+    sign('BE BLOCK', -1, -52, 0.71, 3.8);
+    sign('MRD BLOCK', 26, -70, -Math.PI / 2, 3.8);
+    sign('GOLDEN JUBILEE BLOCK', 38.5, -26, Math.PI, 5.4);
+    flagPole(118, -66, -0.5);
+    festRect([[-27, 102.5], [-11, 102.5], [-11, 110], [-27, 110]]);
+    vending(-24, 106.5, Math.PI); coffeeKiosk(-13.5, 106.5, Math.PI); twinBin(-19, 104.5, Math.PI); notice(-28.5, 106.5, Math.PI);
+    vending(135.5, 80, -Math.PI / 2, '#2b7a4a'); twinBin(135.5, 68, -Math.PI / 2); addBench(134, 74, Math.PI / 2);
+    atm(0.5, -49, 0.71); notice(3, -46, 0.71); cycleStand(6, -43, 0.71);
+    notice(24, -64, -Math.PI / 2); notice(44, -27, Math.PI); cycleStand(48, -29, 0);
+    addBench(112, -60, Math.PI); addBench(124, -60, Math.PI); twinBin(118, -58, Math.PI);
+    shelter(150, -44, Math.PI);
+    for (const [x, z] of [[104, -56], [132, -56], [104, -76], [132, -76]]) bollard(x, z);
+  }
+  PHYS = phys;
+  return { signs, bulbs, wires, flag };
+}
+
+/** The PES flag: terracotta cloth with the name in white, waving in the vertex shader off ENV time. */
+function pesFlag([x, y, z, rot]) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 320;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#c4673f'; c.fillRect(0, 0, 512, 320);
+  c.fillStyle = '#f4f2ee'; c.fillRect(0, 238, 512, 26);
+  c.font = "800 150px 'JetBrains Mono', ui-monospace, monospace"; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('PES', 256, 128);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide });
+  mat.customProgramCacheKey = () => 'pes-flag';
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uTime = ENV.uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float fw = uv.x;
+        transformed.z += sin(fw * 7.0 - uTime * 7.0) * 0.17 * fw;
+        transformed.y += sin(fw * 5.0 - uTime * 5.3) * 0.06 * fw;`);
+  };
+  const geo = new THREE.PlaneGeometry(2.7, 1.65, 16, 8).translate(1.35, -0.83, 0);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z); m.rotation.y = rot; m.castShadow = true; m.name = 'pes-flag';
+  return m;
 }

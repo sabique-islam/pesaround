@@ -245,7 +245,7 @@ const mission = await page.evaluate(() => {
 check(mission.started && mission.done && mission.paid > 0 && !mission.active, `mission objective completes and pays (₹${mission.paid})`);
 const cheat = await page.evaluate(() => {
   const pes = window.pes, G = pes.gameplay, cash0 = G.state.cash;
-  for (const ch of 'PESRICH') window.dispatchEvent(new KeyboardEvent('keydown', { code: `Key${ch}`, key: ch.toLowerCase() }));
+  for (const ch of 'PESRICH') { window.dispatchEvent(new KeyboardEvent('keydown', { code: `Key${ch}`, key: ch.toLowerCase() })); window.dispatchEvent(new KeyboardEvent('keyup', { code: `Key${ch}`, key: ch.toLowerCase() })); }
   const rich = G.state.cash - cash0, active = G.cheats.has('PESRICH');
   G.phone.cheatByCode('PESRICH'); // toggle back off from the phone list
   return { rich, active, off: !G.cheats.has('PESRICH') };
@@ -253,7 +253,7 @@ const cheat = await page.evaluate(() => {
 check(cheat.rich === 10000 && cheat.active && cheat.off, `typed cheat code activates and toggles off (+₹${cheat.rich})`);
 const body = await page.evaluate(() => {
   const pes = window.pes, P = pes.player;
-  pes.tp(-20, 140, 0); pes.sim(0.2);
+  pes.tp(-20, 140, 0); P.keys.clear(); pes.sim(0.2);
   const sta0 = P.stamina ?? 100;
   P.keys.add('ShiftLeft'); P.keys.add('KeyW'); pes.sim(2.5); P.keys.clear(); pes.sim(0.3);
   const drained = sta0 - (P.stamina ?? 100);

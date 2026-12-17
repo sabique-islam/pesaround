@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { boxPts } from './physics/collide.js';
 import { modelParts } from './models.js';
-import { rideBike, airBike, driveCar, specFor } from './physics/handling.js';
+import { rideBike, airBike, driveCar, specFor, indicatorStep, setIndicator } from './physics/handling.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
 
 // Low-poly vehicles built from parts. Paint parts are white in the vertex colours so one per-instance colour tints
@@ -230,9 +230,9 @@ const MODELS = {
         part(p, box(0.17, 0.2, 0.04), LAMP, s * 1.03, 1.12, 5.24);
         part(p, box(0.13, 0.13, 0.04), AMBER, s * 1.14, 0.86, 5.23); // indicator
         part(p, box(0.16, 0.11, 0.04), LAMP, s * 0.92, 0.78, 5.23); // fog lamp
-        part(p, box(0.42, 0.04, 0.04), BLACK, s * 1.4, 2.52, 5.02); // mirror arm
-        part(p, box(0.09, 0.44, 0.2), BLACK, s * 1.58, 2.36, 5.02); // mirror housing
-        part(p, box(0.065, 0.38, 0.02), GLASS, s * 1.58, 2.36, 4.91); // mirror glass
+        part(p, box(0.24, 0.04, 0.04), BLACK, s * 1.32, 2.52, 5.02); // mirror arm (folded in: housings at ±1.42, not ±1.58, so parked buses clear their neighbours)
+        part(p, box(0.09, 0.44, 0.2), BLACK, s * 1.42, 2.36, 5.02); // mirror housing
+        part(p, box(0.065, 0.38, 0.02), GLASS, s * 1.42, 2.36, 4.91); // mirror glass
       }
       part(p, box(2.56, 0.3, 0.14), TRIM, 0, 0.56, 5.24); // front bumper
       part(p, box(2.56, 0.3, 0.14), TRIM, 0, 0.56, -5.24); // rear bumper
@@ -474,19 +474,63 @@ Object.assign(MODELS, {
   },
 });
 
+// Camera / interaction anchors every model carries (local space, +z forward, +x the vehicle's left):
+// seat (driver, defined per model above), hood (bonnet camera), roofY (top camera / standing height),
+// door (driver-side exit point), mirrorW (full width over the mirrors, for parking clearance).
+export const MODEL_KEYS = Object.keys(MODELS);
+for (const [key, m] of Object.entries(MODELS)) {
+  m.roofY = m.hull.reduce((t, b) => Math.max(t, b[5]), 0);
+  m.hood = m.bus ? [0, 1.55, 4.55] : m.kind === 'car' ? [0, (m.hcg ?? 0.55) + 0.62, m.len / 2 - 0.55] : [0, 1.02, m.wb / 2];
+  m.door = [m.width / 2 + 0.55, 0, m.seat?.[2] ?? 0];
+  m.mirrorW = m.bus ? 2.93 : m.kind === 'car' ? m.width + 0.24 : m.width;
+  if (key === 'f1' || key === 'nascar') m.hood = [0, 0.72, m.len / 2 - 0.9];
+}
+
 // ---------- geometry cache ----------
 const CACHE = {};
+/** One side (sign of x) of a merged axle geometry, so each front wheel can steer about its own kingpin
+ *  instead of the pair orbiting the axle centre. Triangles are kept whole by their centroid. */
+function splitSide(geo, sign) {
+  const pos = geo.attributes.position, nor = geo.attributes.normal, col = geo.attributes.color;
+  const keep = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    if (Math.sign(cx) === sign || Math.abs(cx) < 0.02) keep.push(i);
+  }
+  const n = keep.length * 3;
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), Cc = new Float32Array(n * 3);
+  let o = 0;
+  for (const i of keep) for (let j = 0; j < 3; j++, o++) {
+    P.set([pos.getX(i + j), pos.getY(i + j), pos.getZ(i + j)], o * 3);
+    N.set([nor.getX(i + j), nor.getY(i + j), nor.getZ(i + j)], o * 3);
+    if (col) Cc.set([col.getX(i + j), col.getY(i + j), col.getZ(i + j)], o * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(Cc, 3));
+  g.computeBoundingSphere();
+  return g;
+}
 export function modelGeometry(key) {
   if (!CACHE[key]) {
     const m = MODELS[key], glb = modelParts(key);
     // Blender bodies (tools/blender/vehicles.py) where they loaded; the procedural build otherwise.
     const parts = glb ? glb.map(p => ({ geo: p.geo.clone(), color: p.color, tag: /^wheel[FR]/.test(p.name) ? p.name.slice(0, 6) : p.name.startsWith('steer') ? 'steer' : 'body' })) : m.build();
+    const wheelF = merge(parts, p => p.tag === 'wheelF');
+    // Front wheel centre |x|, read off the geometry (procedural and Blender builds agree by construction).
+    let lo = Infinity, hi = -Infinity;
+    const fp = wheelF.attributes.position;
+    for (let i = 0; i < fp.count; i++) { const x = fp.getX(i); if (x > 0.05) { lo = Math.min(lo, x); hi = Math.max(hi, x); } }
     CACHE[key] = {
       all: merge(parts, () => true),
       body: merge(parts, p => p.tag === 'body'),
       steer: merge(parts, p => p.tag === 'steer'),
-      wheelF: merge(parts, p => p.tag === 'wheelF'),
+      wheelF,
       wheelR: merge(parts, p => p.tag === 'wheelR'),
+      wheelFL: m.kind === 'car' ? splitSide(wheelF, 1) : wheelF,
+      wheelFR: m.kind === 'car' ? splitSide(wheelF, -1) : wheelF,
+      wheelX: Number.isFinite(hi) ? (lo + hi) / 2 : 0,
     };
   }
   return CACHE[key];
@@ -530,31 +574,52 @@ export function barGrips(key) {
   if (!GRIPS[key]) GRIPS[key] = gripsFrom(modelGeometry(key).steer);
   return GRIPS[key];
 }
-/** Thin the baked parking to about 60% (the buses and the featured show vehicles all stay) and drop any vehicle
- *  whose footprint overlaps one already placed, so no two are ever parked inside each other. Deterministic, so a
- *  vehicle keeps its id (`p<i>`) and spot between visits. */
-function tidyParking(list) {
-  const keep = [], hash = i => { let h = Math.imul(i + 1, 2654435761) >>> 0; h ^= h >>> 15; return (Math.imul(h, 2246822519) >>> 0) / 4294967296; };
-  const box = v => { const M = MODELS[v.m]; return { x: v.x, z: v.z, h: v.h, hl: M.len / 2 + 0.15, hw: M.width / 2 + 0.12, r: Math.hypot(M.len / 2 + 0.15, M.width / 2 + 0.12) }; };
-  const overlap = (a, b) => {
-    if (Math.hypot(a.x - b.x, a.z - b.z) > a.r + b.r) return false;
-    const axes = [a.h, b.h].flatMap(h => [[Math.sin(h), Math.cos(h)], [Math.cos(h), -Math.sin(h)]]);
-    const span = (o, [ax, az]) => {
-      const f = Math.abs(Math.sin(o.h) * ax + Math.cos(o.h) * az) * o.hl + Math.abs(Math.cos(o.h) * ax - Math.sin(o.h) * az) * o.hw;
-      const c = o.x * ax + o.z * az; return [c - f, c + f];
-    };
-    return axes.every(ax => { const [a0, a1] = span(a, ax), [b0, b1] = span(b, ax); return a0 < b1 && b0 < a1; });
+/** Parking footprint of a baked / spawned vehicle {m, x, z, h}: hull plus a small clearance, mirrors included. */
+function footprint(v) {
+  const M = typeof v.m === 'string' ? MODELS[v.m] : v.m ?? MODELS[v.key];
+  const hl = M.len / 2 + 0.15, hw = Math.max(M.width, M.mirrorW ?? 0) / 2 + 0.06;
+  return { x: v.x, z: v.z, h: v.h ?? v.heading ?? 0, hl, hw, r: Math.hypot(hl, hw) };
+}
+/** Do two parking footprints ({m|key, x, z, h|heading}) intersect? Separating-axis test on the two boxes. */
+export function footprintsOverlap(a, b) {
+  const A = footprint(a), B = footprint(b);
+  if (Math.hypot(A.x - B.x, A.z - B.z) > A.r + B.r) return false;
+  const axes = [A.h, B.h].flatMap(h => [[Math.sin(h), Math.cos(h)], [Math.cos(h), -Math.sin(h)]]);
+  const span = (o, [ax, az]) => {
+    const f = Math.abs(Math.sin(o.h) * ax + Math.cos(o.h) * az) * o.hl + Math.abs(Math.cos(o.h) * ax - Math.sin(o.h) * az) * o.hw;
+    const c = o.x * ax + o.z * az; return [c - f, c + f];
   };
+  return axes.every(ax => { const [a0, a1] = span(A, ax), [b0, b1] = span(B, ax); return a0 < b1 && b0 < a1; });
+}
+/** Thin the baked parking to about 60% (the buses and the featured show vehicles all stay) and audit the rest:
+ *  exact duplicates are dropped, anything whose footprint (mirrors included) intersects one already placed is
+ *  nudged sideways / fore-aft by a deterministic small offset until it clears, and only dropped if no nudge
+ *  works — so no two parked hulls ever intersect, buses included. Deterministic, so a vehicle keeps its id
+ *  (`p<i>`) and spot between visits. */
+export function tidyParking(list) {
+  const keep = [], hash = i => { let h = Math.imul(i + 1, 2654435761) >>> 0; h ^= h >>> 15; return (Math.imul(h, 2246822519) >>> 0) / 4294967296; };
   const order = list.map((v, i) => ({ ...v, i })).filter(v => MODELS[v.m]);
-  order.sort((a, b) => (b.c != null || b.m === 'bus') - (a.c != null || a.m === 'bus'));
+  order.sort((a, b) => (b.c != null || b.m === 'bus') - (a.c != null || a.m === 'bus') || a.i - b.i);
+  const seen = new Set();
   for (const v of order) {
     const fixed = v.c != null || v.m === 'bus';
     if (!fixed && hash(v.i) > 0.6) continue;
-    const b = box(v);
-    if (keep.some(k => overlap(k.b, b))) continue;
-    keep.push({ v, b });
+    const dup = `${v.m}|${Math.round(v.x * 20)}|${Math.round(v.z * 20)}|${Math.round((v.h ?? 0) * 20)}`;
+    if (seen.has(dup)) continue;
+    seen.add(dup);
+    // Nudge candidates: sideways first (parking rows), then fore-aft, sign order from the hash so it is stable.
+    const s = Math.sin(v.h ?? 0), c = Math.cos(v.h ?? 0), side = hash(v.i * 7 + 1) < 0.5 ? 1 : -1;
+    const tries = [[0, 0]];
+    for (const d of [0.35, 0.7, 1.05]) tries.push([side * d, 0], [-side * d, 0]);
+    for (const d of [0.5, 1.0]) tries.push([0, side * d], [0, -side * d], [side * 0.7, side * d], [-side * 0.7, -side * d]);
+    let placed = null;
+    for (const [lat, lon] of tries) {
+      const cand = { ...v, x: v.x + lat * c + lon * s, z: v.z - lat * s + lon * c };
+      if (!keep.some(k => footprintsOverlap(k, cand))) { placed = cand; break; }
+    }
+    if (placed) keep.push(placed);
   }
-  return keep.map(k => k.v).sort((a, b) => a.i - b.i);
+  return keep.sort((a, b) => a.i - b.i);
 }
 const LOD_NEAR = 55, HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 const LOW = {};
@@ -590,6 +655,29 @@ function hullCircles(m) {
   return { r, pts: out };
 }
 
+let _blobMat = null;
+/** Shared contact-shadow material; a plain dark disc where there is no canvas (headless tests). */
+function blobMaterial() {
+  if (_blobMat) return _blobMat;
+  try { _blobMat = contactShadowMaterial(0.28); }
+  catch { _blobMat = new THREE.MeshBasicMaterial({ color: 0x0c0906, transparent: true, opacity: 0.28, depthWrite: false }); }
+  return _blobMat;
+}
+const _blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const _boxGeoCache = new Map();
+function lampGeo(w, h, d) {
+  const k = `${w}|${h}|${d}`;
+  if (!_boxGeoCache.has(k)) _boxGeoCache.set(k, new THREE.BoxGeometry(w, h, d));
+  return _boxGeoCache.get(k);
+}
+/** A paint-coloured box geometry (white vertex colours, so the vehicle material tints it) for the door panel. */
+function paintBox(w, h, d) {
+  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+  const n = g.attributes.position.count, col = new Float32Array(n * 3).fill(1);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
 /** A drivable vehicle with its own mesh and rigid-body state. */
 export class Vehicle {
   constructor(key, color, x, z, heading, y) {
@@ -601,12 +689,21 @@ export class Vehicle {
     this.fly = false; this.noclip = false;
     this.wh = 0; this.whV = 0; this.leanV = 0; this.wt = 0; this.gear = 1; this.rpm = 0; this.shiftT = 0; // see physics/handling.js
     this.ax = 0; this.ar = 0; // longitudinal / lateral acceleration (for body pitch and roll)
+    // GTA layer: damage, lights, indicators, door, stunts. Coordinator drains `events`; see drive().
+    this.damage = 0; this.damagePull = 0; this.lastImpact = { speed: 0, t: -99 };
+    this.indicator = 0; this.hazard = false; this.indBlink = false;
+    this.lightsOn = false; this.lightsAuto = true; this.night = 0;
+    this.doorT = 0; this.airTime = 0; this.lastAirTime = 0;
+    this.driftAngle = 0; this.drifting = false; this.driftT = 0; this.slide = 0; this.screech = 0;
+    this.events = []; this._clock = 0; this._inp = { thr: 0, brk: 0, rear: 0, steer: 0 };
+    this._driftT = 0; this._driftMax = 0; this._wheelieT = 0; this._stoppieT = 0; this._nearT = 0; this._nearCool = 0;
     const m = this.m;
     this.mass = m.mass; this.inertia = (m.mass * (m.len * m.len + m.width * m.width)) / 12;
     this.circles = hullCircles(m);
     const g = modelGeometry(key);
     const mat = detailMaterial(vmatTint.clone(), { key: 'veh-paint', mode: 'paint', grain: 0.06, scale: 0.9, bump: 0.25, env: 0.12 });
-    mat.color = this.color;
+    mat.color = this.color.clone();
+    this._mat = mat;
     this.root = new THREE.Group(); this.root.name = `vehicle:${key}`;
     this.tilt = new THREE.Group(); this.root.add(this.tilt);
     const mk = geo => { const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
@@ -617,12 +714,127 @@ export class Vehicle {
     this.wf = mk(g.wheelF.clone().translate(0, -r, -wb / 2)); this.front.add(this.wf);
     this.rear = new THREE.Group(); this.rear.position.set(0, r, -wb / 2); this.tilt.add(this.rear);
     this.wr = mk(g.wheelR.clone().translate(0, -r, wb / 2)); this.rear.add(this.wr);
-    if (m.kind === 'car') { this.front.remove(steerMesh); this.body.add(mk(g.steer)); }
+    if (m.kind === 'car') {
+      this.front.remove(steerMesh); this.front.remove(this.wf); this.body.add(mk(g.steer));
+      // Each front wheel steers about its own kingpin (the merged pair used to orbit the axle centre).
+      this.wheelX = g.wheelX || (m.track ?? 1.5) / 2;
+      const mkWheel = (geo, sx) => {
+        const pivot = new THREE.Group(); pivot.position.set(sx * this.wheelX, 0, 0);
+        const mesh = mk(geo.clone().translate(-sx * this.wheelX, -r, -wb / 2));
+        pivot.add(mesh); this.front.add(pivot);
+        return { pivot, mesh };
+      };
+      this.wheelL = mkWheel(g.wheelFL, 1); this.wheelR = mkWheel(g.wheelFR, -1);
+      this.wf = this.wheelL.mesh;
+    }
+    this.#buildLights();
+    this.#buildDoor();
+    // Contact blob shadow, shown whenever the vehicle is parked / unridden (the instanced parked blob is
+    // hidden on take() and never comes back, so a re-parked live vehicle used to lose its grounding).
+    this.blob = new THREE.Mesh(_blobGeo, blobMaterial());
+    this.blob.scale.set(m.width * 1.3 + 0.25, 1, m.len * 1.08 + 0.3);
+    this.blob.position.y = 0.03; this.blob.renderOrder = 1; this.blob.frustumCulled = false;
+    this.root.add(this.blob);
     this.sync();
   }
   get two() { return this.m.kind !== 'car'; }
   /** Forward speed (m/s, negative when reversing). */
   get v() { return this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading); }
+
+  /** Emissive lamp overlays (live vehicles only; parked instances keep their baked lenses). One basic
+   *  material per lamp function, recoloured by intensity in sync() — no lights, no shader changes. */
+  #buildLights() {
+    const m = this.m, car = m.kind === 'car';
+    const basic = hex => new THREE.MeshBasicMaterial({ color: hex });
+    this._lamp = {
+      head: basic(0x8a8574), tail: basic(0x4a0f0c), rev: basic(0x555550),
+      indL: basic(0x5c3405), indR: basic(0x5c3405),
+    };
+    const add = (mat, w, h, d, x, y, z) => { const mesh = new THREE.Mesh(lampGeo(w, h, d), mat); mesh.position.set(x, y, z); this.tilt.add(mesh); return mesh; };
+    const fz = car ? m.len / 2 + 0.02 : m.wb / 2 + 0.14;
+    const rz = car ? -m.len / 2 - 0.02 : -m.wb / 2 - 0.14;
+    const fy = m.bus ? 1.12 : car ? (m.hcg ?? 0.55) + 0.16 : 0.9;
+    const ry = m.bus ? 1.44 : car ? (m.hcg ?? 0.55) + 0.16 : 0.86;
+    const lx = m.bus ? 0.93 : car ? m.width * 0.34 : 0;
+    if (this.key !== 'f1') {
+      if (car) for (const s of [-1, 1]) add(this._lamp.head, 0.3, 0.12, 0.03, s * lx, fy, fz);
+      else add(this._lamp.head, 0.14, 0.11, 0.03, 0, fy, fz);
+    }
+    if (car) for (const s of [-1, 1]) add(this._lamp.tail, 0.28, 0.12, 0.03, s * lx, ry, rz);
+    else add(this._lamp.tail, 0.15, 0.07, 0.03, 0, ry, rz);
+    if (car) add(this._lamp.rev, 0.16, 0.09, 0.03, m.bus ? 1.08 : lx, m.bus ? 1.0 : ry - 0.16, rz);
+    const ix = car ? m.width / 2 - 0.09 : 0.2;
+    for (const s of [-1, 1]) {
+      const mat = s > 0 ? this._lamp.indL : this._lamp.indR; // +x is the vehicle's left
+      add(mat, 0.1, 0.1, 0.03, s * ix, fy, fz);
+      add(mat, 0.1, 0.1, 0.03, s * ix, ry, rz);
+    }
+    // Fake headlight cone: additive, night only (v.night set by the coordinator), the real spotlight is main's.
+    const coneLen = car ? 10 : 7;
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(car ? 2.1 : 1.2, coneLen, 14, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffe9bb, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    cone.rotation.x = -Math.PI / 2 - 0.045; // apex at the lamp, opening forward and slightly down
+    cone.position.set(0, fy, fz + coneLen / 2);
+    cone.renderOrder = 3; cone.frustumCulled = false; cone.visible = false;
+    this.cone = cone; this.tilt.add(cone);
+  }
+  /** Driver door panel on its front hinge, swung by v.doorT (0 shut, 1 open) during enter / exit. Cars and
+   *  the bus only; the stock car door is welded and two-wheelers have none. Hidden while shut. */
+  #buildDoor() {
+    const m = this.m;
+    this.door = null;
+    if (m.kind !== 'car' || this.key === 'f1' || this.key === 'nascar') return;
+    const bus = !!m.bus;
+    const len = bus ? 0.92 : 0.98, hgt = bus ? 1.9 : 0.62, y = bus ? 1.58 : (m.hcg ?? 0.55) + 0.12;
+    const pivot = new THREE.Group();
+    pivot.position.set(-(m.width / 2 + 0.015), y, bus ? 5.01 : (m.seat?.[2] ?? 0) + len / 2);
+    const panel = new THREE.Mesh(paintBox(0.035, hgt, len), this._mat);
+    panel.position.set(0, 0, -len / 2); panel.castShadow = true;
+    pivot.add(panel);
+    if (!bus) { // glazed upper half, so the open door reads as a door and not a slab
+      const glass = new THREE.Mesh(lampGeo(0.02, 0.34, len * 0.88), new THREE.MeshBasicMaterial({ color: 0x2a3440 }));
+      glass.position.set(0, hgt / 2 + 0.17, -len / 2); pivot.add(glass);
+    }
+    pivot.visible = false;
+    this.door = pivot; this.tilt.add(pivot);
+  }
+  /** Indicator stalk: -1 left, 0 off, +1 right. Auto-cancels after the turn (see handling.indicatorStep). */
+  setIndicator(dir) { return setIndicator(this, this.indicator === dir ? 0 : dir); }
+  toggleHazard() { this.hazard = !this.hazard; return this.hazard; }
+  /** Manual headlight switch (turns the night auto mode off until lightsAuto is re-enabled). */
+  setLights(on) { this.lightsOn = !!on; this.lightsAuto = false; this.sync(); return this.lightsOn; }
+  toggleLights() { return this.setLights(!this.lightsOn); }
+  /** Record an impact at `speed` m/s: lastImpact for gameplay, damage past a threshold (tougher when heavy). */
+  applyImpact(speed) {
+    if (!(speed > 0)) return this.damage;
+    this.lastImpact.speed = Math.max(speed, this._clock - this.lastImpact.t < 0.3 ? this.lastImpact.speed : 0);
+    this.lastImpact.t = this._clock;
+    if (this.noclip || this._clock - (this._dmgT ?? -99) < 0.25) return this.damage;
+    const thr = this.two ? 1.8 : 2.5;
+    if (speed <= thr) return this.damage;
+    this._dmgT = this._clock;
+    const tough = this.two ? 1.15 : THREE.MathUtils.clamp(1200 / this.mass, 0.22, 1.5);
+    this.damage = Math.min(1, this.damage + Math.min(0.45, ((speed - thr) / 16) ** 1.25) * tough);
+    if (!this.damagePull) this.damagePull = (this._clock * 7 % 2 < 1 ? -1 : 1);
+    this.#damageVisual();
+    return this.damage;
+  }
+  /** Panel shop / cheat repair: damage, pull and the dented, darkened look all reset. */
+  repair() {
+    this.damage = 0; this.damagePull = 0; this._dmgT = -99;
+    this.#damageVisual(); this.sync();
+    return this;
+  }
+  #damageVisual() {
+    const d = this.damage;
+    this._mat.color.copy(this.color).multiplyScalar(1 - 0.38 * d); // scorched, dusty panels
+    this.body.scale.set(1 - 0.03 * d, 1 - 0.02 * d, 1 - 0.045 * d); // crumple
+    this.body.rotation.y = this.damagePull * 0.035 * d; // bent shell
+  }
+  /** Repaint (garage.setColor calls this); damage darkening is reapplied on top. */
+  setColor(hex) { this.color.set(hex); this.#damageVisual(); return this; }
+
   sync() {
     this.root.position.set(this.x, this.y, this.z);
     this.root.rotation.set(0, this.heading, 0);
@@ -635,13 +847,87 @@ export class Vehicle {
     this.tilt.rotation.set(this.pitch - wh, 0, bank, 'YXZ');
     this.front.position.y = this.m.r + (this.comp || 0);
     this.rear.position.y = this.m.r + (this.comp || 0);
-    this.front.rotation.y = this.steer;
-    this.wf.rotation.x = this.spin; this.wr.rotation.x = this.spin;
-    if (!this.two) { /* car front wheels are merged into the body; nothing to steer visually */ }
+    // Steer + is right; local +x is the vehicle's left, so the visual yaw is negative. Cars get Ackermann:
+    // the inner front wheel turns a little more than the outer.
+    if (this.wheelL) {
+      const ack = ((this.m.track ?? 1.5) / 2 / this.m.wb) * Math.tan(Math.min(0.7, Math.abs(this.steer)));
+      this.wheelL.pivot.rotation.y = -this.steer * (this.steer < 0 ? 1 + ack : 1 - ack);
+      this.wheelR.pivot.rotation.y = -this.steer * (this.steer > 0 ? 1 + ack : 1 - ack);
+      this.wheelL.mesh.rotation.x = this.spin; this.wheelR.mesh.rotation.x = this.spin;
+      this.front.rotation.y = 0;
+    } else {
+      this.front.rotation.y = -this.steer;
+      this.wf.rotation.x = this.spin;
+    }
+    this.wr.rotation.x = this.spin;
+    if (this.blob) this.blob.visible = !this.ridden;
+    if (this.door) {
+      const t = THREE.MathUtils.clamp(this.doorT ?? 0, 0, 1);
+      this.door.visible = t > 0.01;
+      this.door.rotation.y = t * 1.05; // driver side is -x; the panel swings out toward -x
+    }
+    this.#syncLights();
+  }
+  #syncLights() {
+    const L = this._lamp; if (!L) return;
+    const inp = this._inp ?? {};
+    const braking = (inp.brk ?? 0) > 0.05 || (inp.rear ?? 0) > 0.05;
+    const on = !!this.lightsOn;
+    L.head.color.setHex(on ? 0xfff3cf : 0x8a8574);
+    L.tail.color.setHex(braking ? 0xff2a1e : on ? 0xb01a12 : 0x4a0f0c);
+    L.rev.color.setHex(this.gear < 0 ? 0xf4f6ff : 0x555550);
+    const blink = !!this.indBlink;
+    L.indL.color.setHex(blink && (this.hazard || this.indicator < 0) ? 0xffa018 : 0x5c3405);
+    L.indR.color.setHex(blink && (this.hazard || this.indicator > 0) ? 0xffa018 : 0x5c3405);
+    if (this.cone) {
+      const night = THREE.MathUtils.clamp(this.night ?? 0, 0, 1);
+      this.cone.visible = on && night > 0.2;
+      this.cone.material.opacity = 0.11 * night;
+    }
   }
 }
 
 const vmatParked = paintMat();
+
+/** Cheap capped particle pool (one THREE.Points draw): tyre smoke and engine smoke share the mechanism.
+ *  Preallocated ring buffer, no per-frame allocation, quality-agnostic cap. */
+class Puffs {
+  constructor(scene, cap, size, opacity) {
+    this.cap = cap; this.cursor = 0;
+    this.pos = new Float32Array(cap * 3).fill(-999);
+    this.vel = new Float32Array(cap * 3);
+    this.life = new Float32Array(cap);
+    this.maxLife = new Float32Array(cap).fill(1);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({
+      color: 0xb8b4ac, size, transparent: true, opacity, depthWrite: false, sizeAttenuation: true,
+    }));
+    this.points.frustumCulled = false; this.points.renderOrder = 2; this.points.name = 'vehicle:puffs';
+    scene?.add(this.points);
+  }
+  emit(x, y, z, vx, vy, vz, life) {
+    const i = this.cursor; this.cursor = (this.cursor + 1) % this.cap;
+    this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3);
+    this.life[i] = this.maxLife[i] = life;
+  }
+  update(dt) {
+    if (!(dt > 0)) return;
+    let any = false;
+    for (let i = 0; i < this.cap; i++) {
+      if (this.life[i] <= 0) continue;
+      any = true;
+      this.life[i] -= dt;
+      const o = i * 3;
+      if (this.life[i] <= 0) { this.pos[o + 1] = -999; continue; }
+      this.vel[o + 1] += dt * 0.55; // hot smoke rises; tyre smoke mostly drifts
+      const drag = Math.max(0, 1 - dt * 1.4);
+      this.vel[o] *= drag; this.vel[o + 2] *= drag;
+      this.pos[o] += this.vel[o] * dt; this.pos[o + 1] += this.vel[o + 1] * dt; this.pos[o + 2] += this.vel[o + 2] * dt;
+    }
+    if (any) this.points.geometry.attributes.position.needsUpdate = true;
+  }
+}
 
 /**
  * All vehicles. Parked ones are instanced per model and registered as solids (you can stand on a car roof); riding
@@ -658,6 +944,9 @@ const vmatParked = paintMat();
 export class Garage {
   constructor(scene, world, spatial) {
     this.scene = scene; this.spatial = spatial; this.live = []; this.inst = {}; this.parked = []; this.crowd = null;
+    this._spawnN = 0;
+    this.tyreSmoke = new Puffs(scene, 160, 0.55, 0.3);
+    this.engineSmoke = new Puffs(scene, 140, 1.05, 0.26);
     const byModel = {};
     tidyParking(world.vehicles ?? []).forEach(v => { (byModel[v.m] ??= []).push(v); });
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
@@ -705,6 +994,14 @@ export class Garage {
    *  model's two instanced meshes are packed (near ones in the detailed mesh, far ones in the simple one) and draw
    *  only their own count, so a far car costs its few hundred box triangles, not the Blender body. */
   lod(cam, dt) {
+    // Every frame (the LOD repack below is throttled): smoke particles, smoking parked wrecks, hazard blinkers.
+    this.tyreSmoke.update(dt); this.engineSmoke.update(dt);
+    for (const v of this.live) {
+      if (!v.ridden) {
+        indicatorStep(v, dt, 0); v.sync();
+        if (v.damage > 0.55) this.#smoke(v, dt);
+      }
+    }
     if ((this._lodT -= dt) > 0) return; this._lodT = 0.3;
     let change = this._lodDirty; this._lodDirty = false;
     for (const r of this.parked) {
@@ -741,7 +1038,11 @@ export class Garage {
     return best;
   }
   take(hit) {
-    if (hit.live) { this.#unsolidify(hit.live.solids); hit.live.solids = null; return hit.live; }
+    if (hit.live) {
+      this.#unsolidify(hit.live.solids); hit.live.solids = null;
+      if (hit.live.blob) hit.live.blob.visible = false;
+      return hit.live;
+    }
     const p = hit.parked; p.taken = true;
     if (this.blobs) { this.blobs.setMatrixAt(p.blobK, HIDE); this.blobs.instanceMatrix.needsUpdate = true; }
     if (p.lo) { this._lodDirty = true; this._lodT = 0; } // repacked on the next lod()
@@ -752,9 +1053,76 @@ export class Garage {
     return v;
   }
   park(v) {
-    v.ridden = false; v.fly = false; v.noclip = false; v.vx = v.vz = v.w = 0; v.lean = v.leanV = 0; v.wh = v.whV = 0; v.wt = 0; v.gear = 1; v.steer *= 0.3; v.sync();
+    v.ridden = false; v.fly = false; v.noclip = false; v.vx = v.vz = v.w = 0; v.lean = v.leanV = 0; v.wh = v.whV = 0; v.wt = 0; v.gear = 1; v.steer *= 0.3;
+    v.screech = 0; v.drifting = false; v._inp = { thr: 0, brk: 0, rear: 0, steer: 0 };
+    v.sync(); // blob contact shadow back on (sync shows it while unridden)
+    if (v.blob) v.blob.visible = true;
     v.solids = this.#solidify(v.id, v.m, v.x, v.y, v.z, v.heading);
   }
+  /** Engine-bay smoke for a damaged vehicle (damage > 0.55), rate rising with damage. */
+  #smoke(v, dt) {
+    v._smokeAcc = (v._smokeAcc ?? 0) + dt * (4 + 26 * (v.damage - 0.55));
+    const s = Math.sin(v.heading), c = Math.cos(v.heading);
+    const lz = v.two ? 0 : v.m.len * 0.3, ly = v.two ? 0.62 : (v.m.hood?.[1] ?? 0.8);
+    while (v._smokeAcc >= 1) {
+      v._smokeAcc -= 1;
+      const j = (Math.random() - 0.5) * 0.3;
+      this.engineSmoke.emit(
+        v.x + lz * s + j * c, v.y + ly, v.z + lz * c - j * s,
+        v.vx * 0.25 + j, 0.9 + Math.random() * 0.7, v.vz * 0.25 + j,
+        0.9 + Math.random() * 0.9);
+    }
+  }
+  /** Cheat / mission spawn: a fresh live vehicle at (x, z) facing heading, spiralling out to the first spot
+   *  whose footprint clears parked and live vehicles and every solid. Parked (solid, blob shadow on) and
+   *  returned, or null for an unknown model key. Mount it with take({ live: v }) or nearest(). */
+  spawn(key, x, z, heading = 0, color) {
+    const M = MODELS[key];
+    if (!M) return null;
+    const top = M.roofY ?? 1.5;
+    const clear = (px, pz) => {
+      const cand = { m: key, x: px, z: pz, h: heading };
+      for (const p of this.parked) if (!p.taken && footprintsOverlap(cand, { m: p.key, x: p.x, z: p.z, h: p.h })) return false;
+      for (const v of this.live) if (footprintsOverlap(cand, { m: v.key, x: v.x, z: v.z, h: v.heading })) return false;
+      const base = this.spatial.heightAt ? this.spatial.heightAt(px, pz) : this.spatial.groundAt(px, pz);
+      const y = this.spatial.groundAt(px, pz, base + 1.2);
+      const s = Math.sin(heading), c = Math.cos(heading);
+      for (const [lx, lz] of [[0, 0], [0, M.len / 2 - 0.3], [0, -M.len / 2 + 0.3], [M.width / 2 - 0.2, 0], [-M.width / 2 + 0.2, 0]]) {
+        const pos = { x: px + lx * c + lz * s, z: pz - lx * s + lz * c };
+        const ox = pos.x, oz = pos.z;
+        if (this.spatial.collide(pos, 0.28, y + 0.22, y + top, null, []) > 0.01 && Math.hypot(pos.x - ox, pos.z - oz) > 0.01) return false;
+      }
+      return true;
+    };
+    let spot = null;
+    const step = Math.max(1.4, M.len * 0.4);
+    for (let ring = 0; ring <= 10 && !spot; ring++) {
+      const n = ring === 0 ? 1 : 12;
+      for (let i = 0; i < n; i++) {
+        const a = heading + (i / n) * Math.PI * 2 + ring * 0.37;
+        const px = x + Math.sin(a) * ring * step, pz = z + Math.cos(a) * ring * step;
+        if (clear(px, pz)) { spot = [px, pz]; break; }
+      }
+    }
+    if (!spot) return null;
+    const col = color ?? M.colors[this._spawnN % M.colors.length];
+    const base = this.spatial.heightAt ? this.spatial.heightAt(spot[0], spot[1]) : this.spatial.groundAt(spot[0], spot[1]);
+    const v = new Vehicle(key, col, spot[0], spot[1], heading, this.spatial.groundAt(spot[0], spot[1], base + 1.2));
+    v.id = `s${++this._spawnN}`;
+    this.live.push(v); this.scene.add(v.root);
+    this.park(v);
+    return v;
+  }
+  /** Repaint a live vehicle (or a parked record). Cheap enough to call every frame for a rainbow cheat. */
+  setColor(v, hex) {
+    if (!v) return v;
+    if (v instanceof Vehicle) { v.setColor(hex); return v; }
+    v.color = hex; this._lodDirty = true; this._lodT = 0;
+    if (v.im && !v.lo) { v.im.setColorAt(v.k, new THREE.Color(hex)); if (v.im.instanceColor) v.im.instanceColor.needsUpdate = true; }
+    return v;
+  }
+  /** Repair a live vehicle (damage, pull, dent). */
+  repair(v) { return v?.repair?.() ?? v; }
 
   /** Creative flight: the vehicle ignores gravity and walls and goes where it's pointed. */
   fly(v, dt, throttle, steerIn, lift, fast) {
@@ -779,17 +1147,72 @@ export class Garage {
     else v.roll += (THREE.MathUtils.clamp(-steerIn * 0.22, -0.35, 0.35) - v.roll) * Math.min(1, dt * 4);
     v.comp *= Math.max(0, 1 - dt * 4);
     v.spin += (u / m.r) * dt;
+    v._clock += dt; v.screech = 0; v.drifting = false;
+    v._inp = { thr: Math.max(0, throttle), brk: Math.max(0, -throttle), rear: 0, steer: steerIn };
+    indicatorStep(v, dt, steerIn * turn * dt);
+    if (v.lightsAuto && v.night != null) v.lightsOn = v.night > 0.35;
+    if (v.damage > 0.55) this.#smoke(v, dt);
     v.sync();
   }
-  /** Drive v for dt. input: { thr, brk, rear, steer, lean, boost } as described in physics/handling.js. */
+  /** Drive v for dt. input: { thr, brk, rear, steer, lean, boost } as described in physics/handling.js.
+   *  Also advances the GTA layer: indicator auto-cancel, stunt events on v.events (drained by the
+   *  coordinator: {type:'air'|'drift'|'wheelie'|'stoppie'|'nearMissReady', value, angle?}), tyre and
+   *  engine smoke, and night auto-headlights when v.night is set externally. */
   drive(v, dt, input) {
     const inp = { thr: 0, brk: 0, rear: 0, steer: 0, lean: 0, boost: false, ...input };
+    v._inp = inp;
     const speed = Math.hypot(v.vx, v.vz, v.vy);
     const n = Math.min(24, Math.max(2, Math.ceil((speed * dt) / 0.15))), h = dt / n;
     v.impact = 0;
+    const h0 = v.heading, wasAir = !v.grounded && !v.fly;
     for (let i = 0; i < n; i++) this.#step(v, h, inp);
     v.spin += (v.v / v.m.r) * dt;
+    v._clock += dt;
+    indicatorStep(v, dt, Math.atan2(Math.sin(v.heading - h0), Math.cos(v.heading - h0)));
+    if (v.lightsAuto && v.night != null) v.lightsOn = v.night > 0.35;
+    this.#stunts(v, dt, wasAir);
+    // Tyre smoke from the driven / sliding end, engine smoke when hurt.
+    if (v.grounded && v.screech > 0.45 && Math.abs(v.v) > 5) {
+      v._tyreAcc = (v._tyreAcc ?? 0) + dt * 34 * v.screech;
+      const s = Math.sin(v.heading), c = Math.cos(v.heading), wx = v.wheelX ?? 0;
+      while (v._tyreAcc >= 1) {
+        v._tyreAcc -= 1;
+        const side = Math.random() < 0.5 ? -1 : 1, lx = side * wx, lz = -v.m.wb / 2;
+        this.tyreSmoke.emit(
+          v.x + lx * c + lz * s, v.y + 0.16, v.z - lx * s + lz * c,
+          v.vx * 0.3 + (Math.random() - 0.5) * 0.6, 0.35 + Math.random() * 0.4, v.vz * 0.3 + (Math.random() - 0.5) * 0.6,
+          0.55 + Math.random() * 0.6);
+      }
+    }
+    if (v.damage > 0.55) this.#smoke(v, dt);
     v.sync();
+  }
+  /** Stunt bookkeeping: air time, held drift / wheelie / stoppie, and a near-miss arm signal at speed.
+   *  Events are capped so an undrained queue cannot grow without bound. */
+  #stunts(v, dt, wasAir) {
+    const push = e => { v.events.push(e); if (v.events.length > 32) v.events.splice(0, v.events.length - 32); };
+    if (!v.grounded && !v.fly) v.airTime += dt;
+    else if (wasAir || v.airTime > 0) {
+      if (v.airTime > 0.6) push({ type: 'air', value: v.airTime });
+      v.lastAirTime = v.airTime; v.airTime = 0;
+    }
+    if (v.drifting && v.grounded) {
+      v._driftT += dt; v._driftMax = Math.max(v._driftMax, Math.abs(v.driftAngle));
+    } else {
+      if (v._driftT > 0.8) push({ type: 'drift', value: v._driftT, angle: v._driftMax });
+      v._driftT = 0; v._driftMax = 0;
+    }
+    v.driftT = v._driftT;
+    if (v.two && v.wh > 0.15 && v.grounded) v._wheelieT += dt;
+    else { if (v._wheelieT > 1) push({ type: 'wheelie', value: v._wheelieT }); v._wheelieT = 0; }
+    if (v.two && v.wh < -0.1 && v.grounded) v._stoppieT += dt;
+    else { if (v._stoppieT > 1) push({ type: 'stoppie', value: v._stoppieT }); v._stoppieT = 0; }
+    // Near-miss detection is gameplay's job; this arms it after 2 s above ~65 km/h, at most every 10 s.
+    v._nearCool = Math.max(0, v._nearCool - dt);
+    if (Math.abs(v.v) > 18 && v.grounded) {
+      v._nearT += dt;
+      if (v._nearT > 2 && v._nearCool <= 0) { push({ type: 'nearMissReady', value: Math.abs(v.v) }); v._nearCool = 10; v._nearT = 0; }
+    } else v._nearT = 0;
   }
   #step(v, h, inp) {
     if (v.grounded) {
@@ -822,7 +1245,7 @@ export class Garage {
     const e = v.two ? 0.12 : 0.22, mu = 0.35;
     let px = 0, pz = 0, pd = 0;
     const N = this._n ??= [];
-    const samples = v.two ? [...pts, [0, m.wb / 2], [0, -m.wb / 2]] : pts;
+    const samples = v.two ? (v._samples ??= [...pts, [0, m.wb / 2], [0, -m.wb / 2]]) : pts;
     for (const [lx, lz] of samples) {
       const cx = v.x + lx * c + lz * s, cz = v.z - lx * s + lz * c, pos = { x: cx, z: cz };
       N.length = 0;
@@ -841,6 +1264,7 @@ export class Garage {
         const jt = THREE.MathUtils.clamp(-vt / (1 / v.mass + (kt * kt) / v.inertia), -mu * j, mu * j);
         v.vx += (jt * tx) / v.mass; v.vz += (jt * tz) / v.mass; v.w += (jt * kt) / v.inertia;
         v.impact = Math.max(v.impact, -vn / 10);
+        v.applyImpact(-vn); // damage + lastImpact for wanted / stunt systems
       }
     }
     if (pd > 0) { v.x += px; v.z += pz; }
@@ -856,7 +1280,7 @@ export class Garage {
     else { const fl = W(hw, hl), fr = W(-hw, hl), rl = W(hw, -hl), rr = W(-hw, -hl); yf = (fl + fr) / 2; yr = (rl + rr) / 2; yl = (fl + rl) / 2; yri = (fr + rr) / 2; }
     const target = (yf + yr) / 2;
     if (target >= v.y - 0.02 || (v.grounded && v.vy <= 1.2 && v.y - target < 0.3)) {
-      if (!v.grounded && v.vy < -5) v.impact = Math.max(v.impact, -v.vy / 12);
+      if (!v.grounded && v.vy < -5) { v.impact = Math.max(v.impact, -v.vy / 12); v.applyImpact(-v.vy * 0.55); }
       const rise = target - v.y;
       v.vy = v.grounded ? THREE.MathUtils.clamp(rise / h, -6, 6) : 0;
       v.y = target; v.grounded = true;
@@ -864,12 +1288,23 @@ export class Garage {
       v.grounded = false; v.vy -= G * h; v.y += v.vy * h;
       if (v.y <= target) { v.y = target; v.vy = 0; v.grounded = true; }
     }
-    // Body attitude from the ground under the wheels, plus squat/dive and body roll from the accelerations.
-    const pitchWant = -Math.atan2(yf - yr, m.wb) - (v.two ? 0 : THREE.MathUtils.clamp(v.ax * 0.006, -0.05, 0.05));
-    const rollWant = v.two ? 0 : Math.atan2(yl - yri, (m.track ?? 1.5)) - THREE.MathUtils.clamp(v.ar * 0.008, -0.07, 0.07);
-    const k = v.grounded ? Math.min(1, h * 14) : Math.min(1, h * 2);
-    v.pitch += (pitchWant - v.pitch) * k;
-    if (!v.down) v.roll += (rollWant - v.roll) * k;
+    // Body attitude from the ground under the wheels, plus squat/dive under power and braking and body roll
+    // in corners, all on a damped spring so kerbs and landings bounce once and settle instead of snapping.
+    const pitchWant = -Math.atan2(yf - yr, m.wb) - (v.two ? 0 : THREE.MathUtils.clamp(v.ax * 0.008, -0.06, 0.06));
+    const rollWant = v.two ? 0 : Math.atan2(yl - yri, (m.track ?? 1.5)) - THREE.MathUtils.clamp(v.ar * 0.009, -0.08, 0.08);
+    if (v.two) {
+      const k = v.grounded ? Math.min(1, h * 14) : Math.min(1, h * 2);
+      v.pitch += (pitchWant - v.pitch) * k;
+      if (!v.down) v.roll += (rollWant - v.roll) * k;
+    } else {
+      const wn = v.grounded ? 11 : 3, zeta = 0.42;
+      v._pitchV = (v._pitchV ?? 0) + (wn * wn * (pitchWant - v.pitch) - 2 * zeta * wn * (v._pitchV ?? 0)) * h;
+      v.pitch += v._pitchV * h;
+      if (!v.down) {
+        v._rollV = (v._rollV ?? 0) + (wn * wn * (rollWant - v.roll) - 2 * zeta * wn * (v._rollV ?? 0)) * h;
+        v.roll += v._rollV * h;
+      }
+    }
     // Shell spring on top of the contact patch. The patch stays on the ground sample; the body dips and returns.
     const travel = m.travel ?? 0.05, bump = target - (v._gt ?? target);
     v._gt = target;

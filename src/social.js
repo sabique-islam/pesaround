@@ -63,11 +63,12 @@ export function createSocial(deps) {
     const hit = crowd.nearest?.(player.pos.x, player.pos.z, maxD);
     if (hit) {
       const p = hit.p ?? hit;
-      if (p && !p.down) return { p: identity(p), dist: hit.dist ?? Math.hypot(p.x - player.pos.x, p.z - player.pos.z) };
+      // Vendors belong to the shop menu (F opens that first); never offer them as a chat.
+      if (p && !p.down && !p.vendor) return { p: identity(p), dist: hit.dist ?? Math.hypot(p.x - player.pos.x, p.z - player.pos.z) };
     }
     let best = null, bd = maxD;
     for (const p of crowd.list ?? []) {
-      if (p.down || p.asleep) continue;
+      if (p.down || p.asleep || p.vendor) continue;
       const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
       if (d < bd && Math.abs(p.y - player.pos.y) < 2.2) { bd = d; best = p; }
     }
@@ -92,7 +93,7 @@ export function createSocial(deps) {
   function openTalk(p) {
     identity(p);
     crowd?.engage?.(p, player.pos.x, player.pos.z);
-    player.lookTarget = { x: p.x, z: p.z, t: 4 };
+    player.lookTarget = { x: p.x, z: p.z, t: (player.time ?? 0) + 4 };
     const f = friendship(p);
     const bag = Object.keys(state.inventory).filter(id => state.inventory[id] > 0);
     openPanel('talk', `
@@ -253,7 +254,7 @@ export function createSocial(deps) {
       nearMissCd = Math.max(0, nearMissCd - dt);
       const v = player.vehicle;
       if (v) {
-        for (const ev of v.events?.splice(0) ?? []) stunt(ev.type, ev.value);
+        for (const ev of v.events?.splice(0) ?? []) if (ev.type !== 'nearMissReady') stunt(ev.type, ev.value);
         const speed = Math.abs(v.v ?? Math.hypot(v.vx, v.vz));
         if (speed > 11 && nearMissCd <= 0 && crowd) {
           const hit = crowd.nearest?.(v.x, v.z, 3.2);

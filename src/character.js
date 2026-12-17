@@ -62,22 +62,39 @@ export function metricsOf(look) {
  * Gait in joint angles (radians, X). Foot angle cancels the chain so the sole stays level on the ground
  * while the leg is planted, and relaxes while it swings through.
  */
-export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0) {
+/**
+ * opts (all optional, backward compatible): sneak, wade, aim (0..1), shoulder (+-1), strafe (-1..1, + = moving
+ * to the student's right), back (0..1 backpedalling), act + actT (seconds into it) + actAmt (0..1 envelope),
+ * held ('cup'|'plate'|'phone') + heldAmt, vaultP (0..1 through a vault/mantle), headYaw/headPitch (radians,
+ * +pitch = look down). Extra returned fields: armZL/armZR, thighZL/thighZR, torsoY, headX, headZ, hipDrop.
+ */
+export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = null) {
+  const o = opts || {};
+  const clamp01 = v => Math.max(0, Math.min(1, v || 0));
+  const mix = (a, b, k) => a + (b - a) * k;
   const sw = Math.sin(phase);
-  const amp = 0.22 + 0.5 * (gait || 0);
+  const back = clamp01(o.back), strafe = Math.max(-1, Math.min(1, o.strafe || 0));
+  const amp = (0.22 + 0.5 * (gait || 0)) * (1 - Math.abs(strafe) * 0.45);
   const moving = (gait || 0) > 0.02 && !kind;
   let thighL = 0.04, kneeL = 0.16, thighR = 0.04, kneeR = 0.16;
   let armL = 0.06, elbowL = 0.22, armR = 0.06, elbowR = 0.22;
-  let torsoX = 0.04, torsoZ = 0, headY = 0;
+  let torsoX = 0.04, torsoZ = 0, torsoY = 0, headY = 0, headX = 0, headZ = 0;
+  let armZL = 0, armZR = 0, thighZL = 0.04, thighZR = -0.04, hipDrop = 0;
   if (moving) {
-    thighL = sw * amp; thighR = -sw * amp;
-    kneeL = 0.14 + Math.max(0, sw) * amp * 1.2;
-    kneeR = 0.14 + Math.max(0, -sw) * amp * 1.2;
-    armL = -sw * amp * 0.85; armR = sw * amp * 0.85;
-    elbowL = 0.2 + Math.max(0, -sw) * 0.5;
-    elbowR = 0.2 + Math.max(0, sw) * 0.5;
-    torsoX = 0.04 + gait * 0.12;
-    torsoZ = -sw * 0.07;
+    // Backpedalling reverses the swing and knee timing instead of moonwalking; strafing spreads the legs
+    // sideways and shortens the fore-aft swing.
+    const dir = 1 - 2 * back, s = sw * dir;
+    thighL = s * amp; thighR = -s * amp;
+    kneeL = 0.14 + Math.max(0, s) * amp * 1.2;
+    kneeR = 0.14 + Math.max(0, -s) * amp * 1.2;
+    armL = -s * amp * 0.85; armR = s * amp * 0.85;
+    elbowL = 0.2 + Math.max(0, -s) * 0.5;
+    elbowR = 0.2 + Math.max(0, s) * 0.5;
+    torsoX = (0.04 + gait * 0.12) * (1 - back * 0.7) - back * 0.03;
+    torsoZ = -sw * 0.07 + strafe * 0.09;
+    torsoY = strafe * 0.14;
+    thighZL = 0.04 + strafe * (0.16 + 0.22 * Math.max(0, sw));
+    thighZR = -0.04 + strafe * (0.16 + 0.22 * Math.max(0, -sw));
   }
   if (kind === 'air') {
     thighL = -0.5; kneeL = 0.9; thighR = 0.28; kneeR = 0.4;
@@ -109,19 +126,117 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0) {
     kneeR = 1.12 - Math.sin(phase) * 0.4;
     armL = armR = -1.02; elbowL = elbowR = 0.28; torsoX = 0.26;
   }
+  if (kind === 'swim') { // prone freestyle: alternating reach-and-pull, flutter kick, head up out of the water
+    const a = phase;
+    torsoX = 1.18; headX = -0.85; hipDrop = 0.1;
+    armL = -1.7 + Math.sin(a) * 1.45; elbowL = -0.35 - Math.max(0, Math.cos(a)) * 0.8;
+    armR = -1.7 + Math.sin(a + Math.PI) * 1.45; elbowR = -0.35 - Math.max(0, Math.cos(a + Math.PI)) * 0.8;
+    armZL = 0.25 + Math.max(0, Math.sin(a)) * 0.3; armZR = -0.25 - Math.max(0, Math.sin(a + Math.PI)) * 0.3;
+    thighL = 0.12 + Math.sin(a * 2) * 0.34; thighR = 0.12 - Math.sin(a * 2) * 0.34;
+    kneeL = 0.35 + Math.max(0, -Math.sin(a * 2)) * 0.4; kneeR = 0.35 + Math.max(0, Math.sin(a * 2)) * 0.4;
+    torsoZ = Math.sin(a) * 0.16;
+  }
+  if (kind === 'vault' || kind === 'mantle') { // hand(s) planted on the obstacle, legs tucked through / knees driving up
+    const p = clamp01(o.vaultP ?? 0.5), tuck = Math.sin(p * Math.PI);
+    torsoX = kind === 'vault' ? 0.55 + tuck * 0.25 : 0.72 - p * 0.3;
+    headX = -0.3;
+    armR = -1.05; elbowR = -0.18; armZR = -0.12;
+    if (kind === 'mantle') { armL = -1.05; elbowL = -0.22; armZL = 0.12; }
+    else { armL = 0.55 - tuck * 0.3; elbowL = -0.5; armZL = 0.5; }
+    thighL = -0.35 - tuck * 0.85; kneeL = 0.5 + tuck * 1.15;
+    thighR = kind === 'vault' ? 0.45 - p * 0.9 : -0.9 + p * 0.75;
+    kneeR = kind === 'vault' ? 0.35 + tuck * 0.5 : 1.5 - p * 0.9;
+    thighZL = 0.22 * tuck; thighZR = -0.22 * tuck;
+    hipDrop = tuck * 0.12;
+  }
+  const sneak = clamp01(o.sneak);
+  if (sneak > 0.01 && !kind) { // deep, quiet crouch: hips down, chest forward, head up, arms back for balance
+    thighL -= sneak * 0.62; thighR -= sneak * 0.62;
+    kneeL += sneak * 1.05; kneeR += sneak * 1.05;
+    torsoX += sneak * 0.46; headX -= sneak * 0.34;
+    armL += sneak * 0.28; armR += sneak * 0.28;
+    armZL += sneak * 0.22; armZR -= sneak * 0.22;
+    hipDrop += sneak * 0.36;
+  }
   if (crouch > 0.01 && !kind) {
     thighL -= crouch * 0.55; thighR -= crouch * 0.55;
     kneeL += crouch * 0.95; kneeR += crouch * 0.95;
     torsoX += crouch * 0.4;
     armL -= crouch * 0.35; armR -= crouch * 0.35;
   }
+  const wade = clamp01(o.wade);
+  if (wade > 0.01 && !kind) { // arms out for balance, knees lifted against the drag
+    armZL += wade * 0.55; armZR -= wade * 0.55;
+    armL = mix(armL, -0.35, wade * 0.6); armR = mix(armR, -0.35, wade * 0.6);
+    kneeL += wade * 0.3; kneeR += wade * 0.3; torsoX += wade * 0.08;
+  }
+  const aim = clamp01(o.aim);
+  if (aim > 0.01 && !kind) { // shoulder-camera stance: lead arm pointing, support hand under it, chest bladed
+    const sh = (o.shoulder ?? 1) < 0 ? -1 : 1;
+    armR = mix(armR, -1.38, aim); elbowR = mix(elbowR, -0.22, aim); armZR = mix(armZR, -0.1 * sh, aim);
+    armL = mix(armL, -0.98, aim); elbowL = mix(elbowL, -0.88, aim); armZL = mix(armZL, 0.28 * sh, aim);
+    torsoY += aim * 0.22 * sh; torsoX += aim * 0.07; hipDrop += aim * 0.05;
+  }
+  // Carrying something in the right hand (cup / plate / phone) while walking or standing.
+  const heldAmt = o.held ? clamp01(o.heldAmt ?? 1) : 0;
+  if (heldAmt > 0.01 && !kind && aim < 0.5) {
+    const k = heldAmt * (1 - aim * 2);
+    armR = mix(armR, o.held === 'plate' ? -0.72 : -0.55, k);
+    elbowR = mix(elbowR, o.held === 'plate' ? -1.32 : -1.22, k);
+    if (o.held === 'plate') { armL = mix(armL, -0.62, k * 0.8); elbowL = mix(elbowL, -1.25, k * 0.8); }
+  }
+  // One-shot gestures, blended over idle/walk/sit by their envelope.
+  const actAmt = o.act ? clamp01(o.actAmt ?? 1) : 0;
+  if (actAmt > 0.01 && (!kind || kind === 'sit')) {
+    const at = o.actT || 0, k = actAmt;
+    const cyc = period => 0.5 - 0.5 * Math.cos((at / period) * Math.PI * 2);
+    if (o.act === 'eat') {
+      const c = cyc(1.15);
+      armR = mix(armR, mix(-0.6, -1.02, c), k); elbowR = mix(elbowR, mix(-0.95, -2.3, c), k);
+      armL = mix(armL, -0.68, k); elbowL = mix(elbowL, -1.28, k);
+      headX += 0.2 * c * k;
+    } else if (o.act === 'drink') {
+      const c = cyc(1.7);
+      armR = mix(armR, mix(-0.62, -1.28, c), k); elbowR = mix(elbowR, mix(-1.05, -2.38, c), k);
+      headX -= 0.26 * c * k;
+    } else if (o.act === 'talk') {
+      const w1 = Math.sin(at * 5.1), w2 = Math.sin(at * 3.7 + 1.3);
+      armR = mix(armR, -0.78 + w1 * 0.26, k); elbowR = mix(elbowR, -1.0 + w2 * 0.34, k);
+      armL = mix(armL, -0.55 + w2 * 0.18, k); elbowL = mix(elbowL, -0.85 + w1 * 0.22, k);
+      headY += Math.sin(at * 2.3) * 0.14 * k; headX += Math.sin(at * 4.3) * 0.05 * k;
+      torsoY += Math.sin(at * 1.9) * 0.06 * k;
+    } else if (o.act === 'phone') {
+      armR = mix(armR, -0.44, k); elbowR = mix(elbowR, -1.52, k);
+      armL = mix(armL, -0.16, k); elbowL = mix(elbowL, -0.68, k);
+      headX += 0.44 * k;
+    } else if (o.act === 'selfie') {
+      armR = mix(armR, -1.52, k); elbowR = mix(elbowR, -0.14, k); armZR = mix(armZR, -0.34, k);
+      headZ += 0.13 * k; headX -= 0.06 * k; torsoY += 0.1 * k;
+    } else if (o.act === 'give') {
+      const c = Math.min(1, at * 2.4);
+      armR = mix(armR, -1.18, k * c); elbowR = mix(elbowR, -0.12, k * c);
+      torsoX += 0.13 * k * c; headX += 0.08 * k;
+    } else if (o.act === 'cheer') {
+      const bounce = Math.abs(Math.sin(at * 6.4));
+      armL = mix(armL, -2.72 + Math.sin(at * 6.4) * 0.2, k);
+      armR = mix(armR, -2.72 - Math.sin(at * 6.4) * 0.2, k);
+      elbowL = mix(elbowL, -0.28, k); elbowR = mix(elbowR, -0.28, k);
+      armZL += 0.3 * k; armZR -= 0.3 * k;
+      hipDrop -= bounce * 0.07 * k; headX -= 0.16 * k;
+    }
+  }
   if (wave > 0.01) { // right hand up, forearm swinging side to side in a hello
     armR += (-2.7 - armR) * wave; elbowR += (0.32 + 0.38 * Math.sin(t * 11) - elbowR) * wave; torsoX -= 0.04 * wave;
   }
+  headY += o.headYaw || 0;
+  headX += o.headPitch || 0;
   const plant = (swing) => kind ? 1 : 1 - Math.max(0, swing) * 0.8;
-  const footL = -(thighL + kneeL) * plant(sw);
-  const footR = -(thighR + kneeR) * plant(-sw);
-  return { thighL, kneeL, footL, thighR, kneeR, footR, armL, elbowL, armR, elbowR, torsoX, torsoZ, headY };
+  const footL = -(thighL + kneeL) * plant(sw * (1 - 2 * back));
+  const footR = -(thighR + kneeR) * plant(-sw * (1 - 2 * back));
+  return {
+    thighL, kneeL, footL, thighR, kneeR, footR, armL, elbowL, armR, elbowR,
+    torsoX, torsoZ, torsoY, headY, headX, headZ, armZL, armZR, thighZL, thighZR, hipDrop,
+  };
 }
 
 /** Where a bone of `len` ends after an X rotation, in the parent's frame. Local -Y is the rest axis. */
@@ -302,7 +417,61 @@ export function makeStudent(look) {
   palmL.position.set(0, palmY, 0.02); palmR.position.set(0, palmY, 0.02);
   foreL.add(palmL); foreR.add(palmR);
 
+  // Held-item props in the right palm: a takeaway cup, a plate of food, a phone. Procedural boxes/cylinders,
+  // hidden until setHeld() / pose opts ask for one. They ride the forearm, so gestures carry them to the mouth.
+  const propMats = {
+    cup: M('#e8e2d4', 0.55), sleeve: M('#a9743f', 0.8), lid: M('#3a3a3c', 0.45),
+    plate: M('#f0ece2', 0.4), food: M('#c98a3d', 0.85), food2: M('#7a9a3d', 0.85),
+    phone: M('#17181a', 0.3, 0.8), screen: M('#9fc4d8', 0.12, 1.0),
+  };
+  const props = {};
+  {
+    const cup = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.03, 0.13, 12), propMats.cup);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.055, 12), propMats.sleeve);
+    sleeve.position.y = -0.012;
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.016, 12), propMats.lid);
+    lid.position.y = 0.072;
+    cup.add(body, sleeve, lid); cup.position.set(0, 0.045, 0.035); cup.rotation.x = 0.15;
+    props.cup = cup;
+    const plate = new THREE.Group();
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.09, 0.022, 18), propMats.plate);
+    plate.add(dish);
+    for (let i = 0; i < 5; i++) {
+      const blob = new THREE.Mesh(new THREE.SphereGeometry(0.032 + (i % 3) * 0.008, 8, 6), i % 2 ? propMats.food2 : propMats.food);
+      const a = i * 2.4;
+      blob.position.set(Math.cos(a) * 0.055, 0.026, Math.sin(a) * 0.055); blob.scale.y = 0.62;
+      plate.add(blob);
+    }
+    plate.position.set(0, 0.02, 0.07);
+    props.plate = plate;
+    const phone = new THREE.Group();
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.15, 0.01), propMats.phone);
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.14, 0.004), propMats.screen);
+    screen.position.z = -0.006; // screen faces the student
+    phone.add(slab, screen); phone.position.set(0, 0.055, 0.03); phone.rotation.x = -0.25;
+    props.phone = phone;
+    for (const g of Object.values(props)) {
+      g.visible = false;
+      g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+      palmR.add(g);
+    }
+  }
+  let heldKind = null;
+  function setHeld(kind) {
+    heldKind = kind && props[kind] ? kind : null;
+    for (const [k, g] of Object.entries(props)) g.visible = k === heldKind;
+    return heldKind;
+  }
+
   let metrics = metricsOf(look);
+  let headBase = [1, 1, 1], bigHead = 1; // big-head cheat: scales the whole head group (hair, glasses, helmet)
+  function applyHeadScale() { head.scale.set(headBase[0] * bigHead, headBase[1] * bigHead, headBase[2] * bigHead); }
+  function setBigHead(f) {
+    const v = Number.isFinite(f) && f > 0 ? Math.min(3.5, f) : 1;
+    if (Math.abs(v - bigHead) > 0.001) { bigHead = v; applyHeadScale(); }
+    return bigHead;
+  }
   function layout(m) {
     metrics = m;
     hips.position.y = m.hipY;
@@ -318,7 +487,8 @@ export function makeStudent(look) {
     armR.scale.set(1 / m.shoulder, 1, 1 / m.deep);
     foreL.position.y = foreR.position.y = -m.arm;
     head.position.y = m.head;
-    head.scale.set((m.female ? 0.94 : 1) / m.shoulder, m.female ? 1.02 : 1.12, (m.female ? 1.06 : 0.98) / m.deep);
+    headBase = [(m.female ? 0.94 : 1) / m.shoulder, m.female ? 1.02 : 1.12, (m.female ? 1.06 : 0.98) / m.deep];
+    applyHeadScale();
     skull.scale.set(1, 1, 1);
   }
 
@@ -356,9 +526,12 @@ export function makeStudent(look) {
     api.look = L;
   }
 
-  function pose(phase, gait, air, t, ride, crouch = 0, wave = 0) {
+  /** opts: see limbPose, plus held (prop kind or null) and bigHead (head scale, default 1). */
+  function pose(phase, gait, air, t, ride, crouch = 0, wave = 0, opts = null) {
     const kind = air ? 'air' : ride || null;
-    const P = limbPose(phase, gait, kind, crouch, kind && kind !== 'sit' ? 0 : wave, t);
+    if (opts && 'held' in opts) setHeld(opts.held);
+    if (opts && 'bigHead' in opts) setBigHead(opts.bigHead);
+    const P = limbPose(phase, gait, kind, crouch, kind && kind !== 'sit' ? 0 : wave, t, opts);
     const helmetOn = kind === 'bike' || kind === 'sport' || kind === 'scooter' || kind === 'classic';
     helmet.visible = helmetOn;
     if (helmetOn) { hairS.visible = hairL.visible = bun.visible = hairSide.visible = false; }
@@ -366,16 +539,16 @@ export function makeStudent(look) {
       const hs = api.look?.hairStyle ?? 'short';
       hairS.visible = hs === 'short'; hairL.visible = hs !== 'short'; bun.visible = hs === 'tied'; hairSide.visible = true;
     }
-    thighL.rotation.set(P.thighL, 0, 0.04); thighR.rotation.set(P.thighR, 0, -0.04);
+    thighL.rotation.set(P.thighL, 0, P.thighZL ?? 0.04); thighR.rotation.set(P.thighR, 0, P.thighZR ?? -0.04);
     shinL.rotation.set(P.kneeL, 0, 0); shinR.rotation.set(P.kneeR, 0, 0);
     footL.rotation.set(P.footL, 0, 0); footR.rotation.set(P.footR, 0, 0);
-    armL.rotation.set(P.armL, 0, 0.08); armR.rotation.set(P.armR, 0, -0.08);
+    armL.rotation.set(P.armL, 0, 0.08 + (P.armZL || 0)); armR.rotation.set(P.armR, 0, -0.08 + (P.armZR || 0));
     foreL.rotation.set(P.elbowL, 0, 0); foreR.rotation.set(P.elbowR, 0, 0);
-    const bob = gait > 0.02 ? Math.abs(Math.cos(phase)) * 0.045 * (0.5 + gait) : Math.sin((t || 0) * 1.8) * 0.006;
+    const bob = gait > 0.02 && kind !== 'swim' ? Math.abs(Math.cos(phase)) * 0.045 * (0.5 + gait) : Math.sin((t || 0) * 1.8) * 0.006;
     const riding = kind === 'bike' || kind === 'sport' || kind === 'classic' || kind === 'scooter' || kind === 'cycle';
-    hips.position.y = riding ? 0.02 : metrics.hipY + (kind === 'sit' ? -0.42 : bob) - (crouch || 0) * 0.28;
-    torso.rotation.set(P.torsoX, 0, P.torsoZ);
-    head.rotation.set(kind === 'sport' ? 0.35 : 0, P.headY, 0);
+    hips.position.y = riding ? 0.02 : metrics.hipY + (kind === 'sit' ? -0.42 : bob) - (crouch || 0) * 0.28 - (P.hipDrop || 0);
+    torso.rotation.set(P.torsoX, P.torsoY || 0, P.torsoZ);
+    head.rotation.set((kind === 'sport' ? 0.35 : 0) + (P.headX || 0), P.headY, P.headZ || 0);
   }
 
   // Two-bone reach so the palms sit on a pair of world-space points (the handlebar grips).
@@ -460,7 +633,10 @@ export function makeStudent(look) {
     footL.quaternion.identity(); footR.quaternion.identity();
   }
 
-  const api = { root, apply, pose, aim, hold, metrics, look: normalizeLook(look) };
+  const api = {
+    root, apply, pose, aim, hold, metrics, look: normalizeLook(look), setHeld, setBigHead,
+    get held() { return heldKind; }, get bigHead() { return bigHead; },
+  };
   apply(look);
   return api;
 }

@@ -105,8 +105,11 @@ export function detailMaterial(mat, opts = {}) {
           vec2 suv = an.y > 0.65 ? vSurfW.xz : (an.x > an.z ? vSurfW.zy : vSurfW.xy);
           float dist = length(cameraPosition - vSurfW);
           surfFade = 1.0 - smoothstep(35.0, 140.0, dist);
-          vec3 gtex = texture2D(uSurfNoise, suv / ${scale.toFixed(3)}).rgb;
-          float g1 = gtex.r, g2 = gtex.g;
+          // Fine/mid grain is fully faded past 140 m (surfFade) and sub-pixel long before that at
+          // grazing angles: skip the fetch there and use the average, keeping near detail identical.
+          vec3 gtex = vec3(0.5);
+          if (surfFade > 0.001) gtex = texture2D(uSurfNoise, suv / ${scale.toFixed(3)}).rgb;
+          float g1 = mix(0.5, gtex.r, surfFade), g2 = gtex.g;
           float g3 = texture2D(uSurfNoise, vSurfW.xz * 0.021 + vSurfW.y * 0.013).b;
           ${MASK[mode]}
           surfHeight = g2;

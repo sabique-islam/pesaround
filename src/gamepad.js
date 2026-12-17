@@ -3,13 +3,19 @@
 // triggers are analog and go straight to the player.
 //
 //   Left stick   move / steer (on a bike, up/down shifts your weight: stoppie / wheelie)   Right stick  look
-//   RT / LT      throttle / brake (front brake on a bike)   A (Cross)    jump, rear brake / handbrake, fly up
+//   RT / LT      throttle / brake (front brake on a bike); on foot LT is hold-to-aim (shoulder camera)
+//   A (Cross)    jump, rear brake / handbrake, fly up, vault/mantle, swim climb-out
 //   Y (Triangle) ride, get off, sit, lift   B (Circle)   wave / fly down
 //   X (Square)   horn                    LB           headlights
-//   RB or L3     run / boost             R3           first / third person
+//   RB or L3     run (sprint, stamina) / boost   R3   first / third person
+//   D-pad up     phone (KeyP)            D-pad down   crouch toggle (KeyX)
+//   D-pad left   swap aim shoulder (KeyZ)   D-pad right  hold to aim (KeyR)
 //   View/Share   map                     Menu/Options pause
 
-const BUTTONS = { 0: 'Space', 1: 'KeyQ', 2: 'KeyH', 3: 'KeyE', 4: 'KeyL', 5: 'ShiftLeft', 8: 'KeyM', 9: 'Escape', 10: 'ShiftLeft', 11: 'KeyC' };
+const BUTTONS = {
+  0: 'Space', 1: 'KeyQ', 2: 'KeyH', 3: 'KeyE', 4: 'KeyL', 5: 'ShiftLeft', 8: 'KeyM', 9: 'Escape',
+  10: 'ShiftLeft', 11: 'KeyC', 12: 'KeyP', 13: 'KeyX', 14: 'KeyZ', 15: 'KeyR',
+};
 const DEAD = 0.16;
 const axis = v => (Math.abs(v) < DEAD ? 0 : Math.sign(v) * (Math.abs(v) - DEAD) / (1 - DEAD));
 

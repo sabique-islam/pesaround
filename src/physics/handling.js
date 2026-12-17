@@ -12,6 +12,38 @@ const G = 9.81, RHO = 1.2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
+/** Front-wheel steer lock (rad) at forward speed u: full lock for parking, winding off with speed so a held
+ *  input stays near the front tyres' peak instead of ploughing. Pure, so tests and HUDs can read it. */
+export function steerLockFor(m, u) {
+  const cap = m.bus ? 0.58 : m.nitro ? 0.55 : 0.7;
+  return Math.min(cap, (m.wb * m.mu * G) / Math.max(1, u * u) + 0.09);
+}
+
+/** Set / clear the indicator (-1 left, 0 off, +1 right; + matches steer). Resets the auto-cancel accumulator. */
+export function setIndicator(v, dir) {
+  v.indicator = dir < 0 ? -1 : dir > 0 ? 1 : 0;
+  v._indTurn = 0; v._indT = 0; v._indSeen = v.indicator;
+  return v.indicator;
+}
+/**
+ * Advance indicator blink + auto-cancel for dt. dHeading is the heading change over the step (heading falls
+ * turning right, rises turning left). The indicator cancels once the vehicle has actually turned about 35°
+ * the way it was signalling, like a car's stalk cam; signalling the other way restarts the count. Hazard
+ * (v.hazard) blinks both sides and never auto-cancels. Returns the blink phase (true = lamps lit), also
+ * left on v.indBlink for the mesh / HUD. Pure: no three.js, no allocation.
+ */
+export function indicatorStep(v, dt, dHeading = 0) {
+  if (v._indSeen !== (v.indicator ?? 0)) { v._indSeen = v.indicator ?? 0; v._indTurn = 0; v._indT = 0; }
+  if (v.indicator) {
+    v._indTurn = (v._indTurn ?? 0) - v.indicator * dHeading;
+    if (v._indTurn > 0.6) setIndicator(v, 0);
+  }
+  const on = !!(v.hazard || v.indicator);
+  v._indT = on ? (v._indT ?? 0) + dt : 0;
+  v.indBlink = on && v._indT % 0.9 < 0.52;
+  return v.indBlink;
+}
+
 // Torque curves, 1 at the torque peak; x = rpm / redline. Petrol singles and fours rise to their power near the
 // limiter, a diesel pulls hardest low down.
 const PETROL = x => Math.max(0.35, 1 - 1.6 * (x - 0.68) ** 2);
@@ -81,7 +113,13 @@ export function specFor(key, m) {
 /** Engine and gearbox. Returns the drive force at the driven wheels (+ forward) and updates v.gear and v.rpm. */
 function powertrain(v, s, u, thr, h, boost) {
   const m = v.m, r = m.r, au = Math.abs(u);
-  const gain = v.noclip ? (boost ? 8 : 3) : boost && m.nitro ? 1.2 : 1;
+  let gain = v.noclip ? (boost ? 8 : 3) : boost && m.nitro ? 1.2 : 1;
+  // Battle damage: past 0.75 the engine loses up to half its push and, near 1, misfires in a rough rhythm.
+  const dmg = v.damage ?? 0;
+  if (dmg > 0.75 && !v.noclip) {
+    gain *= 1 - 0.5 * ((dmg - 0.75) / 0.25);
+    if (dmg > 0.85) { v._engT = (v._engT ?? 0) + h; gain *= 0.78 + 0.22 * Math.sin(v._engT * 37); }
+  }
   if (s.watts) { // pedals: a rider holds about s.watts, with a stronger push to get going
     v.gear = 0; v.rpm = Math.min(110, (au / (2 * Math.PI * r)) * 60 * 2.2);
     return thr * gain * Math.min(190, s.watts / Math.max(au, 1.2));
@@ -304,6 +342,11 @@ export function rideBike(v, h, inp, surf, slope) {
     if (prevR > 1.2 && useR < 0.85 && v.slideR > 0.12 && Math.abs(v.lean) > 0.4 && inp.thr < 0.1) crash = crash ?? 'Highside';
   }
   if (cycle && v.ridden && v.slideF > 0.25 && Math.abs(v.lean) > 0.2) crash = crash ?? 'Lowside';
+  // Slide state for smoke / screech / stunt events: drift angle is the velocity's angle to the heading.
+  v.slide = w;
+  v.driftAngle = Math.atan2(w, Math.max(0.5, Math.abs(u)));
+  v.drifting = au > 6 && Math.abs(v.driftAngle) > 0.18;
+  v.screech = clamp(Math.max(useF, useR) - 0.82, 0, 1) * smooth(au, 3, 8) * (v.lockF || v.lockR || v.spin ? 1 : 0.7);
 
   // ---- integrate ----
   let u2 = u + axn * h;
@@ -355,11 +398,17 @@ export function driveCar(v, h, inp, surf, slope) {
   const rev = v.gear < 0;
   const thr = rev ? inp.brk : inp.thr, brk = rev ? (u < -0.3 ? inp.thr : 0) : inp.brk;
 
-  // Steering: speed-sensitive lock so full input sits near the tyres' peak (as a driver would hold it).
-  const lock = Math.min(m.bus ? 0.55 : 0.62, (L * m.mu * G) / Math.max(1, u * u) + 0.11);
-  const want = inp.steer * lock, rate = 3.2;
-  v.steer += clamp((want - v.steer) * Math.min(1, h * 10), -rate * h, rate * h);
+  // Steering: speed-sensitive lock (full lock to park, a few degrees at speed) with self-centring return —
+  // the wheel winds on at a hand's pace and unwinds faster, damped so it never snaps or oscillates. A badly
+  // damaged car pulls gently to its bent side (v.damagePull, set on impact) and must be held straight.
+  const lock = steerLockFor(m, u);
+  let want = inp.steer * lock;
+  if ((v.damage ?? 0) > 0.75 && !v.noclip) want += (v.damagePull ?? 0) * 0.04 * smooth(v.damage, 0.75, 1) * smooth(au, 1, 4);
+  const returning = Math.abs(want) < Math.abs(v.steer) && Math.sign(want || v.steer) === Math.sign(v.steer);
+  const rate = returning ? 5.2 : 3.4;
+  v.steer += clamp((want - v.steer) * Math.min(1, h * (returning ? 16 : 11)), -rate * h, rate * h);
   const delta = v.steer;
+  v.steerLock = lock;
 
   // Loads.
   const hcg = m.hcg, track = m.track ?? 1.5, mu = m.mu * surf, df = (m.down ?? 0) * u * u;
@@ -405,7 +454,13 @@ export function driveCar(v, h, inp, surf, slope) {
 
   // Lateral tyre forces from slip angles. A locked or spinning tyre keeps only a little side grip.
   const latCap = (cap, Fx, locked, spun) => (locked ? 0.3 * cap : Math.sqrt(Math.max(0, cap * cap - Fx * Fx)) * (spun ? 0.75 : 1));
-  const Df = latCap(capF, Fxf, lockF, spin && s.drive !== 'rwd'), Dr = latCap(capR, Fxr, lockR, spin && s.drive !== 'fwd');
+  const Df = latCap(capF, Fxf, lockF, spin && s.drive !== 'rwd');
+  let Dr = latCap(capR, Fxr, lockR, spin && s.drive !== 'fwd');
+  // Drift manners: the handbrake breaks the rear loose (less side grip again), but counter-steering into the
+  // slide feeds grip back so the driver can catch and hold it instead of spinning — GTA rules, not sim rules.
+  const beta = Math.atan2(w, Math.max(0.5, au));
+  if (inp.rear > 0 && au > 4) Dr *= inp.steer * beta < -0.05 ? 1.5 : 0.72;
+  else if (Math.abs(beta) > 0.18 && inp.steer * beta < -0.05) Dr *= 1.3;
   const ue = Math.max(au, 0.5);
   const aF = Math.atan2(w + Om * a, ue) - (lockF ? 0 : delta) * sgn, aR = Math.atan2(w - Om * b, ue);
   const tyre = (al, D, c = 1.35) => -Math.sign(al) * D * Math.sin(c * Math.atan(22 * Math.abs(al)));
@@ -427,6 +482,15 @@ export function driveCar(v, h, inp, surf, slope) {
   if (thr < 0.05 && Math.abs(u2) < 0.08 && Math.sign(u2) !== Math.sign(u)) u2 = 0;
   if (brk > 0 && Math.sign(u2) !== Math.sign(u)) u2 = 0;
   if (rev) u2 = Math.max(u2, -(m.bus ? 4 : 6));
+  // Deep-drift yaw damping: past ~30° of slide the spin bleeds off, so a held handbrake turn stays a slide.
+  const beta2 = Math.atan2(w2, Math.max(0.5, Math.abs(u2)));
+  if (Math.abs(beta2) > 0.52) Om2 *= Math.max(0, 1 - h * Math.min(1, Math.abs(beta2) - 0.52) * 1.6);
+  v.slide = w2; v.driftAngle = beta2;
+  v.drifting = Math.abs(u2) > 6 && Math.abs(beta2) > 0.18;
+  const slip = Math.max(Math.abs(Math.atan2(w + Om * a, ue) - delta * sgn), Math.abs(Math.atan2(w - Om * b, ue)));
+  v.screech = clamp((slip - 0.09) / 0.22, 0, 1) * smooth(au, 3, 8);
+  if (lockR && au > 5) v.screech = Math.max(v.screech, 0.55);
+  if (spin && au > 2) v.screech = Math.max(v.screech, 0.4);
   v.ax = (u2 - u) / h; v.ar = u2 * Om2;
   v.vx = u2 * sh - w2 * ch; v.vz = u2 * ch + w2 * sh; v.w = -Om2;
   return null;

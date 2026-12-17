@@ -114,7 +114,7 @@ export function createGameplay(ctx) {
   const marker = new THREE.Group(); marker.name = 'gameplay-marker'; marker.visible = false;
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(1.6, 1.6, 26, 24, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false, depthTest: false, side: THREE.DoubleSide }),
   );
   beam.position.y = 13;
   const ring = new THREE.Mesh(
@@ -124,9 +124,10 @@ export function createGameplay(ctx) {
   ring.position.y = 0.12;
   const diamond = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.42),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false }),
   );
   diamond.position.y = 3.1;
+  beam.renderOrder = 998; diamond.renderOrder = 999; // beacon reads through buildings, GTA-style
   marker.add(beam, ring, diamond);
   scene.add(marker);
   let markerTarget = null;

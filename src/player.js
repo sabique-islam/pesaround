@@ -12,6 +12,14 @@ export { LOOKS, DEFAULT_LOOK, makeStudent, normalizeLook } from './character.js'
  * In a vehicle: see #controls (throttle, brakes, lean for wheelies and stoppies, handbrake).
  * Creative mode skips walls, staggers and crashes. Double-tap Space flies the student or the vehicle they're on:
  * Space climbs, C / Ctrl descends, Shift is fast. Teleport lands on the ground, or at an absolute height.
+ *
+ * On-foot feel (phase 2): Shift sprints on a stamina bar (exhaustion locks sprint until it refills past 25);
+ * Ctrl held or X toggled crouch-sneaks (Ctrl still descends while flying); hold right mouse or R for the
+ * over-shoulder aim camera (Z swaps shoulder, facing locks to the camera, strafe/backpedal animate properly);
+ * Space into a low obstacle vaults it, into a chest-high ledge mantles up; deep water (player.waterY, set by
+ * gameplay) is waded then swum. Gameplay hooks: player.mods {speed, gravity, staminaInf, bigHead},
+ * player.statMul {sprint, drain}, player.lookTarget {x, z, y?, t} (t = expiry in player.time seconds),
+ * player.held ('cup'|'plate'|'phone'|null), player.act(kind, seconds), player.waterY (surface height or null).
  */
 export const BODY = { r: 0.32, height: 1.78, step: 0.45, gravity: 22, jump: 6.6, walk: 2.6, run: 6.4, accel: 30, decel: 24, airAccel: 6, terminal: 48, coyote: 0.12, buffer: 0.14, hardLanding: 11 };
 
@@ -31,13 +39,31 @@ export class Player {
     this.lastLook = -10; this.vehicle = null; this.wreck = null; this.garage = null; this.crowd = null; this.rag = null;
     this.creative = false; this.flying = false; this.lift = 0; this.hit = 0; this.land = 0; this._flyTap = -1e9;
     this._n = []; this._prev = new THREE.Vector3();
+    // Phase-2 feel state + gameplay hooks (see header). mods/statMul are mutated by gameplay (food, cheats).
+    this.stamina = 100; this.exhausted = false; this.sprinting = false; this._stamDelay = 0;
+    this.mods = { speed: 1, gravity: 1, staminaInf: false, bigHead: 1 };
+    this.statMul = { sprint: 1, drain: 1 };
+    this.sneak = 0; this.sneakToggle = false; this.crouching = false;
+    this.aiming = false; this.aimAmt = 0; this.shoulder = 1; this.rmb = false;
+    this.waterY = null; this.wading = false; this.swimming = false; this.waterDepth = 0;
+    this.vaulting = false; this._vault = null;
+    this.held = null; this._heldAmt = 0; this._act = null; // {kind, t, dur}
+    this.lookTarget = null; this._headYaw = 0; this._headPitch = 0;
+    this._leanRoll = 0; this._leanPitch = 0; this._prevVel = new THREE.Vector3(); this._turnRate = 0;
+    this._trans = null; // vehicle enter/exit visual blend {t, dur, dir, v, from:Vector3}
     this.#bind(dom);
   }
   get vy() { return this.vel.y; }
   get onGround() { return this.grounded; }
   heightAt(x, z) { return this.spatial.groundAt(x, z, this.pos.y + BODY.step); }
   /** Put the student on the ground at (x, z). y: search from this height down (default: street level). */
+  #cancelMotion() {
+    this._vault = null; this.vaulting = false; this.swimming = false; this.wading = false;
+    if (this._trans?.v) this._trans.v.doorT = 0;
+    this._trans = null; this.sprinting = false;
+  }
   place(x, z, yaw = this.yaw, y) {
+    this.#cancelMotion();
     if (this.flying) { this.flying = false; if (this.vehicle) this.vehicle.fly = false; this.onFly?.(false); }
     this.beforePlace?.(x, z);
     const g = this.spatial.groundAt(x, z, y ?? this.spatial.heightAt(x, z) + 1.2);
@@ -50,16 +76,26 @@ export class Player {
     addEventListener('keydown', e => {
       if (block(e)) return; this.keys.add(e.code);
       if (e.code === 'Space' && this.enabled) { e.preventDefault(); if (!e.repeat) this.#noteJump(); }
+      if (!e.repeat && this.enabled && !this.vehicle && !this.flying && !this.seat) {
+        if (e.code === 'KeyX') this.sneakToggle = !this.sneakToggle; // crouch toggle (Ctrl is hold-to-crouch)
+        if (e.code === 'KeyZ') this.shoulder = -this.shoulder; // swap aim shoulder
+      }
     });
-    addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'Space' && this.vel.y > 0 && !this.vehicle && !this.flying) this.vel.y *= 0.5; });
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'Space' && this.enabled && this.vel.y > 0 && !this.vehicle && !this.flying && !this.swimming && !this.vaulting) this.vel.y *= 0.5; });
+    addEventListener('blur', () => { this.keys.clear(); this.rmb = false; });
     const look = (dx, dy, touch) => {
-      const k = (touch ? 0.006 : 0.0045) * this.sens;
+      const k = (touch ? 0.006 : 0.0045) * this.sens * (this.aiming ? 0.62 : 1);
       this.yaw -= dx * k; this.pitch = THREE.MathUtils.clamp(this.pitch + dy * k * (this.invertY ? -1 : 1), this.#pitchMin(), 1.25);
       this.lastLook = this.time;
     };
     let drag = null;
-    dom.addEventListener('pointerdown', e => { if (!this.enabled || e.target !== dom || document.pointerLockElement) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId); });
+    dom.addEventListener('contextmenu', e => e.preventDefault()); // right mouse is aim, never a menu
+    dom.addEventListener('pointerdown', e => {
+      if (e.button === 2) { if (this.enabled && e.target === dom) this.rmb = true; return; }
+      if (!this.enabled || e.target !== dom || document.pointerLockElement) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId);
+    });
+    addEventListener('pointerup', e => { if (e.button === 2) this.rmb = false; });
+    addEventListener('pointercancel', () => { this.rmb = false; });
     dom.addEventListener('pointermove', e => {
       if (!drag || e.pointerId !== drag.id || document.pointerLockElement) return;
       look(e.clientX - drag.x, e.clientY - drag.y, drag.touch); drag.x = e.clientX; drag.y = e.clientY;
@@ -107,6 +143,7 @@ export class Player {
    * or if the point is well above the ground.
    */
   teleport(x, z, y) {
+    this.#cancelMotion();
     if (y == null && !this.vehicle) { this.place(x, z, this.yaw); return; }
     this.beforePlace?.(x, z);
     const ny = y ?? this.spatial.groundAt(x, z, this.spatial.heightAt(x, z) + 1.2);
@@ -127,8 +164,9 @@ export class Player {
   #pitchMin() { return this.view === 'first' ? -1.25 : -0.5; }
   /** Right stick: radians per second at full tilt. */
   padLook(x, y, dt) {
-    this.yaw -= x * dt * 2.8 * this.sens;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + y * dt * 1.9 * this.sens * (this.invertY ? -1 : 1), this.#pitchMin(), 1.25);
+    const k = this.aiming ? 0.62 : 1;
+    this.yaw -= x * dt * 2.8 * this.sens * k;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + y * dt * 1.9 * this.sens * k * (this.invertY ? -1 : 1), this.#pitchMin(), 1.25);
     this.lastLook = this.time;
   }
   /** C / R3: first person (eye height on foot, driver's seat or bars when riding) or third person. */
@@ -142,6 +180,64 @@ export class Player {
   wave() {
     if (this.vehicle || this.flying || this.rag?.active || !this.grounded) return false;
     this.waveT = 1.6; return true;
+  }
+  /** Gesture over idle/walk/sit: 'eat'|'drink'|'talk'|'phone'|'selfie'|'give'|'cheer'. Implied prop shows if hand empty. */
+  act(kind, seconds = 2.4) {
+    if (!['eat', 'drink', 'talk', 'phone', 'selfie', 'give', 'cheer'].includes(kind)) return false;
+    this._act = { kind, t: 0, dur: Math.max(0.4, seconds || 2.4) };
+    return true;
+  }
+  /** Stop the current gesture (e.g. interrupted by a vehicle / ragdoll). */
+  stopAct() { this._act = null; }
+  #mod(key, def = 1) { const v = this.mods?.[key]; return Number.isFinite(v) && v > 0 ? v : def; }
+  #stat(key) { const v = this.statMul?.[key]; return Number.isFinite(v) && v > 0 ? v : 1; }
+  /** Effective held prop: explicit player.held wins, else the gesture's implied prop. */
+  #heldKind() {
+    if (this.held) return this.held;
+    const k = this._act?.kind;
+    return k === 'drink' ? 'cup' : k === 'eat' ? 'plate' : k === 'phone' || k === 'selfie' ? 'phone' : null;
+  }
+  /** Pose opts shared by every state: gestures, held prop, big head, head look. */
+  #poseOpts(extra = {}) {
+    const a = this._act;
+    const actAmt = a ? Math.min(1, a.t * 5, Math.max(0, (a.dur - a.t) * 4)) : 0;
+    return {
+      act: a?.kind ?? null, actT: a?.t ?? 0, actAmt,
+      held: this.#heldKind(), heldAmt: this._heldAmt,
+      bigHead: this.#mod('bigHead'), headYaw: this._headYaw, headPitch: this._headPitch,
+      shoulder: this.shoulder, ...extra,
+    };
+  }
+  /** Tick gesture + held-prop blend + head look. Runs in every state so sitting/driving still animate. */
+  #tickFeel(dt) {
+    if (this._act) { this._act.t += dt; if (this._act.t >= this._act.dur) this._act = null; }
+    const wantHeld = this.#heldKind() && !this.vehicle ? 1 : 0;
+    this._heldAmt += (wantHeld - this._heldAmt) * Math.min(1, dt * 8);
+    if (!this.#heldKind()) this._heldAmt = Math.max(0, this._heldAmt - dt * 4);
+    // Head look toward an external target (NPC conversation, shopkeeper), eased and clamped.
+    let wantYaw = 0, wantPitch = 0;
+    const lt = this.lookTarget;
+    if (lt && Number.isFinite(lt.x) && Number.isFinite(lt.z) && (lt.t == null || this.time < lt.t) && !this.vehicle) {
+      const dx = lt.x - this.pos.x, dz = lt.z - this.pos.z, d = Math.hypot(dx, dz);
+      if (d > 0.05) {
+        let rel = Math.atan2(dx, dz) - this.facing;
+        rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+        wantYaw = THREE.MathUtils.clamp(rel, -0.95, 0.95) * (this.aiming ? 0.25 : 1);
+        const ty = Number.isFinite(lt.y) ? lt.y : this.visY + 1.55;
+        wantPitch = THREE.MathUtils.clamp(Math.atan2((this.visY + 1.55) - ty, d), -0.45, 0.55);
+      }
+    }
+    const k = Math.min(1, dt * 7);
+    this._headYaw += (wantYaw - this._headYaw) * k;
+    this._headPitch += (wantPitch - this._headPitch) * k;
+    // Stamina regen outside the on-foot sprint drain (sitting, riding, flying all recover).
+    if (this.vehicle || this.seat || this.flying) this.#regenStamina(dt, 12);
+  }
+  #regenStamina(dt, rate) {
+    if (this.mods?.staminaInf || this.creative) { this.stamina = 100; this.exhausted = false; return; }
+    if (this._stamDelay > 0) { this._stamDelay -= dt; return; }
+    this.stamina = Math.min(100, this.stamina + rate * dt);
+    if (this.exhausted && this.stamina > 25) this.exhausted = false;
   }
   /** The free seat nearest the player on a bench within reach, or null. */
   benchNear(occupied) {
@@ -160,6 +256,7 @@ export class Player {
   }
   sit(seat) {
     if (!seat) return false;
+    this.#cancelMotion(); this.sneakToggle = false; this.aiming = false;
     this.seat = seat; this.vel.set(0, 0, 0); this.facing = seat.yaw;
     this.pos.set(seat.x, seat.y, seat.z); this.visY = seat.y; this.grounded = true;
     return true;
@@ -179,16 +276,29 @@ export class Player {
     }
     return [ix, iz];
   }
+  /** World position of a vehicle's seat (where the student's root sits while riding). */
+  #seatWorld(v, out) {
+    const m = v.m, [sx, sy, sz] = m.seat ?? [0, 0.6, 0];
+    const c = Math.cos(v.heading), s = Math.sin(v.heading);
+    const drop = m.kind === 'car' ? 0.42 : 0; // car seat height is the cushion; the root is at the feet
+    return out.set(v.x + sx * c + sz * s, v.y + sy - drop, v.z - sx * s + sz * c);
+  }
   mount(v) {
     if (this.rag?.active && this.rag.owner === 'player') return;
+    this.#cancelMotion(); this.stopAct(); this.seat = null; this.sneakToggle = false; this.aiming = false; this.aimAmt = 0;
+    const from = this.pos.clone();
     this.vehicle = v; v.ridden = true; v.down = false; v.crash = false;
     if (this.flying) {
       v.fly = true; v.heading = this.facing;
       v.x = this.pos.x; v.y = this.pos.y; v.z = this.pos.z;
       v.vx = this.vel.x; v.vz = this.vel.z; v.vy = this.vel.y;
+    } else {
+      // Visual only: vehicle/controls are live immediately, the student slides in from the door side.
+      this._trans = { t: 0, dur: 0.35, dir: 'in', v, from, fromFacing: this.facing };
+      if ('doorT' in v || v.m.kind === 'car') v.doorT = 0;
     }
     this.vel.set(0, 0, 0);
-    this.student.root.visible = v.m.kind !== 'car';
+    this.student.root.visible = true; // car hides the student once the slide-in completes (#drive)
     this.dist = v.m.kind === 'car' ? (v.m.bus ? 14 : 8) : 6;
     this.yaw = v.heading + Math.PI; this.lastLook = -10;
   }
@@ -216,14 +326,21 @@ export class Player {
       if (this.spatial.collide(test, BODY.r, y + BODY.step, y + BODY.height, v.id) < 0.01) { this.pos.set(x, y, z); placed = true; break; }
     }
     if (!placed) this.pos.set(v.x, v.y + 1.6, v.z);
+    const from = this.#seatWorld(v, new THREE.Vector3());
     this.garage.park(v); this.vehicle = null; this.scene.add(this.student.root); this.student.root.visible = true;
     this.vel.set(0, 0, 0); this.grounded = false; this.visY = this.pos.y; this.dist = 6.5; this.facing = v.heading; this.yaw = v.heading + Math.PI;
+    // Slide out of the seat to the (already safely placed) exit spot; movement input stays live.
+    this._trans = { t: 0, dur: 0.35, dir: 'out', v, from };
+    if ('doorT' in v || v.m.kind === 'car') v.doorT = 0;
   }
   update(dt) {
     this.time += dt;
     this.hit = 0; this.land = 0;
+    if (!this.enabled) { this.keys.clear(); this.rmb = false; } // never carry stale keys across menus/spectate
     this.#coast(dt);
     if (this.rag?.active && this.rag.owner === 'player') {
+      this.stopAct(); this.aiming = false; this.sprinting = false;
+      if (this._vault) { this._vault = null; this.vaulting = false; }
       this.rag.update(dt);
       const f = this.rag.foot;
       if (f) { this.pos.set(f.x, f.y, f.z); this.visY = f.y; }
@@ -231,6 +348,7 @@ export class Player {
       return;
     }
     this.waveT = Math.max(0, this.waveT - dt);
+    this.#tickFeel(dt);
     if (this.vehicle) return this.#drive(dt);
     if (this.seat) return this.#sitting(dt);
     if (this.creative && this.flying) return this.#fly(dt);
@@ -238,96 +356,346 @@ export class Player {
     if (this.creative) this.stun = 0;
     this.stun = Math.max(0, this.stun - dt);
     let [ix, iz] = this.stun > 0 ? [0, 0] : this.#input();
-    const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
-    const run = (k.has('ShiftLeft') || k.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.92) && il > 0.1;
-    const speed = this.creative ? (run ? 13 : 5.2) : (run ? B.run : B.walk);
+    const ilRaw = Math.hypot(ix, iz);
+    const il = Math.min(1, ilRaw); if (ilRaw > 1) { ix /= ilRaw; iz /= ilRaw; }
+    const hs0 = Math.hypot(this.vel.x, this.vel.z);
+
+    // Water: gameplay sets waterY (lake/pool surface) or null. Depth is measured from the bed under the
+    // surface, and only counts when the feet are actually near/below it (not on a bridge above).
+    let depth = 0;
+    if (this.waterY != null && Number.isFinite(this.waterY) && !this.creative && this.pos.y < this.waterY + 0.45) {
+      depth = Math.max(0, this.waterY - S.groundAt(this.pos.x, this.pos.z, this.waterY));
+    }
+    this.waterDepth = depth;
+    this._hopT = Math.max(0, (this._hopT || 0) - dt);
+    this.swimming = depth > 1.05 && this._hopT <= 0;
+    this.wading = depth > 0.35 && !this.swimming;
+
+    // Crouch-sneak (Ctrl held / X toggled, grounded on foot only; Ctrl still descends while flying) and
+    // aim (right mouse / R / gamepad LT on foot). Both ease so camera and pose glide.
+    const sneakWant = this.enabled && this.grounded && !this.swimming && this.stun === 0 &&
+      (k.has('ControlLeft') || k.has('ControlRight') || this.sneakToggle);
+    this.sneak += ((sneakWant ? 1 : 0) - this.sneak) * Math.min(1, dt * 9);
+    if (Math.abs(this.sneak - (sneakWant ? 1 : 0)) < 0.01) this.sneak = sneakWant ? 1 : 0;
+    this.crouching = this.sneak > 0.5;
+    const aimWant = this.enabled && this.stun === 0 && !this.swimming && !this.vaulting &&
+      (this.rmb || k.has('KeyR') || this.trig.brake > 0.35);
+    this.aiming = aimWant;
+    this.aimAmt += ((aimWant ? 1 : 0) - this.aimAmt) * Math.min(1, dt * 11);
+    if (this.aimAmt < 0.01 && !aimWant) this.aimAmt = 0;
+
+    if (this._vault) return this.#updateVault(dt, ix, iz);
+
+    // Sprint + stamina: ~9 s of full sprint, regen walking/idle, exhaustion locks sprint until > 25.
+    const wantRun = this.enabled && (k.has('ShiftLeft') || k.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.92);
+    const canSprint = wantRun && il > 0.1 && this.grounded && this.sneak < 0.4 && !this.aiming &&
+      !this.swimming && depth < 0.7 && !this.exhausted && this.stamina > 0;
+    this.sprinting = canSprint && !this.creative;
+    if (this.sprinting && hs0 > 1.5) {
+      if (!this.mods?.staminaInf) {
+        this.stamina -= (100 / 9) * this.#stat('drain') * dt;
+        this._stamDelay = 0.7;
+        if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; this.sprinting = false; }
+      }
+    } else if (this.swimming && il > 0.1) {
+      if (!this.mods?.staminaInf && !this.creative) {
+        this.stamina = Math.max(0, this.stamina - 2.4 * this.#stat('drain') * dt);
+        this._stamDelay = 0.7;
+        if (this.stamina <= 0) this.exhausted = true;
+      }
+    } else {
+      const rate = !this.grounded ? 4 : il < 0.1 ? 14 : this.sneak > 0.4 ? 11 : this.wading ? 6 : 8;
+      this.#regenStamina(dt, rate);
+    }
+    if (this.mods?.staminaInf || this.creative) { this.stamina = 100; this.exhausted = false; }
+
+    let speed;
+    if (this.creative) speed = wantRun && il > 0.1 ? 13 : 5.2;
+    else if (this.swimming) speed = (wantRun ? 2.5 : 1.75) * (this.exhausted ? 0.68 : 1);
+    else if (this.aiming) speed = 1.95;
+    else if (this.sneak > 0.4) speed = 1.4;
+    else if (canSprint) speed = B.walk + (B.run - B.walk) * this.#stat('sprint');
+    else if (wantRun && this.exhausted && il > 0.1) speed = B.walk * 0.82; // winded shuffle
+    else speed = B.walk;
+    if (this.wading) speed *= THREE.MathUtils.lerp(0.85, 0.45, THREE.MathUtils.clamp((depth - 0.35) / 0.7, 0, 1));
+    // Backpedalling / strafing are slower than running forward, aimed or not.
+    if (iz > 0.3 && Math.abs(ix) < 0.55) speed *= this.aiming ? 0.8 : 0.74;
+    else if (Math.abs(ix) > 0.3 && Math.abs(iz) < 0.35) speed *= this.aiming ? 0.85 : 0.9;
+    if (!this.creative) speed *= this.#mod('speed');
     // Desired velocity, camera-relative.
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const wx = (ix * cy + iz * sy) * speed, wz = (-ix * sy + iz * cy) * speed;
-    // Accelerate toward it: strong on the ground (faster to stop than to start), weak in the air.
+    // Accelerate toward it: strong on the ground (faster to stop than to start), weak in the air / water.
     let dx = wx - this.vel.x, dz = wz - this.vel.z; const dl = Math.hypot(dx, dz);
-    const a = this.creative ? (this.grounded ? 60 : 24) : (this.grounded ? (Math.hypot(wx, wz) > 0.1 ? B.accel : B.decel) : B.airAccel);
+    const a = this.creative ? (this.grounded ? 60 : 24)
+      : this.swimming ? 7 : this.wading ? 16
+      : (this.grounded ? (Math.hypot(wx, wz) > 0.1 ? B.accel : B.decel) : B.airAccel);
     if (dl > a * dt) { dx *= (a * dt) / dl; dz *= (a * dt) / dl; }
     this.vel.x += dx; this.vel.z += dz;
-    if (this.grounded) {
+    if (this.grounded && !this.swimming) {
       const sl = S.slopeAt(this.pos.x, this.pos.z, this.pos.y);
       if (sl) { this.vel.x += -sl[0] * 9.81 * dt; this.vel.z += -sl[1] * 9.81 * dt; }
     }
-    // Jump: buffered press + coyote time after leaving a ledge.
-    if (this.enabled && this.stun === 0 && this.time - this.jumpAt < B.buffer && (this.grounded || this.time - this.lastGround < B.coyote)) {
-      this.vel.y = this.creative ? 10.5 : B.jump; this.grounded = false; this.jumpAt = -1e9; this.lastGround = -1e9;
+    const grav = B.gravity * this.#mod('gravity');
+    // Jump / vault / swim-hop: buffered press + coyote time after leaving a ledge.
+    if (this.enabled && this.stun === 0 && this.time - this.jumpAt < B.buffer) {
+      if (this.swimming) {
+        this.jumpAt = -1e9;
+        const fx = Math.sin(this.facing), fz = Math.cos(this.facing);
+        const shoreY = S.groundAt(this.pos.x + fx * 1.0, this.pos.z + fz * 1.0, this.waterY + 0.85);
+        if (shoreY > this.waterY - 0.35) { // climb out onto the bank
+          this.vel.y = 4.7; this.vel.x += fx * 2.3; this.vel.z += fz * 2.3;
+          this._hopT = 0.5; this.swimming = false; this.grounded = false;
+        } else this.vel.y = 2.5; // porpoise bob
+      } else if (this.grounded || this.time - this.lastGround < B.coyote) {
+        const hs = Math.hypot(this.vel.x, this.vel.z);
+        const vaulted = !this.creative && !this.aiming && hs > 1.1 &&
+          this.#tryVault(this.vel.x / hs, this.vel.z / hs, hs);
+        if (!vaulted) {
+          // Moon-gravity cheat: jump velocity scales gently so low gravity floats higher and longer.
+          const crouchBoost = this.sneak > 0.5 ? 1.13 : 1;
+          this.vel.y = (this.creative ? 10.5 : B.jump * Math.pow(this.#mod('gravity'), 0.25) * crouchBoost);
+          this.grounded = false;
+        }
+        this.jumpAt = -1e9; this.lastGround = -1e9;
+        if (this._vault) return this.#updateVault(dt, ix, iz);
+      }
     }
-    // Substeps: never move more than 0.15 m per step (less than the body radius, so walls can't be skipped).
-    const travel = Math.hypot(this.vel.x, this.vel.z, this.vel.y) * dt;
-    const n = Math.min(16, Math.max(1, Math.ceil(travel / 0.15))), h = dt / n;
-    const prevXZ = this._prev;
-    for (let i = 0; i < n; i++) {
-      prevXZ.copy(this.pos);
-      this.pos.x += this.vel.x * h; this.pos.z += this.vel.z * h;
-      // Creative walks through walls. The floor check below still holds the student up.
+    if (this.swimming) {
+      // Buoyancy: feet float ~1.28 m under the surface (head/shoulders out), bobbing with the stroke.
+      const floatY = this.waterY - 1.28;
+      this.vel.y += ((floatY - this.pos.y) * 5.5 - this.vel.y) * Math.min(1, dt * 3.2);
+      this.pos.addScaledVector(this.vel, dt);
       if (!this.creative) {
         const N = this._n; N.length = 0;
-        S.collide(this.pos, B.r, this.pos.y + (this.grounded ? B.step : 0.05), this.pos.y + B.height, null, N);
+        S.collide(this.pos, B.r, this.pos.y + 0.25, this.pos.y + 1.45, null, N);
         for (let j = 0; j < N.length; j += 2) {
           const vn = this.vel.x * N[j] + this.vel.z * N[j + 1];
-          if (vn < 0) { this.vel.x -= vn * N[j]; this.vel.z -= vn * N[j + 1]; if (-vn > 1.2) this.hit = Math.max(this.hit, -vn); }
+          if (vn < 0) { this.vel.x -= vn * N[j]; this.vel.z -= vn * N[j + 1]; }
         }
-        if (S.solidAt(this.pos.x, this.pos.z, this.pos.y + 0.6) >= 0) { this.pos.x = prevXZ.x; this.pos.z = prevXZ.z; }
       }
-      // Vertical.
-      const y0 = this.pos.y;
-      this.vel.y = Math.max(this.vel.y - B.gravity * h, -B.terminal);
-      this.pos.y += this.vel.y * h;
-      const g = S.groundAt(this.pos.x, this.pos.z, this.grounded ? y0 + B.step : y0 + 0.02);
-      if (this.pos.y <= g) {
-        const drop = -this.vel.y;
-        if (!this.grounded && drop > 2.4) this.land = Math.max(this.land, drop);
-        if (!this.grounded && drop > B.hardLanding && !this.creative) { this.stun = 0.45; this.shake = Math.min(1, drop / 25); }
-        if (!this.grounded) this.crouch = Math.min(1, Math.max(this.crouch, drop / 14));
-        this.pos.y = g; this.vel.y = 0; this.grounded = true; this.lastGround = this.time;
-      } else if (this.grounded && this.vel.y <= 0 && y0 - g <= B.step + 0.05) {
-        this.pos.y = g; this.vel.y = 0; this.lastGround = this.time; // walking down steps
-      } else this.grounded = false;
-      // Head against a ceiling or the underside of something.
-      if (!this.creative) {
-        const c = S.ceilingAt(this.pos.x, this.pos.z, this.pos.y + 0.3, B.r * 0.7);
-        if (this.pos.y + B.height > c) { this.pos.y = Math.max(g, c - B.height); if (this.vel.y > 0) this.vel.y = 0; }
+      const bed = S.groundAt(this.pos.x, this.pos.z, this.waterY);
+      if (this.pos.y < bed) this.pos.y = bed;
+      this.grounded = false; this.lastGround = this.time; // no fall damage out of a swim
+      this.visY += ((this.waterY - 0.62 + Math.sin(this.time * 2.3) * 0.045) - this.visY) * Math.min(1, dt * 8);
+    } else {
+      // Substeps: never move more than 0.15 m per step (less than the body radius, so walls can't be skipped).
+      const bodyH = B.height - this.sneak * 0.5;
+      const travel = Math.hypot(this.vel.x, this.vel.z, this.vel.y) * dt;
+      const n = Math.min(16, Math.max(1, Math.ceil(travel / 0.15))), h = dt / n;
+      const prevXZ = this._prev;
+      for (let i = 0; i < n; i++) {
+        prevXZ.copy(this.pos);
+        this.pos.x += this.vel.x * h; this.pos.z += this.vel.z * h;
+        // Creative walks through walls. The floor check below still holds the student up.
+        if (!this.creative) {
+          const N = this._n; N.length = 0;
+          S.collide(this.pos, B.r, this.pos.y + (this.grounded ? B.step : 0.05), this.pos.y + bodyH, null, N);
+          for (let j = 0; j < N.length; j += 2) {
+            const vn = this.vel.x * N[j] + this.vel.z * N[j + 1];
+            if (vn < 0) { this.vel.x -= vn * N[j]; this.vel.z -= vn * N[j + 1]; if (-vn > 1.2) this.hit = Math.max(this.hit, -vn); }
+          }
+          if (S.solidAt(this.pos.x, this.pos.z, this.pos.y + 0.6) >= 0) { this.pos.x = prevXZ.x; this.pos.z = prevXZ.z; }
+        }
+        // Vertical.
+        const y0 = this.pos.y;
+        this.vel.y = Math.max(this.vel.y - grav * h, -B.terminal);
+        this.pos.y += this.vel.y * h;
+        const g = S.groundAt(this.pos.x, this.pos.z, this.grounded ? y0 + B.step : y0 + 0.02);
+        if (this.pos.y <= g) {
+          const drop = -this.vel.y;
+          const intoWater = this.waterY != null && g < this.waterY - 0.35;
+          if (!this.grounded && drop > 2.4 && !intoWater) this.land = Math.max(this.land, drop);
+          if (!this.grounded && drop > B.hardLanding && !this.creative && !intoWater) { this.stun = 0.45; this.shake = Math.min(1, drop / 25); }
+          if (!this.grounded && !intoWater) this.crouch = Math.min(1, Math.max(this.crouch, drop / 14));
+          this.pos.y = g; this.vel.y = 0; this.grounded = true; this.lastGround = this.time;
+        } else if (this.grounded && this.vel.y <= 0 && y0 - g <= B.step + 0.05) {
+          this.pos.y = g; this.vel.y = 0; this.lastGround = this.time; // walking down steps
+        } else this.grounded = false;
+        // Head against a ceiling or the underside of something.
+        if (!this.creative) {
+          const c = S.ceilingAt(this.pos.x, this.pos.z, this.pos.y + 0.3, B.r * 0.7);
+          if (this.pos.y + bodyH > c) { this.pos.y = Math.max(g, c - bodyH); if (this.vel.y > 0) this.vel.y = 0; }
+        }
       }
+      if (!this.creative) this.crowd?.pushOut(this.pos, 0.3);
+      // Safety net: never end up under the world.
+      const floor = S.heightAt(this.pos.x, this.pos.z);
+      if (this.pos.y < floor - 3) this.place(this.pos.x, this.pos.z, this.yaw);
+      // Visual height eases over steps so the body and camera glide instead of popping.
+      const jumpY = this.pos.y - this.visY;
+      this.visY = Math.abs(jumpY) < 0.6 && this.grounded ? this.visY + jumpY * Math.min(1, dt * 18) : this.pos.y;
     }
-    if (!this.creative) this.crowd?.pushOut(this.pos, 0.3);
-    // Safety net: never end up under the world.
-    const floor = S.heightAt(this.pos.x, this.pos.z);
-    if (this.pos.y < floor - 3) this.place(this.pos.x, this.pos.z, this.yaw);
-    // Visual height eases over steps so the body and camera glide instead of popping.
-    const jumpY = this.pos.y - this.visY;
-    this.visY = Math.abs(jumpY) < 0.6 && this.grounded ? this.visY + jumpY * Math.min(1, dt * 18) : this.pos.y;
     this.crouch = Math.max(0, this.crouch - dt * (this.stun > 0 ? 1.2 : 4));
     this.shake = Math.max(0, this.shake - dt * 3);
 
+    // Facing: locked to the camera while aiming; otherwise turn-rate limited (fast when slow, slower at a
+    // sprint, slowest for a 180 reversal) so S backpedals briefly instead of instantly spinning round.
     const hs = Math.hypot(this.vel.x, this.vel.z);
-    if (hs > 0.2) {
+    const prevFacing = this.facing;
+    if (this.aiming) {
+      let d = (this.yaw + Math.PI) - this.facing; d = Math.atan2(Math.sin(d), Math.cos(d));
+      const step = d * Math.min(1, dt * 16);
+      this.facing += THREE.MathUtils.clamp(step, -13 * dt, 13 * dt);
+    } else if (hs > 0.2) {
       const want = Math.atan2(this.vel.x, this.vel.z);
       let d = want - this.facing; d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.facing += d * Math.min(1, 12 * dt);
+      let rate = THREE.MathUtils.lerp(10.5, 3.4, THREE.MathUtils.clamp(hs / B.run, 0, 1));
+      if (Math.abs(d) > 2.2) rate *= 0.55;
+      if (this.swimming) rate = 4.5;
+      const step = d * Math.min(1, dt * 9);
+      this.facing += THREE.MathUtils.clamp(step, -rate * dt, rate * dt);
     }
+    let dFace = this.facing - prevFacing; dFace = Math.atan2(Math.sin(dFace), Math.cos(dFace));
+    this._turnRate = dt > 0 ? dFace / dt : 0;
+    // Lean into turns and acceleration (root roll/pitch, eased).
+    const fx = Math.sin(this.facing), fz = Math.cos(this.facing);
+    const rx = Math.cos(this.facing), rz = -Math.sin(this.facing);
+    const ax = dt > 0 ? (this.vel.x - this._prevVel.x) / dt : 0;
+    const az = dt > 0 ? (this.vel.z - this._prevVel.z) / dt : 0;
+    const latA = ax * rx + az * rz, lonA = ax * fx + az * fz;
+    const rollWant = this.grounded || this.swimming
+      ? THREE.MathUtils.clamp(latA * 0.011 - this._turnRate * hs * 0.016, -0.3, 0.3) : 0;
+    const pitchWant = THREE.MathUtils.clamp(lonA * 0.007 + (this.sprinting ? 0.07 : 0), -0.16, 0.22);
+    this._leanRoll += (rollWant - this._leanRoll) * Math.min(1, dt * 7);
+    this._leanPitch += (pitchWant - this._leanPitch) * Math.min(1, dt * 6);
+    this._prevVel.copy(this.vel);
     // Camera follow: when moving forward and not looking around by hand, swing back behind the student.
-    if (hs > 0.5 && this.time - this.lastLook > 0.8 && -iz > 0.2) this.#follow(this.facing + Math.PI, dt * (1.6 + hs * 0.3) * -iz);
-    const stride = THREE.MathUtils.lerp(1.4, 2.3, THREE.MathUtils.clamp((hs - 2.6) / 3.8, 0, 1));
-    this.phase += (hs * dt / stride) * Math.PI;
-    this.gait += (THREE.MathUtils.clamp(hs / B.run, 0, 1) - this.gait) * Math.min(1, 10 * dt);
+    if (!this.aiming && hs > 0.5 && this.time - this.lastLook > 0.8 && -iz > 0.2) this.#follow(this.facing + Math.PI, dt * (1.6 + hs * 0.3) * -iz);
+    if (this.swimming) this.phase += dt * (2.4 + hs * 1.5);
+    else {
+      const stride = THREE.MathUtils.lerp(1.4, 2.3, THREE.MathUtils.clamp((hs - 2.6) / 3.8, 0, 1));
+      this.phase += (hs * dt / stride) * Math.PI;
+    }
+    const gaitWant = this.swimming ? 0 : THREE.MathUtils.clamp(hs / B.run, 0, 1) * (this.sneak > 0.4 ? 0.45 : 1);
+    this.gait += (gaitWant - this.gait) * Math.min(1, 10 * dt);
+    const fwdC = hs > 0.15 ? (this.vel.x * fx + this.vel.z * fz) / hs : 0;
+    const sideC = hs > 0.15 ? (this.vel.x * rx + this.vel.z * rz) / hs : 0;
     const r = this.student.root;
-    r.position.set(this.pos.x, this.visY, this.pos.z); r.rotation.set(0, this.facing, 0);
-    this.student.pose(this.phase, hs > 0.15 ? this.gait : 0, !this.grounded, this.time, null, this.crouch, this.#waveAmt());
-    this.#placeCamera(dt);
+    if (r.parent !== this.scene) this.scene.add(r);
+    r.position.set(this.pos.x, this.visY, this.pos.z);
+    r.rotation.order = 'YXZ';
+    r.rotation.set(this._leanPitch, this.facing, this._leanRoll);
+    // Vehicle exit slide: the body blends from the seat to the exit spot while control is already live.
+    let transP = null;
+    if (this._trans?.dir === 'out') {
+      transP = this.#tickTrans(dt);
+      const e = transP * transP * (3 - 2 * transP);
+      r.position.lerpVectors(this._trans.from, r.position, e);
+      if (transP >= 1) this._trans = null;
+    }
+    const sitBlend = transP != null && transP < 0.55;
+    this.student.pose(this.phase, hs > 0.15 ? this.gait : 0, !this.grounded && !this.swimming, this.time,
+      this.swimming ? 'swim' : sitBlend ? 'sit' : null,
+      sitBlend ? 0 : this.crouch,
+      this.#waveAmt(),
+      this.#poseOpts({
+        sneak: this.sneak, wade: this.wading ? THREE.MathUtils.clamp((depth - 0.35) / 0.7, 0, 1) : 0,
+        aim: this.aimAmt, strafe: sideC * Math.min(1, hs), back: THREE.MathUtils.clamp(-fwdC, 0, 1) * Math.min(1, hs),
+      }));
+    this.#placeCamera(dt, this.swimming ? 0.95 : 1.55 - this.sneak * 0.45);
+  }
+  /** Advance a vehicle enter/exit blend; drives the v.doorT hook (0 closed .. 1 open) as a bump. Returns 0..1. */
+  #tickTrans(dt) {
+    const tr = this._trans; if (!tr) return 1;
+    tr.t += dt;
+    const p = Math.min(1, tr.t / tr.dur);
+    if (tr.v && 'doorT' in tr.v) tr.v.doorT = Math.sin(p * Math.PI);
+    if (p >= 1) { if (tr.v && 'doorT' in tr.v) tr.v.doorT = 0; }
+    return p;
+  }
+  /**
+   * Space while moving at a low solid obstacle: vault (top 0.45-1.15 m, clear landing beyond) or mantle
+   * (1.15-1.7 m, clear on top). Rejects tall walls, thick solids, low ceilings and blocked landings.
+   */
+  #tryVault(dirx, dirz, hs) {
+    const S = this.spatial, B = BODY;
+    const clearAt = (x, z, y) => {
+      const test = { x, z };
+      return S.collide(test, B.r, y + B.step, y + B.height) < 0.01 &&
+        S.solidAt(x, z, y + 0.6) < 0 && S.ceilingAt(x, z, y + 0.3) > y + 1.7;
+    };
+    for (const d of [0.45, 0.6, 0.75, 0.9, 1.05]) {
+      const px = this.pos.x + dirx * d, pz = this.pos.z + dirz * d;
+      const top = S.groundAt(px, pz, this.pos.y + 1.75);
+      const rel = top - this.pos.y;
+      if (rel < 0.45 || rel > 1.7) continue;
+      if (S.solidAt(px, pz, this.pos.y + 0.5) < 0 && S.solidAt(px, pz, top - 0.1) < 0) continue; // terrain, not an obstacle
+      if (S.ceilingAt(px, pz, top + 0.05) < top + 1.55) continue; // low clearance / indoors ceiling
+      if (rel <= 1.15) {
+        let done = false;
+        for (const off of [0.7, 0.85, 1.0]) {
+          const lx = this.pos.x + dirx * (d + off), lz = this.pos.z + dirz * (d + off);
+          const landY = S.groundAt(lx, lz, this.pos.y + 1.15);
+          if (landY > this.pos.y + 0.65 || !clearAt(lx, lz, landY)) continue;
+          this._vault = {
+            kind: 'vault', t: 0, dur: 0.45 * (this.exhausted ? 1.25 : 1),
+            from: this.pos.clone(), to: new THREE.Vector3(lx, landY, lz), topY: top, dirx, dirz, speed: hs,
+          };
+          done = true; break;
+        }
+        if (!done) continue;
+      } else {
+        let done = false;
+        for (const off of [0.3, 0.45, 0.6]) {
+          const lx = this.pos.x + dirx * (d + off), lz = this.pos.z + dirz * (d + off);
+          const topY = S.groundAt(lx, lz, this.pos.y + 1.75);
+          if (Math.abs(topY - top) > 0.25 || !clearAt(lx, lz, topY)) continue;
+          this._vault = {
+            kind: 'mantle', t: 0, dur: 0.68 * (this.exhausted ? 1.25 : 1),
+            from: this.pos.clone(), to: new THREE.Vector3(lx, topY, lz), topY, dirx, dirz, speed: hs,
+          };
+          done = true; break;
+        }
+        if (!done) continue;
+      }
+      this.vaulting = true; this.grounded = false; this.aiming = false; this.sprinting = false;
+      this.facing = Math.atan2(dirx, dirz);
+      return true;
+    }
+    return false;
+  }
+  #updateVault(dt, ix = 0, iz = 0) {
+    const v = this._vault;
+    this.#regenStamina(dt, 8);
+    this.sneak += (0 - this.sneak) * Math.min(1, dt * 9);
+    v.t += dt;
+    const p = Math.min(1, v.t / v.dur);
+    const e = p * p * (3 - 2 * p) * 0.35 + p * 0.65; // mostly linear: momentum carries through
+    this.pos.lerpVectors(v.from, v.to, e);
+    const arc = Math.sin(p * Math.PI) * Math.max(0.06, v.topY + 0.1 - Math.min(v.from.y, v.to.y));
+    this.pos.y = v.from.y + (v.to.y - v.from.y) * e + arc * (v.kind === 'vault' ? 1 : 0.35);
+    this.visY = this.pos.y;
+    this.vel.set(v.dirx * v.speed, 0, v.dirz * v.speed);
+    this.facing = Math.atan2(v.dirx, v.dirz);
+    this.phase += dt * 3;
+    const r = this.student.root;
+    if (r.parent !== this.scene) this.scene.add(r);
+    r.position.copy(this.pos);
+    r.rotation.order = 'YXZ';
+    r.rotation.set(0, this.facing, 0);
+    this.student.pose(this.phase, 0, false, this.time, v.kind, 0, 0, this.#poseOpts({ vaultP: p, sneak: 0, aim: 0 }));
+    this.#placeCamera(dt, 1.55);
+    if (p >= 1) {
+      this.pos.copy(v.to); this.visY = v.to.y;
+      const keep = v.kind === 'vault' ? 1 : 0.35;
+      this.vel.set(v.dirx * v.speed * keep, 0, v.dirz * v.speed * keep);
+      this._prevVel.copy(this.vel);
+      this.grounded = true; this.lastGround = this.time;
+      this._vault = null; this.vaulting = false;
+      this.crouch = Math.max(this.crouch, v.kind === 'vault' ? 0.25 : 0.4);
+    }
   }
   #waveAmt() { return this.waveT > 0 ? Math.min(1, this.waveT * 3, (1.6 - this.waveT) * 5) : 0; }
   #sitting(dt) {
     const [ix, iz] = this.#input();
     if (Math.hypot(ix, iz) > 0.3 || this.keys.has('Space')) { this.standUp(); return; }
     const s = this.seat, r = this.student.root;
+    this.sprinting = false; this.aiming = false; this.aimAmt = 0; this.sneak = 0; this.wading = false; this.swimming = false; this._prevVel.set(0, 0, 0);
     this.pos.set(s.x, s.y, s.z); this.visY = s.y; this.facing = s.yaw;
-    r.position.set(s.x, s.y, s.z); r.rotation.set(0, s.yaw, 0);
-    this.student.pose(0, 0, false, this.time, 'sit', 0, this.#waveAmt());
+    if (r.parent !== this.scene) this.scene.add(r);
+    r.position.set(s.x, s.y, s.z); r.rotation.order = 'YXZ'; r.rotation.set(0, s.yaw, 0);
+    this.student.pose(0, 0, false, this.time, 'sit', 0, this.#waveAmt(), this.#poseOpts({ sneak: 0, aim: 0 }));
     this.#placeCamera(dt, 1.15);
   }
   #follow(yawWant, rate) {
@@ -365,9 +733,11 @@ export class Player {
     }
     if (hs > 0.5 && this.time - this.lastLook > 0.8 && -iz > 0.2) this.#follow(this.facing + Math.PI, dt * (1.4 + hs * 0.08) * -iz);
     this.phase += dt * 2.2; this.gait = 0;
+    this.sprinting = false; this.aiming = false; this.aimAmt = 0; this.sneak = 0; this.swimming = false; this.wading = false; this._prevVel.copy(this.vel);
     const r = this.student.root;
-    r.position.set(this.pos.x, this.pos.y, this.pos.z); r.rotation.set(0, this.facing, 0);
-    this.student.pose(this.phase, 0, true, this.time, null, 0);
+    if (r.parent !== this.scene) this.scene.add(r);
+    r.position.set(this.pos.x, this.pos.y, this.pos.z); r.rotation.order = 'YXZ'; r.rotation.set(0, this.facing, 0);
+    this.student.pose(this.phase, 0, true, this.time, null, 0, 0, this.#poseOpts({ sneak: 0, aim: 0 }));
     this.#placeCamera(dt);
   }
   #drive(dt) {
@@ -388,13 +758,37 @@ export class Player {
     } else this.garage.drive(v, dt, this.#controls(v, dt, boost));
     if (v.crash && v.two && !this.creative) { this.#bail(); return; }
     this.pos.set(v.x, v.y, v.z); this.visY = v.y; this.facing = v.heading;
+    this.sprinting = false; this.aiming = false; this.aimAmt = 0; this.sneak = 0; this.swimming = false; this.wading = false;
     const r = this.student.root, m = v.m;
+    // Enter slide: body blends from the door side into the seat (controls already live). Cars keep the
+    // student visible only for this blend; bikes then hand over to the tilt-parented riding pose.
+    if (this._trans?.dir === 'in' && this._trans.v === v) {
+      const p = this.#tickTrans(dt);
+      const e = p * p * (3 - 2 * p);
+      if (r.parent !== this.scene) this.scene.add(r);
+      r.visible = true;
+      const seat = this.#seatWorld(v, this._tgt);
+      r.position.lerpVectors(this._trans.from, seat, e);
+      r.position.y += Math.sin(p * Math.PI) * 0.12;
+      const fromFacing = this._trans.fromFacing ?? v.heading;
+      let df = v.heading - fromFacing; df = Math.atan2(Math.sin(df), Math.cos(df));
+      r.rotation.order = 'YXZ';
+      r.rotation.set(0, fromFacing + df * e, 0);
+      const posture = m.kind === 'car' ? 'sit' : (m.posture || (m.kind === 'cycle' ? 'cycle' : m.scooter ? 'scooter' : 'bike'));
+      this.student.pose(this.phase, 0, false, this.time, p > 0.45 ? posture : null,
+        Math.sin(p * Math.PI) * 0.45, 0, this.#poseOpts({ held: null, heldAmt: 0, sneak: 0, aim: 0 }));
+      if (p >= 1) this._trans = null;
+      if (this.time - this.lastLook > 1.2) this.#follow(v.heading + Math.PI, dt * 1.5);
+      this.#placeCamera(dt, m.kind === 'car' ? (m.bus ? 2.6 : 1.3) : 1.35);
+      return;
+    }
     if (m.kind !== 'car') {
       if (r.parent !== v.tilt) v.tilt.add(r);
       r.position.set(m.seat[0], m.seat[1] + 0.02, m.seat[2]); r.rotation.set(0, 0, 0);
       this.phase += (v.v * dt / 1.9) * Math.PI;
       const posture = m.posture || (m.kind === 'cycle' ? 'cycle' : m.scooter ? 'scooter' : 'bike');
-      this.student.pose(this.phase, 0, false, this.time, posture);
+      this.student.pose(this.phase, 0, false, this.time, posture, 0, 0,
+        this.#poseOpts({ held: null, heldAmt: 0, sneak: 0, aim: 0, headYaw: 0, headPitch: 0 }));
       // The rider's weight: tucked over the tank when leaning forward, sitting back for a wheelie, and hanging a
       // little into the corner.
       const b = v.wt || 0;
@@ -411,7 +805,7 @@ export class Player {
    *  and both the rider and the bars are under the pitched frame, so a wheelie or stoppie keeps the grip. */
   #grip(v) {
     const m = v.m, grips = barGrips(v.key);
-    const th = v.steer, c = Math.cos(th), s = Math.sin(th), comp = v.comp || 0;
+    const th = -v.steer, c = Math.cos(th), s = Math.sin(th), comp = v.comp || 0; // bars turn with -steer; hands follow
     const targets = grips.map(([px, py, pz]) => {
       const lz = pz - m.wb / 2;
       const x = px * c + lz * s, z = -px * s + lz * c;
@@ -449,26 +843,33 @@ export class Player {
   }
   #placeCamera(dt, lift = 1.55) {
     const fp = this.view === 'first' && !(this.rag?.active && this.rag.owner === 'player');
-    this.student.root.visible = !fp && !(this.vehicle && this.vehicle.m.kind === 'car');
+    const slidingIn = this._trans?.dir === 'in';
+    this.student.root.visible = !fp && (!(this.vehicle && this.vehicle.m.kind === 'car') || slidingIn);
     if (fp) return this.#placeEye(dt);
     const tgt = this._tgt.set(this.pos.x, this.visY + lift - this.crouch * 0.25, this.pos.z);
     this.camTarget.lerp(tgt, Math.min(1, dt * (this.vehicle ? 20 : 14)));
     const fast = this.vehicle ? Math.abs(this.vehicle.v) > 8 : Math.hypot(this.vel.x, this.vel.z) > 4;
-    const want = this.dist * (fast ? 1.12 : 1);
+    // Aim camera: closer, offset over the chosen shoulder (Z swaps), eased by aimAmt.
+    const aimK = this.vehicle ? 0 : this.aimAmt;
+    const want = THREE.MathUtils.lerp(this.dist * (fast ? 1.12 : 1), 2.7, aimK);
+    const shoulderOff = this.shoulder * 0.85 * aimK;
     const dir = this._dir.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
-    // March out from the target; stop short of the first wall, ceiling, floor or the ground.
+    const right = this._side.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    // March out from the target (including the shoulder offset); stop short of the first wall/ceiling/floor.
     // Creative keeps the full distance so the camera can follow you through a building.
     let free = want;
     if (!this.creative) for (let d = 0.4; d <= want; d += 0.2) {
-      if (this.spatial.camBlocked(this.camTarget.x + dir.x * d, this.camTarget.y + dir.y * d, this.camTarget.z + dir.z * d)) { free = Math.max(0.5, d - 0.25); break; }
+      const off = shoulderOff * Math.min(1, d / Math.max(0.4, want));
+      if (this.spatial.camBlocked(this.camTarget.x + dir.x * d + right.x * off, this.camTarget.y + dir.y * d, this.camTarget.z + dir.z * d + right.z * off)) { free = Math.max(0.5, d - 0.25); break; }
     }
     this.distNow += (free - this.distNow) * Math.min(1, dt * (free < this.distNow ? 25 : 4));
-    this.camPos.copy(this.camTarget).addScaledVector(dir, this.distNow);
+    this.camPos.copy(this.camTarget).addScaledVector(dir, this.distNow).addScaledVector(right, shoulderOff);
     if (this.shake > 0) { const s = this.shake * 0.12; this.camPos.x += (Math.random() - 0.5) * s; this.camPos.y += (Math.random() - 0.5) * s; this.camPos.z += (Math.random() - 0.5) * s; }
     this.camera.position.copy(this.camPos);
-    const side = this._side.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(this.vehicle ? 0 : 0.35);
-    this.camera.lookAt(this._look.copy(this.camTarget).add(side));
-    const fovWant = (innerHeight > innerWidth ? 72 : 55) + (fast ? 6 : 0);
+    // Look slightly past the shoulder so the student sits off-centre and the crosshair line stays clear.
+    const lookSide = this.vehicle ? 0 : THREE.MathUtils.lerp(0.35, shoulderOff * 0.92, aimK);
+    this.camera.lookAt(this._look.copy(this.camTarget).addScaledVector(right, lookSide));
+    const fovWant = (innerHeight > innerWidth ? 72 : 55) + (fast ? 6 : 0) - aimK * 7;
     if (Math.abs(this.camera.fov - fovWant) > 0.05) { this.camera.fov += (fovWant - this.camera.fov) * Math.min(1, dt * 4); this.camera.updateProjectionMatrix(); }
   }
   /** First person: the camera is the student's eyes, or the driver's seat; it looks the way the mouse points. */
@@ -485,8 +886,12 @@ export class Player {
       this.camPos.set(v.x + lx * c + lz * sn, v.y + up, v.z - lx * sn + lz * c);
     } else {
       const bob = Math.hypot(this.vel.x, this.vel.z) > 0.3 && this.grounded ? Math.abs(Math.sin(this.phase)) * 0.035 * (0.6 + this.gait) : 0;
-      const eye = this.seat ? 1.15 : 1.62 - this.crouch * 0.45;
+      const eye = this.seat ? 1.15 : this.swimming ? 0.98 : 1.62 - this.crouch * 0.45 - this.sneak * 0.52;
       this.camPos.set(this.pos.x, this.visY + eye + bob, this.pos.z).addScaledVector(this._dir.copy(look).setY(0).normalize(), 0.12);
+      if (this.aimAmt > 0.01) { // slight shoulder shift even in first person
+        this.camPos.x += Math.cos(this.yaw) * this.shoulder * 0.18 * this.aimAmt;
+        this.camPos.z += -Math.sin(this.yaw) * this.shoulder * 0.18 * this.aimAmt;
+      }
     }
     this.camTarget.copy(this.camPos);
     if (this.shake > 0) { const s = this.shake * 0.06; this.camPos.x += (Math.random() - 0.5) * s; this.camPos.y += (Math.random() - 0.5) * s; }
@@ -512,6 +917,7 @@ export class Player {
   /** Leave the bike with its speed and let the body take the fall. */
   #bail() {
     const v = this.vehicle; if (!v || !this.rag) { this.dismount(); return; }
+    this.#cancelMotion(); this.stopAct();
     const vx = v.vx, vz = v.vz;
     v.ridden = false; v.crash = false; v.down = true; v.downT = 0; v.recover = false;
     v.roll = v.lean || 0.4; v.wh = v.whV = 0;

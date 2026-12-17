@@ -75,6 +75,90 @@ export function cap(batch, pts, y, color, up = true, style = -1) {
   }
 }
 
+/** A yaw-rotated box merged into a batch (sides + top; the underside is never seen on steps/clutter). */
+function batchBox(batch, x, y, z, w, h, d, rot, color, phys) {
+  const pts = boxPts(x, z, w, d, rot);
+  if (phys) phys.push([pts, y, y + h]);
+  for (let i = 0; i < 4; i++) {
+    const a = pts[i], b = pts[(i + 1) % 4], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
+    batch.quad([a[0], y, a[1]], [a[0], y + h, a[1]], [b[0], y + h, b[1]], [b[0], y, b[1]], [dz / L, 0, -dx / L], color.clone().multiplyScalar(0.92));
+  }
+  cap(batch, pts, y + h, color);
+}
+/** A low-segment cylinder (water tank) merged into a batch. */
+function batchCyl(batch, x, y, z, r, h, color, phys, seg = 10) {
+  const pts = [];
+  for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2; pts.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }
+  if (phys) phys.push([pts, y, y + h]);
+  for (let i = 0; i < seg; i++) {
+    const a = pts[i], b = pts[(i + 1) % seg], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
+    batch.quad([a[0], y, a[1]], [a[0], y + h, a[1]], [b[0], y + h, b[1]], [b[0], y, b[1]], [dz / L, 0, -dx / L], color.clone().multiplyScalar(0.9));
+  }
+  cap(batch, pts, y + h, color);
+}
+/** Entrance steps, a side ramp and (on wide doors) railings + a canopy slab. The ground floor sits
+ *  0.75 m over the building base and the graded ground about 0.3 m over it on both campuses, so three
+ *  15 cm treads land flush; every tread registers its own collision prism. */
+function entrance(batch, phys, cx, cz, ux, uz, nx, nz, doorW, y0) {
+  const rot = Math.atan2(-uz, ux), stone = new THREE.Color('#c9c0ae'), dark = new THREE.Color('#4a4d50');
+  const W = doorW + 0.9;
+  const at = (u, v) => [cx + ux * u + nx * v, cz + uz * u + nz * v];
+  // Landing against the wall, then three treads out.
+  const treads = [[0.28, 0.56, 0.75], [0.73, 0.34, 0.60], [1.07, 0.34, 0.45], [1.41, 0.34, 0.30]];
+  for (const [v, d, top] of treads) { const [x, z] = at(0, v); batchBox(batch, x, y0, z, W, top, d, rot, stone, phys); }
+  // Ramp wedge on the +u side, walked as three shallow slabs under the sloped surface.
+  const ru = W / 2 + 0.62;
+  const A = at(ru - 0.55, 0.1), B = at(ru + 0.55, 0.1), C = at(ru + 0.55, 1.75), D = at(ru - 0.55, 1.75);
+  batch.quad([A[0], y0 + 0.75, A[1]], [B[0], y0 + 0.75, B[1]], [C[0], y0 + 0.28, C[1]], [D[0], y0 + 0.28, D[1]], [nx * 0.27, 0.96, nz * 0.27], stone);
+  batch.quad([D[0], y0, D[1]], [D[0], y0 + 0.28, D[1]], [A[0], y0 + 0.75, A[1]], [A[0], y0, A[1]], [-ux, 0, -uz], stone.clone().multiplyScalar(0.88));
+  batch.quad([B[0], y0, B[1]], [B[0], y0 + 0.75, B[1]], [C[0], y0 + 0.28, C[1]], [C[0], y0, C[1]], [ux, 0, uz], stone.clone().multiplyScalar(0.88));
+  for (let k = 0; k < 3; k++) { const [x, z] = at(ru, 0.45 + k * 0.5); if (phys) phys.push([boxPts(x, z, 1.1, 0.52, rot), y0, y0 + 0.66 - k * 0.16]); }
+  if (doorW < 2.2) return;
+  // Railings: posts on the landing and bottom tread, stepped handrails between them.
+  for (const side of [-1, 1]) {
+    for (const [v, top] of [[0.3, 0.75], [1.45, 0.30]]) { const [x, z] = at(side * (W / 2 - 0.06), v); batchBox(batch, x, y0 + top, z, 0.05, 0.85, 0.05, rot, dark, null); }
+    for (let k = 0; k < 3; k++) { const [x, z] = at(side * (W / 2 - 0.06), 0.55 + k * 0.42); batchBox(batch, x, y0 + 1.52 - k * 0.17, z, 0.05, 0.05, 0.46, rot, dark, null); }
+  }
+  // Canopy slab over the door on two brackets (no collision: well over head height).
+  const [ax, az] = at(0, 0.72);
+  batchBox(batch, ax, y0 + 3.52, az, doorW + 1.3, 0.13, 1.5, rot, new THREE.Color(PAL.pesTrim), null);
+  for (const side of [-1, 1]) { const [x, z] = at(side * (doorW / 2 + 0.35), 0.35); batchBox(batch, x, y0 + 3.05, z, 0.07, 0.47, 0.7, rot, dark, null); }
+}
+/** Roof clutter for campus blocks (the town kit dresses only non-campus roofs): AC outdoor units along
+ *  the parapet strip the solar rows keep clear, and black water tanks at the corners, seeded by the
+ *  building id so every visit matches. Returns solar-skip polygons around the tanks. */
+function roofClutter(batch, phys, b, inner, yr) {
+  const skips = [];
+  let seed = 7; for (const ch of String(b.id ?? '')) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483646;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const ac = new THREE.Color('#cfd2d0'), grille = new THREE.Color('#555a5e'), tank = new THREE.Color('#26282a');
+  let placed = 0;
+  for (let i = 0; i < inner.length && placed < 12; i++) {
+    const p = inner[i], q = inner[(i + 1) % inner.length];
+    const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); if (L < 7) continue;
+    const ux = dx / L, uz = dz / L, nx = dz / L, nz = -dx / L; // outward, toward the parapet
+    for (let u = 3 + rnd() * 6; u < L - 2.5 && placed < 12; u += 13 + rnd() * 9) {
+      const x = p[0] + ux * u - nx * 0.5, z = p[1] + uz * u - nz * 0.5, rot = Math.atan2(-uz, ux); // 0.85 m in from the outer wall, clear of the solar keep-out
+      batchBox(batch, x, yr, z, 1.15, 0.78, 0.48, rot, ac, phys);
+      batchBox(batch, x, yr + 0.78, z, 0.92, 0.05, 0.34, rot, grille, null);
+      placed++;
+    }
+  }
+  const area = Math.abs(inner.reduce((a, p, i) => { const q = inner[(i + 1) % inner.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+  const nTank = Math.min(3, Math.floor(area / 700));
+  const cx = inner.reduce((a, p) => a + p[0], 0) / inner.length, cz = inner.reduce((a, p) => a + p[1], 0) / inner.length;
+  const corners = [...inner].sort((a, b2) => Math.hypot(b2[0] - cx, b2[1] - cz) - Math.hypot(a[0] - cx, a[1] - cz));
+  for (let k = 0; k < nTank && k < corners.length; k++) {
+    const c = corners[k * 2 % corners.length];
+    const x = c[0] + (cx - c[0]) * 0.09, z = c[1] + (cz - c[1]) * 0.09;
+    if (!inside([x, z], inner)) continue;
+    batchCyl(batch, x, yr + 0.18, z, 0.88, 1.3, tank, phys);
+    batchCyl(batch, x, yr, z, 0.98, 0.18, grille, phys);
+    skips.push([[x - 1.9, z - 1.9], [x + 1.9, z - 1.9], [x + 1.9, z + 1.9], [x - 1.9, z + 1.9]]);
+  }
+  return skips;
+}
+
 function wallColor(b) {
   if (b.style === 'pes' || b.style === 'pesGrid' || b.style === 'pixel') return col.set(PAL.pes).clone();
   if (b.style === 'pesLight') return col.set(PAL.pesLight).clone();
@@ -118,6 +202,7 @@ function addBuilding(batch, b, phys, courts = []) {
       batch.quad([A[0], y0, A[2]], [A[0] + inX, y0, A[2] + inZ], [A[0] + inX, top, A[2] + inZ], [A[0], top, A[2]], [ux, 0, uz], trim);
       batch.quad([B[0], top, B[2]], [B[0] + inX, top, B[2] + inZ], [B[0] + inX, y0, B[2] + inZ], [B[0], y0, B[2]], [-ux, 0, -uz], trim);
       batch.quad([A[0], top, A[2]], [A[0] + inX, top, A[2] + inZ], [B[0] + inX, top, B[2] + inZ], [B[0], top, B[2]], [0, -1, 0], trim);
+      if (b.campus && b.open) { const mid = at((g0 + g1) / 2, y0); entrance(batch, phys, mid[0], mid[2], ux, uz, n[0], n[2], g1 - g0, y0); }
       u = g1;
     }
     piece(u, L, y0, y1);
@@ -165,7 +250,8 @@ function addBuilding(batch, b, phys, courts = []) {
       if (phys) phys.push([[P, Q, q, p], yr, y1]); // parapet ring, edge by edge
     }
     cap(batch, inner, yr, col.set(b.roof ?? '#9a948a').clone(), true, STYLE.roof);
-    if (b.solar) solarRows(batch, inner, yr, phys, b.solarSkip);
+    const skips = b.campus ? roofClutter(batch, phys, b, inner, yr) : [];
+    if (b.solar) solarRows(batch, inner, yr, phys, [...(b.solarSkip ?? []), ...skips]);
   } else {
     cap(batch, pts, y1, col.set(b.style === 'shed' ? (b.roof ?? '#8d9499') : b.roof ?? '#9a948a').clone(), true,
       b.style === 'shed' ? STYLE.sheet : STYLE.roof);
@@ -294,13 +380,19 @@ if (st > -0.5) {
   float dist = length(vViewPosition);
   float fadeFine = 1.0 - smoothstep(30.0, 90.0, dist);  // grain, mullions, tile grooves
   float fadeMid = 1.0 - smoothstep(80.0, 220.0, dist);  // joints, streaks, blotches
-  // Noise fields, fetched unconditionally so implicit derivatives stay valid: fine grain, mid blotch,
-  // large patching (world-based, so it wraps corners), roof stains, and the vertical rivulet field.
-  vec4 nzA = texture2D(uNoise, vec2(u, y) * 0.11);
+  // Noise fields: mid blotch, large patching (world-based, so it wraps corners) and roof stains are
+  // large-scale and always fetched. The fine grain (nzA) and the rivulet field (rivN) are skipped once
+  // they are sub-pixel / fully faded (fwidth footprint in metres per pixel, or past their fade range)
+  // and replaced by their averages, so near facades are bit-identical and far ones save 2 of 5 fetches.
+  // The branch is coherent over whole distant walls; only the fade boundary pays for both paths.
+  float px = max(fwidth(u), fwidth(y));
+  vec4 nzA = vec4(0.5);
+  if (fadeFine > 0.001 && px < 0.30) nzA = texture2D(uNoise, vec2(u, y) * 0.11);
   vec4 nzB = texture2D(uNoise, vec2(u, y) * 0.028 + 0.13);
   vec4 nzC = texture2D(uNoise, vec2(vFacW.x + vFacW.z, vFacW.y) * 0.0022 + 0.41);
   vec4 nzE = texture2D(uNoise, vFacW.xz * 0.021 + 0.57);
-  float rivN = texture2D(uNoise, vec2(u * 2.4 + 0.31, y * 0.06)).r;
+  float rivN = 0.55;
+  if (fadeMid > 0.001 && px < 0.25) rivN = texture2D(uNoise, vec2(u * 2.4 + 0.31, y * 0.06)).r;
   float win = 0.0, cell = 0.0, paneCell = -1.0, winV = fy, varW = 1.0, extraRefl = 0.0;
   float frameM = 0.0, sillM = 0.0, headM = 0.0, streakM = 0.0;
   vec3 frameCol = vec3(0.15, 0.14, 0.13);
@@ -553,7 +645,8 @@ if (st > -0.5) {
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.04, 0.99, 0.93),
                            smoothstep(0.62, 0.88, nzC.b) * 0.45 * patchStr * weaW);
     float pStep = jStep > 0.0 ? jStep : 2.4;
-    float pTone = texelFetch(uNoise, ivec2(mod(vec2(floor((u + jOff) / pStep) * 5.0 + floor(y / 1.75) * 3.0 + 37.0,
+    float pTone = 0.5;
+    if (fadeMid > 0.001) pTone = texelFetch(uNoise, ivec2(mod(vec2(floor((u + jOff) / pStep) * 5.0 + floor(y / 1.75) * 3.0 + 37.0,
                                                     floor(y / 1.75) * 7.0 + floor((u + jOff) / pStep)), 256.0)), 0).b;
     diffuseColor.rgb *= 1.0 + (pTone - 0.5) * 0.055 * patchStr * weaW * step(y, top + 0.05);
     // Mid blotches and fine render grain.

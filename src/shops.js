@@ -46,7 +46,13 @@ export function createShops(deps) {
   const shops = (SHOP_DEFS[campus?.id ?? api.campus] ?? SHOP_DEFS.ec)
     .map(def => ({ ...def, at: place(def.place) }))
     .filter(s => s.at)
-    .map(s => ({ ...s, x: s.at.x, z: s.at.z, name: s.at.name, greetCd: 0 }));
+    .map(s => {
+      // Match the physical vendor NPC the crowd spawned at this food place, if any:
+      // the menu then speaks in their name and greetings come from where they stand.
+      const v = (deps.crowd?.vendors ?? []).find(v => v.place?.toLowerCase() === s.at.name.toLowerCase());
+      return { ...s, x: s.at.x, z: s.at.z, name: s.at.name, greetCd: 0,
+        vendor: v?.p?.name ? `${v.p.name} · vendor` : s.vendor, vx: v?.x, vz: v?.z };
+    });
   // A campus with no named food places still gets one stall at spawn so the system works.
   if (!shops.length && deps.world?.spawn) {
     shops.push({ place: 'Campus stall', name: 'Campus stall', vendor: 'Stall anna', greet: 'Tea? Dosa?', r: 8, menu: ['dosa', 'coffee', 'tea', 'bun', 'water'], x: deps.world.spawn.x + 6, z: deps.world.spawn.z + 6 });
@@ -119,7 +125,7 @@ export function createShops(deps) {
       if (id && buy(shop, id, !!b.dataset.pack)) open(shop); // re-render prices/wallet
     };
     dialogue(shop.vendor, shop.greet, 3.6);
-    player.lookTarget = { x: shop.x, z: shop.z, t: 3 };
+    player.lookTarget = { x: shop.vx ?? shop.x, z: shop.vz ?? shop.z, t: (player.time ?? 0) + 3 };
   }
   /** I key / phone: consume the most-needed item in the bag. */
   function quickConsume() {
@@ -144,7 +150,7 @@ export function createShops(deps) {
         if (s.greetCd <= 0 && distTo(s) < Math.min(s.r, 9)) {
           s.greetCd = 45;
           dialogue(s.vendor, s.greet, 3.2);
-          deps.crowd?.reactNear?.(s.x, s.z, 7, 'wave', 2);
+          deps.crowd?.reactNear?.(s.vx ?? s.x, s.vz ?? s.z, 7, 'wave', 2);
         }
       }
     },

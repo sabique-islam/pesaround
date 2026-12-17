@@ -54,7 +54,7 @@ export function createPhone(deps) {
       sound?.sting?.('cheat');
     }
     api.refreshHud(true);
-    if (api.panelKind === 'phone') open(tab);
+    if (api.panelKind === 'phone') { if (repeat) closePanel(); else open(tab); }
     return true;
   }
   function cheatByCode(raw) {
@@ -142,27 +142,41 @@ export function createPhone(deps) {
     else if (!api.panelOpen) open();
   }
 
+  // Type-anywhere cheat codes. P (phone) and I (consume) are also letters inside codes
+  // (PESRICH, RAINBOW...), so a letter that continues a code prefix is cheat typing first:
+  // P still opens the phone when pressed cold, but seeds the buffer, and the rest of the
+  // code can be typed over the phone; activation closes it again.
+  const feedCheat = key => {
+    typed = (typed + key.toUpperCase()).slice(-14);
+    typedT = 2.5;
+    const cheat = CHEATS.find(c => typed.endsWith(c.code));
+    if (cheat) { typed = ''; activate(cheat, true); return true; }
+    return false;
+  };
+  const codePrefix = extra => CHEATS.some(c => c.code.startsWith((typed + extra).slice(-14)) || (typed + extra).endsWith(c.code.slice(0, Math.min(c.code.length, typed.length + 1))));
+
   addEventListener('keydown', e => {
     if (deps.getMode?.() !== 'play') return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (e.code === 'KeyP' || e.code === 'Tab') { e.preventDefault(); toggle(); return; }
+    if (e.code === 'Tab') { e.preventDefault(); toggle(); return; }
     if (e.code === 'Escape' && api.panelOpen) { closePanel(); return; }
+    if (e.code === 'KeyP') {
+      e.preventDefault();
+      const continuing = typed && codePrefix('P');
+      feedCheat('P');
+      if (!continuing) toggle();
+      return;
+    }
     if (api.panelOpen) {
-      // Number keys drive the talk menu.
+      // Number keys drive the talk menu; letters keep feeding cheat codes over panels.
       const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].indexOf(e.code);
       if (n >= 0 && api.panelKind === 'talk' && api._talkTarget) {
         api.social?.actOn(api._talkTarget, ['talk', 'notes', 'directions', 'compliment', 'give', 'invite', 'selfie'][n]);
-      }
+      } else if (/^[a-zA-Z]$/.test(e.key)) feedCheat(e.key);
       return;
     }
-    if (e.code === 'KeyI') { api.shops?.quickConsume(); return; }
-    // Type-anywhere cheat codes.
-    if (/^[a-zA-Z]$/.test(e.key)) {
-      typed = (typed + e.key.toUpperCase()).slice(-14);
-      typedT = 2.5;
-      const cheat = CHEATS.find(c => typed.endsWith(c.code));
-      if (cheat) { typed = ''; activate(cheat, true); }
-    }
+    if (e.code === 'KeyI' && !(typed && codePrefix('I'))) { api.shops?.quickConsume(); typed = 'I'; typedT = 2.5; return; }
+    if (/^[a-zA-Z]$/.test(e.key)) feedCheat(e.key);
   });
 
   return {

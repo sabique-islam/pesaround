@@ -215,7 +215,6 @@ async function boot() {
   // never recompiles a shader. On by themselves after dark; L switches them by hand.
   const headlight = new THREE.SpotLight('#fff1d8', 0, 70, 0.42, 0.55, 1.3);
   headlight.castShadow = false; scene.add(headlight, headlight.target);
-  let lightsHand = null;
   player.sens = settings.sens; player.invertY = settings.invertY;
   player.place(world.spawn.x, world.spawn.z, world.spawn.yaw ?? 0);
   // Soft contact shadow under the student: grounds them on Low (no shadow map) and at jump height.
@@ -328,18 +327,18 @@ async function boot() {
       if (v) {
         camPreset = (camPreset + 1) % 4;
         if (camPreset === 0) { if (player.view === 'first') player.toggleView(); player.dist = v.m.kind === 'car' ? (v.m.bus ? 14 : 8) : 6; ui.say?.('Chase camera'); }
-        else if (camPreset === 1) { if (player.view === 'first') player.toggleView(); player.dist = 4.2; ui.say?.('Close camera'); }
-        else if (camPreset === 2) { if (player.view !== 'first') player.toggleView(); ui.say?.(v.m.kind === 'car' ? 'Bonnet camera' : 'Rider camera'); }
+        else if (camPreset === 1) { if (player.view !== 'first') player.toggleView(); ui.say?.(v.m.kind === 'car' ? 'Bonnet camera' : 'Rider camera'); }
+        else if (camPreset === 2) { if (player.view === 'first') player.toggleView(); player.dist = 4.2; ui.say?.('Close camera'); }
         else { if (player.view === 'first') player.toggleView(); player.dist = 17; player.pitch = 0.85; ui.say?.('Top camera'); }
       } else ui.say?.(player.toggleView() === 'first' ? 'First person' : 'Third person');
     }
     else if (code === 'KeyH' && v) { sound.horn(v.m.kind); crowd?.honk(v.x, v.z, v.heading); crowd?.startle?.(v.x, v.z, 6); if (Math.abs(v.v) > 8) gameplay.social.addAttention(0.08, 'horn at speed'); }
-    else if (code === 'KeyL' && v) { lightsHand = !(headlight.intensity > 0); ui.say?.(lightsHand ? 'Headlights on' : 'Headlights off'); }
+    else if (code === 'KeyL' && v) { v.toggleLights?.(); ui.say?.(v.lightsOn ? 'Headlights on' : 'Headlights off'); }
     else if (code === 'KeyQ' && !v && !flying && player.wave()) crowd?.greet(player.pos.x, player.pos.z, player.seat ? player.facing : player.yaw + Math.PI);
     else if (code === 'KeyF') interactGameplay();
-    else if (code === 'Comma' && v) { v.indicator = v.indicator === -1 ? 0 : -1; v.hazard = false; }
-    else if (code === 'Period' && v) { v.indicator = v.indicator === 1 ? 0 : 1; v.hazard = false; }
-    else if (code === 'KeyB' && v) { v.hazard = !v.hazard; ui.say?.(v.hazard ? 'Hazard lights on' : 'Hazard lights off'); }
+    else if (code === 'Comma' && v) { v.setIndicator?.(-1); v.hazard = false; }
+    else if (code === 'Period' && v) { v.setIndicator?.(1); v.hazard = false; }
+    else if (code === 'KeyB' && v) { v.toggleHazard?.(); ui.say?.(v.hazard ? 'Hazard lights on' : 'Hazard lights off'); }
     else if (code === 'KeyN' && v) {
       radioStation = radioStation >= 2 ? -1 : radioStation + 1;
       sound.radio?.(radioStation);
@@ -396,7 +395,7 @@ async function boot() {
   let nearHit = null;
   function interact() {
     if (mode !== 'play') return;
-    if (player.vehicle) { if (player.creative || Math.abs(player.vehicle.v) < 3) { player.dismount(); lightsHand = null; } return; }
+    if (player.vehicle) { if (player.creative || Math.abs(player.vehicle.v) < 3) { player.dismount(); } return; }
     if (player.seat) { player.standUp(); return; }
     if (lifts.interact(player.pos, player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))) return;
     if (nearHit) { const v = garage.take(nearHit); player.mount(v); nearHit = null; return; }
@@ -557,13 +556,13 @@ async function boot() {
       rpm: ridden && !ridden.fly && ridden.rpm ? ridden.rpm / specFor(ridden.key, ridden.m).rev : null,
       kind: ridden?.m.kind,
       hit: player.hit, land: player.land, impact: ridden?.impact ?? 0,
-      murmur: murmur.level, pan: murmur.pan, screech: ridden?.screech ?? 0,
+      murmur: murmur.level, pan: murmur.pan, screech: ridden?.screech ?? 0, throttle: ridden?._inp?.thr,
     });
     const st = sky.update(hour, focus);
     if (fogMul !== 1 && scene.fog) scene.fog.density *= fogMul;
     player.waterY = null;
     for (const w of waterAreas) if (inPoly(player.pos.x, player.pos.z, w.pts)) { player.waterY = w.level; break; }
-    if (player.vehicle) { player.vehicle.night = st.night; player.vehicle.lightsOn = headlight.intensity > 1; }
+    if (player.vehicle) player.vehicle.night = st.night; // lightsOn is the vehicle's (auto at night, L toggles)
     gameplay.update(dt, mode);
     // The shadow map is snapped to an 8 m grid and redrawn only when that cell or the sun moves.
     // Walking does not re-render every caster into the shadow map on every frame.
@@ -580,7 +579,7 @@ async function boot() {
     facade.userData.uniforms.uNight.value = st.night; facadeIn.userData.uniforms.uNight.value = st.night;
     props.userData.setNight(st.night);
     {
-      const v = mode === 'title' ? null : player.vehicle, on = !!v && (lightsHand ?? st.night > 0.35);
+      const v = mode === 'title' ? null : player.vehicle, on = !!v && !!v.lightsOn;
       const want = on ? (v.m.kind === 'car' ? (v.m.bus ? 70 : 55) : 30) : 0;
       headlight.intensity += (want - headlight.intensity) * Math.min(1, dt * 12);
       if (headlight.intensity < 0.05 && !on) headlight.intensity = 0;

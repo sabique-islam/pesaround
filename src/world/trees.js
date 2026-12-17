@@ -71,12 +71,14 @@ function foliageMaterial() {
                      mix(mix(lh(i + vec3(0,0,1)), lh(i + vec3(1,0,1)), f.x), mix(lh(i + vec3(0,1,1)), lh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float fd = length(cameraPosition - vLeafW);
-        float leaf = ln(vLeafW * 2.3) * 0.6 + ln(vLeafW * 6.1) * 0.4;
-        float clump = ln(vLeafW * 0.7);
         float detail = 1.0 - smoothstep(40.0, 160.0, fd);
         float fineD = 1.0 - smoothstep(10.0, 55.0, fd);
+        // Each ln() is 8 hashes: skip the leaf/fine fields once their fade reaches zero (averages
+        // substituted, so near crowns are unchanged and far crowns save 3 of 5 noise evaluations).
+        float leaf = 0.5, clump = 0.5;
+        if (detail > 0.001) { leaf = ln(vLeafW * 2.3) * 0.6 + ln(vLeafW * 6.1) * 0.4; clump = ln(vLeafW * 0.7); }
         diffuseColor.rgb *= mix(1.0, 0.60 + 0.64 * leaf, detail) * (0.80 + 0.34 * clump);
-        diffuseColor.rgb *= mix(1.0, 0.70 + 0.58 * ln(vLeafW * 16.0), fineD * 0.85);
+        if (fineD > 0.001) diffuseColor.rgb *= mix(1.0, 0.70 + 0.58 * ln(vLeafW * 16.0), fineD * 0.85);
         float dryN = ln(vec3(vLeafW.x * 0.32 + vLeafSeed.x * 0.017, vLeafW.y * 0.32, vLeafW.z * 0.32 + vLeafSeed.y * 0.017));
         float dry = smoothstep(0.72, 0.88, dryN) * 0.32 * (0.55 + 0.45 * leaf);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.12) * (0.65 + 0.55 * leaf), dry);
@@ -225,7 +227,7 @@ function barkMaterial() {
         float fiss = smoothstep(0.40, 0.50, streak) * smoothstep(0.64, 0.54, streak);
         diffuseColor.rgb *= mix(1.0, 0.58 + 0.55 * streak, 0.35 + 0.65 * bfade);
         diffuseColor.rgb *= 1.0 - fiss * 0.45 * bfade;
-        diffuseColor.rgb *= mix(1.0, 0.82 + 0.36 * bn(vBarkW * vec3(26.0, 4.0, 26.0)), bfade);
+        if (bfade > 0.001) diffuseColor.rgb *= mix(1.0, 0.82 + 0.36 * bn(vBarkW * vec3(26.0, 4.0, 26.0)), bfade);
         diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 0.22, vBarkY));
         vec2 sunXZ = uSunDir.xz; float sunLen = max(length(sunXZ), 0.001);
         float shadeSide = smoothstep(0.15, -0.55, dot(normalize(vBarkN.xz + vec2(0.0001)), sunXZ / sunLen));
