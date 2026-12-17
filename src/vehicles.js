@@ -540,6 +540,14 @@ export { MODELS };
 // Handlebar grip centres in bike space (origin on the ground, +z forward), read off the steer mesh so a
 // Blender bar and a procedural one both work. The grip is inset from the outer end of the widest high bar.
 const GRIPS = {};
+// Authored grip centres on the actual handlebar (not the mirror band the steer-mesh heuristic used to
+// pick: mirrors sit ~13cm above the bar, which put the rider's hands up by the mirror heads with the
+// elbows flared out horizontal — the "ninja run" arms). [half-width, height, z] in bike space.
+const BAR_GRIPS = {
+  duke: [0.29, 1.0, 0.45], guerrilla: [0.32, 1.03, 0.5], scooter: [0.25, 1.0, 0.45],
+  cycle: [0.24, 1.0, 0.42], hunter: [0.3, 1.02, 0.545], mt15: [0.27, 0.98, 0.53],
+  rs457: [0.24, 0.94, 0.535], panigale: [0.23, 0.9, 0.595], s1000rr: [0.24, 0.92, 0.59],
+};
 function gripsFrom(geo) {
   const pos = geo.attributes.position, pts = [];
   for (let i = 0; i < pos.count; i++) pts.push([pos.getX(i), pos.getY(i), pos.getZ(i)]);
@@ -571,7 +579,10 @@ function gripsFrom(geo) {
 }
 /** [left, right] grip positions in bike space for a two-wheeler model key. */
 export function barGrips(key) {
-  if (!GRIPS[key]) GRIPS[key] = gripsFrom(modelGeometry(key).steer);
+  if (!GRIPS[key]) {
+    const g = BAR_GRIPS[key];
+    GRIPS[key] = g ? [[-g[0], g[1], g[2]], [g[0], g[1], g[2]]] : gripsFrom(modelGeometry(key).steer);
+  }
   return GRIPS[key];
 }
 /** Parking footprint of a baked / spawned vehicle {m, x, z, h}: hull plus a small clearance, mirrors included. */
@@ -696,6 +707,11 @@ export class Vehicle {
     this.doorT = 0; this.airTime = 0; this.lastAirTime = 0;
     this.driftAngle = 0; this.drifting = false; this.driftT = 0; this.slide = 0; this.screech = 0;
     this.events = []; this._clock = 0; this._inp = { thr: 0, brk: 0, rear: 0, steer: 0 };
+    // Fuel: tank litres by class; parked vehicles sit at a deterministic 35-85% so the gauge
+    // matters without stranding anyone. Bicycles have no tank. Refuel at the petrol pumps.
+    this.tank = key === 'cycle' ? 0 : this.m.bus ? 120 : this.m.kind === 'car' ? 42 : this.m.scooter ? 6 : 12;
+    const fh = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+    this.fuel = this.tank ? 0.35 + fh * 0.5 : 1;
     this._driftT = 0; this._driftMax = 0; this._wheelieT = 0; this._stoppieT = 0; this._nearT = 0; this._nearCool = 0;
     const m = this.m;
     this.mass = m.mass; this.inertia = (m.mass * (m.len * m.len + m.width * m.width)) / 12;
@@ -1214,7 +1230,14 @@ export class Garage {
    *  engine smoke, and night auto-headlights when v.night is set externally. */
   drive(v, dt, input) {
     const inp = { thr: 0, brk: 0, rear: 0, steer: 0, lean: 0, boost: false, ...input };
+    // Empty tank: limp-home power only, never a dead stop far from a pump.
+    if (v.tank && v.fuel <= 0) inp.thr *= 0.16;
+    else if (v.tank && v.fuel < 0.06) inp.thr *= 0.55 + v.fuel * 7;
     v._inp = inp;
+    if (v.tank && !v.fly) {
+      const burn = (0.12 + inp.thr * 1.05) * (v.m.bus ? 2.1 : v.m.kind === 'car' ? 1.45 : 1);
+      v.fuel = Math.max(0, v.fuel - (burn * dt) / 2100); // a full tank is ~25 min of hard riding
+    }
     const speed = Math.hypot(v.vx, v.vz, v.vy);
     const n = Math.min(24, Math.max(2, Math.ceil((speed * dt) / 0.15))), h = dt / n;
     v.impact = 0;

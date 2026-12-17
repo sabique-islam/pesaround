@@ -11,7 +11,7 @@ import { partGeometry } from '../character.js';
 // gets construction hoarding instead of a fake one. Everything procedural; no imported assets.
 
 const YELLOW = '#f2c230', YELLOW_D = '#d9a91f', CONC = '#b8b2a6', CONC_D = '#8f897d',
-  STEEL = '#5a6068', DARK = '#232a31', GLASS = '#2e3d47', FLOOR = '#9b968c', TACTILE = '#e8c832';
+  STEEL = '#5a6068', DARK = '#232a31', GLASS = '#46586a', FLOOR = '#a8a296', TACTILE = '#e8c832';
 
 const STATION_INFO = {
   'Beratena Agrahara Metro': { name: 'Beratena Agrahara', kn: 'ಬೆರಟೇನ ಅಗ್ರಹಾರ', code: 'BEAG' },
@@ -44,14 +44,14 @@ class Batch {
     if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz);
     return this.add(g.translate(x, y, z), hex);
   }
-  mesh(mat) {
+  mesh(mat, shadow = true) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
-    m.castShadow = true; m.receiveShadow = true;
+    m.castShadow = shadow; m.receiveShadow = shadow;
     return m;
   }
 }
@@ -176,6 +176,14 @@ export function buildMetro(world, heightAt, phys) {
   const group = new THREE.Group(); group.name = 'metro';
   const mat = detailMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }),
     { key: 'metro', mode: 'generic', grain: 0.1, scale: 1.4, bump: 0.3, env: 0.12 });
+  // The canopy puts the whole platform in shadow, where hemisphere light alone renders cream as
+  // mustard (down-facing normals take the brown ground colour) and concrete near-black. Real
+  // stations are filled by bounce off the platform floor and their own lighting, so the ceiling
+  // sheet and LED strips carry a warm emissive, and the shadow-side walls a weaker one.
+  const ceilMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#fff6e8', emissiveIntensity: 0.3 });
+  const bounceMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#f2e8d5', emissiveIntensity: 0.13 });
+  // Glazing in canopy shadow has no sky to reflect in a Lambert world; a cool emissive stands in.
+  const glassMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#7d99ad', emissiveIntensity: 0.22 });
   const railDecks = (world.decks ?? []).filter(d => d.kind === 'rail' && d.pts.length > 3);
   const stationPlaces = (world.places ?? []).filter(p => STATION_INFO[p.name]);
 
@@ -261,20 +269,21 @@ export function buildMetro(world, heightAt, phys) {
   function buildStation(st) {
     const g = new THREE.Group();
     g.position.set(st.cx, st.baseY, st.cz); g.rotation.y = st.rotY;
-    const b = new Batch();
+    const b = new Batch(), lit = new Batch(), bounce = new Batch(), glaze = new Batch();
     const PLAT = 16.05, CONC = 8.05, LEN = 140;
     // Side platforms: structure, floor, yellow safety line, tactile strip, edge coping.
     for (const sgn of [-1, 1]) {
       const zc = sgn * 5.95;
       b.box(LEN, 1.9, 4.5, 0, PLAT - 0.95, zc, CONC);
-      b.box(LEN, 0.14, 4.5, 0, PLAT + 0.02, zc, FLOOR);
+      bounce.box(LEN, 1.9, 0.08, 0, PLAT - 0.95, sgn * 3.66, '#cfc8b8'); // track-side face, bounce-lit
+      bounce.box(LEN, 0.14, 4.5, 0, PLAT + 0.02, zc, FLOOR);
       b.box(LEN, 0.16, 0.32, 0, PLAT + 0.03, sgn * 3.95, '#4a4a48');
       b.box(LEN, 0.17, 0.14, 0, PLAT + 0.035, sgn * 4.35, YELLOW);
       b.box(LEN, 0.17, 0.4, 0, PLAT + 0.035, sgn * 4.75, TACTILE);
       b.box(26, 0.18, 1.1, -52, PLAT + 0.04, sgn * 5.1, '#d98aa6'); // women's coach waiting zone
       // Outer wall with glazing band and yellow accent fins.
-      b.box(LEN, 2.6, 0.3, 0, PLAT + 1.3, sgn * 8.25, '#e8e2d4');
-      b.box(LEN, 1.5, 0.24, 0, PLAT + 3.3, sgn * 8.25, GLASS);
+      bounce.box(LEN, 2.6, 0.3, 0, PLAT + 1.3, sgn * 8.25, '#e8e2d4');
+      glaze.box(LEN, 1.5, 0.24, 0, PLAT + 3.3, sgn * 8.25, GLASS);
       for (let x = -66; x <= 66; x += 12) b.box(0.5, 5.4, 0.5, x, PLAT + 2.7, sgn * 8.25, YELLOW_D);
       solid(st, -LEN / 2, LEN / 2, Math.min(sgn * 3.7, sgn * 8.2), Math.max(sgn * 3.7, sgn * 8.2), st.baseY + PLAT - 1.9, st.baseY + PLAT + 0.09);
       solid(st, -LEN / 2, LEN / 2, sgn * 8.05, sgn * 8.45, st.baseY + PLAT, st.baseY + PLAT + 4.2);
@@ -286,15 +295,16 @@ export function buildMetro(world, heightAt, phys) {
         b.cyl(0.26, 0.22, 0.72, x + 4, PLAT + 0.36, sgn * 7.6, '#3f6b4f', 9);
         b.box(0.22, 0.16, 0.34, x + 7, PLAT + 4.35, sgn * 7.9, '#e8e8e8'); // CCTV
       }
-      for (let x = -60; x <= 60; x += 15) b.box(3.2, 0.09, 0.28, x, PLAT + 4.7, sgn * 6.2, '#fff6dd'); // linear LEDs
+      // Linear LEDs flush under the canopy arc over each platform.
+      for (let x = -60; x <= 60; x += 15) lit.box(7, 0.09, 0.42, x, PLAT + 6.45, sgn * 6.2, '#fff8e6');
     }
     // Concourse: floor over the road, fare gates, ticket machines, agent cabin, security arch.
     b.box(96, 0.5, 17.5, 0, CONC - 0.25, 0, CONC);
-    b.box(96, 0.12, 17.5, 0, CONC + 0.03, 0, FLOOR);
+    bounce.box(96, 0.12, 17.5, 0, CONC + 0.03, 0, FLOOR);
     solid(st, -48, 48, -8.75, 8.75, st.baseY + CONC - 0.5, st.baseY + CONC + 0.09);
     for (const sgn of [-1, 1]) {
-      b.box(96, 3.4, 0.3, 0, CONC + 1.7, sgn * 8.7, '#ddd8cc');
-      b.box(96, 1.6, 0.24, 0, CONC + 4.2, sgn * 8.7, GLASS);
+      bounce.box(96, 3.4, 0.3, 0, CONC + 1.7, sgn * 8.7, '#ddd8cc');
+      glaze.box(96, 1.6, 0.24, 0, CONC + 4.2, sgn * 8.7, GLASS);
       solid(st, -48, 48, sgn * 8.5, sgn * 8.9, st.baseY + CONC, st.baseY + CONC + 3.4);
     }
     for (let i = 0; i < 7; i++) { // AFC flap gates
@@ -318,7 +328,7 @@ export function buildMetro(world, heightAt, phys) {
     // Columns: concourse to platform, platform to canopy.
     for (let x = -63; x <= 63; x += 14) for (const sgn of [-1, 1]) {
       b.cyl(0.42, 0.48, CONC, x, CONC / 2, sgn * 7.6, CONC, 10);
-      b.cyl(0.3, 0.34, 5.6, x, PLAT + 2.8, sgn * 7.9, STEEL, 8);
+      b.cyl(0.3, 0.34, 5.6, x, PLAT + 2.8, sgn * 7.9, '#79828c', 8);
       solid(st, x - 0.45, x + 0.45, sgn * 7.6 - 0.45, sgn * 7.6 + 0.45, st.baseY, st.baseY + CONC);
     }
     // Stairs + escalators concourse <-> each platform (two banks), lift shafts at centre.
@@ -360,27 +370,34 @@ export function buildMetro(world, heightAt, phys) {
     }
     // Yellow barrel canopy: a shallow arc sheet across the station, solar strips on top.
     const arcY = z => PLAT + 4.9 + 2.7 * Math.pow(Math.max(0, 1 - (z / 9.6) ** 2), 0.65);
-    for (const [dy, hex] of [[0, YELLOW], [-0.14, '#e8e2d4']]) {
+    for (const [dy, hex] of [[0, YELLOW], [-0.14, '#f4eedd']]) {
       const pos = [], nor = [], SEG = 18;
       for (let i = 0; i < SEG; i++) {
         const z0 = -9.6 + (19.2 * i) / SEG, z1 = -9.6 + (19.2 * (i + 1)) / SEG;
         const y0 = arcY(z0) + dy, y1 = arcY(z1) + dy, L = (LEN + 6) / 2;
         const quad = [[-L, y0, z0], [L, y0, z0], [L, y1, z1], [-L, y0, z0], [L, y1, z1], [-L, y1, z1]];
         if (dy === 0) quad.reverse(); // outer sheet faces up, cream underside faces the platform
-        for (const p of quad) { pos.push(...p); nor.push(0, dy < 0 ? -1 : 1, 0); }
+        // Underside normals tilt toward the platform centre so the arc edges pick up sky-side
+        // hemisphere light instead of flat ground-colour brown.
+        const zm = (z0 + z1) / 2, tilt = dy < 0 ? -Math.sign(zm) * 0.4 * Math.abs(zm) / 9.6 : 0;
+        const nl = Math.hypot(1, tilt);
+        for (const p of quad) { pos.push(...p); nor.push(0, (dy < 0 ? -1 : 1) / nl, tilt / nl); }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-      b.add(g, hex);
+      (dy < 0 ? lit : b).add(g, hex);
     }
     for (let x = -60; x <= 60; x += 15) b.box(11, 0.1, 4.6, x, PLAT + 7.82, 0, '#26344a'); // rooftop solar
     for (const sgn of [-1, 1]) b.box(LEN + 6, 0.85, 0.24, 0, PLAT + 4.95, sgn * 9.15, YELLOW_D); // fascia
     for (const ex of [-1, 1]) { // end gables, glazed
-      b.box(0.3, 6.4, 16.5, ex * (LEN / 2 - 0.5), PLAT + 3.2, 0, GLASS);
+      glaze.box(0.3, 6.4, 16.5, ex * (LEN / 2 - 0.5), PLAT + 3.2, 0, GLASS);
       b.box(0.36, 0.7, 17.5, ex * (LEN / 2 - 0.5), PLAT + 5.9, 0, YELLOW_D);
     }
     g.add(b.mesh(mat));
+    g.add(lit.mesh(ceilMat, false)); // ceiling sheet + LEDs: emissive, casts nothing
+    g.add(bounce.mesh(bounceMat));
+    g.add(glaze.mesh(glassMat));
 
     // Signage: name boards on both faces, platform boards, route maps, exits, PID shells.
     const nameTex = stationBoard(st.info);

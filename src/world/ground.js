@@ -70,9 +70,26 @@ export function paintGround(world, size, opts = {}) {
       const [x0, z0] = P([Math.min(...a.pts.map(p => p[0])), Math.min(...a.pts.map(p => p[1]))]);
       const [x1, z1] = P([Math.max(...a.pts.map(p => p[0])), Math.max(...a.pts.map(p => p[1]))]);
       if (a.kind === 'field') {
-        g.fillStyle = 'rgba(255,255,230,0.07)';
+        // Dry-season Deccan outfield: faint mowing stripes under heavy straw/laterite wear,
+        // not a watered Premier League green. Soft radial patches so the wear has no hard edge.
+        g.fillStyle = 'rgba(255,255,230,0.035)';
         const w = 6 * sx; for (let x = x0; x < x1; x += w * 2) g.fillRect(x, z0, w, z1 - z0);
-        for (let i = 0; i < 36; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (3 + rnd() * 9) * sx; g.fillStyle = rnd() > 0.45 ? 'rgba(196,186,110,0.10)' : 'rgba(36,74,26,0.10)'; g.beginPath(); g.ellipse(x, y, r, r * 0.65, rnd() * 3, 0, 7); g.fill(); }
+        const wear = ['196,178,110', '176,138,88', '206,190,128', '158,120,80', '110,118,62'];
+        for (let i = 0; i < 150; i++) {
+          const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (2.5 + rnd() * 8) * sx;
+          const c = wear[(rnd() * wear.length) | 0], grd = g.createRadialGradient(x, y, 0, x, y, r);
+          grd.addColorStop(0, `rgba(${c},${0.18 + rnd() * 0.18})`); grd.addColorStop(1, `rgba(${c},0)`);
+          g.fillStyle = grd; g.beginPath(); g.ellipse(x, y, r, r * 0.65, rnd() * 3, 0, 7); g.fill();
+        }
+        // Bare-earth speckle where the grass has given up entirely.
+        for (const style of ['rgba(190,150,104,0.4)', 'rgba(150,112,76,0.38)']) {
+          g.fillStyle = style; g.beginPath();
+          for (let i = 0, m = ((x1 - x0) * (z1 - z0)) / (sx * sx * 6); i < m; i++) {
+            const r = (0.15 + rnd() * 0.45) * sx;
+            g.rect(x0 + rnd() * (x1 - x0), z0 + rnd() * (z1 - z0), r, r * 0.7);
+          }
+          g.fill();
+        }
       } else {
         for (let i = 0; i < 80; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (3 + rnd() * 12) * sx; g.fillStyle = rnd() > 0.55 ? 'rgba(150,132,62,0.15)' : rnd() > 0.4 ? 'rgba(40,70,20,0.13)' : 'rgba(196,172,104,0.13)'; g.beginPath(); g.ellipse(x, y, r, r * (0.55 + rnd() * 0.4), rnd() * 3, 0, 7); g.fill(); }
       }
@@ -340,6 +357,23 @@ function cricketPitch(g, pts, P, sx) {
   const grd = g.createRadialGradient(0, 0, 0, 0, 0, 9 * sx); grd.addColorStop(0, 'rgba(168,98,66,0.9)'); grd.addColorStop(0.7, 'rgba(168,98,66,0.55)'); grd.addColorStop(1, 'rgba(168,98,66,0)');
   g.fillStyle = grd; g.scale(1, 0.6); g.beginPath(); g.arc(0, 0, 9 * sx, 0, 7); g.fill();
   g.restore();
+  // Outfield wear: straw and laterite showing through, heaviest near the rope where fielders
+  // patrol and around the 30-yard circle, clear of the square.
+  {
+    let seed = 41; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const tones = ['198,180,112', '178,140,90', '164,124,84', '210,194,132'];
+    g.save(); g.translate(px, pz);
+    for (let i = 0; i < 170; i++) {
+      const ang = rnd() * Math.PI * 2, rad = (16 + Math.pow(rnd(), 0.7) * 42) * sx;
+      const x = Math.cos(ang) * rad, y = Math.sin(ang) * rad;
+      if (Math.abs(x) < 15 * sx && Math.abs(y) < 21 * sx) continue; // keep off the square
+      const r = (2 + rnd() * 6) * sx, c = tones[(rnd() * tones.length) | 0];
+      const grd = g.createRadialGradient(x, y, 0, x, y, r);
+      grd.addColorStop(0, `rgba(${c},${0.2 + rnd() * 0.22})`); grd.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = grd; g.beginPath(); g.ellipse(x, y, r, r * 0.6, rnd() * 3, 0, 7); g.fill();
+    }
+    g.restore();
+  }
   g.save(); g.translate(px, pz);
   // Boundary rope (with its shadow) and the 30-yard circle.
   g.strokeStyle = 'rgba(30,40,20,0.22)'; g.lineWidth = 0.3 * sx; g.beginPath(); g.ellipse(0.35 * sx, 0.35 * sx, 60 * sx, 60 * sx, 0, 0, 7); g.stroke();

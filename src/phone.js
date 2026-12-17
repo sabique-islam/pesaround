@@ -116,11 +116,16 @@ export function createPhone(deps) {
   }
   function open(which = tab) {
     tab = which;
-    const body = { missions: missionsHtml, bag: bagHtml, friends: friendsHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
+    const saveHtml = () => {
+      const latest = api.saves?.latest();
+      return `<p class="gp-note">${latest ? `Latest save: ${new Date(latest.snap.at).toLocaleString('en-IN')} (${latest.slot})` : 'No saves yet.'} Autosave runs while you play; manual slots, export and import live in the save menu.</p>
+        <button data-saves><span>Open save menu</span><small>slots</small></button>`;
+    };
+    const body = { missions: missionsHtml, bag: bagHtml, friends: friendsHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
     openPanel('phone', `
       <h3>Phone</h3>
       <p class="gp-sub">${inr(state.cash)} · level ${state.level} · ${state.missionsDone.length}/${api.missions?.STORY.length ?? 10} story missions</p>
-      <div class="gp-tabs">${['missions', 'bag', 'friends', 'cheats', 'help'].map(t =>
+      <div class="gp-tabs">${['missions', 'bag', 'friends', 'save', 'cheats', 'help'].map(t =>
         `<button data-tab="${t}" class="${t === tab ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${body}
       <button data-close><span>Close</span><small>P</small></button>`);

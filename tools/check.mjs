@@ -11,7 +11,8 @@ const server = useDist ? await preview({ preview: { port: 5198 }, logLevel: 'err
 if (!useDist) await server.listen();
 const base = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: gpu ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+const page = await context.newPage();
 const errors = [];
 page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', e => errors.push(e.message));
@@ -264,12 +265,94 @@ const body = await page.evaluate(() => {
 });
 check(body.drained > 3 && body.crouched, `sprint drains stamina and Ctrl crouches (stamina -${body.drained})`);
 
-await page.keyboard.press('Escape');
-await page.evaluate(() => window.pes.frames(1, true));
-const gl = await page.evaluate(() => window.pes.renderer.getContext().getError());
+// Bike hands: palms on the grips, elbows hanging below the shoulder line (not ninja-flared).
+const grip = await page.evaluate(() => {
+  const pes = window.pes, P = pes.player;
+  pes.tp(47.5, -58.5, 2.4); pes.ride(); pes.sim(1.2);
+  const st = P.student;
+  const sh = st.joint('shoulderL'), el = st.joint('elbowL'), pa = st.joint('palmL');
+  const out = { err: +(P.gripError ?? 9).toFixed(3), elbowBelow: +(sh.y - el.y).toFixed(2),
+    palmFwd: pa && P.gripTargets ? +pa.distanceTo(P.gripTargets[0]).toFixed(3) : 9, bike: P.vehicle?.key };
+  return out;
+});
+check(grip.err < 0.07 && grip.palmFwd < 0.07 && grip.elbowBelow > 0.05,
+  `rider hands grip the bars, elbows down (${grip.bike}, err ${grip.err} m, elbow ${grip.elbowBelow} m below shoulder)`);
+
+// Follower rides pillion, moves with the bike, gets off and resumes following.
+const pillion = await page.evaluate(() => {
+  const pes = window.pes, P = pes.player, G = pes.gameplay;
+  const mate = pes.crowd.cast[0];
+  mate.x = P.pos.x + 2; mate.z = P.pos.z + 1; mate.y = pes.crowd.groundAt(mate.x, mate.z, P.pos.y + 1);
+  G.social.setFollower(mate);
+  pes.sim(7);
+  const seated = mate.poseKind === 'pillion';
+  const d0 = Math.hypot(mate.x - P.vehicle.x, mate.z - P.vehicle.z);
+  const start = { x: mate.x, z: mate.z };
+  P.keys.add('KeyW'); pes.sim(2.2); P.keys.clear();
+  const moved = Math.hypot(mate.x - start.x, mate.z - start.z);
+  const stillSeated = mate.poseKind === 'pillion';
+  P.keys.add('Space'); pes.sim(2.5); P.keys.clear();
+  P.dismount(); pes.sim(2.5);
+  const off = !mate.poseKind && !mate.rideState;
+  G.social.setFollower(null);
+  return { seated, d0: +d0.toFixed(2), moved: +moved.toFixed(1), stillSeated, off, name: mate.name };
+});
+check(pillion.seated && pillion.d0 < 1.4 && pillion.moved > 5 && pillion.stillSeated && pillion.off,
+  `hangout follower rides pillion and gets off (${pillion.name}, seat ${pillion.d0} m from bike, moved ${pillion.moved} m)`);
+
+// Fuel: gauge drains, refuelling at HP Beratena Agrahara fills for rupees.
+const fuel = await page.evaluate(() => {
+  const pes = window.pes, P = pes.player, G = pes.gameplay;
+  const st = G.fuel.stations[0];
+  const v = pes.garage.spawn('duke', st.x + 6, st.z + 4, 0);
+  P.mount(pes.garage.take({ live: v }));
+  v.fuel = 0.2; G.state.cash = 2000;
+  const cash0 = G.state.cash;
+  const litres = G.fuel.refuel(300);
+  const after = { litres: +litres.toFixed(2), fuel: +v.fuel.toFixed(2), spent: cash0 - G.state.cash, station: st.name };
+  P.dismount();
+  return after;
+});
+check(fuel.litres > 2 && fuel.fuel > 0.35 && fuel.spent > 250, `refuel at ${fuel.station} (+${fuel.litres} L, tank ${fuel.fuel}, spent ₹${fuel.spent})`);
+
+// Saves: slot captures position/cash/missions, load restores, and it survives a page reload.
+const saved = await page.evaluate(() => {
+  const pes = window.pes, G = pes.gameplay;
+  pes.tp(12, 34, 1.1); pes.sim(0.3);
+  G.state.cash = 4321;
+  if (!G.state.missionsDone.includes('probe-save')) G.state.missionsDone.push('probe-save');
+  G.saves.save('1', true);
+  pes.tp(-60, -60, 0); G.state.cash = 1;
+  G.saves.loadSlot('1');
+  return { x: +pes.player.pos.x.toFixed(1), z: +pes.player.pos.z.toFixed(1), cash: G.state.cash,
+    mission: G.state.missionsDone.includes('probe-save') };
+});
+check(Math.abs(saved.x - 12) < 1.5 && Math.abs(saved.z - 34) < 1.5 && saved.cash === 4321 && saved.mission,
+  `save slot restores position, cash and missions (${saved.x}, ${saved.z}, ₹${saved.cash})`);
+// Fresh page in the same browser context (shared localStorage): a full reload under software GL
+// can stall on navigation, a new page boots the same way a returning player would.
+const page2 = await context.newPage();
+page2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+page2.on('pageerror', e => errors.push(e.message));
+await page2.goto(`${base}?q=low&step`, { waitUntil: 'commit', timeout: 180000 });
+await page2.waitForFunction(() => window.pes?.ready, null, { timeout: 600_000 });
+await page2.click('[data-act=play]');
+const reloaded = await page2.evaluate(() => {
+  const pes = window.pes, G = pes.gameplay;
+  G.saves.loadSlot('1'); pes.sim(0.3);
+  return { x: +pes.player.pos.x.toFixed(1), z: +pes.player.pos.z.toFixed(1), cash: G.state.cash,
+    mission: G.state.missionsDone.includes('probe-save'), cont: !!document.querySelector('[data-act=continue]') };
+});
+check(Math.abs(reloaded.x - 12) < 1.5 && reloaded.cash === 4321 && reloaded.mission && reloaded.cont,
+  `save survives reload and Continue is offered (${reloaded.x}, ${reloaded.z}, ₹${reloaded.cash})`);
+
+
+await page2.keyboard.press('Escape');
+await page2.evaluate(() => window.pes.frames(1, true));
+const gl = await page2.evaluate(() => window.pes.renderer.getContext().getError());
 check(gl === 0, `no WebGL error (${gl})`);
 check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
-console.log(JSON.stringify(await page.evaluate(() => window.pes.stats())));
+console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
 
 await browser.close();
 await (useDist ? server.httpServer.close() : server.close());

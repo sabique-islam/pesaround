@@ -20,7 +20,7 @@ const DENSITY = {
   bare: { grassDry: 0.04, rockRed: 0.01, rockGrey: 0.004 },
   spoil: { grassDry: 0.03, rockRed: 0.015, rockGrey: 0.01 },
   grass: { grassDry: 0.03, grassGreen: 0.2 },
-  field: { grassDry: 0.01, grassGreen: 0.06 },
+  field: { grassDry: 0.04, grassGreen: 0.025 },
   farm: { grassDry: 0.05, grassGreen: 0.2, shrub: 0.004 },
   wood: { grassDry: 0.08, grassGreen: 0.08, shrub: 0.025, rockGrey: 0.002 },
   wetland: { grassGreen: 0.15, reeds: 0.05, shrub: 0.004 },

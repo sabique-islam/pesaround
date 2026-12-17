@@ -46,7 +46,7 @@ export function createSocial(deps) {
   const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound, place } = deps;
   const esc = api.esc, inr = api.inr;
   const cooldowns = new Map();
-  let follower = null, chaosCd = 0, nearMissCd = 0, securityT = 0, markerClearT = 0;
+  let follower = null, chaosCd = 0, nearMissCd = 0, securityT = 0, markerClearT = 0, rideChatT = 25;
 
   function identity(p) {
     if (!p) return { name: 'Student', archetype: 'student' };
@@ -238,12 +238,18 @@ export function createSocial(deps) {
   return {
     LINES, nearestStudent, openTalk, actOn, friendship, befriend, addAttention, clearAttention, stunt,
     get follower() { return follower; },
+    setFollower(p) {
+      if (follower && follower !== p) crowd?.unfollow?.(follower);
+      follower = p ?? null;
+      if (p) crowd?.follow?.(p);
+      return follower;
+    },
     update(dt, mode) {
       if (markerClearT > 0 && (markerClearT -= dt) <= 0 && !api.missions?.active) api.setMarker(null);
       if (crowd) {
         crowd.hour = deps.getHour?.() ?? crowd.hour;
         crowd.playerSpeed = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
-        crowd.followTarget = follower ? { x: player.pos.x, z: player.pos.z, inVehicle: !!player.vehicle } : null;
+        crowd.followTarget = follower ? { x: player.pos.x, z: player.pos.z, y: player.pos.y, inVehicle: !!player.vehicle, vehicle: player.vehicle ?? null, bench: player.seat ?? null } : null;
         crowd.avoid = player.vehicle && Math.abs(player.vehicle.v ?? 0) > 7
           ? { x: player.vehicle.x, z: player.vehicle.z, r: 7 } : null;
       }
@@ -253,6 +259,10 @@ export function createSocial(deps) {
       chaosCd = Math.max(0, chaosCd - dt);
       nearMissCd = Math.max(0, nearMissCd - dt);
       const v = player.vehicle;
+      if (v && follower?.poseKind && Math.abs(v.v ?? 0) > 6 && (rideChatT -= dt) <= 0) {
+        rideChatT = 35 + Math.random() * 30;
+        dialogue(follower.name, pick(['Okay, this is actually fun. Do not crash.', 'Wind in my face, internals forgotten.', 'Slow down near the speed breaker, maga!', 'Best hangout decision ever.']), 3.6);
+      }
       if (v) {
         for (const ev of v.events?.splice(0) ?? []) if (ev.type !== 'nearMissReady') stunt(ev.type, ev.value);
         const speed = Math.abs(v.v ?? Math.hypot(v.vx, v.vz));

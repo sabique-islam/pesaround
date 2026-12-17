@@ -35,6 +35,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   if (campusBtn && CAMPUSES.length > 1) { campusBtn.hidden = false; campusBtn.textContent = `Campus: ${CAMPUS.short}`; }
   $('menu').addEventListener('click', e => {
     const act = e.target.closest('button')?.dataset.act; if (!act) return;
+    if (act === 'continue') { setCreative?.(false); gameplay?.saves?.loadSlot(gameplay.saves.latest().slot); ui.startPlay(); immerse(); }
     if (act === 'play') { setCreative?.(false); ui.startPlay(); immerse(); }
     if (act === 'creative') { setCreative?.(true); ui.startPlay(); immerse(); }
     if (act === 'look') openLook();
@@ -80,6 +81,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     openPanel('pause', 'Paused', `
       <button class="wide" data-p="resume">Resume</button>
       <div class="row"><label>Phone (missions, bag, cheats)</label><button class="x" data-p="phone" style="font-size:16px;width:auto;padding:0 6px">P &rsaquo;</button></div>
+      <div class="row"><label>Game saves</label><button class="x" data-p="saves" style="font-size:16px;width:auto;padding:0 6px">Slots &rsaquo;</button></div>
       <div class="row"><label>Your student</label><button class="x" data-p="look" style="font-size:16px;width:auto;padding:0 6px">Edit &rsaquo;</button></div>
       <div class="row"><label>Settings</label><button class="x" data-p="settings" style="font-size:16px;width:auto;padding:0 6px">Open &rsaquo;</button></div>
       <div class="row"><label>Controls</label><button class="x" data-p="controls" style="font-size:16px;width:auto;padding:0 6px">Keys &rsaquo;</button></div>
@@ -93,6 +95,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       const p = e.target.closest('[data-p]')?.dataset.p;
       if (p === 'resume') closePanel(true);
       if (p === 'phone') { closePanel(); gameplay?.phone?.open(); }
+      if (p === 'saves') { closePanel(); gameplay?.saves?.open(); }
       if (p === 'look') openLook();
       if (p === 'settings') openSettings();
       if (p === 'controls') openControls();
@@ -404,7 +407,17 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     panelBody.onclick = e => { if (e.target.closest('[data-back]')) openPause(); };
   }
   ui.startPlay = () => { setMode('play'); };
-  ui.setGameplay = g => { gameplay = g; };
+  ui.setGameplay = g => {
+    gameplay = g;
+    // Continue button on the title when a local save exists.
+    const latest = g?.saves?.latest?.();
+    if (latest && !$('menu').querySelector('[data-act=continue]')) {
+      const b = document.createElement('button');
+      b.dataset.act = 'continue'; b.className = 'primary';
+      b.textContent = `Continue · ${new Date(latest.snap.at).toLocaleDateString('en-IN')}`;
+      $('menu').prepend(b);
+    }
+  };
   ui.setTouch = t => { touch = t; };
   return ui;
 }

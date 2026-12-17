@@ -129,11 +129,24 @@ export function buildProps(world, material, heightAt, phys) {
     g.add(new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: '#2e2a26', transparent: true, opacity: 0.75 })));
   }
   if (extra.flag) g.add(pesFlag(extra.flag));
+  // Petrol forecourt light pools + canopy underside panels, lit at night.
+  const forecourtGlowMat = new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, map: radialTexture() });
+  const canopyLightMat = new THREE.MeshBasicMaterial({ color: '#8a8d88' });
+  for (const [x, y, z, w, d] of extra.glow ?? []) {
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), forecourtGlowMat);
+    pool.position.set(x, y, z); pool.renderOrder = 2; g.add(pool);
+    for (const dx of [-w / 4, w / 4]) for (const dz of [-d / 5, d / 5]) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 1.1), canopyLightMat);
+      panel.position.set(x + dx, y + 5.28, z + dz); g.add(panel);
+    }
+  }
   g.userData.setNight = n => {
     headMat.color.setRGB(0.23 + n * 0.77, 0.23 + n * 0.62, 0.21 + n * 0.35);
     lensMat.color.setRGB(0.81 + n * 0.85, 0.83 + n * 0.45, 0.82 - n * 0.3);
     glowMat.opacity = Math.max(0, (n - 0.3) / 0.7) * 0.55;
     bulbMat.color.setRGB(0.54 + n * 0.9, 0.48 + n * 0.62, 0.36 + n * 0.18);
+    forecourtGlowMat.opacity = Math.max(0, (n - 0.25) / 0.75) * 0.5;
+    canopyLightMat.color.setRGB(0.54 + n * 0.9, 0.55 + n * 0.72, 0.53 + n * 0.3);
   };
 
   // Blender models (tools/blender/props.py): the lamp swaps its geometry in place under the same instances, the
@@ -213,6 +226,7 @@ const KANNADA = {
   'SECURITY': 'ಭದ್ರತೆ', 'BUS STOP': 'ಬಸ್ ನಿಲ್ದಾಣ', 'PIXEL PARK FOOD COURT': 'ಫುಡ್ ಕೋರ್ಟ್',
   'PES FOOD COURT': 'ಫುಡ್ ಕೋರ್ಟ್', 'PES FOOD POINT': 'ಫುಡ್ ಪಾಯಿಂಟ್', 'KIMS HOSPITALS': 'ಕಿಮ್ಸ್ ಆಸ್ಪತ್ರೆ',
   'GOLDEN JUBILEE BLOCK': 'ಗೋಲ್ಡನ್ ಜುಬಿಲಿ ಬ್ಲಾಕ್', 'BE BLOCK': 'ಬಿಇ ಬ್ಲಾಕ್',
+  'HINDUSTAN PETROLEUM': 'ಹಿಂದೂಸ್ತಾನ್ ಪೆಟ್ರೋಲಿಯಂ', 'INDIAN OIL': 'ಇಂಡಿಯನ್ ಆಯಿಲ್',
 };
 /** The PES emblem, drawn small: dark-blue Earth disc, four long red and four short orange compass points. */
 function drawEmblem(x, cx, cy, r) {
@@ -268,7 +282,8 @@ export function signboard(s, phys) {
   }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshLambertMaterial({ map: tex, transparent: !!s.letters, alphaTest: s.letters ? 0.4 : 0 }));
-  face.position.z = 0.065; // 15 mm proud of the frame: no z-fighting at grazing angles g.add(face);
+  face.position.z = 0.065; // 15 mm proud of the frame: no z-fighting at grazing angles
+  g.add(face);
   // Freestanding boards read from both sides, never mirrored.
   if (!s.wall && !s.letters && s.double !== false) { const back = new THREE.Mesh(face.geometry, face.material); back.position.z = -0.065; back.rotation.y = Math.PI; g.add(back); }
   if (!s.letters && !s.noFrame) g.add(new THREE.Mesh(new THREE.BoxGeometry(s.w + 0.12, s.h + 0.12, 0.1), signFrameMat));
@@ -290,7 +305,7 @@ export function signboard(s, phys) {
 // coordinates sit on the doors, plaza, pool and food spots those places describe. Solid bodies register
 // collision prisms; small detail (papers, cups, lines, rope) is non-solid.
 function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
-  const signs = [], bulbs = [], wires = [];
+  const signs = [], bulbs = [], wires = [], glow = [];
   let flag = null;
   const has = name => (world.places ?? []).some(p => p.name === name);
   const place = name => (world.places ?? []).find(p => p.name === name);
@@ -383,15 +398,22 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
   const cricket = () => {
     const p = place('PES Cricket Ground') ?? place('PES University Cricket Ground'); if (!p) return;
     const cx = p.pts.reduce((a, q) => a + q[0], 0) / p.pts.length, cz = p.pts.reduce((a, q) => a + q[1], 0) / p.pts.length;
-    const y = heightAt(cx, cz), f = frame(cx, cz, 0);
+    const y = heightAt(cx, cz), f = frame(cx, cz, 0.041); // pitch axis aligned to the two sightscreens
     solid(false);
     f.box(0, 0, 0.01, 3.05, 0.05, 20.12, '#cbb98d'); // the pitch strip
+    f.box(-1.56, 0, 0.012, 0.07, 0.05, 20.12, '#b39d6e'); f.box(1.56, 0, 0.012, 0.07, 0.05, 20.12, '#b39d6e'); // worn edges
     for (const s of [-1, 1]) {
       f.box(0, s * 10.06, 0.065, 2.64, 0.015, 0.06, '#f4f2ee');  // bowling crease
       f.box(0, s * 8.84, 0.065, 3.66, 0.015, 0.06, '#f4f2ee');   // popping crease
       f.box(-1.32, s * 9.45, 0.065, 0.06, 0.015, 1.22, '#f4f2ee'); f.box(1.32, s * 9.45, 0.065, 0.06, 0.015, 1.22, '#f4f2ee');
-      for (const u of [-0.11, 0, 0.11]) cyl(batch, cx + u, y + 0.05, cz + s * 10.06, 0.035, 0.71, '#e8c33a', 6);
+      for (const u of [-0.11, 0, 0.11]) { const [px, pz] = f.at(u, s * 10.06); cyl(batch, px, y + 0.05, pz, 0.035, 0.71, '#e8c33a', 6); }
       f.box(0, s * 10.06, 0.78, 0.24, 0.03, 0.05, '#e8c33a'); // bails
+      f.box(0, s * 6.2, 0.062, 2.2, 0.012, 0.5, '#bfae82'); // bowler's follow-through wear
+    }
+    // 30-yard circle discs.
+    for (let k = 0; k < 28; k++) {
+      const a = (k / 28) * Math.PI * 2, x = cx + Math.cos(a) * 27.4, z = cz + Math.sin(a) * 27.4;
+      box(batch, x, heightAt(x, z) + 0.02, z, 0.34, 0.025, 0.34, '#e8e4d8', -a);
     }
     const ring = p.pts.map(q => [cx + (q[0] - cx) * 0.94, cz + (q[1] - cz) * 0.94]);
     for (let i = 0; i < ring.length; i++) {
@@ -400,8 +422,146 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
       box(batch, (a[0] + b[0]) / 2, heightAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) + 0.04, (a[1] + b[1]) / 2, L, 0.09, 0.09, i % 2 ? '#e8e4d8' : '#c23a2e', Math.atan2(-dz, dx));
     }
     solid(true);
+    // Sightscreen dressing over the baked screens: slats, frame, wheels (EC positions).
+    if (has('Plaza')) for (const [sx, sz] of [[-22, 76], [-17, 199]]) {
+      const sf = frame(sx, sz, 0.09);
+      for (let k = 0; k < 7; k++) sf.box(0, sz < cz ? 0.16 : -0.16, 0.35 + k * 0.66, 11.6, 0.09, 0.05, '#d9d4c6');
+      sf.box(0, 0, 4.92, 12.1, 0.18, 0.34, '#8a8d88');
+      for (const u of [-4.6, 4.6]) { const [px, pz] = sf.at(u, 0); cyl(batch, px, sf.y, pz, 0.34, 0.16, '#2c2c2c', 10); }
+    }
+    if (!has('Plaza')) return;
+    // Practice nets, south-east: three lanes, poles, netting lines, worn strips.
+    { const nf = frame(24, 96, 0.5);
+      for (let lane = 0; lane < 3; lane++) {
+        const u = (lane - 1) * 3.4;
+        nf.box(u, 0, 0.02, 2.6, 0.04, 16, '#c2b088');
+        for (const du of [-1.5, 1.5]) for (const v of [-8, -4, 0, 4, 8]) nf.box(u + du, v, 0, 0.07, 3.1, 0.07, '#4a6a4a', true);
+        for (const du of [-1.5, 1.5]) for (const h of [1.0, 2.0, 3.05]) nf.box(u + du, 0, h, 0.025, 0.025, 16, '#2e3a2e');
+        for (const v of [-8, 0, 8]) nf.box(u, v, 3.05, 3.05, 0.025, 0.025, '#2e3a2e');
+        for (let k = 0; k < 9; k++) nf.box(u - 1.5 + k * 0.375, -8, 1.5, 0.02, 3.0, 0.02, '#2e3a2e');
+      } }
+    // Scoreboard on the west boundary, facing the pitch.
+    { const bf = frame(-78, 138, Math.PI / 2);
+      bf.box(-2.6, 0, 0, 0.22, 3.4, 0.22, '#4a4440', true); bf.box(2.6, 0, 0, 0.22, 3.4, 0.22, '#4a4440', true);
+      bf.box(0, 0, 1.5, 6.4, 2.5, 0.18, '#1c1e20', true);
+      bf.box(0, 0.12, 3.62, 6.4, 0.42, 0.1, '#c4673f');
+      const digits = [[-2.2, 2.9], [-1.5, 2.9], [-0.2, 2.9], [0.9, 2.9], [1.7, 2.9], [-2.2, 2.05], [-0.9, 2.05], [0.4, 2.05], [1.8, 2.05]];
+      for (const [u, h] of digits) bf.box(u, 0.12, h, 0.42, 0.55, 0.04, '#f4f2ee');
+      signs.push({ text: 'PES CRICKET', x: -77.8, z: 138, rot: Math.PI / 2, w: 5.6, h: 0.8, y: 3.62, ground: bf.y, bg: '#c4673f', fg: '#fff4e6', double: false, noFrame: true, small: true });
+    }
+    // Dugout / team shelter on the east boundary with benches and kit bags; roller and covers nearby.
+    { const df = frame(38, 158, -Math.PI / 2);
+      for (const u of [-3.4, 3.4]) { df.box(u, 0.9, 0, 0.09, 2.5, 0.09, '#4a6a7a', true); df.box(u, -0.9, 0, 0.09, 2.5, 0.09, '#4a6a7a', true); }
+      df.box(0, 0, 2.5, 7.6, 0.09, 2.3, '#c4673f'); df.box(0, 1.12, 2.24, 7.6, 0.3, 0.05, '#3b3330');
+      df.box(0, -0.95, 0.5, 7.2, 1.5, 0.05, '#7a8a92', true);
+      const [bx, bz] = df.at(-1.8, -0.3); addBench(bx, bz, -Math.PI / 2);
+      const [bx2, bz2] = df.at(1.8, -0.3); addBench(bx2, bz2, -Math.PI / 2);
+      const bags = ['#1d3f7d', '#c23a2e', '#232323'];
+      bags.forEach((col, i) => df.box(-2.4 + i * 1.1, 0.55, 0, 0.85, 0.42, 0.4, col));
+    }
+    { const rf = frame(28, 178, 0.7);
+      rf.box(0, 0, 0.12, 1.5, 0.55, 0.55, '#5c6064', true); // heavy roller drum housing
+      rf.box(0, 1.15, 0.35, 0.08, 0.08, 1.4, '#8a8d88');
+      rf.box(3.2, 0, 0, 4.6, 0.5, 1.3, '#d8d2c0', true); // pitch covers on wheels
+      rf.box(3.2, 0, 0.5, 4.7, 0.12, 1.4, '#b9b3a0');
+    }
   };
   cricket();
+
+  // ---------- petrol pumps: HP Beratena Agrahara + Indian Oil EC ----------
+  const petrolPump = c => {
+    const hp = c.id === 'hp-beratena';
+    const brand = hp ? '#123f7b' : '#e86a17', accent = hp ? '#d22630' : '#1b3a6b';
+    const name = hp ? 'HINDUSTAN PETROLEUM' : 'INDIAN OIL';
+    const xs = c.pts.map(q => q[0]), zs = c.pts.map(q => q[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const w = Math.max(...xs) - Math.min(...xs), d = Math.max(...zs) - Math.min(...zs);
+    const base = c.base ?? heightAt(cx, cz);
+    const f = frame(cx, cz, 0); f.y = base;
+    solid(false);
+    f.box(0, 0, 0.0, w + 12, 0.09, d + 12, '#b3aa9c'); // concrete forecourt apron
+    for (let k = -2; k <= 2; k++) f.box(k * (w / 5), 0, 0.095, 0.14, 0.012, d + 11, '#9d968a'); // expansion joints
+    for (const s of [-1, 1]) { // drive-through arrows + lane lines
+      f.box(s * w / 4, d / 2 + 3.4, 0.1, 0.32, 0.014, 2.6, '#e8e4d8');
+      f.box(s * w / 4, d / 2 + 4.9, 0.1, 1.15, 0.014, 0.32, '#e8e4d8');
+      f.box(s * w / 4 - 2.6, 0, 0.1, 0.14, 0.014, d + 8, '#d8b93a');
+      f.box(s * w / 4 + 2.6, 0, 0.1, 0.14, 0.014, d + 8, '#d8b93a');
+    }
+    // Canopy fascia: brand band + accent stripe on all four edges, name boards front and back.
+    const fy = (c.h ?? 5.4) - 0.85;
+    for (const s of [-1, 1]) {
+      f.box(0, s * (d / 2 + 0.06), fy, w + 0.24, 0.85, 0.12, brand);
+      f.box(0, s * (d / 2 + 0.08), fy - 0.18, w + 0.28, 0.18, 0.13, accent);
+      f.box(s * (w / 2 + 0.06), 0, fy, 0.12, 0.85, d + 0.24, brand);
+      f.box(s * (w / 2 + 0.08), 0, fy - 0.18, 0.13, 0.18, d + 0.28, accent);
+    }
+    for (const s of [-1, 1]) signs.push({ text: name, x: cx, z: cz + s * (d / 2 + 0.16), rot: s > 0 ? 0 : Math.PI,
+      w: Math.min(13, w * 0.62), h: 0.78, y: fy + 0.04, ground: base, bg: brand, fg: '#ffffff', double: false, noFrame: true });
+    glow.push([cx, base + 0.12, cz, w + 6, d + 6]);
+    // Two pump islands, two dispensers each: body, brand panel, display, hose loop, nozzle, labels.
+    const dispenser = (u, v, face) => {
+      const g = frame(cx + u, cz + v, face > 0 ? 0 : Math.PI); g.y = base;
+      g.box(0, 0, 0.16, 0.95, 1.5, 0.52, '#e9e7e2', true);
+      g.box(0, 0.28, 1.18, 0.95, 0.48, 0.04, brand);
+      g.box(0, 0.29, 1.66, 0.95, 0.14, 0.04, accent);
+      g.box(-0.2, 0.29, 0.92, 0.42, 0.24, 0.03, '#14202a'); // display
+      g.box(-0.2, 0.305, 0.98, 0.34, 0.1, 0.015, '#7fd4c9');
+      g.box(0.26, 0.29, 0.92, 0.2, 0.24, 0.03, '#26282a'); // keypad / card slot
+      g.box(0, 0.29, 0.52, 0.7, 0.3, 0.03, '#f4f2ee'); // price label panel
+      g.box(-0.18, 0.305, 0.62, 0.28, 0.07, 0.015, accent);
+      g.box(0.16, 0.305, 0.62, 0.28, 0.07, 0.015, '#2b7a4a');
+      for (const s of [-1, 1]) { // hose hanging in a loop on each flank, nozzle holstered
+        g.box(s * 0.52, 0, 0.55, 0.05, 0.95, 0.05, '#1c1c1e');
+        g.box(s * 0.52, 0.14, 0.5, 0.05, 0.05, 0.3, '#1c1c1e');
+        g.box(s * 0.52, 0.26, 1.18, 0.09, 0.34, 0.12, s < 0 ? '#2b7a4a' : accent, true);
+      }
+    };
+    for (const s of [-1, 1]) {
+      const u = s * w / 4;
+      f.box(u, 0, 0.09, 1.7, 0.18, 7.6, '#c9c2b2', true); // island plinth
+      f.box(u, 0, 0.27, 1.74, 0.05, 7.64, accent);
+      dispenser(u, -1.9, 1); dispenser(u, 1.9, -1);
+      for (const v of [-3.9, 3.9]) { const [px, pz] = f.at(u, v); solid(true); cyl(batch, px, base, pz, 0.09, 0.85, '#e8c33a', 8); solid(false); cyl(batch, px, base + 0.55, pz, 0.098, 0.16, '#1c1c1e', 8); }
+    }
+    // Office / kiosk at the back edge, glazed front, brand roof band.
+    { const g = frame(cx - w / 2 + 4.2, cz - d / 2 + 2.2, 0); g.y = base;
+      g.box(0, 0, 0, 7.6, 3.3, 4.0, '#e6e1d4', true);
+      g.box(0, 2.02, 0.7, 6.8, 1.7, 0.06, '#24343f');
+      for (let k = -2; k <= 2; k++) g.box(k * 1.35, 2.06, 0.7, 0.07, 1.7, 0.05, '#8a8d88');
+      g.box(2.6, 2.04, 0, 0.95, 2.2, 0.07, '#3a3d40', true);
+      g.box(0, 0, 3.3, 8.0, 0.5, 4.4, brand);
+      g.box(0, 2.24, 3.42, 8.0, 0.16, 0.05, accent);
+      signs.push({ text: hp ? 'CLUB HP' : 'INDIAN OIL', sub: 'PETROL · DIESEL', x: cx - w / 2 + 4.2, z: cz - d / 2 + 4.45, rot: 0,
+        w: 5.6, h: 0.72, y: 2.62, ground: base, bg: brand, fg: '#ffffff', double: false, noFrame: true, small: true });
+    }
+    // Price totem by the entry, air/water tower, extinguisher, cones, no-smoking board.
+    { const tx = cx + w / 2 + 3.4, tz = cz + d / 2 + 2.6, g = frame(tx, tz, 0.5); g.y = base;
+      g.box(0, 0, 0, 0.34, 5.6, 0.34, '#3c4043', true);
+      g.box(0, 0, 3.1, 2.3, 2.5, 0.22, brand, true);
+      signs.push({ text: 'PETROL 111.68', sub: 'DIESEL 99.56', x: tx + Math.sin(0.5) * 0.14, z: tz + Math.cos(0.5) * 0.14, rot: 0.5,
+        w: 2.2, h: 1.15, y: 4.25, ground: base, bg: '#f4f2ee', fg: brand, double: true, noFrame: true, small: true });
+      signs.push({ text: name, x: tx + Math.sin(0.5) * 0.14, z: tz + Math.cos(0.5) * 0.14, rot: 0.5,
+        w: 2.2, h: 0.62, y: 3.3, ground: base, bg: brand, fg: '#ffffff', double: true, noFrame: true, small: true });
+    }
+    { const g = frame(cx + w / 2 - 1.6, cz - d / 2 + 1.8, 0); g.y = base;
+      g.box(0, 0, 0, 0.72, 1.55, 0.55, brand, true); // air / water tower
+      g.box(0, 0.29, 1.05, 0.5, 0.34, 0.03, '#f4f2ee');
+      g.box(0, 0.305, 1.16, 0.36, 0.1, 0.015, accent);
+      g.box(0.44, 0.1, 0.5, 0.05, 0.8, 0.05, '#1c1c1e');
+      const [ex, ez] = g.at(-1.1, 0.3); cyl(batch, ex, base, ez, 0.11, 0.52, '#c2261e', 8); // extinguisher
+      signs.push({ text: 'AIR · WATER', x: cx + w / 2 - 1.6, z: cz - d / 2 + 2.12, rot: 0, w: 1.5, h: 0.42, y: 1.62, ground: base,
+        bg: brand, fg: '#ffffff', double: false, noFrame: true, small: true });
+    }
+    for (const [u, v] of [[-w / 2 + 1, d / 2 + 2], [0, d / 2 + 3], [w / 2 - 2, -d / 2 - 2]]) {
+      const [px, pz] = f.at(u, v);
+      cyl(batch, px, base + 0.09, pz, 0.2, 0.55, '#d8521e', 8);
+      cyl(batch, px, base + 0.34, pz, 0.14, 0.12, '#f4f2ee', 8);
+    }
+    signs.push({ text: 'NO SMOKING', sub: 'SWITCH OFF ENGINE', x: cx + 2.2, z: cz - d / 2 + 0.4, rot: 0, w: 2.4, h: 0.66, y: 1.5, ground: base,
+      bg: '#f4f2ee', fg: '#c2261e', double: true, noFrame: false, small: true });
+    solid(true);
+  };
+  for (const c of world.canopies ?? []) if (c.id === 'hp-beratena' || c.id === 'iocl-ec') petrolPump(c);
 
   if (has('Plaza')) { // ---- Electronic City ----
     sign('PESU LIBRARY', -72, -2, -Math.PI / 2, 4.2, 'WEST WING');
@@ -474,7 +634,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
     for (const [x, z] of [[104, -56], [132, -56], [104, -76], [132, -76]]) bollard(x, z);
   }
   PHYS = phys;
-  return { signs, bulbs, wires, flag };
+  return { signs, bulbs, wires, flag, glow };
 }
 
 /** The PES flag: terracotta cloth with the name in white, waving in the vertex shader off ENV time. */

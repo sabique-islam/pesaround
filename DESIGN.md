@@ -42,7 +42,7 @@ The look is a Bengaluru morning on campus. It's warm and a little hazy. The terr
   | Glass | `#26303a` |
   | Dry grass | `#8b8456` |
   | Laterite | `#b4825a` |
-  | Outfield | `#5f8d36` |
+  | Outfield | `#888650` |
   | Lake | `#466f52` |
   | Asphalt | `#4d4c4c` |
 - Lighting has two tones. Sunlit surfaces are albedo × sun tint. Shade is albedo × a cool sky colour from the hemisphere light, so shade keeps its hue. Fog takes the horizon colour, and Neutral tone mapping keeps the terracotta from shifting red.

@@ -163,6 +163,7 @@ export class Crowd {
     this.follower = null; this.engagedP = null;
     this.avoid = null; this.playerSpeed = 0; this.lines = LINES; this.vendors = []; this.cast = [];
     this.spawn = world.spawn ?? { x: 0, z: 0 };
+    this.canopies = world.canopies ?? [];
     this.places = (world.places ?? []).map(p => {
       let cx = 0, cz = 0; for (const q of p.pts ?? []) { cx += q[0]; cz += q[1]; }
       const n = Math.max(1, (p.pts ?? []).length); return { name: p.name ?? '', x: cx / n, z: cz / n };
@@ -326,6 +327,23 @@ export class Crowd {
         this.list.push(this.#npc({ mode: 'stand', x: qx, z: qz, facing: qf, queue: true, home: { x: qx, z: qz, facing: qf }, homeMode: 'stand' }));
       }
     }
+    // Petrol-pump attendants at the two real pumps, and a cricket side on the ground.
+    for (const c of this.canopies) {
+      if (c.id !== 'hp-beratena' && c.id !== 'iocl-ec') continue;
+      const cx = c.pts.reduce((a, q) => a + q[0], 0) / c.pts.length;
+      const cz = c.pts.reduce((a, q) => a + q[1], 0) / c.pts.length;
+      this.addVendor({ x: cx + 3.4, z: cz + 1.2, facing: Math.PI, place: c.name, name: 'Pump attendant', archetype: 'vendor' });
+      this.addVendor({ x: cx - 3.4, z: cz - 1.2, facing: 0, place: c.name, name: 'Pump attendant', archetype: 'vendor' });
+    }
+    const cricket = this.places.find(pl => /cricket/i.test(pl.name));
+    if (cricket) {
+      const spots = [[0.4, 9.2, Math.PI], [0.8, -11.5, 0], [3.2, 10.8, Math.PI], [-14, 6, 1.9], [16, -4, -1.4],
+        [-24, -18, 0.8], [22, 20, -2.4], [-8, 30, 3.0], [10, -32, 0.2], [-34, 12, 1.7], [30, 2, -1.57]];
+      for (const [dx, dz, f] of spots) {
+        const x = cricket.x + dx, z = cricket.z + dz;
+        this.list.push(this.#npc({ mode: 'stand', x, z, facing: f, archetype: 'athlete', home: { x, z, facing: f }, homeMode: 'stand' }));
+      }
+    }
   }
   /**
    * Add a shop vendor. Before the instanced sets are allocated (constructor) this appends a student;
@@ -373,7 +391,7 @@ export class Crowd {
     const sp = Math.hypot(v.vx, v.vz);
     for (let i = 0; i < this.list.length; i++) {
       const p = this.list[i];
-      if (p.mode === 'sit' || p.down || Math.abs(p.x - v.x) > hd + 1 || Math.abs(p.z - v.z) > hd + 1 || Math.abs(p.y - v.y) > 2) continue;
+      if (p.mode === 'sit' || p.down || p.poseKind || Math.abs(p.x - v.x) > hd + 1 || Math.abs(p.z - v.z) > hd + 1 || Math.abs(p.y - v.y) > 2) continue;
       const dx = p.x - v.x, dz = p.z - v.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
       if (Math.abs(lx) >= hw || Math.abs(lz) >= hd) continue;
       if (sp > 5.5 && this.rag && !this.rag.active) {
@@ -400,7 +418,7 @@ export class Crowd {
   pushOut(pos, r) {
     let hit = null;
     for (const p of this.list) {
-      if (p.down) continue;
+      if (p.down || p.poseKind) continue;
       const dx = pos.x - p.x, dz = pos.z - p.z, d = Math.hypot(dx, dz), R = r + 0.28;
       if (d >= R || d <= 1e-4 || Math.abs((pos.y ?? p.y) - p.y) >= 1.5) continue;
       pos.x = p.x + (dx / d) * R; pos.z = p.z + (dz / d) * R;
@@ -471,7 +489,7 @@ export class Crowd {
   nearest(x, z, maxD = 3, opts = {}) {
     let best = null, bd = maxD * maxD;
     for (const p of this.list) {
-      if (p.down || p.asleep || p === opts.exclude) continue;
+      if (p.down || p.asleep || p.poseKind || p === opts.exclude) continue;
       if (opts.standingOnly ? p.mode !== 'stand' : p.mode === 'sit' && !opts.includeSit) continue;
       const dx = p.x - x, dz = p.z - z, d = dx * dx + dz * dz;
       if (d < bd) { bd = d; best = p; }
@@ -551,7 +569,7 @@ export class Crowd {
   }
   unfollow(p = this.follower) {
     if (!p) return;
-    p.following = false; p.speed = 0;
+    p.following = false; p.speed = 0; p.poseKind = null; p.rideState = null; p.rideVeh = null; p.benchSit = false;
     if (this.follower === p) this.follower = null;
     if (p.homeMode && p.homeMode !== 'walk' && p.home && Math.hypot(p.home.x - p.x, p.home.z - p.z) < 25) {
       p.goto = { x: p.home.x, z: p.home.z, facing: p.home.facing, speed: 2.2, hold: 0 };
@@ -696,14 +714,124 @@ export class Crowd {
     p.y = gy;
     p.phase += (p.speed * dt / 1.5) * Math.PI;
   }
-  /** Companion movement: hold ~1.6 m, jog past 6 m, teleport past 45 m, wait out vehicles. */
+  /** Passenger seat for a vehicle in tilt-local space [x,y,z,poseKind], or null (single-seaters). */
+  #passengerSeat(v) {
+    if (!v || v.key === 'f1' || v.key === 'nascar') return null;
+    const m = v.m, seat = m.seat ?? [0, 0.6, 0];
+    if (m.bus) return [0.62, seat[1] - 0.42, 3.1, 'passenger'];
+    if (m.kind === 'car') return [-seat[0], seat[1] - 0.42, seat[2], 'passenger'];
+    if (m.kind === 'cycle') return [0, 0.8, -0.66, 'pillion'];
+    return [0, seat[1] + 0.1, seat[2] - 0.46, 'pillion'];
+  }
+  #seatWorld(v, seat) {
+    v.tilt.updateMatrixWorld(true);
+    return v.tilt.localToWorld(new THREE.Vector3(seat[0], seat[1], seat[2]));
+  }
+  #mountPoint(v, seat) {
+    const m = v.m;
+    const lx = m.bus ? 1.95 : m.kind === 'car' ? m.width / 2 + 0.62 : 0.88;
+    const c = Math.cos(v.heading), sn = Math.sin(v.heading);
+    return { x: v.x + lx * c + seat[2] * sn, z: v.z - lx * sn + seat[2] * c };
+  }
+  #moveToward(p, x, z, dt, topSpeed = 3.6) {
+    const ex = x - p.x, ez = z - p.z, d = Math.hypot(ex, ez);
+    if (d < 0.22) { p.speed = Math.max(0, p.speed - dt * 6); return d; }
+    const want = Math.min(topSpeed, 0.7 + d * 1.8);
+    p.speed += (want - p.speed) * Math.min(1, dt * 5);
+    p.facing += wrapAngle(Math.atan2(ex, ez) - p.facing) * Math.min(1, dt * 8);
+    const ox = p.x, oz = p.z;
+    p.x += Math.sin(p.facing) * p.speed * dt; p.z += Math.cos(p.facing) * p.speed * dt;
+    this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+    const gy = this.groundAt(p.x, p.z, p.y);
+    if (gy < p.y - 0.9) { p.x = ox; p.z = oz; p.speed = 0; } else p.y = gy;
+    p.phase += (p.speed * dt / (p.speed > 2.6 ? 2.0 : 1.4)) * Math.PI;
+    return Math.hypot(x - p.x, z - p.z);
+  }
+  /** Companion movement: hold ~1.6 m, jog past 6 m, teleport past 45 m. When the player sits on a
+   *  vehicle the companion walks to the passenger side, climbs on (pillion / passenger seat / bus
+   *  seat), leans with the vehicle, and gets off beside it when the player does. Bench sitting too. */
   #followStep(p, dt) {
     const t = this.followTarget === undefined ? (this._player.valid ? this._player : null) : this.followTarget;
-    if (!t || t.inVehicle) {
-      p.speed = Math.max(0, p.speed - dt * 4); p.sway += dt;
-      if (t) p.facing += wrapAngle(Math.atan2(t.x - p.x, t.z - p.z) - p.facing) * Math.min(1, dt * 4);
+    if (!t) { p.speed = Math.max(0, p.speed - dt * 4); p.sway += dt; return; }
+    const v = t.vehicle ?? null;
+    // Getting off: player left the vehicle (or it went down) while the companion was seated.
+    if ((p.rideState === 'on' || p.rideState === 'blend') && (!v || v !== p.rideVeh || v.down)) {
+      const seat = this.#passengerSeat(p.rideVeh) ?? [0, 0.6, 0, 'passenger'];
+      const mp = this.#mountPoint(p.rideVeh, seat);
+      p.rideState = 'off'; p.rideT = 0;
+      p.rideFrom = { x: p.x, y: p.y, z: p.z };
+      p.rideTo = { x: mp.x, y: this.groundAt(mp.x, mp.z, p.y + 1), z: mp.z };
+      if (p.rideVeh.down) { p.reactKind = 'surprised'; p.reactMax = p.reactT = REACT_DUR.surprised; }
+    }
+    if (p.rideState === 'off') {
+      p.rideT += dt / 0.5;
+      const k = Math.min(1, p.rideT), e = k * k * (3 - 2 * k);
+      p.x = p.rideFrom.x + (p.rideTo.x - p.rideFrom.x) * e;
+      p.z = p.rideFrom.z + (p.rideTo.z - p.rideFrom.z) * e;
+      p.y = p.rideFrom.y + (p.rideTo.y - p.rideFrom.y) * e + Math.sin(k * Math.PI) * 0.14;
+      p.facing += wrapAngle((p.rideVeh?.heading ?? p.facing) - p.facing) * Math.min(1, dt * 6);
+      p.speed = 0;
+      if (k >= 1) { p.rideState = null; p.rideVeh = null; p.poseKind = null; p.rideLean = 0; p.ridePitch = 0; p.y = p.rideTo.y; }
       return;
     }
+    if (v) {
+      p.benchSit = false;
+      const seat = this.#passengerSeat(v);
+      if (!seat) { // single-seater (formula / stock car): wait by the vehicle, catch up on foot
+        p.poseKind = null; p.rideState = null;
+        const d = Math.hypot(v.x - p.x, v.z - p.z);
+        if (d > 45) { p.x = v.x + 2; p.z = v.z + 2; p.y = this.groundAt(p.x, p.z, v.y + 1); }
+        else if (d > 3) this.#moveToward(p, v.x, v.z, dt, 5.2);
+        else { p.speed = 0; p.sway += dt; }
+        return;
+      }
+      const sw = this.#seatWorld(v, seat);
+      if (p.rideState === 'on' && p.rideVeh === v) {
+        p.x = sw.x; p.y = sw.y; p.z = sw.z; p.facing = v.heading; p.speed = 0;
+        p.poseKind = seat[3];
+        p.rideLean = v.two ? v.lean : v.roll;
+        p.ridePitch = v.pitch - (v.wh || 0);
+        return;
+      }
+      if (p.rideState === 'blend' && p.rideVeh === v) {
+        p.rideT += dt / 0.55;
+        const k = Math.min(1, p.rideT), e = k * k * (3 - 2 * k);
+        p.x = p.rideFrom.x + (sw.x - p.rideFrom.x) * e;
+        p.z = p.rideFrom.z + (sw.z - p.rideFrom.z) * e;
+        p.y = p.rideFrom.y + (sw.y - p.rideFrom.y) * e + Math.sin(k * Math.PI) * 0.16;
+        p.facing += wrapAngle(v.heading - p.facing) * Math.min(1, dt * 7);
+        p.poseKind = k > 0.35 ? seat[3] : null;
+        p.rideLean = (v.two ? v.lean : v.roll) * e;
+        p.ridePitch = (v.pitch - (v.wh || 0)) * e;
+        p.speed = 0;
+        if (k >= 1) p.rideState = 'on';
+        return;
+      }
+      // Walk (or jog) to the passenger side; far behind a moving vehicle, catch up GTA-style.
+      p.poseKind = null; p.rideLean = 0; p.ridePitch = 0;
+      const mp = this.#mountPoint(v, seat);
+      const d = Math.hypot(mp.x - p.x, mp.z - p.z);
+      if (d > 38) { p.x = mp.x; p.z = mp.z; p.y = this.groundAt(mp.x, mp.z, v.y + 1); }
+      else if (d > 0.55) { this.#moveToward(p, mp.x, mp.z, dt, d > 8 ? 5.4 : 3.4); return; }
+      if (Math.abs(v.v ?? 0) < 4.5) {
+        p.rideState = 'blend'; p.rideVeh = v; p.rideT = 0;
+        p.rideFrom = { x: p.x, y: p.y, z: p.z };
+      } else { p.speed = 0; p.sway += dt; p.facing += wrapAngle(Math.atan2(v.x - p.x, v.z - p.z) - p.facing) * Math.min(1, dt * 4); }
+      return;
+    }
+    if (t.bench) {
+      const b = t.bench, ax = Math.cos(b.yaw), az = -Math.sin(b.yaw);
+      const side = ((p.x - b.x) * ax + (p.z - b.z) * az) >= 0 ? 1 : -1;
+      const sx = b.x + ax * 0.55 * side, sz = b.z + az * 0.55 * side;
+      if (p.benchSit) {
+        p.x = sx; p.z = sz; p.y = b.y; p.facing = b.yaw; p.speed = 0; p.sway += dt;
+        return;
+      }
+      const d = this.#moveToward(p, sx + Math.sin(b.yaw) * 0.5, sz + Math.cos(b.yaw) * 0.5, dt, 3.2);
+      if (d < 0.3) { p.benchSit = true; p.mode = 'sit'; }
+      return;
+    }
+    if (p.benchSit) { p.benchSit = false; p.mode = 'walk'; }
     const ex = t.x - p.x, ez = t.z - p.z, d = Math.hypot(ex, ez);
     if (d > 45) { // GTA companion catch-up: reappear just behind/beside the player, on the ground
       const l = d || 1;
@@ -809,8 +937,8 @@ export class Crowd {
   }
   #poseOne(p, i, im) {
     const m = p.met, L = p.look;
-    const sit = p.mode === 'sit', walk = !sit && p.speed > 0.15;
-    const P = limbPose(p.phase, walk ? Math.min(1.2, p.speed / 1.6) : 0, sit ? 'sit' : null, 0, p.waveT > 0 ? Math.min(1, p.waveT * 3, (p.waveMax - p.waveT) * 4) : 0, this.time);
+    const sit = p.mode === 'sit', walk = !sit && !p.poseKind && p.speed > 0.15;
+    const P = limbPose(p.phase, walk ? Math.min(1.2, p.speed / 1.6) : 0, p.poseKind ?? (sit ? 'sit' : null), 0, p.waveT > 0 ? Math.min(1, p.waveT * 3, (p.waveMax - p.waveT) * 4) : 0, this.time);
     // Standing students cycle through idle gestures on their own phase: checking a phone, arms folded,
     // gesturing mid-chat. Smooth in/out envelopes blend the limb angles; walk/sit/wave are untouched.
     let armZL = 0, armZR = 0, headPitch = 0, headYaw = null, hop = 0;
@@ -875,8 +1003,8 @@ export class Crowd {
     }
     if (p.jumpT > 0) hop += Math.sin(Math.PI * (1 - Math.max(0, p.jumpT) / 0.45)) * 0.16;
     const bob = (walk ? Math.abs(Math.cos(p.phase)) * 0.04 : Math.sin(p.sway * 1.3) * 0.006) + hop;
-    const hipY = (sit ? 0.5 : m.hipY) + bob;
-    const root = this._root.compose(this._v.set(p.x, p.y, p.z), this._q.setFromAxisAngle(UP, p.facing), this._s.setScalar(p.jitter));
+    const hipY = (p.poseKind === 'pillion' ? 0.1 : sit || p.poseKind ? 0.5 : m.hipY) + (p.poseKind ? 0 : bob);
+    const root = this._root.compose(this._v.set(p.x, p.y, p.z), this._q.setFromEuler(this._e.set(p.ridePitch || 0, p.facing, p.rideLean || 0, 'YXZ')), this._s.setScalar(p.jitter));
     const at = (mesh, idx, x, y, z, rx = 0, ry = 0, sx = 1, sy = 1, sz = 1, rz = 0) => {
       this._t.compose(this._v2.set(x, y, z), this._q2.setFromEuler(this._e.set(rx, ry, rz)), this._s2.set(sx, sy, sz));
       this._m.multiplyMatrices(root, this._t); mesh.setMatrixAt(idx, this._m);

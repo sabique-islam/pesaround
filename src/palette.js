@@ -7,7 +7,7 @@ export const PAL = {
   groundPatches: ['#a7774e', '#9c8a58', '#76804a', '#b48a5f', '#6f7845'],
   area: {
     urban: '#9e9585', farm: '#958657', bare: '#b4825a', scrub: '#79793f', wood: '#566a35', grass: '#7a8446',
-    wetland: '#55803c', spoil: '#a3967a', parking: '#8f8a83', field: '#75823f', court: '#9d9283', bball: '#ad5a43', water: '#466f52', pool: '#3f96ad',
+    wetland: '#55803c', spoil: '#a3967a', parking: '#8f8a83', field: '#888650', court: '#9d9283', bball: '#ad5a43', water: '#466f52', pool: '#3f96ad',
     plaza: '#b4605a', pave: '#a59d8f',
   },
   asphalt: '#4d4c4c', campusRoad: '#6b6864', kerb: '#a19a8d', footway: '#b8a98e', dirt: '#b68660', dirtEdge: '#a07450',

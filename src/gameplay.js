@@ -5,6 +5,7 @@ import { createShops } from './shops.js';
 import { createSocial } from './social.js';
 import { createMissions } from './missions.js';
 import { createPhone } from './phone.js';
+import { createSaves } from './saves.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -78,6 +79,7 @@ export function createGameplay(ctx) {
         <label>THR<i><u data-bar="thirst"></u></i></label>
         <label>ENG<i><u data-bar="energy"></u></i></label>
         <label>STA<i><u data-bar="stamina"></u></i></label>
+        <label data-fuel-row hidden>FUEL<i><u data-bar="fuel"></u></i></label>
       </div>
     </div>
     <div class="gp-objective" hidden></div>
@@ -195,6 +197,13 @@ export function createGameplay(ctx) {
       el.bars[k].style.width = `${state[k].toFixed(0)}%`;
       el.bars[k].parentElement.parentElement.classList.toggle('low', state[k] < 25);
     }
+    const fv = player.vehicle;
+    const fuelRow = root.querySelector('[data-fuel-row]');
+    if (fuelRow) fuelRow.hidden = !(fv && fv.tank);
+    if (fv && fv.tank && el.bars.fuel) {
+      el.bars.fuel.style.width = `${clamp(fv.fuel * 100, 0, 100).toFixed(0)}%`;
+      el.bars.fuel.parentElement.parentElement.classList.toggle('low', fv.fuel < 0.18);
+    }
     const sta = player.stamina ?? 100;
     el.bars.stamina.style.width = `${clamp(sta, 0, 100).toFixed(0)}%`;
     el.bars.stamina.parentElement.parentElement.classList.toggle('low', sta < 25);
@@ -255,9 +264,74 @@ export function createGameplay(ctx) {
     },
   };
   const deps = { ...ctx, api, state, save, spend, say, dialogue, banner, openPanel, closePanel, place: api.place };
+  // ---------- petrol pumps / refuelling ----------
+  const stations = (world.canopies ?? []).filter(c => c.id === 'hp-beratena' || c.id === 'iocl-ec').map(c => ({
+    id: c.id, name: c.name,
+    x: c.pts.reduce((a, q) => a + q[0], 0) / c.pts.length,
+    z: c.pts.reduce((a, q) => a + q[1], 0) / c.pts.length,
+  }));
+  let lowFuelWarned = false;
+  const fuel = {
+    stations, PRICE: { petrol: 111.68, diesel: 99.56 },
+    nearest() {
+      const v = player.vehicle;
+      if (!v || !v.tank) return null;
+      let best = null;
+      for (const st of stations) {
+        const d = Math.hypot(st.x - v.x, st.z - v.z);
+        if (d < 24 && (!best || d < best.d)) best = { ...st, d };
+      }
+      return best;
+    },
+    price(v = player.vehicle) { return v?.m.bus ? fuel.PRICE.diesel : fuel.PRICE.petrol; },
+    open() {
+      const st = fuel.nearest(), v = player.vehicle;
+      if (!st || !v) return false;
+      const price = fuel.price(v), space = (1 - v.fuel) * v.tank, fullCost = Math.ceil(space * price);
+      openPanel('fuel', `
+        <h3>${esc(st.name)}</h3>
+        <p class="gp-sub">${v.m.bus ? 'Diesel' : 'Petrol'} ${inr(price)}/L · tank ${Math.round(v.fuel * 100)}% · ${space.toFixed(1)} L to full</p>
+        <button data-fuel="100"><span>₹100</span><small>${(100 / price).toFixed(2)} L</small></button>
+        <button data-fuel="300"><span>₹300</span><small>${(300 / price).toFixed(2)} L</small></button>
+        <button data-fuel="full"><span>Fill the tank</span><small>${inr(fullCost)}</small></button>
+        <button data-close><span>Not now</span><small>Esc</small></button>`);
+      const panel = document.querySelector('.gp-panel');
+      panel.onclick = e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.close != null) { closePanel(); return; }
+        if (b.dataset.fuel) { fuel.refuel(b.dataset.fuel === 'full' ? fullCost : +b.dataset.fuel); closePanel(); }
+      };
+      return true;
+    },
+    refuel(rupees) {
+      const v = player.vehicle;
+      if (!v || !v.tank || !fuel.nearest()) return 0;
+      const price = fuel.price(v);
+      const litres = Math.min((1 - v.fuel) * v.tank, rupees / price, state.cash / price);
+      if (litres <= 0.01) { say(state.cash < 10 ? 'Not enough cash to refuel' : 'Tank is already full'); return 0; }
+      const cost = Math.round(litres * price);
+      if (!spend(cost)) { say('Not enough cash to refuel'); return 0; }
+      v.fuel = Math.min(1, v.fuel + litres / v.tank);
+      lowFuelWarned = false;
+      dialogue('Pump attendant', `${litres.toFixed(1)} litres, ${inr(cost)}. Tank at ${Math.round(v.fuel * 100)}%. Drive safe!`, 4);
+      sound?.blip?.('cash');
+      refreshHud(true);
+      return litres;
+    },
+    update() {
+      const v = player.vehicle;
+      if (v?.tank && v.fuel < 0.15 && !lowFuelWarned) {
+        lowFuelWarned = true;
+        say(v.fuel <= 0 ? 'Tank empty — limp power only. Find a petrol pump!' : 'Low fuel — HP near Beratena Agrahara, Indian Oil south of Electronic City metro');
+      }
+      if (!v?.tank || v.fuel > 0.3) lowFuelWarned = false;
+    },
+  };
+  api.register('fuel', fuel);
   api.register('shops', createShops(deps));
   api.register('social', createSocial(deps));
   api.register('missions', createMissions(deps));
+  api.register('saves', createSaves({ ...deps, cleanState, freshState }));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

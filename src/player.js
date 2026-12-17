@@ -828,7 +828,8 @@ export class Player {
     });
     v.tilt.updateMatrixWorld(true);
     for (const t of targets) t.applyMatrix4(v.tilt.matrixWorld);
-    this.student.hold(targets[0], targets[1]);
+    this.gripError = this.student.hold(targets[0], targets[1]);
+    this.gripTargets = targets;
   }
   /**
    * Riding and driving controls (GTA San Andreas layout), keyboard and gamepad together.

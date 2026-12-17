@@ -289,7 +289,7 @@ async function boot() {
   }
   const ui = createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, setCreative, drop: () => drop() });
   const gameplay = createGameplay({
-    scene, world, player, crowd, garage, spatial, store, sound, ui,
+    scene, world, player, crowd, garage, spatial, store, sound, ui, settings, applyQuality,
     getMode: () => mode,
     getHour: () => settings.clock === 'real' ? localHour() : hour,
     setHour: h => { settings.clock = 'fixed'; hour = h; },
@@ -378,7 +378,8 @@ async function boot() {
   }
   // F: the sandbox interact (shop / mission giver / student). E stays ride/sit/lift.
   function interactGameplay() {
-    if (mode !== 'play' || player.vehicle || player.flying) return;
+    if (mode !== 'play' || player.flying) return;
+    if (player.vehicle) { if (gameplay.fuel?.nearest()) gameplay.fuel.open(); return; }
     if (metro?.interact(player)) return;
     if (gameplay.panelOpen) { gameplay.closePanel(); return; }
     const shop = gameplay.shops.nearest();
@@ -390,7 +391,11 @@ async function boot() {
     ui.say?.('Nothing here — F near a canteen, student or mission marker');
   }
   function gameplayPrompt() {
-    if (mode !== 'play' || player.vehicle || player.flying) return '';
+    if (mode !== 'play' || player.flying) return '';
+    if (player.vehicle) {
+      const st = gameplay.fuel?.nearest();
+      return st && Math.abs(player.vehicle.v) < 3 ? `<kbd>F</kbd>Refuel at ${st.name}` : '';
+    }
     const mp = metro?.prompt(player); if (mp) return mp;
     if (gameplay.panelOpen) return '<kbd>Esc</kbd>Close';
     const shop = gameplay.shops.nearest();
@@ -402,7 +407,8 @@ async function boot() {
     return '';
   }
   function gameplayInteractLabel() {
-    if (mode !== 'play' || player.vehicle || player.flying || gameplay.panelOpen) return '';
+    if (mode !== 'play' || player.flying || gameplay.panelOpen) return '';
+    if (player.vehicle) return gameplay.fuel?.nearest() && Math.abs(player.vehicle.v) < 3 ? 'Refuel' : '';
     if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
@@ -429,7 +435,9 @@ async function boot() {
     if (player.vehicle) {
       const v = player.vehicle;
       const canOff = player.creative || Math.abs(v.v) < 3;
-      prompt.innerHTML = canOff ? `<kbd>E</kbd>Get off the ${v.m.name}` : ''; prompt.classList.toggle('on', canOff && mode === 'play');
+      const fuelPrompt = gameplayPrompt();
+      prompt.innerHTML = [canOff ? `<kbd>E</kbd>Get off the ${v.m.name}` : '', fuelPrompt].filter(Boolean).join(' &nbsp;·&nbsp; ');
+      prompt.classList.toggle('on', (canOff || !!fuelPrompt) && mode === 'play');
       speedo.classList.add('on'); speedo.querySelector('b').textContent = Math.round((v.fly ? Math.hypot(v.vx, v.vy, v.vz) : Math.abs(v.v)) * 3.6);
       // Gear and revs under the speed (the bicycle has neither).
       const sp = specFor(v.key, v.m), gearEl = speedo.querySelector('.gear');

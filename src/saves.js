@@ -1,0 +1,193 @@
+// Local browser game saves: autosave + three manual slots in localStorage, versioned schema,
+// export/import as JSON. A slot captures position/campus, look, settings, wallet/XP/needs/bag/
+// friends/missions, time of day, the vehicle you were with, and your hangout follower.
+import { CAMPUS, CAMPUSES } from './campus.js';
+
+const KEY = 'saves-v1';
+const SLOTS = ['auto', '1', '2', '3'];
+
+export function createSaves(deps) {
+  const { api, state, store, say, banner, openPanel, closePanel, player, crowd, garage, world } = deps;
+  const esc = api.esc, inr = api.inr;
+  let data = load();
+  let autoT = 45, played = false;
+
+  function load() {
+    try {
+      const raw = store.get(KEY, null);
+      if (!raw || typeof raw !== 'object' || raw.v !== 1 || typeof raw.slots !== 'object') return { v: 1, slots: {} };
+      const slots = {};
+      for (const k of SLOTS) if (valid(raw.slots[k])) slots[k] = raw.slots[k];
+      return { v: 1, slots };
+    } catch { return { v: 1, slots: {} }; } // corrupt save: start clean, never crash boot
+  }
+  function valid(s) {
+    return s && typeof s === 'object' && s.v === 1 && Array.isArray(s.pos) && s.pos.every(Number.isFinite)
+      && typeof s.campus === 'string' && s.state && typeof s.state === 'object';
+  }
+  function persist() {
+    try { store.set(KEY, data); return true; }
+    catch { say('Save failed — browser storage is full or blocked'); return false; }
+  }
+  function snapshot() {
+    const v = player.vehicle ?? garage?.live?.filter(q => !q.ridden).at(-1) ?? null;
+    return {
+      v: 1, at: Date.now(), campus: CAMPUS.id,
+      pos: [Math.round(player.pos.x * 10) / 10, Math.round(player.pos.z * 10) / 10],
+      yaw: player.yaw, facing: player.facing,
+      hour: deps.getHour?.() ?? null,
+      look: player.student?.look ?? null,
+      settings: deps.settings ? { ...deps.settings } : null,
+      state: JSON.parse(JSON.stringify(state)),
+      vehicle: v ? {
+        key: v.key, color: `#${v.color.getHexString()}`, x: v.x, z: v.z,
+        heading: v.heading, fuel: v.fuel, damage: v.damage, riding: player.vehicle === v,
+      } : null,
+      follower: api.social?.follower?.name ?? null,
+    };
+  }
+  function save(slot = 'auto', quiet = false) {
+    if (!SLOTS.includes(String(slot))) slot = 'auto';
+    data.slots[slot] = snapshot();
+    const ok = persist();
+    if (ok && !quiet) say(slot === 'auto' ? 'Game autosaved' : `Game saved · slot ${slot}`);
+    return ok;
+  }
+  function latest() {
+    let best = null;
+    for (const k of SLOTS) {
+      const s = data.slots[k];
+      if (s && (!best || s.at > best.snap.at)) best = { slot: k, snap: s };
+    }
+    return best;
+  }
+  function apply(snap) {
+    if (!valid(snap)) { say('That save is damaged — starting fresh instead'); return false; }
+    if (snap.campus !== CAMPUS.id) {
+      store.set('save-pending', snap);
+      const target = CAMPUSES.find(c => c.id === snap.campus);
+      if (target) { location.href = target.path; return true; }
+      say('Save is for another campus'); return false;
+    }
+    const clean = deps.cleanState ? deps.cleanState(snap.state) : snap.state;
+    for (const k of Object.keys(state)) delete state[k];
+    Object.assign(state, clean);
+    deps.save?.(true);
+    if (snap.look && player.student?.apply) { player.student.apply(snap.look); store.set('look', snap.look); }
+    if (snap.settings && deps.settings) {
+      Object.assign(deps.settings, snap.settings);
+      store.set('settings', deps.settings);
+      deps.applyQuality?.();
+    }
+    if (snap.hour != null) deps.setHour?.(snap.hour);
+    if (player.vehicle) player.dismount();
+    player.place(snap.pos[0], snap.pos[1], snap.yaw ?? 0);
+    player.facing = snap.facing ?? player.facing;
+    if (snap.vehicle && garage?.spawn) {
+      const sv = snap.vehicle;
+      const v = garage.spawn(sv.key, sv.x, sv.z, sv.heading, sv.color);
+      if (v) {
+        if (v.tank && Number.isFinite(sv.fuel)) v.fuel = Math.max(0, Math.min(1, sv.fuel));
+        if (Number.isFinite(sv.damage)) { v.damage = Math.max(0, Math.min(1, sv.damage)); v.repair && sv.damage === 0 && v.repair(); }
+        if (sv.riding) player.mount(garage.take({ live: v }));
+      }
+    }
+    if (snap.follower && crowd?.list && api.social?.setFollower) {
+      const p = crowd.list.find(q => q.name === snap.follower && !q.vendor && !q.down);
+      if (p) { p.x = snap.pos[0] + 1.6; p.z = snap.pos[1] + 1.6; p.y = crowd.groundAt(p.x, p.z, player.pos.y + 1); api.social.setFollower(p); }
+    }
+    api.refreshHud?.(true);
+    banner('SAVE LOADED', `${inr(state.cash)} · level ${state.level}`, new Date(snap.at).toLocaleString('en-IN'), 2.8);
+    return true;
+  }
+  function loadSlot(slot) {
+    const snap = data.slots[slot];
+    if (!snap) { say('That slot is empty'); return false; }
+    return apply(snap);
+  }
+  function newGame() {
+    const fresh = deps.freshState ? deps.freshState() : { cash: 500, xp: 0, level: 1 };
+    for (const k of Object.keys(state)) delete state[k];
+    Object.assign(state, fresh);
+    deps.save?.(true);
+    delete data.slots.auto; persist();
+    if (player.vehicle) player.dismount();
+    api.social?.setFollower?.(null);
+    player.place(world.spawn.x, world.spawn.z, world.spawn.yaw ?? 0);
+    api.refreshHud?.(true);
+    banner('NEW GAME', 'Fresh student, fresh semester', `${inr(state.cash)} in your pocket`, 3);
+    return true;
+  }
+  const fmt = s => s ? `${new Date(s.at).toLocaleDateString('en-IN')} ${new Date(s.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · ${inr(s.state.cash ?? 0)} · LV ${s.state.level ?? 1} · ${s.campus.toUpperCase()}` : 'empty';
+  function open() {
+    const rows = SLOTS.map(k => {
+      const s = data.slots[k];
+      return `<div class="gp-row"><span><b>${k === 'auto' ? 'Autosave' : `Slot ${k}`}</b><br><small>${fmt(s)}</small></span>
+        <span>${k !== 'auto' ? `<button data-save="${k}">Save</button> ` : ''}<button data-load="${k}" ${s ? '' : 'disabled'}>Load</button></span></div>`;
+    }).join('');
+    openPanel('saves', `
+      <h3>Game saves</h3>
+      <p class="gp-sub">Stored locally in this browser · autosaves while you play</p>
+      ${rows}
+      <button data-export><span>Export save file</span><small>JSON</small></button>
+      <button data-import><span>Import save file</span><small>JSON</small></button>
+      <button data-new><span>New game</span><small>reset progress</small></button>
+      <button data-close><span>Close</span><small>Esc</small></button>`);
+    const panel = document.querySelector('.gp-panel');
+    panel.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.close != null) closePanel();
+      else if (b.dataset.save) { save(b.dataset.save); open(); }
+      else if (b.dataset.load) { if (loadSlot(b.dataset.load)) closePanel(); }
+      else if (b.dataset.export != null) exportSave();
+      else if (b.dataset.import != null) importSave();
+      else if (b.dataset.new != null) {
+        if (b.dataset.armed) { newGame(); closePanel(); }
+        else { b.dataset.armed = '1'; b.querySelector('span').textContent = 'Tap again to confirm new game'; }
+      }
+    };
+  }
+  function exportSave() {
+    const snap = latest()?.snap ?? snapshot();
+    const blob = new Blob([JSON.stringify({ pesaroundSave: 1, snap }, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'pesaround-save.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    say('Save exported');
+  }
+  function importSave() {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = 'application/json,.json';
+    input.onchange = async () => {
+      try {
+        const parsed = JSON.parse(await input.files[0].text());
+        const snap = parsed.snap ?? parsed;
+        if (!valid(snap)) throw new Error('bad save');
+        data.slots['1'] = snap; persist();
+        if (apply(snap)) closePanel();
+      } catch { say('Could not import that file — not a Pesaround save'); }
+    };
+    input.click();
+  }
+  // A save handed over from the other campus page applies once here.
+  const pending = store.get('save-pending', null);
+  if (pending && valid(pending) && pending.campus === CAMPUS.id) {
+    store.set('save-pending', null);
+    setTimeout(() => apply(pending), 50);
+  }
+  addEventListener('visibilitychange', () => { if (document.hidden && played) save('auto', true); });
+  addEventListener('beforeunload', () => { if (played) save('auto', true); });
+
+  return {
+    save, loadSlot, latest, open, newGame, snapshot, apply,
+    get slots() { return data.slots; },
+    update(dt, mode) {
+      if (mode !== 'play') return;
+      played = true;
+      autoT -= dt;
+      if (autoT <= 0) { autoT = 45; save('auto', true); }
+    },
+  };
+}

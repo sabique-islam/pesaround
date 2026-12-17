@@ -127,6 +127,18 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
     thighL = thighR = -1.32; kneeL = kneeR = 1.55;
     armL = armR = -0.82; elbowL = elbowR = 0.32; torsoX = 0.08;
   }
+  if (kind === 'pillion') { // behind the rider: knees bent on the pegs, hands forward to the grab rail / waist
+    thighL = thighR = -1.18; kneeL = kneeR = 1.32;
+    armL = armR = -0.78; elbowL = elbowR = 0.62; torsoX = 0.24; thighZL = 0.1; thighZR = -0.1;
+  }
+  if (kind === 'passenger') { // car/bus seat: hands in lap, one arm resting toward the door
+    thighL = thighR = -1.3; kneeL = kneeR = 1.42;
+    armL = -0.42; elbowL = 0.85; armR = -0.3; elbowR = 0.55; armZR = -0.22; torsoX = 0.07;
+  }
+  if (kind === 'drive') { // hands at nine-and-three on the wheel
+    thighL = thighR = -1.28; kneeL = kneeR = 1.4;
+    armL = armR = -0.95; elbowL = elbowR = 0.55; armZL = 0.18; armZR = -0.18; torsoX = 0.1;
+  }
   if (kind === 'cycle') {
     thighL = thighR = -1.08;
     kneeL = 1.12 + Math.sin(phase) * 0.4;
@@ -649,7 +661,7 @@ export function makeStudent(look) {
     armL.rotation.set(P.armL, 0, 0.08 + (P.armZL || 0)); armR.rotation.set(P.armR, 0, -0.08 + (P.armZR || 0));
     foreL.rotation.set(P.elbowL, 0, 0); foreR.rotation.set(P.elbowR, 0, 0);
     const bob = gait > 0.02 && kind !== 'swim' ? Math.abs(Math.cos(phase)) * 0.045 * (0.5 + gait) : Math.sin((t || 0) * 1.8) * 0.006;
-    const riding = kind === 'bike' || kind === 'sport' || kind === 'classic' || kind === 'scooter' || kind === 'cycle';
+    const riding = kind === 'bike' || kind === 'sport' || kind === 'classic' || kind === 'scooter' || kind === 'cycle' || kind === 'pillion';
     hips.position.y = riding ? 0.02 : metrics.hipY + (kind === 'sit' ? -0.42 : bob) - (crouch || 0) * 0.28 - (P.hipDrop || 0);
     torso.rotation.set(P.torsoX, P.torsoY || 0, P.torsoZ);
     head.rotation.set((kind === 'sport' ? 0.35 : 0) + (P.headX || 0), P.headY, P.headZ || 0);
@@ -677,7 +689,11 @@ export function makeStudent(look) {
     arm.getWorldPosition(_gS); fore.getWorldPosition(_gE); palm.getWorldPosition(_gH);
     const axis = _gH.clone().sub(_gS); if (axis.lengthSq() < 1e-6) return; axis.normalize();
     const project = v => v.clone().sub(axis.clone().multiplyScalar(v.dot(axis)));
-    const want = _gS.clone(); want.x += side * 0.9; want.y -= 0.5; want.z -= 0.15;
+    // Elbow pole in CHARACTER space (down, a little out, a little back), rotated into the world by the
+    // root. The old code added the offset in world axes, so the elbow solution depended on the bike's
+    // heading: elbows flared horizontal on one heading, tucked across the chest on the opposite one.
+    root.getWorldQuaternion(_gP);
+    const want = _gS.clone().add(new THREE.Vector3(side * 0.5, -0.85, -0.4).applyQuaternion(_gP));
     const c = project(_gE.clone().sub(_gS)), d = project(want.sub(_gS));
     if (c.lengthSq() < 1e-6 || d.lengthSq() < 1e-6) return;
     c.normalize(); d.normalize(); if (c.dot(d) > 0.999) return;
@@ -692,10 +708,14 @@ export function makeStudent(look) {
       root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(fore, _gEff, target);
       root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(arm, _gEff, target);
     }
-    for (const [arm, fore, palm, , side] of pairs) pole(arm, fore, palm, side);
-    for (let i = 0; i < 5; i++) for (const [arm, fore, palm, target] of pairs) {
-      root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(fore, _gEff, target);
-      root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(arm, _gEff, target);
+    // Alternate pole + reach so the final pose keeps both: palms on the grips AND elbows hanging
+    // naturally below the shoulder line instead of flaring out like a ninja run.
+    for (let round = 0; round < 4; round++) {
+      for (const [arm, fore, palm, , side] of pairs) pole(arm, fore, palm, side);
+      for (let i = 0; i < 4; i++) for (const [arm, fore, palm, target] of pairs) {
+        root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(fore, _gEff, target);
+        root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(arm, _gEff, target);
+      }
     }
     root.updateMatrixWorld(true);
     let err = 0;
@@ -737,8 +757,10 @@ export function makeStudent(look) {
     footL.quaternion.identity(); footR.quaternion.identity();
   }
 
+  const JOINTS = { palmL, palmR, elbowL: foreL, elbowR: foreR, shoulderL: armL, shoulderR: armR, head, hips };
+  const joint = name => { root.updateMatrixWorld(true); return JOINTS[name]?.getWorldPosition(new THREE.Vector3()) ?? null; };
   const api = {
-    root, apply, pose, aim, hold, metrics, look: normalizeLook(look), setHeld, setBigHead,
+    root, apply, pose, aim, hold, joint, metrics, look: normalizeLook(look), setHeld, setBigHead,
     get held() { return heldKind; }, get bigHead() { return bigHead; },
   };
   apply(look);
