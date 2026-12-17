@@ -291,6 +291,7 @@ async function boot() {
     spawnVehicle: key => spawnVehicle(key),
     tourTeleport: i => tourTeleport(i),
   });
+  ui.setGameplay?.(gameplay);
   player.onBail = why => { ui.say?.(why); gameplay.social?.addAttention(0.3, 'crash'); };
   player.onFly = on => { document.body.classList.toggle('flying', !!on); ui.syncCreative(); };
   ui.setHour = h => { hour = h; };
