@@ -28,6 +28,7 @@ import { createGamepad } from './gamepad.js';
 import { PAL } from './palette.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
 import { createLife } from './world/life.js';
+import { createGameplay } from './gameplay.js';
 import { readMachine } from './machine.js';
 import { loadPack } from './pack.js';
 import { CAMPUS } from './campus.js';
@@ -228,6 +229,7 @@ async function boot() {
 
   // ---------- state ----------
   let mode = 'title', hour = settings.clock === 'real' ? localHour() : settings.hour, last = performance.now(), frameMs = 16, flyT = 0, saved = null;
+  let timeScale = 1, fogMul = 1, radioStation = -1, camPreset = 0;
   const focus = new THREE.Vector3();
   const shadowSnap = { x: 1e9, z: 0, h: -1 };
   function setMode(m) {
@@ -278,7 +280,18 @@ async function boot() {
     player.teleport(hit[0], hit[2], hit[1]);
   }
   const ui = createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, setCreative, drop: () => drop() });
-  player.onBail = why => ui.say?.(why);
+  const gameplay = createGameplay({
+    scene, world, player, crowd, garage, spatial, store, sound, ui,
+    getMode: () => mode,
+    getHour: () => settings.clock === 'real' ? localHour() : hour,
+    setHour: h => { settings.clock = 'fixed'; hour = h; },
+    setTimeScale: v => { timeScale = v; },
+    setFog: v => { fogMul = v; },
+    setFly: on => { if (on) { setCreative(true); if (!player.flying) player.toggleFly(); } else if (player.flying) player.toggleFly(); },
+    spawnVehicle: key => spawnVehicle(key),
+    tourTeleport: i => tourTeleport(i),
+  });
+  player.onBail = why => { ui.say?.(why); gameplay.social?.addAttention(0.3, 'crash'); };
   player.onFly = on => { document.body.classList.toggle('flying', !!on); ui.syncCreative(); };
   ui.setHour = h => { hour = h; };
 
@@ -310,10 +323,70 @@ async function boot() {
   // Driving and on-foot extras: first person, horn, headlights, wave.
   function controls(code) {
     const v = player.vehicle, flying = player.flying || v?.fly;
-    if (code === 'KeyC' && !flying) ui.say?.(player.toggleView() === 'first' ? 'First person' : 'Third person');
-    else if (code === 'KeyH' && v) { sound.horn(v.m.kind); crowd?.honk(v.x, v.z, v.heading); }
+    if (code === 'KeyC' && !flying) {
+      if (v) {
+        camPreset = (camPreset + 1) % 4;
+        if (camPreset === 0) { if (player.view === 'first') player.toggleView(); player.dist = v.m.kind === 'car' ? (v.m.bus ? 14 : 8) : 6; ui.say?.('Chase camera'); }
+        else if (camPreset === 1) { if (player.view === 'first') player.toggleView(); player.dist = 4.2; ui.say?.('Close camera'); }
+        else if (camPreset === 2) { if (player.view !== 'first') player.toggleView(); ui.say?.(v.m.kind === 'car' ? 'Bonnet camera' : 'Rider camera'); }
+        else { if (player.view === 'first') player.toggleView(); player.dist = 17; player.pitch = 0.85; ui.say?.('Top camera'); }
+      } else ui.say?.(player.toggleView() === 'first' ? 'First person' : 'Third person');
+    }
+    else if (code === 'KeyH' && v) { sound.horn(v.m.kind); crowd?.honk(v.x, v.z, v.heading); crowd?.startle?.(v.x, v.z, 6); if (Math.abs(v.v) > 8) gameplay.social.addAttention(0.08, 'horn at speed'); }
     else if (code === 'KeyL' && v) { lightsHand = !(headlight.intensity > 0); ui.say?.(lightsHand ? 'Headlights on' : 'Headlights off'); }
     else if (code === 'KeyQ' && !v && !flying && player.wave()) crowd?.greet(player.pos.x, player.pos.z, player.seat ? player.facing : player.yaw + Math.PI);
+    else if (code === 'KeyF') interactGameplay();
+    else if (code === 'Comma' && v) { v.indicator = v.indicator === -1 ? 0 : -1; v.hazard = false; }
+    else if (code === 'Period' && v) { v.indicator = v.indicator === 1 ? 0 : 1; v.hazard = false; }
+    else if (code === 'KeyB' && v) { v.hazard = !v.hazard; ui.say?.(v.hazard ? 'Hazard lights on' : 'Hazard lights off'); }
+    else if (code === 'KeyN' && v) {
+      radioStation = radioStation >= 2 ? -1 : radioStation + 1;
+      sound.radio?.(radioStation);
+      ui.say?.(radioStation < 0 ? 'Radio off' : `Radio: ${['Campus Lo-Fi', 'Hosur Synthwave', 'Fest FM'][radioStation]}`);
+    }
+  }
+  function spawnVehicle(key) {
+    const a = player.facing, x = player.pos.x + Math.sin(a) * 5, z = player.pos.z + Math.cos(a) * 5;
+    if (garage.spawn) { const v = garage.spawn(key, x, z, a); if (v) { ui.say?.(`${v.m.name} spawned`); return v; } }
+    const rec = garage.parked.find(r => r.key === key && !r.taken);
+    if (!rec) { ui.say?.('No vehicle available to spawn'); return null; }
+    const v = garage.take({ parked: rec });
+    v.x = x; v.z = z; v.heading = a; v.y = spatial.groundAt(x, z, spatial.heightAt(x, z) + 1.2);
+    v.vx = v.vz = v.vy = v.w = 0; v.sync();
+    ui.say?.(`${v.m.name} spawned`);
+    return v;
+  }
+  const TOUR = ['PES Main Block', 'Pixel Park', 'PES Cricket Ground', 'Beratena Agrahara Lake', 'MRD Student Center', 'PES Food Court', 'South Thindies', 'Golden Jubilee Block'];
+  function tourTeleport(i) {
+    const spots = TOUR.map(n => gameplay.place(n)).filter(Boolean);
+    if (!spots.length) return;
+    const at = spots[Math.abs(i) % spots.length];
+    if (player.vehicle) player.dismount();
+    player.place(at.x + 8, at.z + 8, Math.atan2(at.x - (at.x + 8), at.z - (at.z + 8)) + Math.PI);
+    ui.say?.(at.name);
+  }
+  // F: the sandbox interact (shop / mission giver / student). E stays ride/sit/lift.
+  function interactGameplay() {
+    if (mode !== 'play' || player.vehicle || player.flying) return;
+    if (gameplay.panelOpen) { gameplay.closePanel(); return; }
+    const shop = gameplay.shops.nearest();
+    if (shop) { gameplay.shops.open(shop.shop); return; }
+    const giver = gameplay.missions.nearestGiver();
+    if (giver) { gameplay.missions.start(giver.def.id); return; }
+    const student = gameplay.social.nearestStudent();
+    if (student) { gameplay.social.openTalk(student.p); return; }
+    ui.say?.('Nothing here — F near a canteen, student or mission marker');
+  }
+  function gameplayPrompt() {
+    if (mode !== 'play' || player.vehicle || player.flying) return '';
+    if (gameplay.panelOpen) return '<kbd>Esc</kbd>Close';
+    const shop = gameplay.shops.nearest();
+    if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
+    const giver = gameplay.missions.nearestGiver();
+    if (giver) return `<kbd>F</kbd>Start mission: ${giver.def.title}`;
+    const student = gameplay.social.nearestStudent();
+    if (student) return `<kbd>F</kbd>Talk to ${student.p.name}`;
+    return '';
   }
   const seatTaken = (x, z) => crowd?.occupied(x, z) ?? false;
 
@@ -355,8 +428,10 @@ async function boot() {
     nearHit = mode === 'play' ? garage.nearest(player.pos.x, player.pos.z) : null;
     const m = nearHit ? MODELS[nearHit.live ? nearHit.live.key : nearHit.parked.key] : null;
     const bench = !m && mode === 'play' && !player.flying && player.benchNear(seatTaken);
-    prompt.innerHTML = m ? `<kbd>E</kbd>${m.kind === 'car' ? 'Drive' : 'Ride'} the ${m.name}` : bench ? '<kbd>E</kbd>Sit on the bench' : '';
-    prompt.classList.toggle('on', !!(m || bench));
+    const gp = gameplayPrompt();
+    const ride = m ? `<kbd>E</kbd>${m.kind === 'car' ? 'Drive' : 'Ride'} the ${m.name}` : bench ? '<kbd>E</kbd>Sit on the bench' : '';
+    prompt.innerHTML = gp && ride ? `${gp} &nbsp;·&nbsp; ${ride}` : gp || ride;
+    prompt.classList.toggle('on', !!(m || bench || gp));
     rideBtn.textContent = bench ? 'Sit' : 'Ride'; rideBtn.classList.toggle('on', !!(m || bench));
   }
 
@@ -374,7 +449,8 @@ async function boot() {
 
   // ---------- debug / automation handles ----------
   const api = window.pes = {
-    ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight,
+    ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight, gameplay,
+    cheat: code => gameplay.phone.cheatByCode(code),
     tp(x, z, yaw) { if (player.vehicle) player.dismount(); player.place(x, z, yaw ?? player.yaw); },
     cam(yaw, pitch, dist) { player.yaw = yaw; player.lastLook = player.time + 1e6; if (pitch != null) player.pitch = pitch; if (dist != null) { player.dist = dist; player.distNow = dist; } },
     time(h) { hour = h; settings.clock = 'fixed'; },
@@ -389,7 +465,7 @@ async function boot() {
     ride() { const hit = garage.nearest(player.pos.x, player.pos.z, 6); if (hit) player.mount(garage.take(hit)); return !!hit; },
     frames(n = 1, withUI = false) { for (let i = 0; i < n; i++) frame(1 / 60, !withUI); },
     /** Advance the simulation by `seconds` in fixed 1/60 s steps without rendering (deterministic tests). */
-    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); } },
+    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); gameplay.update(1 / 60, mode); } },
     stats() { const i = renderer.info; return { ms: +frameMs.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, dpr: renderer.getPixelRatio() }; },
     bench(n = 60) {
       const gl = renderer.getContext(), pix = new Uint8Array(4);
@@ -435,6 +511,12 @@ async function boot() {
       trees.userData.loadAround(t[0], t[1], r, 1);
     }
   }
+  const waterAreas = (world.areas ?? []).filter(a => (a.kind === 'water' || a.kind === 'pool') && a.pts?.length > 2)
+    .map(a => {
+      const hs = a.pts.map(([x, z]) => heightAt(x, z)).sort((x, y) => x - y);
+      return { pts: a.pts, level: hs[Math.floor(hs.length * 0.75)] + 0.1 };
+    });
+  const inPoly = (x, z, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const xi = pts[i][0], zi = pts[i][1], xj = pts[j][0], zj = pts[j][1]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
   function frame(dt, forced = false) {
     pull();
     pad.poll(dt);
@@ -474,9 +556,14 @@ async function boot() {
       rpm: ridden && !ridden.fly && ridden.rpm ? ridden.rpm / specFor(ridden.key, ridden.m).rev : null,
       kind: ridden?.m.kind,
       hit: player.hit, land: player.land, impact: ridden?.impact ?? 0,
-      murmur: murmur.level, pan: murmur.pan,
+      murmur: murmur.level, pan: murmur.pan, screech: ridden?.screech ?? 0,
     });
     const st = sky.update(hour, focus);
+    if (fogMul !== 1 && scene.fog) scene.fog.density *= fogMul;
+    player.waterY = null;
+    for (const w of waterAreas) if (inPoly(player.pos.x, player.pos.z, w.pts)) { player.waterY = w.level; break; }
+    if (player.vehicle) { player.vehicle.night = st.night; player.vehicle.lightsOn = headlight.intensity > 1; }
+    gameplay.update(dt, mode);
     // The shadow map is snapped to an 8 m grid and redrawn only when that cell or the sun moves.
     // Walking does not re-render every caster into the shadow map on every frame.
     if (sky.sun.castShadow) {
@@ -524,12 +611,13 @@ async function boot() {
     if (!forced) { ui.frame(dt, hour, mode); hudVehicle(); }
   }
   function loop(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const rawDt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = rawDt * timeScale;
     const t0 = performance.now();
     frame(dt);
     frameMs = frameMs * 0.95 + (performance.now() - t0) * 0.05;
     if (settings.quality === 'auto' && mode !== 'title') {
-      const real = dt * 1000;
+      const real = rawDt * 1000;
       if (real > 24 && autoDpr > 0.8) { autoDpr = Math.max(0.8, autoDpr - 0.1); applyQuality(); }
       else if (real < 13 && autoDpr < Math.min(1.5, devicePixelRatio)) { autoDpr = Math.min(1.5, autoDpr + 0.05); applyQuality(); }
     }
