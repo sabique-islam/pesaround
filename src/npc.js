@@ -82,6 +82,121 @@ function rollLook(rnd) {
   });
 }
 
+// --- Identity: deterministic from list index, so a student is the same person on every reload. ---
+const FIRST_F = ['Aanya', 'Aditi', 'Ananya', 'Anika', 'Bhavya', 'Deepika', 'Divya', 'Diya', 'Harini', 'Ishita', 'Kavya', 'Keerthana', 'Lakshmi', 'Meera', 'Meghana', 'Nandini', 'Nikhila', 'Pooja', 'Priya', 'Rachana', 'Riya', 'Sahana', 'Shreya', 'Sneha', 'Sowmya', 'Tanvi', 'Vaishnavi', 'Varsha', 'Vidya', 'Yashaswini'];
+const FIRST_M = ['Aarav', 'Abhishek', 'Aditya', 'Akash', 'Aman', 'Arjun', 'Ashwin', 'Chethan', 'Darshan', 'Gaurav', 'Harsha', 'Kabir', 'Karthik', 'Kiran', 'Manoj', 'Nikhil', 'Nithin', 'Pranav', 'Rahul', 'Rajesh', 'Rakesh', 'Rohan', 'Sachin', 'Sandeep', 'Shashank', 'Siddharth', 'Suraj', 'Varun', 'Vikram', 'Vinay'];
+const SURNAMES = ['Acharya', 'Bhat', 'Chandra', 'Desai', 'Gowda', 'Hegde', 'Iyer', 'Joshi', 'Kamath', 'Kulkarni', 'Kumar', 'Mehta', 'Menon', 'Murthy', 'Nair', 'Patel', 'Pillai', 'Prasad', 'Rai', 'Rao', 'Reddy', 'Sharma', 'Shetty', 'Singh', 'Srinivas', 'Subramani', 'Verma', 'Yadav'];
+export const ARCHETYPES = ['topper', 'athlete', 'artist', 'coder', 'foodie', 'senior', 'junior', 'clubber'];
+const ARCH_W = [0.13, 0.12, 0.10, 0.18, 0.15, 0.12, 0.12, 0.08]; // cumulative-picked, same order
+/** Seeded 0..1 stream for one student index; independent of spawn order / crowd size. */
+function seeded(i, salt = 0) {
+  let h = ((i + 1) * 2654435761 ^ (salt + 1) * 40503) >>> 0;
+  return () => { h = (h + 0x6d2b79f5) >>> 0; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+// Recurring cast: the first 12 walkers. routine[] is one anchor keyword per time block
+// [before 07:30, morning, lunch, afternoon, evening, night]; keywords match world.places names,
+// with fallbacks so both campuses resolve (RR has no library/plaza, EC has no lounge).
+const CAST = [
+  { name: 'Aarav Mehta', archetype: 'coder', gender: 'male', routine: ['hostel', 'library', 'food', 'library', 'plaza', 'hostel'] },
+  { name: 'Diya Nair', archetype: 'topper', gender: 'female', routine: ['hostel', 'library', 'canteen', 'library', 'lawn', 'hostel'] },
+  { name: 'Kabir Singh', archetype: 'athlete', gender: 'male', routine: ['ground', 'block', 'food', 'court', 'ground', 'hostel'] },
+  { name: 'Ananya Rao', archetype: 'artist', gender: 'female', routine: ['hostel', 'theatre', 'canteen', 'lawn', 'plaza', 'hostel'] },
+  { name: 'Rohan Shetty', archetype: 'foodie', gender: 'male', routine: ['canteen', 'block', 'food', 'canteen', 'food', 'hostel'] },
+  { name: 'Priya Menon', archetype: 'senior', gender: 'female', routine: ['hostel', 'lobby', 'food', 'library', 'plaza', 'hostel'] },
+  { name: 'Arjun Patel', archetype: 'junior', gender: 'male', routine: ['hostel', 'block', 'canteen', 'block', 'lawn', 'hostel'] },
+  { name: 'Sneha Kulkarni', archetype: 'clubber', gender: 'female', routine: ['hostel', 'plaza', 'food', 'theatre', 'plaza', 'hostel'] },
+  { name: 'Vikram Reddy', archetype: 'senior', gender: 'male', routine: ['ground', 'library', 'food', 'block', 'court', 'hostel'] },
+  { name: 'Ishita Sharma', archetype: 'coder', gender: 'female', routine: ['hostel', 'block', 'canteen', 'library', 'lounge', 'hostel'] },
+  { name: 'Aditya Verma', archetype: 'athlete', gender: 'male', routine: ['court', 'block', 'food', 'ground', 'ground', 'hostel'] },
+  { name: 'Meera Joshi', archetype: 'foodie', gender: 'female', routine: ['canteen', 'lawn', 'food', 'library', 'canteen', 'hostel'] },
+];
+const ANCHOR_FALLBACK = {
+  library: ['library', 'lounge', 'lawn', 'block'], plaza: ['plaza', 'lawn', 'lounge', 'lobby'],
+  theatre: ['theatre', 'lawn', 'plaza', 'lounge'], lobby: ['lobby', 'lounge', 'plaza', 'block'],
+  lounge: ['lounge', 'plaza', 'lawn', 'lobby'], court: ['court', 'ground', 'lawn'],
+  ground: ['ground', 'court', 'lawn'], hostel: ['hostel', 'lawn', 'block'],
+  food: ['food', 'canteen', 'thindies'], canteen: ['canteen', 'food', 'thindies'],
+  lawn: ['lawn', 'plaza', 'ground'], block: ['block', 'lobby', 'lounge'],
+};
+const VENDOR_RE = /canteen|food court|food point|vakula|thindies|food truck/i;
+const REACT_DUR = { wave: 1.7, laugh: 2.2, annoyed: 2.4, surprised: 1.2, cheer: 2.6, shrug: 1.6, selfie: 3.2 };
+const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Dialogue flavour for the coordinator's UI. Pick by category; lines are campus-generic. */
+export const LINES = {
+  greet: [
+    'Hey! Heading to class or escaping from one?',
+    'Yo, long time. Internals treating you okay?',
+    'Hi hi. You look like you also survived the morning lecture.',
+    'Hey! Hostel or day scholar? You have that bus-bay energy.',
+    'Hellooo. Please tell me the canteen queue is short today.',
+    'Hey, new face? Or have I just been living in the library?',
+    'Hi! If you are lost, everyone is. The blocks all look the same.',
+    'Hey hey. Fest season soon — you in a club or just here for food stalls?',
+  ],
+  notes: [
+    'I have notes, but my handwriting needs its own translator.',
+    'Unit 3 notes are in the group chat. Somewhere. Under 400 memes.',
+    'The topper shared a PDF at 2 a.m. Absolute legend behaviour.',
+    'My notes end exactly where the exam syllabus begins. Typical.',
+    'Take photos of the board, trust me. Sir erases like it is a sport.',
+    'I colour-coded everything and still understood nothing.',
+    'Library copy of that book is always issued. Always. Since 2019.',
+    'Ask in the class group — someone always has last year\'s paper.',
+  ],
+  directions: [
+    'Library? Keep walking, it is the quiet building with everyone asleep upright.',
+    'Food court is that way — follow the smell of dosa and regret.',
+    'Bus bay is near the entrance. The 4:30 rush is a contact sport.',
+    'Hostel is past the mess. Follow the sound of someone shouting for a charger.',
+    'The lake side is best at sunset, just watch the mosquitoes.',
+    'Mini canteen is by the parking. Small place, big queue.',
+    'Auditorium is in MRD. Ground floor, you cannot miss the crowd.',
+    'If you reach the cricket ground, you have gone too far. Or exactly far enough.',
+  ],
+  compliment: [
+    'Okay, that outfit is doing more work than my whole semester.',
+    'Your shoes! Where from? Asking for my entire personality.',
+    'You carry that backpack like it weighs nothing. Teach me.',
+    'That hairstyle is elite. The barber near the gate?',
+    'You look fresh. Suspiciously fresh for an 8 a.m. lecture.',
+    'Nice lanyard game. Mine is held together by hope.',
+    'You have main-character energy today, not going to lie.',
+    'That smile says your internals went well. Jealous.',
+  ],
+  annoyed: [
+    'Bro. Personal space. It is free, take some.',
+    'Watch it! My coffee has seen enough today.',
+    'Excuse me?? The path is wide, use the rest of it.',
+    'Oof. And I thought the bus queue was rough.',
+    'Careful! I am carrying the semester\'s last working pen.',
+    'Hey! I am not a speed breaker.',
+    'That is the third bump today. Is there a prize?',
+    'Mind the bag, it has my lunch and my dignity in it.',
+  ],
+  food: [
+    'Masala dosa at the food point. No debate, just go.',
+    'Mess food today was… an experience. Character building.',
+    'The filter coffee here could restart a dead laptop.',
+    'Vakula queue moves fast if you order like you mean it.',
+    'Maggi at midnight hits different during fest week.',
+    'South Thindies idli-vada is the real campus landmark.',
+    'I spent my whole allowance at the food truck. Worth it.',
+    'Mini canteen bonda plus rain equals cancelled plans, happily.',
+    'Hostel mess sambar day is the only day I run.',
+  ],
+  mission: [
+    'I lost my ID card near the plaza. If you spot a blue lanyard, you are my hero.',
+    'My friend left a charger in the library. Fetch it and lunch is on me.',
+    'Can you check if the food court queue is moving? I will hold your seat.',
+    'We need one more person for badminton at MRD. You in?',
+    'Someone hid our club banner before the fest. Help us hunt it down?',
+    'I need a photo by the lake for the club page. Be my photographer?',
+    'The bus leaves in ten and my bag is in the hostel. Race you?',
+    'Deliver these notes to the topper in the library and I owe you a dosa.',
+  ],
+};
+
 export class Crowd {
   constructor(scene, world, spatial) {
     this.spatial = spatial; this.rag = null;
@@ -91,10 +206,25 @@ export class Crowd {
     for (const [a, b, w] of nav.edges) { const d = Math.hypot(nav.nodes[a][0] - nav.nodes[b][0], nav.nodes[a][1] - nav.nodes[b][1]); this.adj[a].push([b, d, w ?? 3]); this.adj[b].push([a, d, w ?? 3]); }
     let seed = 1234; this.rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const rnd = this.rnd;
+    // Coordinator-set state: hour (0..24), followTarget {x,z,inVehicle?}|null, avoid {x,z,r}|null, playerSpeed.
+    this.hour = 9.5; this.followTarget = undefined; // undefined = track update() player, null = wait
+    this.follower = null; this.engagedP = null;
+    this.avoid = null; this.playerSpeed = 0; this.lines = LINES; this.vendors = []; this.cast = [];
+    this.spawn = world.spawn ?? { x: 0, z: 0 };
+    this.places = (world.places ?? []).map(p => {
+      let cx = 0, cz = 0; for (const q of p.pts ?? []) { cx += q[0]; cz += q[1]; }
+      const n = Math.max(1, (p.pts ?? []).length); return { name: p.name ?? '', x: cx / n, z: cz / n };
+    });
+    this._anchorCache = new Map(); this._ready = false;
+    this._player = { x: 0, y: 0, z: 0, valid: false };
+    this._nearPrev = []; this._nearCur = []; // walkers near the camera, for separation steering
     this.list = [];
     const walkers = Math.min(110, Math.floor(nav.nodes.length / 3));
-    for (let i = 0; i < walkers; i++) this.#spawnWalker();
+    for (let i = 0; i < walkers; i++) this.#spawnWalker(i);
     for (const s of world.spots ?? []) this.list.push(this.#npc({ mode: s.k === 'sit' ? 'sit' : 'stand', x: s.x, z: s.z, y: s.y, facing: s.f ?? rnd() * 6.28 }));
+    this.#spawnVendors();
+    this.list.forEach((p, i) => this.#identify(p, i));
+    this._ready = true;
 
     const n = this.list.length;
     const mat = detailMaterial(fill(new THREE.MeshLambertMaterial({ color: '#ffffff' })),
@@ -160,15 +290,120 @@ export class Crowd {
   }
   #npc(o) {
     const look = rollLook(this.rnd);
-    return { phase: this.rnd() * 6, speed: 0, path: null, wait: this.rnd() * 3, sway: this.rnd() * 6, side: this.rnd() < 0.5 ? -1 : 1, down: false, look, met: metricsOf(look), jitter: 0.97 + this.rnd() * 0.06, ...o, y: o.y ?? this.groundAt(o.x, o.z) };
+    return {
+      phase: this.rnd() * 6, speed: 0, path: null, wait: this.rnd() * 3, sway: this.rnd() * 6,
+      side: this.rnd() < 0.5 ? -1 : 1, down: false, asleep: false, slot: -1, look, met: metricsOf(look),
+      jitter: 0.97 + this.rnd() * 0.06, waveT: 0, waveMax: 0, hurry: 0, engaged: false, talkT: 0,
+      reactKind: null, reactT: 0, reactMax: 0, jumpT: 0, stumbleT: 0, startleCd: 0, shoveCd: 0,
+      goto: null, holdT: 0, home: null, homeMode: null, following: false, cast: false, vendor: false, base: 1.2,
+      queue: false, vendorGreetT: 0, stuck: 0, ...o, y: o.y ?? this.groundAt(o.x, o.z),
+    };
   }
-  #spawnWalker() {
+  /** Name + archetype from the index seed; cast/vendor/queue overrides applied here. */
+  #identify(p, i) {
+    const r = seeded(i);
+    p.id = i;
+    if (p.mode === 'stand' || p.mode === 'sit') { if (!p.home) p.home = { x: p.x, z: p.z, facing: p.facing }; p.homeMode = p.mode; }
+    if (i < CAST.length && p.mode === 'walk' && !p.vendor) {
+      const c = CAST[i];
+      p.cast = true; p.name = c.name; p.archetype = c.archetype; p.routine = c.routine; p.castBlock = -1;
+      p.look.gender = c.gender; if (c.gender === 'female') { p.look.beard = false; p.look.hairStyle = i % 2 ? 'long' : 'tied'; }
+      else p.look.hairStyle = 'short';
+      p.met = metricsOf(p.look); this.cast.push(p); return;
+    }
+    const first = p.look.gender === 'female' ? FIRST_F[(r() * FIRST_F.length) | 0] : FIRST_M[(r() * FIRST_M.length) | 0];
+    if (!p.name) p.name = `${first} ${SURNAMES[(r() * SURNAMES.length) | 0]}`;
+    if (!p.archetype) {
+      let x = r(), a = 0; while (a < ARCH_W.length - 1 && x > ARCH_W[a]) { x -= ARCH_W[a]; a++; }
+      p.archetype = p.vendor ? 'vendor' : p.queue && r() < 0.6 ? 'foodie' : ARCHETYPES[a];
+    }
+  }
+  #nearestNode(x, z) {
+    let best = -1, bd = Infinity;
+    for (let i = 0; i < this.nodes.length; i++) { const dx = this.nodes[i][0] - x, dz = this.nodes[i][1] - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = i; } }
+    return best;
+  }
+  /** Nav node nearest a place matching the anchor keyword (with campus fallbacks), cached. */
+  #anchorNode(keyword) {
+    if (this._anchorCache.has(keyword)) return this._anchorCache.get(keyword);
+    let node = -1;
+    for (const kw of ANCHOR_FALLBACK[keyword] ?? [keyword]) {
+      // Closest match to spawn wins; matches far off campus (EC's VRR lawns) fall through to the
+      // next fallback keyword instead of sending the cast across the map.
+      let place = null, bd = 280 * 280;
+      for (const pl of this.places) {
+        if (!pl.name.toLowerCase().includes(kw)) continue;
+        const dx = pl.x - this.spawn.x, dz = pl.z - this.spawn.z, d = dx * dx + dz * dz;
+        if (d < bd) { bd = d; place = pl; }
+      }
+      if (place) { node = this.#nearestNode(place.x, place.z); break; }
+    }
+    if (node < 0) node = this.#nearestNode(this.spawn.x, this.spawn.z);
+    this._anchorCache.set(keyword, node);
+    return node;
+  }
+  #hourBlock() { const h = this.hour ?? 9.5; return h < 7.5 ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 17 ? 3 : h < 20 ? 4 : 5; }
+  #spawnWalker(i = -1) {
     if (!this.nodes.length) return;
-    const a = (this.rnd() * this.nodes.length) | 0, [x, z] = this.nodes[a];
-    this.list.push(this.#npc({ mode: 'walk', x, z, node: a, facing: 0, base: 1.05 + this.rnd() * 0.45 }));
+    let a = (this.rnd() * this.nodes.length) | 0, x, z;
+    if (i >= 0 && i < CAST.length) { // cast start near their morning anchor, ringed so they don't stack
+      a = this.#anchorNode(CAST[i].routine[1]); if (a < 0) a = (this.rnd() * this.nodes.length) | 0;
+      const ang = i * 2.4, rad = 1.2 + (i % 3) * 0.9;
+      x = this.nodes[a][0] + Math.sin(ang) * rad; z = this.nodes[a][1] + Math.cos(ang) * rad;
+    } else [x, z] = this.nodes[a];
+    this.list.push(this.#npc({ mode: 'walk', x, z, node: a, facing: this.rnd() * 6.28, base: 1.05 + this.rnd() * 0.45 }));
   }
-  #route(from) {
-    const goal = (this.rnd() * this.nodes.length) | 0;
+  /** One vendor + a short queue at every food place. Runs in the constructor so instanced counts include them. */
+  #spawnVendors() {
+    for (const place of this.places) {
+      if (!VENDOR_RE.test(place.name)) continue;
+      const node = this.#nearestNode(place.x, place.z);
+      const [nx, nz] = node >= 0 ? this.nodes[node] : [place.x, place.z];
+      let dx = nx - place.x, dz = nz - place.z; const d = Math.hypot(dx, dz);
+      if (d < 2) { dx = this.spawn.x - place.x; dz = this.spawn.z - place.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
+      else { dx /= d; dz /= d; }
+      // Vendor stands just behind the counter line (toward the place), facing customers on the path;
+      // the queue trails out along the path side. Both get a home so reactions return them here.
+      const vx = nx - dx * 1.1, vz = nz - dz * 1.1, facing = Math.atan2(dx, dz);
+      this.addVendor({ x: vx, z: vz, facing, place: place.name });
+      const qn = 2 + (place.name.length % 2);
+      for (let q = 0; q < qn; q++) {
+        const qx = nx + dx * (0.9 + q * 0.85) - dz * (q % 2 ? 0.18 : -0.12);
+        const qz = nz + dz * (0.9 + q * 0.85) + dx * (q % 2 ? 0.18 : -0.12);
+        const qf = Math.atan2(vx - qx, vz - qz);
+        this.list.push(this.#npc({ mode: 'stand', x: qx, z: qz, facing: qf, queue: true, home: { x: qx, z: qz, facing: qf }, homeMode: 'stand' }));
+      }
+    }
+  }
+  /**
+   * Add a shop vendor. Before the instanced sets are allocated (constructor) this appends a student;
+   * afterwards it converts the nearest ordinary student, so counts never change. Returns the
+   * crowd.vendors entry {p, place, x, z}, or null if nobody could be converted.
+   */
+  addVendor(o = {}) {
+    const facing = o.facing ?? 0;
+    if (!this._ready) {
+      const p = this.#npc({ mode: 'stand', x: o.x, z: o.z, facing, vendor: true, name: o.name, archetype: o.archetype ?? 'vendor', home: { x: o.x, z: o.z, facing }, homeMode: 'stand' });
+      this.list.push(p);
+      const entry = { p, place: o.place ?? o.name ?? 'Vendor', x: o.x, z: o.z };
+      this.vendors.push(entry); return entry;
+    }
+    let best = null, bd = 60 * 60;
+    for (const p of this.list) {
+      if (p.cast || p.vendor || p.down || p === this.follower || p.mode === 'sit') continue;
+      const dx = p.x - o.x, dz = p.z - o.z, d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (!best) return null;
+    Object.assign(best, { mode: 'stand', x: o.x, z: o.z, facing, vendor: true, queue: false, speed: 0, path: null, goto: null, home: { x: o.x, z: o.z, facing }, homeMode: 'stand' });
+    best.y = this.groundAt(o.x, o.z);
+    if (o.name) best.name = o.name;
+    best.archetype = o.archetype ?? 'vendor';
+    const entry = { p: best, place: o.place ?? o.name ?? 'Vendor', x: o.x, z: o.z };
+    this.vendors.push(entry); return entry;
+  }
+  #route(from, goalNode) {
+    const goal = goalNode != null && goalNode >= 0 ? goalNode : (this.rnd() * this.nodes.length) | 0;
     const dist = new Map([[from, 0]]), prev = new Map(), open = [[0, from]];
     while (open.length) {
       open.sort((a, b) => a[0] - b[0]); const [d, u] = open.shift();
@@ -205,12 +440,30 @@ export class Crowd {
       v.vx *= 0.97; v.vz *= 0.97;
     }
   }
+  /**
+   * Keep the player out of students. Returns {p, dist, speed, shoved} for the closest hit, else null
+   * (older callers ignore it). A sprint (crowd.playerSpeed > 3.4, run is 6.4) stumbles the student
+   * aside with an annoyed reaction instead of letting the player slide through them.
+   */
   pushOut(pos, r) {
+    let hit = null;
     for (const p of this.list) {
       if (p.down) continue;
       const dx = pos.x - p.x, dz = pos.z - p.z, d = Math.hypot(dx, dz), R = r + 0.28;
-      if (d < R && d > 1e-4 && Math.abs(pos.y - p.y) < 1.5) { pos.x = p.x + (dx / d) * R; pos.z = p.z + (dz / d) * R; }
+      if (d >= R || d <= 1e-4 || Math.abs((pos.y ?? p.y) - p.y) >= 1.5) continue;
+      pos.x = p.x + (dx / d) * R; pos.z = p.z + (dz / d) * R;
+      if (!hit || d < hit.dist) hit = { p, dist: d, speed: this.playerSpeed || 0, shoved: false };
     }
+    if (hit && this.playerSpeed > 3.4) {
+      const p = hit.p;
+      if ((p.mode === 'walk' || p.mode === 'stand') && !p.vendor && !p.engaged && p !== this.follower && p.shoveCd <= 0) {
+        const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz) || 1;
+        p.goto = { x: p.x + (dx / d) * 0.85, z: p.z + (dz / d) * 0.85, facing: Math.atan2(-dx, -dz), speed: 3.2, hold: 0.9 };
+        p.stumbleT = 0.9; p.reactKind = 'annoyed'; p.reactMax = p.reactT = REACT_DUR.annoyed;
+        p.wait = Math.max(p.wait, 1.1); p.speed = 0; p.shoveCd = 1.2; hit.shoved = true;
+      }
+    }
+    return hit;
   }
   /** How much conversation is within earshot. level is energy, pan is -1..1 (right of the listener's yaw). */
   murmur(x, y, z, yaw = 0) {
@@ -262,6 +515,126 @@ export class Crowd {
     }
     return n;
   }
+  /** Nearest awake, upright student within maxD of (x,z): {p, dist} or null. opts: {standingOnly, includeSit, exclude}. */
+  nearest(x, z, maxD = 3, opts = {}) {
+    let best = null, bd = maxD * maxD;
+    for (const p of this.list) {
+      if (p.down || p.asleep || p === opts.exclude) continue;
+      if (opts.standingOnly ? p.mode !== 'stand' : p.mode === 'sit' && !opts.includeSit) continue;
+      const dx = p.x - x, dz = p.z - z, d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best ? { p: best, dist: Math.sqrt(bd) } : null;
+  }
+  /** Stop a student for conversation: they face (x,z) and talk-gesture (p.talkT counts up). One at a time. */
+  engage(p, x, z) {
+    if (!p || p.down) return null;
+    if (this.engagedP && this.engagedP !== p) this.disengage(this.engagedP);
+    p.engaged = true; p.talkT = 0; p.engageX = x; p.engageZ = z; p.speed = 0; p.goto = null;
+    if (p.mode !== 'sit') p.facing = Math.atan2(x - p.x, z - p.z);
+    this.engagedP = p;
+    return p;
+  }
+  disengage(p = this.engagedP) {
+    if (!p) return;
+    p.engaged = false; p.talkT = 0;
+    if (p.mode === 'walk') p.wait = Math.max(p.wait, 0.4);
+    else if (p.home && Math.hypot(p.home.x - p.x, p.home.z - p.z) > 0.35) p.holdT = Math.max(p.holdT, 0.5);
+    if (this.engagedP === p) this.engagedP = null;
+  }
+  /**
+   * One-shot reaction pose. kind: wave|laugh|annoyed|surprised|cheer|shrug|selfie|follow|unfollow.
+   * opts {x,z,yaw} is the player pose (defaults to the last update() player); selfie steps beside it.
+   */
+  react(p, kind, opts = {}) {
+    if (!p || p.down) return false;
+    if (kind === 'follow') return this.follow(p);
+    if (kind === 'unfollow') { this.unfollow(p); return true; }
+    const px = opts.x ?? this._player.x, pz = opts.z ?? this._player.z;
+    if (kind === 'wave') {
+      if (p.mode !== 'sit') p.facing = Math.atan2(px - p.x, pz - p.z);
+      p.waveMax = p.waveT = REACT_DUR.wave;
+      if (p.mode === 'walk') p.wait = Math.max(p.wait, 1.4);
+      return true;
+    }
+    if (!(kind in REACT_DUR)) return false;
+    p.reactKind = kind; p.reactMax = p.reactT = REACT_DUR[kind];
+    if (kind === 'annoyed' && p.mode !== 'sit' && !p.vendor && p !== this.follower && !p.engaged) {
+      const dx = p.x - px, dz = p.z - pz, d = Math.hypot(dx, dz) || 1;
+      p.goto = { x: p.x + (dx / d) * 0.7, z: p.z + (dz / d) * 0.7, facing: Math.atan2(-dx, -dz), speed: 2.2, hold: REACT_DUR.annoyed };
+      p.wait = Math.max(p.wait, 1.6);
+    } else if (kind === 'selfie' && p.mode !== 'sit' && !p.vendor) {
+      const yaw = opts.yaw ?? p.facing, d = Math.hypot(px - p.x, pz - p.z);
+      if (d < 6) { // step in beside the player, facing the same way as the camera
+        const sx = Math.cos(yaw), sz = -Math.sin(yaw), side = (p.x - px) * sx + (p.z - pz) * sz >= 0 ? 1 : -1;
+        p.goto = { x: px + sx * side * 1.0, z: pz + sz * side * 1.0, facing: yaw, speed: 2.6, hold: REACT_DUR.selfie };
+      } else p.facing = yaw;
+      p.wait = Math.max(p.wait, REACT_DUR.selfie);
+    }
+    return true;
+  }
+  /** Apply a reaction to the nearest standers/walkers around (x,z). Returns how many reacted. */
+  reactNear(x, z, r, kind, max = 8) {
+    const cands = [];
+    for (const p of this.list) {
+      if (p.down || p.asleep || p.vendor || p.engaged || p === this.follower || p.mode === 'sit') continue;
+      const dx = p.x - x, dz = p.z - z, d = dx * dx + dz * dz;
+      if (d <= r * r) cands.push([d, p]);
+    }
+    cands.sort((a, b) => a[0] - b[0]);
+    let n = 0;
+    for (const [, p] of cands) { if (n >= max) break; if (this.react(p, kind, { x, z })) n++; }
+    return n;
+  }
+  /** Make p the one companion. They track crowd.followTarget (or the update() player), jog to catch
+   *  up, teleport past 45 m, and wait while followTarget is null or followTarget.inVehicle. */
+  follow(p) {
+    if (!p || p.down || p.vendor) return false;
+    if (this.follower && this.follower !== p) this.unfollow(this.follower);
+    if (p.engaged) this.disengage(p);
+    if (p.mode !== 'walk') { p.homeMode = p.mode; p.mode = 'walk'; }
+    p.following = true; p.goto = null; p.path = null; p.wait = 0;
+    this.follower = p;
+    return true;
+  }
+  unfollow(p = this.follower) {
+    if (!p) return;
+    p.following = false; p.speed = 0;
+    if (this.follower === p) this.follower = null;
+    if (p.homeMode && p.homeMode !== 'walk' && p.home && Math.hypot(p.home.x - p.x, p.home.z - p.z) < 25) {
+      p.goto = { x: p.home.x, z: p.home.z, facing: p.home.facing, speed: 2.2, hold: 0 };
+      p.restoreMode = p.homeMode;
+    } else { p.mode = 'walk'; p.node = this.#nearestNode(p.x, p.z); p.path = null; p.wait = 0.5; }
+  }
+  /** Crash/horn-close flinch: nearby students hop, step back and look surprised. Returns count. */
+  startle(x, z, r = 7) {
+    let n = 0;
+    for (const p of this.list) {
+      if (n >= 32) break;
+      if (p.down || p.asleep || p.startleCd > 0) continue;
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+      if (d > r) continue;
+      p.startleCd = 1.6; p.jumpT = 0.45;
+      p.reactKind = 'surprised'; p.reactMax = p.reactT = REACT_DUR.surprised;
+      if (p.mode !== 'sit' && !p.vendor && !p.engaged && p !== this.follower) {
+        const l = d || 1;
+        p.goto = { x: p.x + (dx / l) * 0.55, z: p.z + (dz / l) * 0.55, facing: Math.atan2(-dx, -dz), speed: 2.8, hold: 0.9 };
+        if (p.mode === 'walk') { p.hurry = Math.max(p.hurry, 1.2); p.wait = Math.max(p.wait, 0.7); }
+      }
+      n++;
+    }
+    return n;
+  }
+  /** How many students within r of (x,z) are visibly reacting (waving, flinching, hurrying, down…). */
+  chaos(x, z, r = 12) {
+    let n = 0; const r2 = r * r;
+    for (const p of this.list) {
+      const dx = p.x - x, dz = p.z - z;
+      if (dx * dx + dz * dz > r2) continue;
+      if (p.down || p.reactT > 0 || p.waveT > 0 || p.jumpT > 0 || p.stumbleT > 0 || p.hurry > 0.5) n++;
+    }
+    return n;
+  }
   update(dt, cam, player) {
     if (this.rag?.active && this.rag.owner === 'npc') this.rag.update(dt);
     this.frame++; this.time += dt;
@@ -271,12 +644,21 @@ export class Crowd {
     // Simulation range is unchanged. Drawing is a smaller bubble: upper floors stay unposed from the street,
     // and students behind the camera are only drawn when they are close enough that a turn would reveal them.
     const outdoors = cy < 2.6;
+    if (player) { this._player.x = player.x; this._player.y = player.y ?? 0; this._player.z = player.z; this._player.valid = true; }
+    const swap = this._nearPrev; this._nearPrev = this._nearCur; this._nearCur = swap; this._nearCur.length = 0;
     let j = 0, top = -1, imColor = false, hiColor = false;
     for (let i = 0; i < this.list.length; i++) {
       const p = this.list[i];
       const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
       const sim = p.asleep ? 240 * 240 : 260 * 260;
-      if (d2 > sim) { if (!p.asleep) { if (p.slot >= 0) this.#release(p); p.asleep = true; } continue; }
+      // The companion, whoever is mid-conversation / mid-step, and cast/vendors/queues near the
+      // player never sleep, even when the camera bubble has moved on without them.
+      let keep = p === this.follower || p.engaged || !!p.goto;
+      if (!keep && player && (p.vendor || p.cast || p.queue)) {
+        const pdx = p.x - player.x, pdz = p.z - player.z;
+        keep = pdx * pdx + pdz * pdz < 1600;
+      }
+      if (d2 > sim && !keep) { if (!p.asleep) { if (p.slot >= 0) this.#release(p); p.asleep = true; } continue; }
       p.asleep = false;
       if (p.down) { if (p.slot >= 0) this.#release(p); continue; }
       const ahead = dx * this._fx + dz * this._fz;
@@ -284,8 +666,36 @@ export class Crowd {
       if (!show && p.slot >= 0) this.#release(p);
       if (p.waveT > 0) p.waveT -= dt;
       if (p.hurry > 0) p.hurry -= dt;
-      if (p.mode === 'walk') this.#walk(p, dt, player);
-      else if (p.mode === 'stand') p.sway += dt;
+      if (p.reactT > 0) p.reactT -= dt;
+      if (p.jumpT > 0) p.jumpT -= dt;
+      if (p.stumbleT > 0) p.stumbleT -= dt;
+      if (p.startleCd > 0) p.startleCd -= dt;
+      if (p.shoveCd > 0) p.shoveCd -= dt;
+      if (p.vendorGreetT > 0) p.vendorGreetT -= dt;
+      if (p.holdT > 0) {
+        p.holdT -= dt;
+        if (p.holdT <= 0 && p.home && p.mode === 'stand' && !p.engaged && p !== this.follower &&
+          Math.hypot(p.home.x - p.x, p.home.z - p.z) > 0.35)
+          p.goto = { x: p.home.x, z: p.home.z, facing: p.home.facing, speed: 1.8, hold: 0 };
+      }
+      if (p.vendor && player && !p.engaged) { // wave once per approach, then back to the counter
+        const pdx = player.x - p.x, pdz = player.z - p.z, pd = Math.hypot(pdx, pdz);
+        if (pd < 4.5 && p.vendorGreetT <= 0) {
+          p.facing = Math.atan2(pdx, pdz); p.waveMax = p.waveT = 1.5; p.vendorGreetT = 25;
+        } else if (pd > 8 && p.home) p.facing += wrapAngle(p.home.facing - p.facing) * Math.min(1, dt * 2);
+      }
+      if (p === this.follower) this.#followStep(p, dt);
+      else if (p.goto) this.#gotoStep(p, dt);
+      else if (p.engaged) {
+        p.talkT += dt; p.sway += dt; p.speed = Math.max(0, p.speed - dt * 4);
+        if (p.mode !== 'sit') {
+          const tx = this._player.valid ? this._player.x : p.engageX, tz = this._player.valid ? this._player.z : p.engageZ;
+          p.facing += wrapAngle(Math.atan2(tx - p.x, tz - p.z) - p.facing) * Math.min(1, dt * 5);
+        }
+      }
+      else if (p.mode === 'walk') this.#walk(p, dt, player);
+      else p.sway += dt;
+      if (p.mode === 'walk' && d2 < 196) this._nearCur.push(p);
       if (!show) continue;
       const near = this.hi && d2 < (p.slot >= 0 ? HI + 4 : HI) ** 2;
       if (near && !(p.slot >= 0) && this.free.length) { p.slot = this.free.pop(); this.#paint(this.hi, p.slot, p, i); hiColor = true; }
@@ -307,10 +717,102 @@ export class Crowd {
     }
   }
   #release(p) { this.#hideIn(this.hi, p.slot); this.free.push(p.slot); p.slot = -1; }
+  /** Short directed step (step-back, selfie shuffle, return home, unfollow). Collides like walking. */
+  #gotoStep(p, dt) {
+    const g = p.goto, ex = g.x - p.x, ez = g.z - p.z, d = Math.hypot(ex, ez);
+    if (d < 0.14) {
+      p.speed = 0; if (g.facing != null) p.facing = g.facing;
+      p.holdT = Math.max(p.holdT, g.hold ?? 0); p.goto = null; p.stuck = 0;
+      if (p.restoreMode) { p.mode = p.restoreMode; p.restoreMode = null; p.homeMode = p.mode; }
+      return;
+    }
+    const want = Math.min(g.speed ?? 2, 0.6 + d * 2.2);
+    p.speed += (want - p.speed) * Math.min(1, dt * 6);
+    p.facing += wrapAngle(Math.atan2(ex, ez) - p.facing) * Math.min(1, dt * 8);
+    const ox = p.x, oz = p.z;
+    p.x += Math.sin(p.facing) * p.speed * dt; p.z += Math.cos(p.facing) * p.speed * dt;
+    this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+    const moved = Math.hypot(p.x - ox, p.z - oz);
+    p.stuck = moved < p.speed * dt * 0.25 ? p.stuck + dt : 0;
+    const gy = this.groundAt(p.x, p.z, p.y);
+    if (gy < p.y - 0.6 || p.stuck > 1.2) { // unreachable step: stay put rather than clip through
+      if (gy < p.y - 0.6) { p.x = ox; p.z = oz; }
+      p.goto = null; p.speed = 0; p.stuck = 0;
+      if (p.restoreMode) { p.mode = 'walk'; p.node = this.#nearestNode(p.x, p.z); p.path = null; p.restoreMode = null; }
+      return;
+    }
+    p.y = gy;
+    p.phase += (p.speed * dt / 1.5) * Math.PI;
+  }
+  /** Companion movement: hold ~1.6 m, jog past 6 m, teleport past 45 m, wait out vehicles. */
+  #followStep(p, dt) {
+    const t = this.followTarget === undefined ? (this._player.valid ? this._player : null) : this.followTarget;
+    if (!t || t.inVehicle) {
+      p.speed = Math.max(0, p.speed - dt * 4); p.sway += dt;
+      if (t) p.facing += wrapAngle(Math.atan2(t.x - p.x, t.z - p.z) - p.facing) * Math.min(1, dt * 4);
+      return;
+    }
+    const ex = t.x - p.x, ez = t.z - p.z, d = Math.hypot(ex, ez);
+    if (d > 45) { // GTA companion catch-up: reappear just behind/beside the player, on the ground
+      const l = d || 1;
+      p.x = t.x - (ex / l) * 2.0; p.z = t.z - (ez / l) * 2.0;
+      p.y = this.groundAt(p.x, p.z, (t.y ?? p.y) + 1);
+      this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+      p.node = this.#nearestNode(p.x, p.z); p.path = null; p.speed = 0;
+      return;
+    }
+    const want = d > 10 ? 5.2 : d > 6 ? 3.6 : d > 2.6 ? 2.3 : d > 1.6 ? 1.4 : 0;
+    p.speed += (want - p.speed) * Math.min(1, dt * (want > p.speed ? 3.5 : 6));
+    if (d > 1.2) p.facing += wrapAngle(Math.atan2(ex, ez) - p.facing) * Math.min(1, dt * 7);
+    else p.sway += dt;
+    if (p.speed < 0.05) { p.speed = 0; return; }
+    const ox = p.x, oz = p.z;
+    p.x += Math.sin(p.facing) * p.speed * dt; p.z += Math.cos(p.facing) * p.speed * dt;
+    this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+    const moved = Math.hypot(p.x - ox, p.z - oz);
+    p.stuck = moved < p.speed * dt * 0.25 ? p.stuck + dt : 0;
+    if (p.stuck > 0.9) { // wall in the way: sidestep around it instead of grinding
+      p.stuck = 0; p.side = -p.side;
+      p.x = ox + Math.cos(p.facing) * p.side * 0.7; p.z = oz - Math.sin(p.facing) * p.side * 0.7;
+      this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+    }
+    const gy = this.groundAt(p.x, p.z, p.y);
+    if (gy < p.y - 0.9) { p.x = ox; p.z = oz; p.speed = 0; } else p.y = gy;
+    p.phase += (p.speed * dt / (p.speed > 2.6 ? 2.0 : 1.4)) * Math.PI;
+  }
   #walk(p, dt, player) {
-    if (p.wait > 0) { p.wait -= dt; p.speed = Math.max(0, p.speed - dt * 3); return; }
+    // A fast vehicle (crowd.avoid) clears waiting walkers too, like a honk that keeps sounding.
+    const av = this.avoid;
+    let avx = 0, avz = 0;
+    if (av) {
+      const dx = p.x - av.x, dz = p.z - av.z, d = Math.hypot(dx, dz), R = (av.r ?? 3) + 2.5;
+      if (d < R && d > 1e-3) {
+        const push = (1 - d / R) * 2.6;
+        avx = (dx / d) * push; avz = (dz / d) * push;
+        p.hurry = Math.max(p.hurry, 0.8); p.wait = 0;
+      }
+    }
+    if (p.wait > 0) {
+      p.wait -= dt; p.speed = Math.max(0, p.speed - dt * 3);
+      if (p.cast && p.castBlock !== this.#hourBlock() && p.wait > 2) p.wait = 2; // routine moved on
+      return;
+    }
     if (!p.path || p.k >= p.path.length) {
-      p.path = this.#route(p.node); p.k = 1;
+      if (p.cast) { // head for this time block's anchor, then loiter there
+        const block = this.#hourBlock(), goal = this.#anchorNode(p.routine[block]);
+        p.castBlock = block;
+        const [gx, gz] = goal >= 0 ? this.nodes[goal] : [p.x, p.z];
+        if (goal < 0 || goal === p.node || Math.hypot(gx - p.x, gz - p.z) < 5) {
+          p.wait = 6 + this.rnd() * 12; p.path = null;
+          // Loiter in a loose ring around the anchor instead of stacking on the node.
+          const ang = p.id * 2.4, rad = 1.6 + (p.id % 3) * 0.9, lx = gx + Math.sin(ang) * rad, lz = gz + Math.cos(ang) * rad;
+          if (Math.hypot(lx - p.x, lz - p.z) > 0.6) p.goto = { x: lx, z: lz, facing: ang + Math.PI, speed: 1.3, hold: 0 };
+          return;
+        }
+        p.path = this.#route(p.node, goal);
+        if (!p.path) p.path = this.#route(p.node);
+      } else p.path = this.#route(p.node);
+      p.k = 1;
       if (!p.path || p.path.length < 2) { p.wait = 1 + this.rnd() * 3; p.path = null; return; }
     }
     const [tx0, tz0] = this.nodes[p.path[p.k]];
@@ -318,29 +820,49 @@ export class Crowd {
     let dx = tx0 - fx, dz = tz0 - fz; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
     const off = 0.9 * p.side, tx = tx0 - dz * off, tz = tz0 + dx * off;
     const ex = tx - p.x, ez = tz - p.z, d = Math.hypot(ex, ez);
-    if (d < 0.6) { p.node = p.path[p.k]; p.k++; if (p.k >= p.path.length && this.rnd() < 0.4) p.wait = 2 + this.rnd() * 6; return; }
+    if (d < 0.5) {
+      p.node = p.path[p.k]; p.k++;
+      if (p.k >= p.path.length) p.wait = p.cast ? 8 + this.rnd() * 14 : this.rnd() < 0.4 ? 2 + this.rnd() * 6 : 0;
+      return;
+    }
     const blocked = player && Math.hypot(player.x - p.x, player.z - p.z) < 1.1 && ((player.x - p.x) * ex + (player.z - p.z) * ez) > 0;
     const want = blocked ? 0 : p.base * (p.hurry > 0 ? 2.1 : 1);
     p.speed += (want - p.speed) * Math.min(1, dt * 4);
-    const want_f = Math.atan2(ex, ez); let df = want_f - p.facing; df = Math.atan2(Math.sin(df), Math.cos(df)); p.facing += df * Math.min(1, dt * 6);
+    const want_f = Math.atan2(ex, ez);
+    p.facing += wrapAngle(want_f - p.facing) * Math.min(1, dt * 6);
     const ox = p.x, oz = p.z;
-    p.x += Math.sin(p.facing) * p.speed * dt; p.z += Math.cos(p.facing) * p.speed * dt;
+    p.x += (Math.sin(p.facing) * p.speed + avx) * dt;
+    p.z += (Math.cos(p.facing) * p.speed + avz) * dt;
+    // Separation: only walkers near the camera (last frame's list), so the cost stays tiny.
+    for (const q of this._nearPrev) {
+      if (q === p || q.down) continue;
+      const sx = p.x - q.x, sz = p.z - q.z, sd2 = sx * sx + sz * sz;
+      if (sd2 < 0.56 && sd2 > 1e-6) {
+        const sd = Math.sqrt(sd2), push = (0.75 - sd) * 0.5 * Math.min(1, dt * 8);
+        p.x += (sx / sd) * push; p.z += (sz / sd) * push;
+      }
+    }
     const pushed = this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
     const moved = Math.hypot(p.x - ox, p.z - oz);
-    p.stuck = pushed > 0.001 && moved < p.speed * dt * 0.3 ? (p.stuck ?? 0) + dt : 0;
-    if (p.stuck > 1.5) { p.stuck = 0; p.side = -p.side; p.path = null; p.wait = 0.5 + this.rnd(); }
+    p.stuck = pushed > 0.001 && moved < p.speed * dt * 0.3 ? p.stuck + dt : 0;
+    if (p.stuck > 1.5) {
+      // Re-anchor to the nearest node: routing from the stale last node cut straight through
+      // whatever blocked us. Flip the lane side too, in case the offset target is inside a prop.
+      p.stuck = 0; p.side = -p.side; p.node = this.#nearestNode(p.x, p.z); p.path = null; p.wait = 0.5 + this.rnd();
+    }
     const g = this.groundAt(p.x, p.z, p.y);
-    if (g < p.y - 0.6) { p.x = ox; p.z = oz; p.path = null; } else p.y = g;
+    if (g < p.y - 0.6) { p.x = ox; p.z = oz; p.node = this.#nearestNode(p.x, p.z); p.path = null; p.side = -p.side; p.wait = Math.max(p.wait, 0.4); }
+    else p.y = g;
     p.phase += (p.speed * dt / (p.hurry > 0 ? 1.9 : 1.4)) * Math.PI;
   }
   #poseOne(p, i, im) {
     const m = p.met, L = p.look;
-    const sit = p.mode === 'sit', walk = p.mode === 'walk' && p.speed > 0.15;
-    const P = limbPose(p.phase, walk ? Math.min(1, p.speed / 1.6) : 0, sit ? 'sit' : null, 0, p.waveT > 0 ? Math.min(1, p.waveT * 3, (p.waveMax - p.waveT) * 4) : 0, this.time);
+    const sit = p.mode === 'sit', walk = !sit && p.speed > 0.15;
+    const P = limbPose(p.phase, walk ? Math.min(1.2, p.speed / 1.6) : 0, sit ? 'sit' : null, 0, p.waveT > 0 ? Math.min(1, p.waveT * 3, (p.waveMax - p.waveT) * 4) : 0, this.time);
     // Standing students cycle through idle gestures on their own phase: checking a phone, arms folded,
     // gesturing mid-chat. Smooth in/out envelopes blend the limb angles; walk/sit/wave are untouched.
-    let armZL = 0, armZR = 0, headPitch = 0;
-    if (p.mode === 'stand' && !(p.waveT > 0)) {
+    let armZL = 0, armZR = 0, headPitch = 0, headYaw = null, hop = 0;
+    if (p.mode === 'stand' && !(p.waveT > 0) && !p.engaged && !(p.reactT > 0) && !p.goto) {
       const u = (p.sway + p.phase * 13.7) % 26;
       const env = (a, b) => { const t = Math.max(0, Math.min(1, (u - a) / 0.9, (b - u) / 0.9)); return t * t * (3 - 2 * t); };
       const mix = (cur, target, e) => cur + (target - cur) * e;
@@ -360,7 +882,47 @@ export class Crowd {
         headPitch = 0.06 * chat * w2;
       }
     }
-    const bob = walk ? Math.abs(Math.cos(p.phase)) * 0.04 : Math.sin(p.sway * 1.3) * 0.006;
+    // Reaction / conversation / stumble poses override the idle cycle with the same envelope idea.
+    const mixTo = (key, target, e) => { P[key] += (target - P[key]) * e; };
+    if (p.reactT > 0 && p.reactKind) {
+      const prog = 1 - Math.max(0, p.reactT) / (p.reactMax || 1);
+      const e = Math.sin(Math.PI * Math.min(1, prog * 1.12));
+      const t = this.time + p.phase * 7;
+      if (p.reactKind === 'laugh') { // head thrown back bobbing, one hand to the belly
+        headPitch += (-0.22 + Math.sin(t * 13) * 0.09) * e; P.torsoX += 0.16 * e;
+        mixTo('armR', -0.85, e); mixTo('elbowR', -2.0, e); mixTo('armL', -0.4, e); mixTo('elbowL', -1.5, e);
+      } else if (p.reactKind === 'annoyed') { // arms folded, head shake early on
+        mixTo('armL', -0.55, e); mixTo('armR', -0.55, e); mixTo('elbowL', -1.5, e); mixTo('elbowR', -1.5, e);
+        armZL = 0.5 * e; armZR = -0.5 * e; headPitch += 0.1 * e;
+        headYaw = Math.sin(t * 7) * 0.22 * e * Math.max(0, 1 - prog * 2);
+      } else if (p.reactKind === 'surprised') { // hands up, lean back
+        mixTo('armL', -2.25, e); mixTo('armR', -2.25, e); mixTo('elbowL', -0.55, e); mixTo('elbowR', -0.55, e);
+        armZL = 0.35 * e; armZR = -0.35 * e; headPitch -= 0.16 * e; P.torsoX -= 0.1 * e;
+      } else if (p.reactKind === 'cheer') { // both arms up, bouncing
+        mixTo('armL', -2.95, e); mixTo('armR', -2.75, e);
+        mixTo('elbowL', -0.25 + Math.sin(t * 9) * 0.2, e); mixTo('elbowR', -0.25 - Math.sin(t * 9) * 0.2, e);
+        armZL = 0.3 * e; armZR = -0.3 * e; headPitch -= 0.14 * e;
+        hop += Math.abs(Math.sin(t * 6.5)) * 0.08 * e;
+      } else if (p.reactKind === 'shrug') { // palms up, elbows out
+        mixTo('armL', -0.45, e); mixTo('armR', -0.45, e); mixTo('elbowL', -1.95, e); mixTo('elbowR', -1.95, e);
+        armZL = 0.6 * e; armZR = -0.6 * e; headPitch += 0.07 * e; headYaw = 0.18 * e;
+      } else if (p.reactKind === 'selfie') { // phone arm out, other hand up, chin tilt
+        mixTo('armR', -1.5, e); mixTo('elbowR', -0.2, e); mixTo('armL', -0.35, e); mixTo('elbowL', -2.3, e);
+        headPitch -= 0.06 * e; headYaw = 0.14 * e;
+      }
+    } else if (p.engaged && !walk) { // talking hands, gentle nod; sitters gesture too
+      const w = Math.sin(p.talkT * 3.1 + p.phase * 5), w2 = Math.sin(p.talkT * 4.3 + p.phase * 9);
+      mixTo('armR', -0.68 + w * 0.24, 0.85); mixTo('elbowR', -0.95 + w2 * 0.3, 0.85);
+      mixTo('armL', -0.45 - w * 0.16, 0.7); mixTo('elbowL', -1.05 - w2 * 0.2, 0.7);
+      headPitch += 0.05 * w2; headYaw = 0.05 * w;
+    }
+    if (p.stumbleT > 0) { // windmill arms, torso pitched, recovering
+      const e = Math.sin(Math.PI * Math.min(1, (1 - p.stumbleT / 0.9) * 1.1));
+      P.torsoX += 0.34 * e; headPitch += 0.12 * e;
+      mixTo('armL', -2.0, e); mixTo('armR', 0.7, e); mixTo('elbowL', -0.4, e); mixTo('elbowR', -0.4, e);
+    }
+    if (p.jumpT > 0) hop += Math.sin(Math.PI * (1 - Math.max(0, p.jumpT) / 0.45)) * 0.16;
+    const bob = (walk ? Math.abs(Math.cos(p.phase)) * 0.04 : Math.sin(p.sway * 1.3) * 0.006) + hop;
     const hipY = (sit ? 0.5 : m.hipY) + bob;
     const root = this._root.compose(this._v.set(p.x, p.y, p.z), this._q.setFromAxisAngle(UP, p.facing), this._s.setScalar(p.jitter));
     const at = (mesh, idx, x, y, z, rx = 0, ry = 0, sx = 1, sy = 1, sz = 1, rz = 0) => {
@@ -371,7 +933,7 @@ export class Crowd {
     if (hood) { im.torso.setMatrixAt(i, this._hide); at(im.hoodie, i, 0, hipY, 0, P.torsoX, 0, m.shoulder, 1, m.deep); }
     else { im.hoodie.setMatrixAt(i, this._hide); at(im.torso, i, 0, hipY, 0, P.torsoX, 0, m.shoulder, 1, m.deep); }
     const hy = hipY + m.head * Math.cos(P.torsoX), hz = m.head * Math.sin(P.torsoX);
-    const look = p.mode === 'stand' ? Math.sin(p.sway * 0.4) * 0.25 : 0;
+    const look = headYaw ?? (p.mode === 'stand' && !p.engaged && !p.vendor ? Math.sin(p.sway * 0.4) * 0.25 : 0);
     const hsx = m.female ? 0.94 : 1, hsy = m.female ? 1.02 : 1.1, hsz = m.female ? 1.05 : 1;
     at(im.head, i, 0, hy, hz, P.torsoX + headPitch, look, hsx, hsy, hsz);
     if (L.hairStyle === 'short') { at(im.hair, i, 0, hy, hz, P.torsoX + headPitch, look); im.hairL.setMatrixAt(i, this._hide); }
@@ -390,7 +952,7 @@ export class Crowd {
       const thigh = k ? P.thighR : P.thighL, knee = k ? P.kneeR : P.kneeL, foot = k ? P.footR : P.footL;
       const e = hang(arm, m.arm), kn = hang(thigh, m.thigh), an = hang(thigh + knee, m.shin);
       const armZ = k ? armZR : armZL;
-      at(im.sleeve, i * 2 + k, m.shoulderX * s, hipY + m.shoulderY, 0, arm);
+      at(im.sleeve, i * 2 + k, m.shoulderX * s, hipY + m.shoulderY, 0, arm, 0, 1, 1, 1, armZ * 0.7);
       at(im.fore, i * 2 + k, m.shoulderX * s, hipY + m.shoulderY + e.y, e.z, arm + elbow, 0, 1, 1, 1, armZ * 1.8);
       at(im.thigh, i * 2 + k, m.hipX * s, hipY, 0, thigh, 0, fit, 1, fit);
       at(im.shin, i * 2 + k, m.hipX * s, hipY + kn.y, kn.z, thigh + knee, 0, shinF, 1, shinF);
