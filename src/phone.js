@@ -1,3 +1,5 @@
+import { hint, touchMode } from './touch.js';
+
 // The student phone (P / Tab): missions, bag, friends, cheats, help — GTA phone energy,
 // Pesaround monochrome styling. Cheat codes can also be typed anywhere in play; while any
 // cheat is active, mission/stunt rewards are disabled (the GTA rule), and the HUD says so.
@@ -78,15 +80,15 @@ export function createPhone(deps) {
   }
   function bagHtml() {
     const ids = Object.keys(state.inventory).filter(id => state.inventory[id] > 0);
-    if (!ids.length) return `<p class="gp-note">Bag is empty. Buy takeaway at a canteen (F), consume with I.</p>`;
+    if (!ids.length) return `<p class="gp-note">Bag is empty. Buy takeaway at a canteen ${hint('F', '· Interact')}, consume with ${touchMode() ? 'the Eat button' : 'I'}.</p>`;
     return ids.map(id => {
       const it = api.shops?.ITEMS?.[id];
       return `<button data-eat="${id}"><span>${esc(it?.name ?? id)} ×${state.inventory[id]}</span><small>consume</small></button>`;
-    }).join('') + `<p class="gp-note">I consumes the item you need most.</p>`;
+    }).join('') + `<p class="gp-note">${touchMode() ? 'The Eat button consumes' : 'I consumes'} the item you need most.</p>`;
   }
   function friendsHtml() {
     const rows = Object.entries(state.friends).sort((a, b) => b[1] - a[1]).slice(0, 14);
-    if (!rows.length) return `<p class="gp-note">No friends yet. Press F near a student and talk.</p>`;
+    if (!rows.length) return `<p class="gp-note">No friends yet. ${touchMode() ? 'Tap Interact' : 'Press F'} near a student and talk.</p>`;
     return rows.map(([name, f]) => `<div class="gp-row"><span>${esc(name)}</span><span>${'●'.repeat(Math.max(0, Math.round(f / 20)))}${'○'.repeat(Math.max(0, 5 - Math.round(f / 20)))} ${f}</span></div>`).join('')
       + `<p class="gp-note">Friends at 12+ will hang out and follow you. Sharing food helps a lot.</p>`;
   }

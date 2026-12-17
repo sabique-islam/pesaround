@@ -1,3 +1,5 @@
+import { hint, touchMode } from './touch.js';
+
 // Mission framework + story chain. Markers in the world and on the minimap, objective HUD,
 // timers, pass/fail/retry, rewards, persisted progress, repeatable side activities with
 // best times. Missions use real campus geography (named places from the baked world);
@@ -11,7 +13,7 @@ const STORY = [
   { id: 'notes-run', title: 'Notes Run', giver: 'PES Main Block', reward: 150, xp: 35,
     brief: 'Borrow notes from a student, then get them to the library desk.',
     objectives: [
-      { type: 'talk', label: 'Talk to any student (F)' },
+      { type: 'talk', label: 'Talk to any student {F}' },
       { type: 'goto', place: 'PESU Library', r: 14, label: 'Deliver the notes to PESU Library', timer: 150 },
     ] },
   { id: 'canteen-rush', title: 'Canteen Rush', giver: 'Pixel Park', reward: 180, xp: 40,
@@ -32,7 +34,7 @@ const STORY = [
     brief: 'Your friend just got off at the parking lot and needs the hostel. Escort run.',
     objectives: [
       { type: 'goto', place: 'Parking Lot', r: 16, label: 'Meet your friend at the Parking Lot' },
-      { type: 'talk', label: 'Talk to a student there (F) — invite them along' },
+      { type: 'talk', label: 'Talk to a student there {F} — invite them along' },
       { type: 'goto', place: 'Boys Hostel', r: 18, label: 'Get them to the Boys Hostel', timer: 240 },
     ] },
   { id: 'photo-tour', title: 'Golden Hour Tour', giver: 'Plaza', reward: 260, xp: 60,
@@ -120,7 +122,7 @@ export function createMissions(deps) {
       if (next) {
         const g = pointFor(next.giver);
         api.setMarker(g.x, g.z, next.title);
-        api.setObjective(`<b>Next mission</b>${esc(next.title)} — start at ${esc(next.giver)} (F) or from your phone (P)`);
+        api.setObjective(`<b>Next mission</b>${esc(next.title)} — start at ${esc(next.giver)} ${hint('F', '· Interact')} or from your phone ${hint('P', '· Phone')}`);
       } else api.setObjective(null);
       return;
     }
@@ -130,11 +132,11 @@ export function createMissions(deps) {
     const dist = pt ? Math.round(Math.hypot(pt.x - player.pos.x, pt.z - player.pos.z)) : null;
     const timer = active.timer != null ? ` · ${Math.max(0, Math.ceil(active.timer))}s` : '';
     const prog = (obj.type === 'collect' || obj.type === 'race') ? ` (${active.pi}/${active.points.length})` : '';
-    api.setObjective(`<b>${esc(active.def.title)}${timer}</b>${esc(obj.label)}${prog}${dist != null ? ` <span class="gp-dist">· ${dist} m</span>` : ''}`);
+    api.setObjective(`<b>${esc(active.def.title)}${timer}</b>${esc(obj.label.replace('{F}', hint('F', '· Interact')))}${prog}${dist != null ? ` <span class="gp-dist">· ${dist} m</span>` : ''}`);
   }
   function start(id) {
     const def = all.find(m => m.id === id) ?? nextStory();
-    if (!def) { say('Story complete — side activities in your phone (P)'); return false; }
+    if (!def) { say(`Story complete — side activities in your phone ${hint('P', '· Phone')}`); return false; }
     if (active) { say(`Finish or abandon “${active.def.title}” first (phone, P)`); return false; }
     active = { def, oi: 0, timer: null, startedAt: performance.now() / 1000, points: [], pi: 0, talks0: state.talks || 0 };
     beginObjective();
@@ -178,7 +180,7 @@ export function createMissions(deps) {
     if (!active) return;
     const def = active.def;
     active = null;
-    banner('MISSION FAILED', def.title, `${why} — retry from your phone (P)`, 4);
+    banner('MISSION FAILED', def.title, `${why} — retry from your phone ${hint('P', '· Phone')}`, 4);
     sound?.sting?.('fail');
     refreshObjective();
   }

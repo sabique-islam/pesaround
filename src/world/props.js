@@ -49,7 +49,7 @@ function courtDecal(C, heightAt) {
   const W = C.w + 2, L = C.len + 2, k = 40;
   const cv = document.createElement('canvas'); cv.width = W * k; cv.height = L * k;
   basketballLines(cv.getContext('2d'), { ...C, c: [0, 0], rot: 0 }, ([x, z]) => [cv.width / 2 + x * k, cv.height / 2 + z * k], k);
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
   const geo = new THREE.PlaneGeometry(W, L, 10, 20).rotateX(-Math.PI / 2).rotateY(C.rot).translate(C.c[0], 0, C.c[1]);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)) + 0.04);
@@ -203,8 +203,39 @@ const signFrameMat = detailMaterial(new THREE.MeshLambertMaterial({ color: '#3b3
 const signPostMat = detailMaterial(new THREE.MeshLambertMaterial({ color: '#4a4440' }),
   { key: 'sign-post', mode: 'metal', grain: 0.1, scale: 0.6, bump: 0.3, env: 0.45 });
 
+// Real PES signage is bilingual: English over Kannada, with the compass-and-Earth emblem on the
+// university boards. Keyed by board text so baked data and hand-placed signs both pick it up.
+const KANNADA = {
+  'PES UNIVERSITY': 'ಪಿಇಎಸ್ ವಿಶ್ವವಿದ್ಯಾಲಯ', 'PIXEL PARK': 'ಪಿಕ್ಸೆಲ್ ಪಾರ್ಕ್',
+  'MRD BLOCK': 'ಎಂಆರ್‌ಡಿ ಬ್ಲಾಕ್', 'MRD STUDENT CENTER': 'ಎಂಆರ್‌ಡಿ ವಿದ್ಯಾರ್ಥಿ ಕೇಂದ್ರ',
+  'PESU LIBRARY': 'ಗ್ರಂಥಾಲಯ', 'BOYS HOSTEL': 'ಬಾಲಕರ ಹಾಸ್ಟೆಲ್', 'VAKULA CANTEEN': 'ವಕುಳ ಕ್ಯಾಂಟೀನ್',
+  'MINI CANTEEN': 'ಮಿನಿ ಕ್ಯಾಂಟೀನ್', 'CAMPUS ENTRANCE': 'ಕ್ಯಾಂಪಸ್ ಪ್ರವೇಶ', 'PARKING LOT': 'ಪಾರ್ಕಿಂಗ್',
+  'SECURITY': 'ಭದ್ರತೆ', 'BUS STOP': 'ಬಸ್ ನಿಲ್ದಾಣ', 'PIXEL PARK FOOD COURT': 'ಫುಡ್ ಕೋರ್ಟ್',
+  'PES FOOD COURT': 'ಫುಡ್ ಕೋರ್ಟ್', 'PES FOOD POINT': 'ಫುಡ್ ಪಾಯಿಂಟ್', 'KIMS HOSPITALS': 'ಕಿಮ್ಸ್ ಆಸ್ಪತ್ರೆ',
+  'GOLDEN JUBILEE BLOCK': 'ಗೋಲ್ಡನ್ ಜುಬಿಲಿ ಬ್ಲಾಕ್', 'BE BLOCK': 'ಬಿಇ ಬ್ಲಾಕ್',
+};
+/** The PES emblem, drawn small: dark-blue Earth disc, four long red and four short orange compass points. */
+function drawEmblem(x, cx, cy, r) {
+  x.save();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2, long = i % 2 === 0, L = r * (long ? 1.55 : 1.15), w = r * 0.16;
+    x.fillStyle = long ? '#c0392b' : '#e67e22';
+    x.beginPath();
+    x.moveTo(cx + Math.cos(a) * L, cy + Math.sin(a) * L);
+    x.lineTo(cx + Math.cos(a + Math.PI / 2) * w, cy + Math.sin(a + Math.PI / 2) * w);
+    x.lineTo(cx + Math.cos(a - Math.PI / 2) * w, cy + Math.sin(a - Math.PI / 2) * w);
+    x.closePath(); x.fill();
+  }
+  x.fillStyle = '#1d3f7d'; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = r * 0.09;
+  x.beginPath(); x.arc(cx, cy, r * 0.86, 0, Math.PI * 2); x.stroke();
+  x.beginPath(); x.ellipse(cx, cy, r * 0.42, r * 0.86, 0, 0, Math.PI * 2); x.stroke();
+  x.beginPath(); x.moveTo(cx - r * 0.86, cy); x.lineTo(cx + r * 0.86, cy); x.stroke();
+  x.restore();
+}
+
 /** A board with the name in the campus type, on two posts (or flat on a wall). */
-function signboard(s, phys) {
+export function signboard(s, phys) {
   const g = new THREE.Group();
   const cv = document.createElement('canvas'), W = s.small ? 512 : 1024, H = Math.round((W * s.h) / s.w);
   cv.width = W; cv.height = H; const x = cv.getContext('2d');
@@ -218,16 +249,28 @@ function signboard(s, phys) {
     const m = x.measureText(s.text).width; x.save(); x.translate(W / 2, H / 2); x.scale(W * 0.97 / m, 1); x.fillText(s.text, 0, 0); x.restore();
   } else {
     // Shrink long names to fit the board instead of spilling off both edges.
+    const kn = s.kn ?? KANNADA[s.text];
+    const emblem = s.text === 'PES UNIVERSITY';
+    if (emblem) drawEmblem(x, H * 0.52, H * 0.5, H * 0.3);
+    const cx = emblem ? W / 2 + H * 0.45 : W / 2, avail = emblem ? W * 0.92 - H * 0.9 : W * 0.92;
     const m = x.measureText(s.text).width;
-    if (m > W * 0.92) x.font = `800 ${Math.round(fs * (W * 0.92) / m)}px 'JetBrains Mono', ui-monospace, monospace`;
-    x.fillText(s.text, W / 2, H * (s.sub ? 0.4 : 0.5));
+    if (m > avail) x.font = `800 ${Math.round(fs * avail / m)}px 'JetBrains Mono', ui-monospace, monospace`;
+    x.fillText(s.text, cx, H * (kn ? 0.3 : s.sub ? 0.4 : 0.5));
+    if (s.sub) { x.globalAlpha = 0.85; x.font = `400 ${Math.round(H * (kn ? 0.12 : 0.14))}px 'JetBrains Mono', ui-monospace, monospace`; x.fillText(s.sub.split('').join(String.fromCharCode(8202)), cx, H * (kn ? 0.58 : 0.76)); x.globalAlpha = 1; }
+    if (kn) {
+      x.globalAlpha = 0.92;
+      x.font = `600 ${Math.round(H * 0.17)}px 'Noto Sans Kannada', 'Nirmala UI', sans-serif`;
+      const km = x.measureText(kn).width;
+      if (km > avail) x.font = `600 ${Math.round(H * 0.17 * avail / km)}px 'Noto Sans Kannada', 'Nirmala UI', sans-serif`;
+      x.fillText(kn, cx, H * (s.sub ? 0.82 : 0.68));
+      x.globalAlpha = 1;
+    }
   }
-  if (s.sub) { x.globalAlpha = 0.85; x.font = `400 ${Math.round(H * 0.14)}px 'JetBrains Mono', ui-monospace, monospace`; x.fillText(s.sub.split('').join(String.fromCharCode(8202)), W / 2, H * 0.76); }
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshLambertMaterial({ map: tex, transparent: !!s.letters, alphaTest: s.letters ? 0.4 : 0 }));
-  face.position.z = 0.051; g.add(face);
+  face.position.z = 0.065; // 15 mm proud of the frame: no z-fighting at grazing angles g.add(face);
   // Freestanding boards read from both sides, never mirrored.
-  if (!s.wall && !s.letters && s.double !== false) { const back = new THREE.Mesh(face.geometry, face.material); back.position.z = -0.051; back.rotation.y = Math.PI; g.add(back); }
+  if (!s.wall && !s.letters && s.double !== false) { const back = new THREE.Mesh(face.geometry, face.material); back.position.z = -0.065; back.rotation.y = Math.PI; g.add(back); }
   if (!s.letters && !s.noFrame) g.add(new THREE.Mesh(new THREE.BoxGeometry(s.w + 0.12, s.h + 0.12, 0.1), signFrameMat));
   if (!s.wall && !s.noFrame) for (const d of [-s.w * 0.35, s.w * 0.35]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.y + s.h / 2, 0.14), signPostMat); post.position.set(d, -(s.y + s.h / 2) / 2, -0.06); g.add(post); }
   g.position.set(s.x, (s.wall ? s.y : (s.ground ?? 0) + s.y + s.h / 2), s.z); g.rotation.y = s.rot;
@@ -363,6 +406,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
   if (has('Plaza')) { // ---- Electronic City ----
     sign('PESU LIBRARY', -72, -2, -Math.PI / 2, 4.2, 'WEST WING');
     sign('PIXEL PARK FOOD COURT', 43.2, -123.5, Math.PI, 5.2);
+    sign('PIXEL PARK', 25.5, -57.5, Math.PI, 4.6, 'A BLOCK · B BLOCK'); // directory totem at the Pixel entrance
     sign('VAKULA CANTEEN', 125, -266, 0, 4.4, 'BOYS HOSTEL');
     sign('BOYS HOSTEL', 108, -258.5, 0.2, 4.2);
     sign('MINI CANTEEN', 61, 91, -Math.PI / 2, 4.0);
@@ -442,19 +486,26 @@ function pesFlag([x, y, z, rot]) {
   c.font = "800 150px 'JetBrains Mono', ui-monospace, monospace"; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText('PES', 256, 128);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide });
+  const mat = new THREE.MeshLambertMaterial({ map: tex });
   mat.customProgramCacheKey = () => 'pes-flag';
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = ENV.uTime;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        float fw = uv.x;
+        float fw = clamp(position.x / 2.7, 0.0, 1.0);
         transformed.z += sin(fw * 7.0 - uTime * 7.0) * 0.17 * fw;
         transformed.y += sin(fw * 5.0 - uTime * 5.3) * 0.06 * fw;`);
   };
   const geo = new THREE.PlaneGeometry(2.7, 1.65, 16, 8).translate(1.35, -0.83, 0);
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x, y, z); m.rotation.y = rot; m.castShadow = true; m.name = 'pes-flag';
+  const m = new THREE.Group();
+  const front = new THREE.Mesh(geo, mat); front.position.z = 0.006;
+  // The back face is its own plane turned around, so PES reads correctly from both sides of the pole
+  // (a single DoubleSide plane mirrors the lettering — visible from spawn).
+  const backGeo = new THREE.PlaneGeometry(2.7, 1.65, 16, 8).rotateY(Math.PI).translate(1.35, -0.83, 0);
+  const back = new THREE.Mesh(backGeo, mat); back.position.z = -0.006;
+  m.add(front, back);
+  m.position.set(x, y, z); m.rotation.y = rot; m.name = 'pes-flag';
+  m.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return m;
 }

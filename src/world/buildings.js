@@ -690,7 +690,7 @@ if (st > -0.5) {
   float openW = (1.0 - smoothstep(0.08, 0.16, wh.g)) * varW;
   vec3 curtCol = vec3(0.74, 0.71, 0.64) * (0.78 + 0.22 * winV);
   curtCol *= (0.92 + 0.08 * sin(u * 26.0) * fadeFine) * (0.94 + 0.06 * step(0.5, fract(winV * 10.0)) * fadeFine);
-  vec3 paneCol = mix(glass * 0.55 * (1.0 - 0.45 * openW), curtCol * 0.92, curt);
+  vec3 paneCol = mix(glass * 0.72 * (1.0 - 0.45 * openW), curtCol * 0.92, curt);
   diffuseColor.rgb = mix(diffuseColor.rgb, paneCol, win);
   winAmt = (win * (1.0 - curt * 0.85) * (1.0 - openW * 0.65) + extraRefl) * (1.0 - uIndoor);
   litAmt = win * step(0.52, wh.r) * uNight * (0.6 + 0.4 * fract(wh.r * 13.0)) * mix(1.0, 0.5, curt) * (1.0 + 0.25 * openW);
@@ -711,8 +711,8 @@ if (winAmt > 0.0) {
   float tilt = texelFetch(uNoise, ivec2(mod(vec2(floor(vFac.x / 1.2) * 7.0 + vFac.w * 17.0, floor(vFac.y / 3.5) * 13.0 + 5.0), 256.0)), 0).r - 0.5;
   Rw = normalize(Rw + vec3(tilt * 0.06, tilt * 0.04, -tilt * 0.05));
   float cosT = clamp(dot(-Vv, Nv), 0.0, 1.0);
-  float fres = 0.05 + 0.4 * pow(1.0 - cosT, 4.0);
-  vec3 refl = envSky(Rw) * fres * 0.6 + envGlint(Rw, 1400.0) * 0.5;
+  float fres = 0.10 + 0.55 * pow(1.0 - cosT, 4.0);
+  vec3 refl = envSky(Rw) * fres * 0.85 + envGlint(Rw, 1400.0) * 0.6;
   totalEmissiveRadiance += refl * reflBoost * winAmt * (1.0 - litAmt) * (1.0 - 0.85 * uNight);
 }`;
 const hex3 = h => { const c = new THREE.Color(h); return `${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}`; };

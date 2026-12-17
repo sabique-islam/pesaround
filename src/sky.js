@@ -8,10 +8,10 @@ const KEYS = [
   { h: 0, top: '#0a0f24', hor: '#1d2442', sun: '#8496c8', si: 0.28, hs: '#2a3560', hg: '#1a1712', hi: 0.55, fog: 0.00099, night: 1 },
   { h: 5.2, top: '#121a3c', hor: '#3a3654', sun: '#a08aa0', si: 0.2, hs: '#363c66', hg: '#1c1915', hi: 0.55, fog: 0.00110, night: 1 },
   { h: 6.1, top: '#47679c', hor: '#eaa676', sun: '#ffab6a', si: 1.0, hs: '#8798c2', hg: '#5a4a3a', hi: 0.8, fog: 0.00132, night: 0.45 },
-  { h: 7.2, top: '#6a95c8', hor: '#f0cfab', sun: '#ffd3a2', si: 1.95, hs: '#a6bddc', hg: '#8a7558', hi: 1.12, fog: 0.00110, night: 0 },
-  { h: 10, top: '#5c8fcf', hor: '#dde3e2', sun: '#fff1df', si: 2.45, hs: '#b2c9e4', hg: '#97835f', hi: 1.22, fog: 0.00083, night: 0 },
-  { h: 13, top: '#5a8dd0', hor: '#e1e4e0', sun: '#fff5e8', si: 2.6, hs: '#b6cce6', hg: '#998661', hi: 1.22, fog: 0.00083, night: 0 },
-  { h: 16, top: '#6591cb', hor: '#ecdcc2', sun: '#ffe1b8', si: 2.4, hs: '#b0c4de', hg: '#95805e', hi: 1.16, fog: 0.00088, night: 0 },
+  { h: 7.2, top: '#6a95c8', hor: '#f0cfab', sun: '#ffd3a2', si: 1.95, hs: '#a6bddc', hg: '#a0805c', hi: 1.2, fog: 0.00110, night: 0 },
+  { h: 10, top: '#5c8fcf', hor: '#dde3e2', sun: '#fff1df', si: 2.45, hs: '#b2c9e4', hg: '#ab8f66', hi: 1.3, fog: 0.00083, night: 0 },
+  { h: 13, top: '#5a8dd0', hor: '#e1e4e0', sun: '#fff5e8', si: 2.6, hs: '#b6cce6', hg: '#ad9168', hi: 1.3, fog: 0.00083, night: 0 },
+  { h: 16, top: '#6591cb', hor: '#ecdcc2', sun: '#ffe1b8', si: 2.4, hs: '#b0c4de', hg: '#a98a62', hi: 1.24, fog: 0.00088, night: 0 },
   { h: 17.4, top: '#6e8ebf', hor: '#f3c894', sun: '#ffc07a', si: 2.0, hs: '#a8b8d4', hg: '#8f7a5c', hi: 1.06, fog: 0.00105, night: 0 },
   { h: 18.25, top: '#58699b', hor: '#ef9866', sun: '#ff9550', si: 1.05, hs: '#8f96b8', hg: '#5c4836', hi: 0.8, fog: 0.00127, night: 0.3 },
   { h: 19, top: '#2a3463', hor: '#9e6278', sun: '#c86e5c', si: 0.35, hs: '#4f5486', hg: '#2c241e', hi: 0.62, fog: 0.00115, night: 0.8 },
@@ -102,7 +102,7 @@ export function createSky(scene, renderer = null) {
   const sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.castShadow = true;
   // Tight biases: contact shadows hug walls, kerbs and feet instead of floating 0.6 m off the caster.
-  sun.shadow.bias = -0.00035; sun.shadow.normalBias = 0.18;
+  sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.12;
   scene.add(hemi, sun, sun.target);
   scene.fog = new THREE.FogExp2(0xffffff, 0.0015);
 
@@ -122,7 +122,7 @@ export function createSky(scene, renderer = null) {
     pmrem ??= new THREE.PMREMGenerator(renderer);
     const rt = pmrem.fromScene(envScene, 0.04, 1, 100);
     scene.environment = rt.texture;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.85;
     envRT?.dispose();
     envRT = rt;
   }

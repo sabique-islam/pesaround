@@ -257,3 +257,8 @@ export function createTouch({ player, settings }) {
 
   return { root, frame, applySettings, buzz, releaseAll, get state() { return { ...player.touch, stickId, sprintToggled }; } };
 }
+
+/** True while the touch controls are the live input (tablet finger, not keyboard/mouse). */
+export const touchMode = () => document.body.classList.contains('touch-active');
+/** A control hint that names the key on desktop and the button on a tablet: hint('F', 'Interact'). */
+export const hint = (key, touchLabel) => touchMode() ? touchLabel : `(${key})`;

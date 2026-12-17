@@ -174,6 +174,8 @@ export function createSound() {
     else if (kind === 'drink') tone(420, t, 0.22, 'sine', 0.035, null, 880);
     else if (kind === 'talk') { tone(660, t, 0.07, 'triangle', 0.025); tone(550, t + 0.09, 0.07, 'triangle', 0.025); }
     else if (kind === 'error') tone(196, t, 0.18, 'square', 0.018);
+    else if (kind === 'metro-doors') { tone(1568, t, 0.16, 'sine', 0.035); tone(1175, t + 0.18, 0.22, 'sine', 0.035); tone(1568, t + 0.44, 0.16, 'sine', 0.03); }
+    else if (kind === 'metro-arrive') { tone(659.3, t, 0.35, 'sine', 0.028); tone(523.3, t + 0.22, 0.45, 'sine', 0.028); }
     else if (kind === 'select') tone(1046.5, t, 0.08, 'sine', 0.03);
     else tone(880, t, 0.06, 'sine', 0.025);
     return true;

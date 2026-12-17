@@ -729,6 +729,7 @@ export class Vehicle {
     }
     this.#buildLights();
     this.#buildDoor();
+    if (m.bus) this.tilt.add(busLiveryPlanes());
     // Contact blob shadow, shown whenever the vehicle is parked / unridden (the instanced parked blob is
     // hidden on take() and never comes back, so a re-parked live vehicle used to lose its grounding).
     this.blob = new THREE.Mesh(_blobGeo, blobMaterial());
@@ -941,6 +942,38 @@ class Puffs {
  *  - hull circles push out of every solid; impacts apply an impulse at the contact point, so glancing hits spin the
  *    vehicle and head-on hits bounce it back.
  */
+
+// College-bus livery lettering: blue PES UNIVERSITY over Kannada on a transparent canvas, shared by
+// the parked instanced planes and live buses. Real PES buses carry exactly this on the flank.
+let _busLivery = null;
+function busLivery() {
+  if (_busLivery) return _busLivery;
+  if (typeof document === 'undefined') return (_busLivery = new THREE.MeshLambertMaterial({ color: '#1d3f7d' }));
+  const cv = document.createElement('canvas'); cv.width = 1400; cv.height = 180;
+  const x = cv.getContext('2d');
+  x.clearRect(0, 0, 1400, 180);
+  x.fillStyle = '#1d3f7d'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = "800 84px 'JetBrains Mono', monospace";
+  x.fillText('PES UNIVERSITY', 700, 58);
+  x.fillStyle = '#a93226';
+  x.font = "600 54px 'Noto Sans Kannada', 'Nirmala UI', sans-serif";
+  x.fillText('ಪಿಇಎಸ್ ವಿಶ್ವವಿದ್ಯಾಲಯ', 700, 138);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  _busLivery = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.08 });
+  return _busLivery;
+}
+function busLiveryPlanes() {
+  const g = new THREE.Group();
+  for (const sgn of [-1, 1]) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 0.95), busLivery());
+    p.position.set(sgn * 1.275, 1.32, -0.2);
+    p.rotation.y = sgn > 0 ? Math.PI / 2 : -Math.PI / 2;
+    g.add(p);
+  }
+  return g;
+}
+
 export class Garage {
   constructor(scene, world, spatial) {
     this.scene = scene; this.spatial = spatial; this.live = []; this.inst = {}; this.parked = []; this.crowd = null;
@@ -987,6 +1020,23 @@ export class Garage {
         this.blobs.setMatrixAt(r.blobK, m4);
       }
       scene.add(this.blobs);
+    }
+    // Bus livery planes, instanced with the parked buses and hidden when one is taken.
+    const busRecs = this.parked.filter(r => r.key === 'bus');
+    if (busRecs.length) {
+      this.busLetters = new THREE.InstancedMesh(new THREE.PlaneGeometry(7.4, 0.95), busLivery(), busRecs.length * 2);
+      this.busLetters.name = 'parked:bus-livery'; this.busLetters.frustumCulled = false;
+      busRecs.forEach((r, i) => {
+        r.letterK = i * 2;
+        for (const sgn of [-1, 1]) {
+          const local = new THREE.Matrix4().makeRotationY(sgn > 0 ? Math.PI / 2 : -Math.PI / 2)
+            .setPosition(sgn * 1.275, 1.32, -0.2);
+          e.set(0, r.h, 0); q.setFromEuler(e);
+          m4.compose(p.set(r.x, r.y, r.z), q, one).multiply(local);
+          this.busLetters.setMatrixAt(i * 2 + (sgn > 0 ? 0 : 1), m4);
+        }
+      });
+      scene.add(this.busLetters);
     }
     this._lodT = 0; this._lodDirty = true;
   }
@@ -1045,6 +1095,10 @@ export class Garage {
     }
     const p = hit.parked; p.taken = true;
     if (this.blobs) { this.blobs.setMatrixAt(p.blobK, HIDE); this.blobs.instanceMatrix.needsUpdate = true; }
+    if (this.busLetters && p.letterK != null) {
+      this.busLetters.setMatrixAt(p.letterK, HIDE); this.busLetters.setMatrixAt(p.letterK + 1, HIDE);
+      this.busLetters.instanceMatrix.needsUpdate = true;
+    }
     if (p.lo) { this._lodDirty = true; this._lodT = 0; } // repacked on the next lod()
     else { p.im.setMatrixAt(p.k, HIDE); p.im.instanceMatrix.needsUpdate = true; }
     this.#unsolidify(p.solids); p.solids = null;

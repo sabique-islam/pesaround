@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CAMPUS } from './campus.js';
+import { hint } from './touch.js';
 import { createShops } from './shops.js';
 import { createSocial } from './social.js';
 import { createMissions } from './missions.js';
@@ -112,10 +113,14 @@ export function createGameplay(ctx) {
 
   // ---------- world marker (mission / objective beacon) ----------
   const marker = new THREE.Group(); marker.name = 'gameplay-marker'; marker.visible = false;
-  const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.6, 1.6, 26, 24, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false, depthTest: false, side: THREE.DoubleSide }),
-  );
+  // A slim light shaft, not a slab: narrow, additive, fading with height so it marks the spot
+  // GTA-style without washing out whatever stands behind it.
+  const beamMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 vUv; void main(){ float a = pow(1.0 - vUv.y, 1.6) * 0.13; gl_FragColor = vec4(vec3(1.0, 0.97, 0.9), a); }',
+  });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 26, 16, 1, true), beamMat);
   beam.position.y = 13;
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(1.35, 1.7, 40).rotateX(-Math.PI / 2),
@@ -123,7 +128,7 @@ export function createGameplay(ctx) {
   );
   ring.position.y = 0.12;
   const diamond = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.42),
+    new THREE.OctahedronGeometry(0.3),
     new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false }),
   );
   diamond.position.y = 3.1;
@@ -178,7 +183,7 @@ export function createGameplay(ctx) {
     player.statMul = player.statMul ?? { sprint: 1, drain: 1 };
     player.statMul.sprint = needMul * (boostT > 0 ? 1 + boostPower : 1);
     player.statMul.drain = (low < 28 ? 1.7 : 1) * (boostT > 0 ? 0.45 : 1);
-    if (low < 12 && Math.random() < dt * 0.08) say(state.hunger <= state.thirst ? 'You are starving — find a canteen (F)' : 'You are parched — find a drink (F)');
+    if (low < 12 && Math.random() < dt * 0.08) say(state.hunger <= state.thirst ? `You are starving — find a canteen ${hint('F', '· Interact')}` : `You are parched — find a drink ${hint('F', '· Interact')}`);
   }
 
   function refreshHud(force = false) {

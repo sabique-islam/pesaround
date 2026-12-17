@@ -1,66 +1,18 @@
 import * as THREE from 'three';
-import { HEAD, LOOKS, hang, limbPose, metricsOf, normalizeLook } from './character.js';
-import { modelPiece } from './models.js';
+import { LOOKS, hang, limbPose, metricsOf, normalizeLook, partGeometry } from './character.js';
 import { detailMaterial } from './surface.js';
 
 // Campus crowd. Body parts are InstancedMeshes, posed with the same knees and elbows as the player.
 // Walkers follow the baked path graph. A fast vehicle puts one student into the ragdoll; everyone else stays a capsule.
 
-const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-const PARTS = {
-  torso: () => box(0.42, 0.5, 0.22, 0, 0.32, 0),
-  hoodie: () => {
-    const a = box(0.48, 0.54, 0.28, 0, 0.3, 0).toNonIndexed();
-    const b = new THREE.SphereGeometry(0.15, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.6).translate(0, 0.62, -0.04).toNonIndexed();
-    return mergePos(a, b);
-  },
-  head: () => HEAD,
-  hair: () => new THREE.SphereGeometry(0.138, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1, 1.05, 1.06).translate(0, 0.03, -0.01),
-  hairL: () => box(0.2, 0.32, 0.14, 0, -0.02, -0.08),
-  beard: () => box(0.11, 0.05, 0.05, 0, -0.08, 0.09),
-  glasses: () => box(0.13, 0.025, 0.015, 0, 0.02, 0.12),
-  sleeve: () => box(0.11, 0.28, 0.12, 0, -0.14, 0),
-  fore: () => box(0.09, 0.26, 0.1, 0, -0.13, 0),
-  thigh: () => box(0.15, 0.44, 0.16, 0, -0.22, 0),
-  shin: () => box(0.12, 0.42, 0.13, 0, -0.21, 0),
-  foot: () => box(0.12, 0.07, 0.24, 0, -0.03, 0.05),
-  bag: () => box(0.32, 0.4, 0.14, 0, 0.28, -0.2),
-  hipbag: () => box(0.12, 0.18, 0.08, 0, 0, 0),
-  // Lanyard + ID card, vertex-coloured so one instanced part carries strap, card and photo block.
-  lanyard: () => mergeCol([
-    [new THREE.BoxGeometry(0.025, 0.28, 0.01).rotateZ(-0.25).translate(-0.07, 0.42, 0.135), '#1f4e9c'],
-    [new THREE.BoxGeometry(0.025, 0.28, 0.01).rotateZ(0.25).translate(0.07, 0.42, 0.135), '#1f4e9c'],
-    [box(0.07, 0.1, 0.012, 0, 0.24, 0.14), '#f4f1ea'],
-    [box(0.028, 0.036, 0.006, -0.016, 0.266, 0.148), '#7a9cc4'],
-    [box(0.07, 0.014, 0.006, 0, 0.202, 0.148), '#1f4e9c'],
-  ]),
-};
-function mergeCol(parts) {
-  let n = 0; const gs = parts.map(([g, hex]) => { const geo = g.index ? g.toNonIndexed() : g; n += geo.attributes.position.count; return [geo, new THREE.Color(hex)]; });
-  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-  let o = 0;
-  for (const [geo, c] of gs) {
-    pos.set(geo.attributes.position.array, o * 3);
-    for (let i = 0; i < geo.attributes.position.count; i++) col.set([c.r, c.g, c.b], (o + i) * 3);
-    o += geo.attributes.position.count;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  return g;
-}
-function mergePos(a, b) {
-  const n = a.attributes.position.count + b.attributes.position.count;
-  const pos = new Float32Array(n * 3);
-  pos.set(a.attributes.position.array); pos.set(b.attributes.position.array, a.attributes.position.array.length);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
-  return g;
-}
-const KEYS = Object.keys(PARTS);
+// Shaped procedural parts shared with the player (character.js): detail 0 for the far crowd,
+// detail 1 for the near set. Same joint offsets, so one pose drives both.
+const PART_NAMES = ['torso', 'hoodie', 'head', 'hair', 'hairL', 'beard', 'glasses', 'sleeve', 'fore',
+  'thigh', 'shin', 'foot', 'bag', 'hipbag', 'lanyard'];
+const KEYS = PART_NAMES;
 const DOUBLED = new Set(['sleeve', 'fore', 'thigh', 'shin', 'foot']);
 const UP = new THREE.Vector3(0, 1, 0);
-const HI = 45, CAP = 150;
+const HI = 45, CAP = 36;
 const fill = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.16;'); }; m.customProgramCacheKey = () => 'npcfill'; return m; };
 
 function rollLook(rnd) {
@@ -236,14 +188,14 @@ export class Crowd {
       im.castShadow = shadow; im.receiveShadow = false; im.frustumCulled = false; scene.add(im); return im;
     };
     // Two levels of detail. Every student has a slot in the box set (`im`, one per student). Students within HI
-    // metres of the camera borrow one of CAP slots in the Blender set (`hi`, tools/blender/people.py) and are
+    // metres of the camera borrow one of CAP slots in the shaped set (`hi`, character.js partGeometry) and are
     // drawn there instead, so the detailed meshes cost CAP students, not the whole crowd.
     const set = (count, hi) => {
       const out = {};
       for (const k of KEYS) {
         const shadow = k === 'torso' || k === 'hoodie' || k === 'head' || k === 'thigh' || k === 'shin';
-        const geo = (hi && modelPiece('people', k, k === 'head')) || PARTS[k]();
-        out[k] = mk(geo, DOUBLED.has(k) ? count * 2 : count, k === 'head' || k === 'lanyard' ? matV : mat, shadow);
+        const geo = partGeometry(k, hi ? 1 : 0);
+        out[k] = mk(geo, DOUBLED.has(k) ? count * 2 : count, k === 'head' || k === 'lanyard' || k === 'foot' ? matV : mat, shadow);
       }
       return out;
     };
@@ -254,7 +206,7 @@ export class Crowd {
     // meshes draw only that many, so the hundreds asleep across campus cost nothing. owner[j] is the student in
     // slot j; a slot is recoloured only when its student changes.
     this.owner = new Int32Array(n).map((_, i) => i);
-    this.hi = modelPiece('people', 'torso') ? set(CAP, true) : null;
+    this.hi = set(CAP, true);
     this.free = this.hi ? Array.from({ length: CAP }, (_, k) => CAP - 1 - k) : [];
     this._hide = new THREE.Matrix4().makeScale(0, 0, 0);
     if (this.hi) for (let j = 0; j < CAP; j++) this.#hideIn(this.hi, j);

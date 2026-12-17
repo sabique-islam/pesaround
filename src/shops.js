@@ -1,3 +1,5 @@
+import { hint, touchMode } from './touch.js';
+
 // Campus shops, food and drinks. Walk up to a real campus food spot, press F, buy from a
 // monochrome menu, eat/drink it there (animation + held prop) or take it away in the
 // inventory (I to consume later, phone to browse). Prices are student-realistic rupees;
@@ -93,7 +95,7 @@ export function createShops(deps) {
     sound?.blip?.('buy');
     if (takeaway) {
       state.inventory[id] = Math.min(99, (state.inventory[id] || 0) + 1);
-      say(`${it.name} packed · press I to consume`);
+      say(`${it.name} packed · ${touchMode() ? 'tap Eat' : 'press I'} to consume`);
       save(); api.refreshHud(true);
     } else {
       dialogue(shop.vendor, 'Enjoy! Come again.', 2.4);
@@ -130,7 +132,7 @@ export function createShops(deps) {
   /** I key / phone: consume the most-needed item in the bag. */
   function quickConsume() {
     const ids = Object.keys(state.inventory).filter(id => ITEMS[id] && state.inventory[id] > 0);
-    if (!ids.length) { say('Bag is empty — visit a canteen (F)'); return false; }
+    if (!ids.length) { say(`Bag is empty — visit a canteen ${hint('F', '· Interact')}`); return false; }
     const need = state.thirst < state.hunger ? 'thirst' : 'hunger';
     ids.sort((a, b) => (ITEMS[b][need] || 0) - (ITEMS[a][need] || 0));
     const id = ids[0];

@@ -5,6 +5,7 @@ import { buildBuildings, buildCanopies, buildSails, facadeMaterial } from './wor
 import { buildInteriors } from './world/interiors.js';
 import { buildProps } from './world/props.js';
 import { buildDecks } from './world/decks.js';
+import { buildMetro } from './world/metro.js';
 import { buildRoads } from './world/roads.js';
 import { buildCover } from './world/cover.js';
 import { buildTrees } from './world/trees.js';
@@ -57,7 +58,7 @@ const canvas = document.getElementById('gl');
 // Logarithmic depth disables early-z on every shader, so walls hidden behind other walls still run the
 // facade fragment shader. The camera near/far and polygon offset hold the coplanar surfaces.
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot'), logarithmicDepthBuffer: params.has('log') });
-renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.07;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 5000);
@@ -66,7 +67,7 @@ const QUALITY = {
   medium: { dpr: 1.5, shadow: 1, shadowSize: 2048, range: 95 },
   high: { dpr: 1.5, shadow: 1, shadowSize: 2560, range: 120 },
 };
-let autoDpr = 1.5, autoTier = 'medium', sky = null, post = null, life = null;
+let autoDpr = 1.5, autoTier = 'medium', sky = null, post = null, life = null, metro = null;
 const machine = readMachine();
 // Auto starts from the machine. A saved Low / Med / High still wins, and a weak machine never gets the big texture.
 if (settings.quality === 'auto') {
@@ -83,9 +84,10 @@ function applyQuality() {
   if (post) {
     // Low skips the grade and the bloom. FXAA stays, in place of MSAA, on every preset.
     post.rich = settings.quality === 'auto' ? autoDpr >= 0.95 : settings.quality !== 'low';
+    post.ao = settings.quality === 'high'; // GTAO contact shading is a High-preset luxury; Auto/tablet stay smooth
     post.grade.enabled = post.rich;
-    // Low draws straight to the canvas. The composer is the bloom and the grade, which Low skips.
-    post.enabled = post.rich;
+    // Low skips bloom/grade but keeps the composer, so FXAA anti-aliasing survives on every preset.
+    post.enabled = true;
     post.setSize(innerWidth, innerHeight, dpr);
   }
   if (!sky) return;
@@ -118,7 +120,7 @@ const tick = () => new Promise(r => requestAnimationFrame(() => r()));
 async function boot() {
   const mark = label => { (window.__boot ??= []).push([label, Math.round(performance.now())]); };
   mark('boot');
-  const modelsReady = preloadModels(['hatch', 'sedan', 'suv', 'duke', 'guerrilla', 'scooter', 'cycle', 'people']); // Blender cars, bikes and students, fetched alongside the world
+  const modelsReady = preloadModels(['hatch', 'sedan', 'suv', 'duke', 'guerrilla', 'scooter', 'cycle']); // Blender cars and bikes, fetched alongside the world; students are shaped in code
   const world = await fetchWorld();
   mark('world');
   await tick();
@@ -161,6 +163,7 @@ async function boot() {
   scene.add(buildRoads(world, heightAt, noise));
   const cover = buildCover(world, heightAt); scene.add(cover);
   scene.add(buildDecks(world, heightAt, phys));
+  metro = buildMetro(world, heightAt, phys); scene.add(metro.group);
   await tick();
   const trees = buildTrees(world, heightAt, phys); scene.add(trees);
   const scripted = params.has('step') || params.has('shot');
@@ -192,6 +195,7 @@ async function boot() {
   sky = createSky(scene, renderer);
   scene.add(buildWater(world, heightAt, noise));
   life = createLife(world, heightAt); scene.add(life.group);
+  metro.setHooks({ say: t => ui.say?.(t), chime: k => sound.blip?.(k === 'doors' ? 'metro-doors' : 'metro-arrive') });
   renderer.info.autoReset = false;
   post = createPost(renderer, scene, camera);
   applyQuality();
@@ -375,6 +379,7 @@ async function boot() {
   // F: the sandbox interact (shop / mission giver / student). E stays ride/sit/lift.
   function interactGameplay() {
     if (mode !== 'play' || player.vehicle || player.flying) return;
+    if (metro?.interact(player)) return;
     if (gameplay.panelOpen) { gameplay.closePanel(); return; }
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
@@ -386,6 +391,7 @@ async function boot() {
   }
   function gameplayPrompt() {
     if (mode !== 'play' || player.vehicle || player.flying) return '';
+    const mp = metro?.prompt(player); if (mp) return mp;
     if (gameplay.panelOpen) return '<kbd>Esc</kbd>Close';
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
@@ -397,6 +403,7 @@ async function boot() {
   }
   function gameplayInteractLabel() {
     if (mode !== 'play' || player.vehicle || player.flying || gameplay.panelOpen) return '';
+    if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     const student = gameplay.social.nearestStudent(); if (student) return `Talk · ${student.p.name.split(' ')[0]}`;
@@ -481,7 +488,7 @@ async function boot() {
     ride() { const hit = garage.nearest(player.pos.x, player.pos.z, 6); if (hit) player.mount(garage.take(hit)); return !!hit; },
     frames(n = 1, withUI = false) { for (let i = 0; i < n; i++) frame(1 / 60, !withUI); },
     /** Advance the simulation by `seconds` in fixed 1/60 s steps without rendering (deterministic tests). */
-    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); gameplay.update(1 / 60, mode); } },
+    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); metro?.update(1 / 60, player); gameplay.update(1 / 60, mode); } },
     stats() { const i = renderer.info; return { ms: +frameMs.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, dpr: renderer.getPixelRatio() }; },
     bench(n = 60) {
       const gl = renderer.getContext(), pix = new Uint8Array(4);
@@ -543,6 +550,7 @@ async function boot() {
     else { player.update(dt); focus.copy(player.pos); }
     if (api.freeCam) { const [x, y, z, tx, ty, tz] = api.freeCam; camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); focus.set(tx, heightAt(tx, tz), tz); }
     crowd?.update(dt, camera, mode === 'title' ? null : player.pos);
+    metro?.update(dt, mode === 'play' ? player : null);
     murmurT -= dt;
     if (murmurT <= 0) {
       murmurT = 0.25;
@@ -580,11 +588,11 @@ async function boot() {
     for (const w of waterAreas) if (inPoly(player.pos.x, player.pos.z, w.pts)) { player.waterY = w.level; break; }
     if (player.vehicle) player.vehicle.night = st.night; // lightsOn is the vehicle's (auto at night, L toggles)
     gameplay.update(dt, mode);
-    // The shadow map is snapped to an 8 m grid and redrawn only when that cell or the sun moves.
+    // The shadow map is snapped to a 4 m grid and redrawn only when that cell or the sun moves.
     // Walking does not re-render every caster into the shadow map on every frame.
     if (sky.sun.castShadow) {
       sky.sun.shadow.autoUpdate = false;
-      const qx = Math.round(focus.x / 8) * 8, qz = Math.round(focus.z / 8) * 8, hk = (hour * 2) | 0;
+      const qx = Math.round(focus.x / 4) * 4, qz = Math.round(focus.z / 4) * 4, hk = (hour * 4) | 0;
       sky.sun.target.position.set(qx, focus.y, qz);
       sky.sun.position.copy(sky.sun.target.position).addScaledVector(ENV.uSunDir.value, 400);
       if (qx !== shadowSnap.x || qz !== shadowSnap.z || hk !== shadowSnap.h) {

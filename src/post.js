@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
@@ -31,6 +32,12 @@ const Grade = {
       c = mix(vec3(l), c, uSat);
       c = (c - 0.5) * uCon + 0.5;
       c *= uWarm;
+      // Split tone, the Lumen-morning grade: cool sky in the shade, warm laterite bounce in the mids,
+      // clean highlights. Plus a whisper of black lift so shade keeps detail instead of crushing.
+      float shW = 1.0 - smoothstep(0.0, 0.45, l);
+      float hiW = smoothstep(0.55, 1.0, l);
+      c += vec3(-0.004, 0.002, 0.012) * shW + vec3(0.010, 0.004, -0.006) * (1.0 - shW) * (1.0 - hiW);
+      c = c * 0.985 + 0.012;
       vec2 q = vUv - 0.5;
       c *= 1.0 - uVig * smoothstep(0.1, 0.55, dot(q, q) * 1.6);
       // Animated film grain, strongest in the shadows, plus the static dither against sky banding.
@@ -47,6 +54,16 @@ export function createPost(renderer, scene, camera) {
   const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 0 });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
+  // Ground-truth ambient occlusion (High preset only): contact shading where walls meet ground,
+  // under canopies, benches and vehicles — the cheapest Lumen cue there is. It re-renders a
+  // depth/normal G-buffer, so Auto and tablets never pay for it.
+  const gtao = new GTAOPass(scene, camera, size.x, size.y);
+  gtao.output = GTAOPass.OUTPUT.Default;
+  gtao.blendIntensity = 0.85;
+  gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.4, distanceFallOff: 0.6, scale: 1.1, samples: 12 });
+  gtao.updatePdMaterial({ lumaPhi: 8, depthPhi: 2.5, normalPhi: 3.5, radius: 6, radiusExponent: 1.8, rings: 2, samples: 12 });
+  gtao.enabled = false;
+  composer.addPass(gtao);
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.2, 0.55, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -58,9 +75,11 @@ export function createPost(renderer, scene, camera) {
   const api = {
     enabled: true,
     rich: true,
-    composer, bloom, grade, fxaa,
+    ao: false,
+    composer, bloom, grade, fxaa, gtao,
     setSize(w, h, dpr) {
       composer.setPixelRatio(dpr); composer.setSize(w, h);
+      gtao.setSize(Math.round(w * dpr), Math.round(h * dpr));
       bloom.setSize(Math.round(w * dpr / 2), Math.round(h * dpr / 2));
       grade.uniforms.uTexel.value.set(1 / Math.max(1, Math.round(w * dpr)), 1 / Math.max(1, Math.round(h * dpr)));
       fxaa.material.uniforms.resolution.value.set(1 / Math.max(1, Math.round(w * dpr)), 1 / Math.max(1, Math.round(h * dpr)));
@@ -68,6 +87,7 @@ export function createPost(renderer, scene, camera) {
     /** night 0..1, golden 0..1 (low sun): bloom and grade follow the light. */
     render(night = 0, golden = 0, time = 0) {
       if (!api.enabled) { renderer.render(scene, camera); return; }
+      gtao.enabled = !!api.ao;
       // Daytime bloom only lifts pixels above 0.98. Skip the pyramid until dusk, when the glow is actually visible.
       const glow = api.rich && (night > 0.04 || golden > 0.15);
       bloom.enabled = glow;
@@ -78,7 +98,7 @@ export function createPost(renderer, scene, camera) {
       }
       const u = grade.uniforms;
       u.uTime.value = time;
-      u.uSat.value = THREE.MathUtils.lerp(1.0, 0.92, night) + golden * 0.06;
+      u.uSat.value = THREE.MathUtils.lerp(1.05, 0.94, night) + golden * 0.06;
       u.uWarm.value.set(1 + golden * 0.035, 1 + golden * 0.01, 1 - golden * 0.04 + night * 0.03);
       composer.render();
     },
