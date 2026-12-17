@@ -278,6 +278,43 @@ const grip = await page.evaluate(() => {
 check(grip.err < 0.07 && grip.palmFwd < 0.07 && grip.elbowBelow > 0.05,
   `rider hands grip the bars, elbows down (${grip.bike}, err ${grip.err} m, elbow ${grip.elbowBelow} m below shoulder)`);
 
+// Camera stability at speed: with a jittery frame rate the follow lag must stay put
+// (frame-rate-dependent smoothing pumped the camera and read as screen shake).
+const jitter = await page.evaluate(() => {
+  const pes = window.pes, P = pes.player;
+  const v = pes.garage.spawn('duke', -20, 220, Math.PI);
+  P.enabled = true; P.view = 'third'; P.dist = 6; P.distNow = 6.72; P.shake = 0;
+  P.mount(pes.garage.take({ live: v })); pes.sim(1); // finish the enter slide
+  const out = {};
+  for (const [name, dtOf] of Object.entries({
+    const60: () => 1 / 60,
+    jitter: i => (i % 20 === 19 ? 0.05 : 0.008 + 0.017 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1)),
+  })) {
+    P.creative = true;
+    v.x = -20; v.z = 220; v.heading = Math.PI; v.vx = 0; v.vz = -30; v.vy = 0; v.w = 0; v.lean = 0; v.steer = 0; v.fuel = 1;
+    P.pos.set(v.x, v.y, v.z); P.yaw = 0; P.pitch = 0.22; P.lastLook = -10; P.shake = 0;
+    P.camTarget.set(v.x, v.y + 1.35, v.z);
+    P.keys.clear(); P.keys.add('KeyW'); P.keys.add('ShiftLeft');
+    const res = []; let t = 0;
+    for (let i = 0; t < 4 && P.vehicle; i++) {
+      const dt = dtOf(i); t += dt; P.update(dt);
+      if (t > 1) {
+        const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+        const behind = -((pes.camera.position.x - v.x) * fx + (pes.camera.position.z - v.z) * fz);
+        res.push(behind - P.distNow * Math.cos(P.pitch) - Math.abs(v.v) / 22); // residual after designed distance + speed lag
+      }
+    }
+    P.keys.clear();
+    const m = res.reduce((a, x) => a + x, 0) / res.length;
+    out[name] = { mean: +m.toFixed(3), sd: +Math.sqrt(res.reduce((a, x) => a + (x - m) ** 2, 0) / res.length).toFixed(3), speed: +Math.abs(v.v).toFixed(1), view: P.view };
+  }
+  P.creative = false; P.dismount();
+  pes.tp(47.5, -58.5, 2.4); pes.ride(); pes.sim(0.5); // hand back mounted, as the pillion probe expects
+  return out;
+});
+check(jitter.jitter.sd < 0.08 && Math.abs(jitter.jitter.mean - jitter.const60.mean) < 0.15,
+  `camera lag steady under frame-rate jitter (residual sd ${jitter.jitter.sd} m, mean shift ${Math.abs(jitter.jitter.mean - jitter.const60.mean).toFixed(3)} m)`);
+
 // Follower rides pillion, moves with the bike, gets off and resumes following.
 const pillion = await page.evaluate(() => {
   const pes = window.pes, P = pes.player, G = pes.gameplay;

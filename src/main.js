@@ -68,6 +68,7 @@ const QUALITY = {
   high: { dpr: 1.5, shadow: 1, shadowSize: 2560, range: 120 },
 };
 let autoDpr = 1.5, autoTier = 'medium', sky = null, post = null, life = null, metro = null;
+let autoEma = 0, autoSlow = 0, autoFast = 0, autoCool = 0; // adaptive-resolution state (see loop)
 const machine = readMachine();
 // Auto starts from the machine. A saved Low / Med / High still wins, and a weak machine never gets the big texture.
 if (settings.quality === 'auto') {
@@ -596,15 +597,18 @@ async function boot() {
     for (const w of waterAreas) if (inPoly(player.pos.x, player.pos.z, w.pts)) { player.waterY = w.level; break; }
     if (player.vehicle) player.vehicle.night = st.night; // lightsOn is the vehicle's (auto at night, L toggles)
     gameplay.update(dt, mode);
-    // The shadow map is snapped to a 4 m grid and redrawn only when that cell or the sun moves.
-    // Walking does not re-render every caster into the shadow map on every frame.
+    // The shadow map is snapped to a 1 m grid and redrawn when that cell or the sun moves,
+    // and at least four times a second so moving students/vehicles do not leave frozen
+    // shadows that jump. (The old 4 m snap made every shadow in view step ~11x a second
+    // at riding speed, which read as flicker.)
     if (sky.sun.castShadow) {
       sky.sun.shadow.autoUpdate = false;
-      const qx = Math.round(focus.x / 4) * 4, qz = Math.round(focus.z / 4) * 4, hk = (hour * 4) | 0;
-      sky.sun.target.position.set(qx, focus.y, qz);
+      const qx = Math.round(focus.x), qy = Math.round(focus.y), qz = Math.round(focus.z), hk = (hour * 4) | 0;
+      sky.sun.target.position.set(qx, qy, qz);
       sky.sun.position.copy(sky.sun.target.position).addScaledVector(ENV.uSunDir.value, 400);
-      if (qx !== shadowSnap.x || qz !== shadowSnap.z || hk !== shadowSnap.h) {
-        shadowSnap.x = qx; shadowSnap.z = qz; shadowSnap.h = hk;
+      shadowSnap.t = (shadowSnap.t ?? 0) + dt;
+      if (qx !== shadowSnap.x || qy !== shadowSnap.y || qz !== shadowSnap.z || hk !== shadowSnap.h || shadowSnap.t > 0.25) {
+        shadowSnap.x = qx; shadowSnap.y = qy; shadowSnap.z = qz; shadowSnap.h = hk; shadowSnap.t = 0;
         sky.sun.shadow.needsUpdate = true;
       }
     }
@@ -658,9 +662,22 @@ async function boot() {
     frame(dt);
     frameMs = frameMs * 0.95 + (performance.now() - t0) * 0.05;
     if (settings.quality === 'auto' && mode !== 'title') {
+      // Adaptive resolution with hysteresis: judge the smoothed frame time, require it
+      // sustained, and cool down between changes. Reacting per frame meant a single hitch
+      // dropped the resolution, the next fast frames raised it again, and every change
+      // resized the renderer + post chain: visible sharpness flicker, worst at speed on
+      // a 120 Hz tablet where fast frames are 8 ms.
       const real = rawDt * 1000;
-      if (real > (machine.tablet ? 21 : 24) && autoDpr > 0.8) { autoDpr = Math.max(0.8, autoDpr - 0.1); applyQuality(); }
-      else if (real < 13 && autoDpr < Math.min(1.5, devicePixelRatio)) { autoDpr = Math.min(1.5, autoDpr + 0.05); applyQuality(); }
+      autoEma = autoEma === 0 ? real : autoEma * 0.92 + real * 0.08;
+      autoCool = Math.max(0, autoCool - rawDt);
+      const slowAt = machine.tablet ? 21 : 24;
+      autoSlow = autoEma > slowAt ? autoSlow + rawDt : 0;
+      autoFast = autoEma < 12.5 ? autoFast + rawDt : 0;
+      if (autoCool === 0 && autoSlow > 0.6 && autoDpr > 0.8) {
+        autoDpr = Math.max(0.8, autoDpr - 0.1); autoSlow = 0; autoCool = 2; applyQuality();
+      } else if (autoCool === 0 && autoFast > 3 && autoDpr < Math.min(1.5, devicePixelRatio)) {
+        autoDpr = Math.min(1.5, autoDpr + 0.05); autoFast = 0; autoCool = 2; applyQuality();
+      }
     }
     requestAnimationFrame(loop);
   }

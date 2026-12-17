@@ -21,6 +21,11 @@ export { LOOKS, DEFAULT_LOOK, makeStudent, normalizeLook } from './character.js'
  * player.statMul {sprint, drain}, player.lookTarget {x, z, y?, t} (t = expiry in player.time seconds),
  * player.held ('cup'|'plate'|'phone'|null), player.act(kind, seconds), player.waterY (surface height or null).
  */
+// Exponential damping factor: the same time constant at 30, 60 or 120 Hz. The old
+// alpha = dt * k lerp changed its steady-state lag with frame rate (camera sat ~1 m
+// further back at 120 Hz than at 30), so every fps wobble pumped the camera at speed.
+const dampK = (rate, dt) => 1 - Math.exp(-rate * dt);
+
 export const BODY = { r: 0.32, height: 1.78, step: 0.45, gravity: 22, jump: 6.6, walk: 2.6, run: 6.4, accel: 30, decel: 24, airAccel: 6, terminal: 48, coyote: 0.12, buffer: 0.14, hardLanding: 11 };
 
 export class Player {
@@ -576,7 +581,7 @@ export class Player {
     this._leanPitch += (pitchWant - this._leanPitch) * Math.min(1, dt * 6);
     this._prevVel.copy(this.vel);
     // Camera follow: when moving forward and not looking around by hand, swing back behind the student.
-    if (!this.aiming && hs > 0.5 && this.time - this.lastLook > 0.8 && -iz > 0.2) this.#follow(this.facing + Math.PI, dt * (1.6 + hs * 0.3) * -iz);
+    if (!this.aiming && hs > 0.5 && this.time - this.lastLook > 0.8 && -iz > 0.2) this.#follow(this.facing + Math.PI, (1.6 + hs * 0.3) * -iz, dt);
     if (this.swimming) this.phase += dt * (2.4 + hs * 1.5);
     else {
       const stride = THREE.MathUtils.lerp(1.4, 2.3, THREE.MathUtils.clamp((hs - 2.6) / 3.8, 0, 1));
@@ -713,10 +718,10 @@ export class Player {
     this.student.pose(0, 0, false, this.time, 'sit', 0, this.#waveAmt(), this.#poseOpts({ sneak: 0, aim: 0 }));
     this.#placeCamera(dt, 1.15);
   }
-  #follow(yawWant, rate) {
+  #follow(yawWant, rate, dt) {
     let d = yawWant - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.yaw += d * Math.min(1, rate);
-    this.pitch += ((this.view === 'first' ? 0.04 : 0.22) - this.pitch) * Math.min(1, rate * 0.5);
+    this.yaw += d * dampK(rate, dt);
+    this.pitch += ((this.view === 'first' ? 0.04 : 0.22) - this.pitch) * dampK(rate * 0.5, dt);
   }
   /** Creative flight. No gravity and no collision: Space climbs, C / Ctrl descends, Shift is fast. */
   #fly(dt) {
@@ -746,7 +751,7 @@ export class Player {
       let d = want - this.facing; d = Math.atan2(Math.sin(d), Math.cos(d));
       this.facing += d * Math.min(1, 10 * dt);
     }
-    if (hs > 0.5 && this.time - this.lastLook > 0.8 && -iz > 0.2) this.#follow(this.facing + Math.PI, dt * (1.4 + hs * 0.08) * -iz);
+    if (hs > 0.5 && this.time - this.lastLook > 0.8 && -iz > 0.2) this.#follow(this.facing + Math.PI, (1.4 + hs * 0.08) * -iz, dt);
     this.phase += dt * 2.2; this.gait = 0;
     this.sprinting = false; this.aiming = false; this.aimAmt = 0; this.sneak = 0; this.swimming = false; this.wading = false; this._prevVel.copy(this.vel);
     const r = this.student.root;
@@ -793,7 +798,7 @@ export class Player {
       this.student.pose(this.phase, 0, false, this.time, p > 0.45 ? posture : null,
         Math.sin(p * Math.PI) * 0.45, 0, this.#poseOpts({ held: null, heldAmt: 0, sneak: 0, aim: 0 }));
       if (p >= 1) this._trans = null;
-      if (this.time - this.lastLook > 1.2) this.#follow(v.heading + Math.PI, dt * 1.5);
+      if (this.time - this.lastLook > 1.2) this.#follow(v.heading + Math.PI, 1.5, dt);
       this.#placeCamera(dt, m.kind === 'car' ? (m.bus ? 2.6 : 1.3) : 1.35);
       return;
     }
@@ -811,7 +816,7 @@ export class Player {
       r.rotation.set(b * 0.3, 0, -THREE.MathUtils.clamp(v.lean, -1, 1) * 0.12);
       this.#grip(v);
     }
-    if (this.time - this.lastLook > 1.2) this.#follow(v.heading + Math.PI + (v.v < -0.5 ? Math.PI : 0), dt * (1.5 + Math.abs(v.v) * 0.12));
+    if (this.time - this.lastLook > 1.2) this.#follow(v.heading + Math.PI + (v.v < -0.5 ? Math.PI : 0), 1.5 + Math.abs(v.v) * 0.12, dt);
     if (v.impact > 0.3) this.shake = Math.min(1, this.shake + v.impact * 0.15);
     this.shake = Math.max(0, this.shake - dt * 3);
     this.#placeCamera(dt, m.kind === 'car' ? (m.bus ? 2.6 : 1.3) : 1.35);
@@ -863,30 +868,51 @@ export class Player {
     this.student.root.visible = !fp && (!(this.vehicle && this.vehicle.m.kind === 'car') || slidingIn);
     if (fp) return this.#placeEye(dt);
     const tgt = this._tgt.set(this.pos.x, this.visY + lift - this.crouch * 0.25, this.pos.z);
-    this.camTarget.lerp(tgt, Math.min(1, dt * (this.vehicle ? 20 : 14)));
-    const fast = this.vehicle ? Math.abs(this.vehicle.v) > 8 : Math.hypot(this.vel.x, this.vel.z) > 4;
+    // Horizontal follow is tight; height follows slower so kerbs and ground steps at
+    // speed do not bounce the whole screen. The velocity feed-forward term is the exact
+    // solution for a target moving linearly through the frame, so the steady-state lag
+    // is speed/rate at ANY frame rate (sampling the target after the move otherwise
+    // reintroduces a dt-sized lag difference between 120 Hz and 30 fps).
+    const rh = this.vehicle ? 22 : 16, ry = this.vehicle ? 12 : 16;
+    const kh = dampK(rh, dt), ky = dampK(ry, dt);
+    const vx = this.vehicle ? this.vehicle.vx : this.vel.x;
+    const vz = this.vehicle ? this.vehicle.vz : this.vel.z;
+    const vy = this.vehicle ? this.vehicle.vy : this.vel.y;
+    const fh = dt * (1 - kh) - kh / rh, fy = dt * (1 - ky) - ky / ry;
+    this.camTarget.x += (tgt.x - this.camTarget.x) * kh + vx * fh;
+    this.camTarget.z += (tgt.z - this.camTarget.z) * kh + vz * fh;
+    this.camTarget.y += (tgt.y - this.camTarget.y) * ky + vy * fy;
+    // Speed feel ramps in smoothly instead of toggling at a threshold.
+    const spd = this.vehicle ? Math.abs(this.vehicle.v) : Math.hypot(this.vel.x, this.vel.z);
+    const fast = THREE.MathUtils.clamp((spd - (this.vehicle ? 7 : 3.5)) / (this.vehicle ? 16 : 3), 0, 1);
     // Aim camera: closer, offset over the chosen shoulder (Z swaps), eased by aimAmt.
     const aimK = this.vehicle ? 0 : this.aimAmt;
-    const want = THREE.MathUtils.lerp(this.dist * (fast ? 1.12 : 1), 2.7, aimK);
+    const want = THREE.MathUtils.lerp(this.dist * (1 + 0.12 * fast), 2.7, aimK);
     const shoulderOff = this.shoulder * 0.85 * aimK;
     const dir = this._dir.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     const right = this._side.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     // March out from the target (including the shoulder offset); stop short of the first wall/ceiling/floor.
     // Creative keeps the full distance so the camera can follow you through a building.
     let free = want;
-    if (!this.creative) for (let d = 0.4; d <= want; d += 0.2) {
+    if (!this.creative) for (let d = 0.4; d <= want; d += 0.1) {
       const off = shoulderOff * Math.min(1, d / Math.max(0.4, want));
       if (this.spatial.camBlocked(this.camTarget.x + dir.x * d + right.x * off, this.camTarget.y + dir.y * d, this.camTarget.z + dir.z * d + right.z * off)) { free = Math.max(0.5, d - 0.25); break; }
     }
-    this.distNow += (free - this.distNow) * Math.min(1, dt * (free < this.distNow ? 25 : 4));
+    this.distNow += (free - this.distNow) * dampK(free < this.distNow ? 25 : 4, dt);
     this.camPos.copy(this.camTarget).addScaledVector(dir, this.distNow).addScaledVector(right, shoulderOff);
-    if (this.shake > 0) { const s = this.shake * 0.12; this.camPos.x += (Math.random() - 0.5) * s; this.camPos.y += (Math.random() - 0.5) * s; this.camPos.z += (Math.random() - 0.5) * s; }
+    if (this.shake > 0) this.#shakeOffset(0.09); // smooth noise, never per-frame random (that reads as flicker)
     this.camera.position.copy(this.camPos);
     // Look slightly past the shoulder so the student sits off-centre and the crosshair line stays clear.
     const lookSide = this.vehicle ? 0 : THREE.MathUtils.lerp(0.35, shoulderOff * 0.92, aimK);
     this.camera.lookAt(this._look.copy(this.camTarget).addScaledVector(right, lookSide));
-    const fovWant = (innerHeight > innerWidth ? 72 : 55) + (fast ? 6 : 0) - aimK * 7;
-    if (Math.abs(this.camera.fov - fovWant) > 0.05) { this.camera.fov += (fovWant - this.camera.fov) * Math.min(1, dt * 4); this.camera.updateProjectionMatrix(); }
+    const fovWant = (innerHeight > innerWidth ? 72 : 55) + 6 * fast - aimK * 7;
+    if (Math.abs(this.camera.fov - fovWant) > 0.01) { this.camera.fov += (fovWant - this.camera.fov) * dampK(4, dt); this.camera.updateProjectionMatrix(); }
+  }
+  #shakeOffset(amp) {
+    const t = this.time, s = this.shake * amp;
+    this.camPos.x += s * 0.5 * (Math.sin(t * 43.7) + Math.sin(t * 29.3 + 1.7));
+    this.camPos.y += s * 0.5 * (Math.sin(t * 37.1 + 0.6) + Math.sin(t * 23.9 + 2.9));
+    this.camPos.z += s * 0.5 * (Math.sin(t * 31.3 + 4.1) + Math.sin(t * 19.7 + 0.3));
   }
   /** First person: the camera is the student's eyes, or the driver's seat; it looks the way the mouse points. */
   #placeEye(dt) {
@@ -910,12 +936,13 @@ export class Player {
       }
     }
     this.camTarget.copy(this.camPos);
-    if (this.shake > 0) { const s = this.shake * 0.06; this.camPos.x += (Math.random() - 0.5) * s; this.camPos.y += (Math.random() - 0.5) * s; }
+    if (this.shake > 0) this.#shakeOffset(0.045);
     cam.position.copy(this.camPos);
     cam.lookAt(this._tgt.copy(this.camPos).add(look));
-    const fast = v ? Math.abs(v.v) > 8 : Math.hypot(this.vel.x, this.vel.z) > 4;
-    const fovWant = (innerHeight > innerWidth ? 80 : 70) + (fast ? 5 : 0);
-    if (Math.abs(cam.fov - fovWant) > 0.05) { cam.fov += (fovWant - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
+    const spd = v ? Math.abs(v.v) : Math.hypot(this.vel.x, this.vel.z);
+    const fast = THREE.MathUtils.clamp((spd - (v ? 7 : 3.5)) / (v ? 16 : 3), 0, 1);
+    const fovWant = (innerHeight > innerWidth ? 80 : 70) + 5 * fast;
+    if (Math.abs(cam.fov - fovWant) > 0.01) { cam.fov += (fovWant - cam.fov) * dampK(4, dt); cam.updateProjectionMatrix(); }
   }
   /** A fallen bike keeps sliding, then stands back up and becomes solid again. */
   #coast(dt) {
