@@ -10,6 +10,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   const mapCanvas = paintGround(world, 1600, { map: true });
   const mpx = mapCanvas.width / (bx1 - bx0);
   let mode = 'title', placeT = 0, curPlace = -2, bannerTimer = 0, playT = 0, panelKind = null, returnTo = 'play';
+  let gameplay = null;
 
   // ---------- title ----------
   const scripted = new URLSearchParams(location.search).has('step') || new URLSearchParams(location.search).has('shot');
@@ -51,6 +52,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   $('panel-close').addEventListener('click', () => closePanel(true));
   addEventListener('keydown', e => {
     if (e.code === 'Escape') {
+      if (gameplay?.panelOpen) return; // the gameplay panel closes itself
       if (!$('bigmap').hidden) { toggleMap(false); return; }
       if (panelKind) closePanel(); else if (mode === 'play') openPause(); else if (mode === 'spectate') { setMode('play'); ui.setMode('play'); }
     }
@@ -72,6 +74,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     releaseLook();
     openPanel('pause', 'Paused', `
       <button class="wide" data-p="resume">Resume</button>
+      <div class="row"><label>Phone (missions, bag, cheats)</label><button class="x" data-p="phone" style="font-size:16px;width:auto;padding:0 6px">P &rsaquo;</button></div>
       <div class="row"><label>Your student</label><button class="x" data-p="look" style="font-size:16px;width:auto;padding:0 6px">Edit &rsaquo;</button></div>
       <div class="row"><label>Settings</label><button class="x" data-p="settings" style="font-size:16px;width:auto;padding:0 6px">Open &rsaquo;</button></div>
       <div class="row"><label>Controls</label><button class="x" data-p="controls" style="font-size:16px;width:auto;padding:0 6px">Keys &rsaquo;</button></div>
@@ -84,6 +87,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     panelBody.onclick = e => {
       const p = e.target.closest('[data-p]')?.dataset.p;
       if (p === 'resume') closePanel(true);
+      if (p === 'phone') { closePanel(); gameplay?.phone?.open(); }
       if (p === 'look') openLook();
       if (p === 'settings') openSettings();
       if (p === 'controls') openControls();
@@ -228,6 +232,16 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       bctx.lineJoin = 'round'; bctx.lineWidth = 3.5 * devicePixelRatio; bctx.strokeStyle = '#000'; bctx.strokeText(l.p.name, l.x, l.y); bctx.fillText(l.p.name, l.x, l.y);
     }
     bctx.globalAlpha = 1;
+    if (gameplay?.missions?.blips) {
+      bctx.font = `700 ${12 * devicePixelRatio}px 'JetBrains Mono', ui-monospace, monospace`;
+      for (const b of gameplay.missions.blips()) {
+        const bx = (b.x - crop.x0) * k, bz = (b.z - crop.z0) * k;
+        if (bx < 0 || bz < 0 || bx > big.width || bz > big.height) continue;
+        const glyph = b.kind === 'mission' ? '!' : b.kind === 'objective' ? '◆' : '$';
+        bctx.lineWidth = 3.5 * devicePixelRatio; bctx.strokeStyle = '#000'; bctx.strokeText(glyph, bx, bz);
+        bctx.fillStyle = '#fff'; bctx.fillText(glyph, bx, bz);
+      }
+    }
     const px = (player.pos.x - crop.x0) * k, pz = (player.pos.z - crop.z0) * k;
     bctx.fillStyle = '#fff'; bctx.beginPath(); bctx.arc(px, pz, 6 * devicePixelRatio, 0, 7); bctx.fill();
     bctx.strokeStyle = '#000'; bctx.lineWidth = 3 * devicePixelRatio; bctx.stroke();
@@ -254,6 +268,22 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     const a = 7 * devicePixelRatio;
     mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(0, -a * 1.3); mctx.lineTo(a, a); mctx.lineTo(0, a * 0.45); mctx.lineTo(-a, a); mctx.closePath(); mctx.fill();
     mctx.restore();
+    // Gameplay blips: mission !, objective ◆, shop $. Edge-clamped so off-map targets still point the way.
+    if (gameplay?.missions?.blips) {
+      const k = W / 230, cy = Math.cos(V.yaw), sy = Math.sin(V.yaw), R = W / 2 - 9 * devicePixelRatio;
+      mctx.font = `700 ${10 * devicePixelRatio}px 'JetBrains Mono', ui-monospace, monospace`;
+      mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
+      for (const b of gameplay.missions.blips()) {
+        const dx = b.x - V.x, dz = b.z - V.z;
+        let sx = (dx * cy - dz * sy) * k, sz = (dx * sy + dz * cy) * k;
+        const d = Math.hypot(sx, sz);
+        if (d > R) { sx *= R / d; sz *= R / d; }
+        const glyph = b.kind === 'mission' ? '!' : b.kind === 'objective' ? '◆' : '$';
+        mctx.lineWidth = 3 * devicePixelRatio; mctx.strokeStyle = '#000';
+        mctx.strokeText(glyph, W / 2 + sx, H / 2 + sz);
+        mctx.fillStyle = '#fff'; mctx.fillText(glyph, W / 2 + sx, H / 2 + sz);
+      }
+    }
     const n = document.querySelector('.map-n'), r = mini.clientWidth / 2 - 10;
     n.style.transform = `translate(calc(-50% + ${-Math.sin(-V.yaw) * r}px), ${r - Math.cos(-V.yaw) * r}px)`;
   }
@@ -329,8 +359,8 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     if (player.creative) return `CREATIVE &middot; walk through anything &middot; double-tap Space to fly &middot; T teleport &middot; M map anywhere &middot; E ride &middot; G off &middot; ${look}`;
     const v = player.vehicle;
     if (v && !v.fly && v.m.kind !== 'car') return `W throttle &middot; S front brake &middot; Space rear brake &middot; A/D lean &middot; &darr; weight back + W wheelie &middot; &uarr; weight forward + S stoppie &middot; E off &middot; Esc &rsaquo; Controls`;
-    if (v && !v.fly) return `W accelerate &middot; S brake, then reverse &middot; A/D steer &middot; Space handbrake &middot; H horn &middot; L lights &middot; C view &middot; E get out &middot; Esc &rsaquo; Controls`;
-    return `WASD move &middot; Shift run &middot; Space jump &middot; E ride, sit, get off &middot; Q wave &middot; C first person &middot; H horn &middot; L lights &middot; V spectate &middot; ${look} &middot; M map &middot; Esc menu &middot; gamepads work too`;
+    if (v && !v.fly) return `W accelerate &middot; S brake/reverse &middot; A/D steer &middot; Space handbrake/drift &middot; H horn &middot; L lights &middot; N radio &middot; , . indicators &middot; C camera &middot; E get out`;
+    return `WASD move &middot; Shift sprint &middot; Space jump/vault &middot; F shop/talk/mission &middot; E ride &middot; P phone &middot; I eat/drink &middot; Ctrl crouch &middot; hold RMB aim &middot; M map &middot; Esc menu`;
   }
   function openControls() {
     const row = (k, d) => `<tr><td><kbd>${k}</kbd></td><td>${d}</td></tr>`;
@@ -346,10 +376,17 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
         ${row('W / &uarr;', 'Accelerate')}${row('S / &darr;', 'Brake. Held at a stop: reverse')}${row('A / D', 'Steer')}${row('Space', 'Handbrake')}${row('Shift', 'Nitro on the race cars')}
       </table>
       <p class="small"><b>Gamepad</b>. RT throttle, LT brake (front brake on a bike), A / Cross rear brake or handbrake, left stick steers and on a bike shifts your weight (up for a stoppie, down for a wheelie), Y / Triangle get on or off, RB nitro.</p>
-      <p class="small"><b>Everywhere</b>. E get on or off, H horn, L headlights, C first person, M map, V spectate.</p>
+      <p class="small"><b>On foot</b>. Shift sprint (stamina), Ctrl or X crouch, hold right mouse or R to aim over the shoulder (Z swaps shoulder), Space vaults low obstacles and mantles ledges, swim in the lake.</p>
+      <table class="keys">
+        ${row('F', 'Interact: canteen menu, talk to a student, start a mission')}${row('P / Tab', 'Phone: missions, bag, friends, cheats, help')}
+        ${row('I', 'Eat or drink from your bag')}${row('Q', 'Wave')}${row('C', 'Camera: first person on foot; chase / close / bonnet / top in a vehicle')}
+      </table>
+      <p class="small"><b>Campus life</b>. Earn rupees from missions and stunts, spend them at canteens, mind hunger, thirst and energy, befriend students, and keep security attention (★) down by not driving like a stunt double. Cheat codes can be typed anywhere — the phone lists them; rewards pause while cheats are active.</p>
+      <p class="small"><b>Everywhere</b>. E get on or off, H horn, L headlights, N radio, comma/period indicators, B hazards, M map, V spectate.</p>
       <button class="wide" data-back>Back</button>`);
     panelBody.onclick = e => { if (e.target.closest('[data-back]')) openPause(); };
   }
   ui.startPlay = () => { setMode('play'); };
+  ui.setGameplay = g => { gameplay = g; };
   return ui;
 }

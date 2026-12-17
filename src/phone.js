@@ -1,0 +1,182 @@
+// The student phone (P / Tab): missions, bag, friends, cheats, help — GTA phone energy,
+// Pesaround monochrome styling. Cheat codes can also be typed anywhere in play; while any
+// cheat is active, mission/stunt rewards are disabled (the GTA rule), and the HUD says so.
+
+export function createPhone(deps) {
+  const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, sound } = deps;
+  const esc = api.esc, inr = api.inr;
+  let tab = 'missions';
+  let tourIdx = 0, rainbowT = 0, typed = '', typedT = 0;
+
+  const CHEATS = [
+    { code: 'PESRICH', name: 'Rich student', desc: '+₹10,000', instant: () => { state.cash = Math.min(999999, state.cash + 10000); save(); api.refreshHud(true); } },
+    { code: 'SUPERSPRINT', name: 'Super sprint', desc: 'Fast legs, endless stamina',
+      on: () => { player.mods.speed = 1.85; player.mods.staminaInf = true; },
+      off: () => { player.mods.speed = 1; player.mods.staminaInf = false; } },
+    { code: 'MOONPES', name: 'Moon gravity', desc: 'Floaty jumps',
+      on: () => { player.mods.gravity = 0.32; }, off: () => { player.mods.gravity = 1; } },
+    { code: 'BIGHEAD', name: 'Big head mode', desc: 'Exactly what it says',
+      on: () => { player.mods.bigHead = 2.3; }, off: () => { player.mods.bigHead = 1; } },
+    { code: 'SLOWMO', name: 'Slow motion', desc: 'Campus in bullet time',
+      on: () => deps.setTimeScale?.(0.35), off: () => deps.setTimeScale?.(1) },
+    { code: 'FLYPES', name: 'Fly', desc: 'Creative flight, double-tap Space',
+      on: () => deps.setFly?.(true), off: () => deps.setFly?.(false) },
+    { code: 'SPAWNBIKE', name: 'Spawn bike', desc: 'A Duke appears nearby', instant: () => deps.spawnVehicle?.('duke') },
+    { code: 'SPAWNCAR', name: 'Spawn car', desc: 'A hatchback appears nearby', instant: () => deps.spawnVehicle?.('hatch') },
+    { code: 'SPAWNBUS', name: 'Spawn bus', desc: 'College bus, obviously', instant: () => deps.spawnVehicle?.('bus') },
+    { code: 'RAINBOW', name: 'Rainbow ride', desc: 'Your vehicle cycles colours', on: () => {}, off: () => {} },
+    { code: 'CALMCAMPUS', name: 'Calm campus', desc: 'Security forgets everything',
+      on: () => api.social?.clearAttention(), off: () => {} },
+    { code: 'TIMEWARP', name: 'Time warp', desc: 'Jump 3 hours ahead',
+      instant: () => deps.setHour?.(((deps.getHour?.() ?? 9) + 3) % 24) },
+    { code: 'FOGGY', name: 'Bengaluru fog', desc: 'Thick morning haze',
+      on: () => deps.setFog?.(3.2), off: () => deps.setFog?.(1) },
+    { code: 'FULLBELLY', name: 'Full belly', desc: 'Hunger, thirst, energy maxed',
+      instant: () => { state.hunger = state.thirst = state.energy = 100; save(); api.refreshHud(true); } },
+    { code: 'TOURPES', name: 'Campus tour', desc: 'Teleport to the next landmark',
+      instant: () => deps.tourTeleport?.(tourIdx++) },
+  ];
+  player.mods = player.mods ?? { speed: 1, gravity: 1, staminaInf: false, bigHead: 1 };
+
+  function activate(cheat, repeat = false) {
+    const code = cheat.code;
+    if (api.cheats.has(code) && (!cheat.instant || !repeat)) {
+      api.cheats.delete(code);
+      cheat.off?.();
+      say(`Cheat off: ${cheat.name}`);
+      sound?.blip?.('cheatOff');
+    } else {
+      const first = api.cheats.size === 0;
+      api.cheats.add(code);
+      cheat.instant?.();
+      cheat.on?.();
+      banner('CHEAT ACTIVATED', cheat.name, first ? 'rewards disabled while cheats are active' : cheat.desc, 2.6);
+      sound?.sting?.('cheat');
+    }
+    api.refreshHud(true);
+    if (api.panelKind === 'phone') open(tab);
+    return true;
+  }
+  function cheatByCode(raw) {
+    const code = String(raw || '').toUpperCase().replace(/[^A-Z]/g, '');
+    const cheat = CHEATS.find(c => c.code === code);
+    return cheat ? activate(cheat) : false;
+  }
+
+  function missionsHtml() {
+    const active = api.missions?.active;
+    const rows = (api.missions?.all ?? []).map(m => {
+      const done = state.missionsDone.includes(m.id);
+      const isActive = active?.def.id === m.id;
+      const best = state.best[m.id] ? ` · best ${state.best[m.id]}s` : '';
+      return `<button data-mission="${m.id}" ${active && !isActive ? 'disabled' : ''}>
+        <span>${done ? '✓ ' : ''}${esc(m.title)}<br><small>${esc(m.brief)}</small></span>
+        <small>${isActive ? 'ACTIVE' : `${inr(m.reward)}${best}`}</small></button>`;
+    }).join('');
+    return `${active ? `<button data-abandon><span>Abandon “${esc(active.def.title)}”</span><small>retry later</small></button>` : ''}${rows}
+      <p class="gp-note">Story missions unlock in order at their markers; side activities repeat. Cheats disable rewards.</p>`;
+  }
+  function bagHtml() {
+    const ids = Object.keys(state.inventory).filter(id => state.inventory[id] > 0);
+    if (!ids.length) return `<p class="gp-note">Bag is empty. Buy takeaway at a canteen (F), consume with I.</p>`;
+    return ids.map(id => {
+      const it = api.shops?.ITEMS?.[id];
+      return `<button data-eat="${id}"><span>${esc(it?.name ?? id)} ×${state.inventory[id]}</span><small>consume</small></button>`;
+    }).join('') + `<p class="gp-note">I consumes the item you need most.</p>`;
+  }
+  function friendsHtml() {
+    const rows = Object.entries(state.friends).sort((a, b) => b[1] - a[1]).slice(0, 14);
+    if (!rows.length) return `<p class="gp-note">No friends yet. Press F near a student and talk.</p>`;
+    return rows.map(([name, f]) => `<div class="gp-row"><span>${esc(name)}</span><span>${'●'.repeat(Math.max(0, Math.round(f / 20)))}${'○'.repeat(Math.max(0, 5 - Math.round(f / 20)))} ${f}</span></div>`).join('')
+      + `<p class="gp-note">Friends at 12+ will hang out and follow you. Sharing food helps a lot.</p>`;
+  }
+  function cheatsHtml() {
+    return CHEATS.map(c => `<button data-cheat="${c.code}">
+      <span><b>${c.code}</b> · ${esc(c.name)}<br><small>${esc(c.desc)}</small></span>
+      <small>${api.cheats.has(c.code) ? 'ON' : ''}</small></button>`).join('')
+      + `<p class="gp-note">Type a code anywhere in play, or tap here. While any cheat is active, mission and stunt rewards are disabled.</p>`;
+  }
+  function helpHtml() {
+    const row = (k, d) => `<div class="gp-row"><span><b>${k}</b></span><span>${d}</span></div>`;
+    return [
+      row('WASD + mouse', 'Move / look · Shift sprint · Space jump/vault'),
+      row('Ctrl / X', 'Crouch / sneak'),
+      row('Hold RMB / R', 'Aim shoulder camera · Z swap shoulder'),
+      row('F', 'Interact: shop, student, mission'),
+      row('E', 'Ride / drive / sit / lift'),
+      row('P / Tab', 'Phone · I consume from bag · M map'),
+      row('Q', 'Wave · C camera view · V spectate'),
+      row('H / L / N', 'Horn / headlights / radio'),
+      row(', . / B', 'Indicators / hazard lights'),
+      row('G', 'Creative mode · double-tap Space flies'),
+      row('Esc', 'Menu'),
+    ].join('') + `<p class="gp-note">Eat, drink, befriend students, run missions, do stunts. Watch hunger, thirst, energy, stamina — and security attention ★.</p>`;
+  }
+  function open(which = tab) {
+    tab = which;
+    const body = { missions: missionsHtml, bag: bagHtml, friends: friendsHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
+    openPanel('phone', `
+      <h3>Phone</h3>
+      <p class="gp-sub">${inr(state.cash)} · level ${state.level} · ${state.missionsDone.length}/${api.missions?.STORY.length ?? 10} story missions</p>
+      <div class="gp-tabs">${['missions', 'bag', 'friends', 'cheats', 'help'].map(t =>
+        `<button data-tab="${t}" class="${t === tab ? 'on' : ''}">${t}</button>`).join('')}</div>
+      ${body}
+      <button data-close><span>Close</span><small>P</small></button>`);
+    player.act?.('phone', 2);
+    const panel = document.querySelector('.gp-panel');
+    panel.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.tab) open(b.dataset.tab);
+      else if (b.dataset.close != null) closePanel();
+      else if (b.dataset.mission) { if (api.missions?.start(b.dataset.mission)) closePanel(); }
+      else if (b.dataset.abandon != null) { api.missions?.abandon(); open('missions'); }
+      else if (b.dataset.eat) {
+        const id = b.dataset.eat;
+        state.inventory[id]--; if (!state.inventory[id]) delete state.inventory[id];
+        save(); closePanel(); api.shops?.consume(id);
+      } else if (b.dataset.cheat) cheatByCode(b.dataset.cheat);
+    };
+  }
+  function toggle() {
+    if (api.panelKind === 'phone') closePanel();
+    else if (!api.panelOpen) open();
+  }
+
+  addEventListener('keydown', e => {
+    if (deps.getMode?.() !== 'play') return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
+    if (e.code === 'KeyP' || e.code === 'Tab') { e.preventDefault(); toggle(); return; }
+    if (e.code === 'Escape' && api.panelOpen) { closePanel(); return; }
+    if (api.panelOpen) {
+      // Number keys drive the talk menu.
+      const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].indexOf(e.code);
+      if (n >= 0 && api.panelKind === 'talk' && api._talkTarget) {
+        api.social?.actOn(api._talkTarget, ['talk', 'notes', 'directions', 'compliment', 'give', 'invite', 'selfie'][n]);
+      }
+      return;
+    }
+    if (e.code === 'KeyI') { api.shops?.quickConsume(); return; }
+    // Type-anywhere cheat codes.
+    if (/^[a-zA-Z]$/.test(e.key)) {
+      typed = (typed + e.key.toUpperCase()).slice(-14);
+      typedT = 2.5;
+      const cheat = CHEATS.find(c => typed.endsWith(c.code));
+      if (cheat) { typed = ''; activate(cheat, true); }
+    }
+  });
+
+  return {
+    CHEATS, open, toggle, cheatByCode,
+    update(dt, mode) {
+      typedT = Math.max(0, typedT - dt);
+      if (!typedT) typed = '';
+      if (api.cheats.has('CALMCAMPUS') && state.attention) api.social?.clearAttention();
+      if (api.cheats.has('RAINBOW') && player.vehicle) {
+        rainbowT += dt;
+        const hue = (rainbowT * 0.25) % 1;
+        const c = `hsl(${Math.round(hue * 360)}, 85%, 55%)`;
+        deps.garage?.setColor?.(player.vehicle, c);
+      }
+    },
+  };
+}

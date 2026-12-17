@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { boxPts } from './physics/collide.js';
 import { modelParts } from './models.js';
 import { rideBike, airBike, driveCar, specFor } from './physics/handling.js';
+import { detailMaterial, contactShadowMaterial } from './surface.js';
 
 // Low-poly vehicles built from parts. Paint parts are white in the vertex colours so one per-instance colour tints
 // them; every other part is coloured and only slightly tinted by it. Parked vehicles are instanced per model;
@@ -37,6 +38,37 @@ function merge(parts, filter) {
 
 // ---------- models (metres; +z forward, y up, origin on the ground between the wheels) ----------
 const BLACK = C('#1c1c1e'), DARK = C('#2d2e31'), STEEL = C('#a7abb0'), CHROME = C('#d5d8dc'), TYRE = C('#151515'), GLASS = C('#2a3440'), LAMP = C('#f4f1e4'), RED = C('#a8201a'), SEAT = C('#232020');
+const AMBER = C('#e8860c'), TRIM = C('#242528');
+// Plates are brighter than paint white so they still read as a plate after the per-vehicle tint multiplies
+// every vertex colour (on the yellow bus that lands as the yellow commercial plate it should be).
+const PLATE = C('#ffffff').multiplyScalar(1.35), PLATEBAR = C('#17181a');
+/** Number plate facing dir (+1 front, -1 rear): pale plate, dark character bars, no readable registration. */
+function plate(p, x, y, z, w = 0.46, dir = 1) {
+  const h = Math.max(0.07, w * 0.23);
+  part(p, box(w, h, 0.018), PLATE, x, y, z);
+  let bx = x - w * 0.41;
+  for (const bw of [0.055, 0.036, 0.06, 0.034, 0.052, 0.058]) {
+    const s = bw * (w / 0.46);
+    part(p, box(s, h * 0.6, 0.008), PLATEBAR, bx + s / 2, y, z + dir * 0.013);
+    bx += s + w * 0.028;
+  }
+}
+/** Mirrors, indicators, tail light and rear plate shared by the two-wheeler fallbacks. Front parts steer. */
+function bikeTrim(p, { barY, barZ, barW, tailY, tailZ, indY, indZ }) {
+  for (const s of [-1, 1]) {
+    part(p, box(0.018, 0.15, 0.018), BLACK, s * (barW / 2 - 0.07), barY + 0.07, barZ, 0, 0, -s * 0.28, 'steer'); // mirror stalk
+    part(p, box(0.13, 0.08, 0.032), BLACK, s * (barW / 2 - 0.03), barY + 0.16, barZ - 0.01, 0, 0, 0, 'steer'); // mirror head
+    part(p, box(0.11, 0.06, 0.01), GLASS, s * (barW / 2 - 0.03), barY + 0.16, barZ - 0.03, 0, 0, 0, 'steer'); // mirror glass
+    part(p, box(0.075, 0.045, 0.045), AMBER, s * 0.2, indY, indZ, 0, 0, 0, 'steer'); // front indicator
+    part(p, box(0.07, 0.04, 0.04), AMBER, s * 0.17, tailY, tailZ + 0.03); // rear indicator
+  }
+  part(p, box(0.14, 0.065, 0.045), RED, 0, tailY + 0.02, tailZ); // tail light
+  plate(p, 0, tailY - 0.14, tailZ - 0.03, 0.25, -1);
+}
+/** Dark hub centre over the pale wheel disc, so wheels read as tyre / rim / hub instead of two flat discs. */
+function hub(p, r, w, x, y, z, tag) {
+  part(p, new THREE.CylinderGeometry(r * 0.24, r * 0.24, w + 0.018, 8).rotateZ(Math.PI / 2), DARK, x, y, z, 0, 0, 0, tag);
+}
 
 function bikeCommon(p, { wb, r, tank, seatY, tankColor }) {
   // wheels + fork + handlebar are separate tags for animation
@@ -44,6 +76,7 @@ function bikeCommon(p, { wb, r, tank, seatY, tankColor }) {
   part(p, wheelGeo(r * 0.62, 0.15), STEEL, 0, r, wb / 2, 0, 0, 0, 'wheelF');
   part(p, wheelGeo(r, 0.17), TYRE, 0, r, -wb / 2, 0, 0, 0, 'wheelR');
   part(p, wheelGeo(r * 0.62, 0.18), STEEL, 0, r, -wb / 2, 0, 0, 0, 'wheelR');
+  hub(p, r, 0.15, 0, r, wb / 2, 'wheelF'); hub(p, r, 0.18, 0, r, -wb / 2, 'wheelR');
   return p;
 }
 const MODELS = {
@@ -67,6 +100,7 @@ const MODELS = {
       part(p, box(0.2, 0.2, 0.14), DARK, 0, 0.92, 0.66, -0.3, 0, 0, 'steer'); // angular headlamp
       part(p, box(0.12, 0.1, 0.04), LAMP, 0, 0.92, 0.74, -0.3, 0, 0, 'steer');
       part(p, box(0.14, 0.04, 0.32), PAINT, 0, 0.64, 0.66, 0.2, 0, 0, 'steer'); // front mudguard
+      bikeTrim(p, { barY: 1.0, barZ: 0.45, barW: 0.68, tailY: 0.92, tailZ: -0.8, indY: 0.88, indZ: 0.68 });
       return p;
     },
   },
@@ -90,6 +124,8 @@ const MODELS = {
       part(p, cyl(0.1, 0.1, 0.12, 12), DARK, 0, 0.93, 0.72, Math.PI / 2, 0, 0, 'steer'); // round headlamp
       part(p, cyl(0.075, 0.075, 0.02, 12), LAMP, 0, 0.93, 0.785, Math.PI / 2, 0, 0, 'steer');
       part(p, box(0.15, 0.04, 0.34), PAINT, 0, 0.66, 0.7, 0.2, 0, 0, 'steer');
+      part(p, cyl(0.062, 0.062, 0.42), STEEL, 0.21, 0.47, -0.55, Math.PI / 2 - 0.25); // exhaust heat shield
+      bikeTrim(p, { barY: 1.03, barZ: 0.5, barW: 0.74, tailY: 0.88, tailZ: -0.86, indY: 0.9, indZ: 0.7 });
       return p;
     },
   },
@@ -105,6 +141,9 @@ const MODELS = {
       part(p, box(0.6, 0.12, 0.14), PAINT, 0, 1.0, 0.45, 0, 0, 0, 'steer'); // handlebar cowl
       part(p, box(0.14, 0.08, 0.05), LAMP, 0, 1.0, 0.53, 0, 0, 0, 'steer');
       part(p, box(0.16, 0.05, 0.3), PAINT, 0, 0.5, 0.63, 0.2, 0, 0, 'steer');
+      part(p, cyl(0.055, 0.065, 0.44), STEEL, 0.2, 0.3, -0.42, Math.PI / 2 - 0.12); // exhaust with heat shield tone
+      part(p, box(0.3, 0.03, 0.05), CHROME, 0, 0.82, -0.62); // rear grab rail
+      bikeTrim(p, { barY: 1.02, barZ: 0.45, barW: 0.6, tailY: 0.64, tailZ: -0.69, indY: 0.84, indZ: 0.57 });
       return p;
     },
   },
@@ -125,6 +164,9 @@ const MODELS = {
       part(p, cyl(0.02, 0.02, 0.62, 6), CHROME, 0, 0.66, 0.5, -0.3, 0, 0, 'steer');
       part(p, box(0.58, 0.03, 0.03), BLACK, 0, 1.0, 0.42, 0, 0, 0, 'steer');
       part(p, cyl(0.09, 0.09, 0.03, 10).rotateZ(Math.PI / 2), DARK, 0, 0.34, -0.05);
+      part(p, box(0.07, 0.05, 0.03), RED, 0, 0.88, -0.44); // rear reflector
+      part(p, box(0.06, 0.06, 0.05), LAMP, 0, 0.92, 0.5, 0, 0, 0, 'steer'); // front lamp
+      part(p, box(0.16, 0.03, 0.3), BLACK, 0, 0.7, 0.58, 0.25, 0, 0, 'steer'); // front mudguard
       return p;
     },
   },
@@ -149,12 +191,80 @@ const MODELS = {
     build() {
       const p = [];
       part(p, box(2.5, 2.4, 10.4), PAINT, 0, 1.75, 0);
-      part(p, box(2.52, 0.9, 9.0), GLASS, 0, 2.25, -0.3); // window band
+      part(p, box(2.52, 0.9, 9.0), GLASS, 0, 2.25, -0.3); // window band, divided below
       part(p, box(2.3, 1.1, 0.06), GLASS, 0, 2.2, 5.21); // windscreen
+      part(p, box(0.07, 1.12, 0.05), PAINT, 0, 2.2, 5.23); // windscreen centre pillar
+      for (const s of [-1, 1]) part(p, box(0.035, 0.72, 0.02), BLACK, s * 0.52, 2.02, 5.26, 0, 0, s * 0.55); // wipers
       part(p, box(2.54, 0.12, 10.42), C('#3b3b3b'), 0, 0.62, 0); // rub strip
       part(p, box(2.4, 0.1, 10.2), C('#e9e4d6'), 0, 2.98, 0); // roof
-      for (const x of [-0.85, 0.85]) part(p, box(0.25, 0.12, 0.05), LAMP, x, 1.1, 5.21);
-      for (const [z, tag] of [[2.8, 'wheelF'], [-2.8, 'wheelR']]) for (const x of [-1.05, 1.05]) part(p, wheelGeo(0.5, 0.32), TYRE, x, 0.5, z, 0, 0, 0, tag);
+      // Window pillars and rails: the band becomes nine individual sliding windows a side.
+      for (const s of [-1, 1]) {
+        const x = s * 1.265;
+        for (let i = 0; i <= 9; i++) part(p, box(0.03, 0.94, 0.1), PAINT, x, 2.25, -4.8 + i * 1.0);
+        part(p, box(0.025, 0.05, 9.05), TRIM, x, 2.72, -0.3); // top frame rail
+        part(p, box(0.025, 0.06, 9.05), TRIM, x, 1.78, -0.3); // sill rail
+        part(p, box(0.02, 0.035, 9.0), TRIM, x, 2.28, -0.3); // sliding-window mid rail
+        part(p, box(0.025, 0.09, 9.9), C('#31445c'), x, 1.58, -0.1); // side stripe / rub rail
+        part(p, box(0.025, 0.07, 9.9), TRIM, x, 0.98, -0.1); // lower rub rail
+        part(p, box(0.03, 0.09, 0.16), AMBER, x, 1.02, 4.92); // side indicator
+        part(p, box(0.03, 0.09, 0.16), RED, x, 1.02, -4.95); // side reflector
+      }
+      // Destination board above the windscreen: dark LED panel, no fake text.
+      part(p, box(1.56, 0.36, 0.06), BLACK, 0, 2.84, 5.22);
+      part(p, box(1.4, 0.25, 0.02), C('#5c3d0e'), 0, 2.84, 5.26);
+      part(p, box(0.03, 0.3, 0.72), BLACK, -1.27, 2.84, 4.55); // side destination board
+      // Entry door ahead of the front wheel on the left: recess, glazed leaves, split line, steps.
+      part(p, box(0.04, 1.95, 0.92), DARK, -1.26, 1.58, 4.55);
+      part(p, box(0.03, 0.82, 0.8), GLASS, -1.28, 2.08, 4.55);
+      part(p, box(0.035, 1.95, 0.045), PAINT, -1.285, 1.58, 4.55); // door split
+      part(p, box(0.035, 0.05, 0.92), TRIM, -1.285, 1.62, 4.55); // door waist rail
+      part(p, box(0.16, 0.05, 0.8), STEEL, -1.32, 0.52, 4.55); // steps
+      part(p, box(0.22, 0.05, 0.8), STEEL, -1.35, 0.3, 4.55);
+      part(p, box(0.03, 0.3, 0.04), CHROME, -1.29, 1.35, 4.18); // grab handle
+      // Front face: grille with slats, lamp clusters, bumper.
+      part(p, box(1.44, 0.44, 0.05), DARK, 0, 1.02, 5.21);
+      for (let i = 0; i < 3; i++) part(p, box(1.36, 0.045, 0.02), CHROME, 0, 0.9 + i * 0.13, 5.24);
+      for (const s of [-1, 1]) {
+        part(p, box(0.46, 0.34, 0.05), BLACK, s * 0.92, 1.12, 5.21); // headlamp housing
+        part(p, box(0.17, 0.2, 0.04), LAMP, s * 0.83, 1.12, 5.24);
+        part(p, box(0.17, 0.2, 0.04), LAMP, s * 1.03, 1.12, 5.24);
+        part(p, box(0.13, 0.13, 0.04), AMBER, s * 1.14, 0.86, 5.23); // indicator
+        part(p, box(0.16, 0.11, 0.04), LAMP, s * 0.92, 0.78, 5.23); // fog lamp
+        part(p, box(0.42, 0.04, 0.04), BLACK, s * 1.4, 2.52, 5.02); // mirror arm
+        part(p, box(0.09, 0.44, 0.2), BLACK, s * 1.58, 2.36, 5.02); // mirror housing
+        part(p, box(0.065, 0.38, 0.02), GLASS, s * 1.58, 2.36, 4.91); // mirror glass
+      }
+      part(p, box(2.56, 0.3, 0.14), TRIM, 0, 0.56, 5.24); // front bumper
+      part(p, box(2.56, 0.3, 0.14), TRIM, 0, 0.56, -5.24); // rear bumper
+      plate(p, 0, 0.56, 5.32, 0.54, 1);
+      plate(p, 0, 0.56, -5.32, 0.54, -1);
+      // Rear face: window with pillars, emergency-door outline, vertical lamp clusters.
+      part(p, box(2.0, 0.82, 0.05), GLASS, 0, 2.32, -5.21);
+      for (const x of [-0.66, 0, 0.66]) part(p, box(0.07, 0.84, 0.04), PAINT, x, 2.32, -5.23);
+      part(p, box(0.95, 1.7, 0.03), TRIM, 0, 1.45, -5.215); // emergency door outline panel
+      part(p, box(0.85, 1.6, 0.02), PAINT, 0, 1.45, -5.225);
+      part(p, box(0.2, 0.04, 0.03), BLACK, 0.3, 1.45, -5.24); // its handle
+      for (const s of [-1, 1]) {
+        part(p, box(0.24, 0.78, 0.05), BLACK, s * 1.08, 1.28, -5.21); // rear lamp housing
+        part(p, box(0.16, 0.3, 0.04), RED, s * 1.08, 1.44, -5.24);
+        part(p, box(0.16, 0.16, 0.04), AMBER, s * 1.08, 1.18, -5.24);
+        part(p, box(0.16, 0.13, 0.04), LAMP, s * 1.08, 1.0, -5.24); // reversing lamp
+      }
+      // Roof AC pod with vents, and a roof hatch.
+      part(p, box(1.5, 0.18, 4.4), C('#d8d4c8'), 0, 3.1, -0.6);
+      for (let i = 0; i < 5; i++) part(p, box(1.34, 0.03, 0.16), TRIM, 0, 3.2, -2.3 + i * 0.85);
+      part(p, box(0.8, 0.07, 0.8), C('#cfcabd'), 0, 3.05, 3.4);
+      // Fuel flap and exhaust.
+      part(p, cyl(0.1, 0.1, 0.025, 12).rotateZ(Math.PI / 2), TRIM, 1.26, 1.22, -3.9);
+      part(p, cyl(0.045, 0.045, 0.4), DARK, -0.95, 0.32, -5.3, Math.PI / 2);
+      for (const [z, tag] of [[2.8, 'wheelF'], [-2.8, 'wheelR']]) for (const x of [-1.05, 1.05]) {
+        part(p, wheelGeo(0.5, 0.32), TYRE, x, 0.5, z, 0, 0, 0, tag);
+        part(p, wheelGeo(0.26, 0.34), STEEL, x, 0.5, z, 0, 0, 0, tag); // rim
+        hub(p, 0.5, 0.34, x, 0.5, z, tag);
+        const arch = new THREE.TorusGeometry(0.57, 0.04, 4, 10, Math.PI).rotateY(Math.PI / 2);
+        part(p, arch, TRIM, Math.sign(x) * 1.24, 0.5, z); // wheel-arch trim
+        part(p, box(0.38, 0.42, 0.04), BLACK, x, 0.27, z - 0.6); // mud flap
+      }
       return p;
     },
   },
@@ -166,7 +276,7 @@ function carHull({ L, W, H, r, cabin: [cz, cl], tall }) {
   return [[0, 0, W + 0.04, L + 0.02, 0, bodyTop], [0, cz, W * 0.92, cl + 0.1, bodyTop, H]];
 }
 
-function car({ L, W, H, wb, r, cabin, hood, boot, tall }) {
+function car({ L, W, H, wb, r, cabin, hood, boot, tall, trim = true }) {
   const p = [];
   const bodyH = tall ? 0.78 : 0.62, y0 = r * 0.75;
   part(p, box(W, bodyH, L), PAINT, 0, y0 + bodyH / 2, 0); // lower body
@@ -176,15 +286,51 @@ function car({ L, W, H, wb, r, cabin, hood, boot, tall }) {
   part(p, box(W * 0.92, ch * 0.72, cl * 0.96), GLASS, 0, y0 + bodyH + ch * 0.45, cz); // glasshouse band
   part(p, box(W * 0.8, ch * 0.66, 0.04), GLASS, 0, y0 + bodyH + ch * 0.42, cz + cl / 2 + 0.03, -0.45); // windscreen
   part(p, box(W * 0.8, ch * 0.6, 0.04), GLASS, 0, y0 + bodyH + ch * 0.42, cz - cl / 2 - 0.03, 0.5); // rear glass
+  // A/B/C pillars over the glass band, a waist rail under it, and a roof rail above.
+  for (const s of [-1, 1]) {
+    const x = s * (W * 0.46 + 0.006);
+    for (const [pz, pw] of [[cz + cl * 0.46, 0.09], [cz + cl * 0.05, 0.07], [cz - cl * 0.34, 0.13]])
+      part(p, box(0.022, ch * 0.74, pw), PAINT, x, y0 + bodyH + ch * 0.45, pz);
+    part(p, box(0.02, 0.035, cl * 0.97), TRIM, x, y0 + bodyH + ch * 0.07, cz); // window sill trim
+    // Door shut lines a few mm proud of the flank, with handles just ahead of each rear shut line.
+    const fx = s * (W / 2 + 0.004);
+    for (const dz of [cz + cl * 0.44, cz + cl * 0.03, cz - cl * 0.38])
+      part(p, box(0.012, bodyH * 0.8, 0.018), TRIM, fx, y0 + bodyH * 0.52, dz);
+    part(p, box(0.012, 0.018, cl * 0.86), TRIM, fx, y0 + bodyH * 0.14, cz + cl * 0.03); // door bottom line
+    if (trim) for (const dz of [cz + cl * 0.16, cz - cl * 0.25])
+      part(p, box(0.025, 0.035, 0.17), DARK, s * (W / 2 + 0.008), y0 + bodyH * 0.84, dz); // door handles
+    if (trim) part(p, box(0.02, 0.05, 0.13), AMBER, fx, y0 + bodyH * 0.78, L / 2 - 0.62); // indicator repeater
+  }
   for (const x of [-W * 0.34, W * 0.34]) {
+    part(p, box(0.36, 0.16, 0.03), BLACK, x, y0 + bodyH * 0.72, L / 2 + 0.005); // headlamp housing
     part(p, box(0.32, 0.12, 0.04), LAMP, x, y0 + bodyH * 0.72, L / 2 + 0.01);
+    part(p, box(0.34, 0.16, 0.03), BLACK, x, y0 + bodyH * 0.72, -L / 2 - 0.005); // tail-lamp housing
     part(p, box(0.3, 0.12, 0.04), RED, x, y0 + bodyH * 0.72, -L / 2 - 0.01);
+    if (trim) {
+      part(p, box(0.1, 0.1, 0.04), AMBER, Math.sign(x) * (W / 2 - 0.09), y0 + bodyH * 0.72, L / 2 + 0.01); // front indicator
+      part(p, box(0.1, 0.1, 0.04), AMBER, Math.sign(x) * (W / 2 - 0.09), y0 + bodyH * 0.72, -L / 2 - 0.01); // rear indicator
+    }
   }
   part(p, box(W * 0.5, 0.14, 0.04), C('#222'), 0, y0 + bodyH * 0.4, L / 2 + 0.01); // grille
-  for (const x of [-W / 2 - 0.06, W / 2 + 0.06]) part(p, box(0.14, 0.08, 0.1), PAINT, x, y0 + bodyH + 0.08, cz + cl / 2 - 0.3); // mirrors
+  part(p, box(W * 0.46, 0.03, 0.02), CHROME, 0, y0 + bodyH * 0.4, L / 2 + 0.035); // grille bar
+  part(p, box(W * 0.72, 0.1, 0.03), TRIM, 0, y0 + 0.1, L / 2 + 0.01); // front valance intake
+  if (trim) {
+    plate(p, 0, y0 + bodyH * 0.18, L / 2 + 0.02, 0.46, 1);
+    plate(p, 0, y0 + bodyH * 0.62, -L / 2 - 0.02, 0.46, -1);
+    part(p, cyl(0.038, 0.038, 0.12), STEEL, W * 0.32, 0.17, -L / 2 - 0.03, Math.PI / 2); // exhaust tip
+    part(p, cyl(0.028, 0.028, 0.02), BLACK, W * 0.32, 0.17, -L / 2 - 0.09, Math.PI / 2); // exhaust bore
+  }
+  for (const s of [-1, 1]) { // mirrors on short arms, glass facing the driver
+    part(p, box(0.1, 0.03, 0.03), PAINT, s * (W / 2 + 0.03), y0 + bodyH + 0.06, cz + cl / 2 - 0.3);
+    part(p, box(0.15, 0.09, 0.11), PAINT, s * (W / 2 + 0.09), y0 + bodyH + 0.09, cz + cl / 2 - 0.3);
+    part(p, box(0.12, 0.065, 0.015), GLASS, s * (W / 2 + 0.09), y0 + bodyH + 0.09, cz + cl / 2 - 0.36);
+  }
   for (const [z, tag] of [[wb / 2, 'wheelF'], [-wb / 2, 'wheelR']]) for (const x of [-W / 2 + 0.12, W / 2 - 0.12]) {
     part(p, wheelGeo(r, 0.2), TYRE, x, r, z, 0, 0, 0, tag);
     part(p, wheelGeo(r * 0.6, 0.21), STEEL, x, r, z, 0, 0, 0, tag);
+    hub(p, r, 0.21, x, r, z, tag);
+    const arch = new THREE.TorusGeometry(r + 0.035, 0.026, 4, 9, Math.PI).rotateY(Math.PI / 2);
+    part(p, arch, TRIM, Math.sign(x) * (W / 2 - 0.008), r, z); // arch lip
   }
   return p;
 }
@@ -196,6 +342,7 @@ function axle(p, wb, r, fw, rw) {
   part(p, wheelGeo(r * 0.62, fw + 0.012), STEEL, 0, r, wb / 2, 0, 0, 0, 'wheelF');
   part(p, wheelGeo(r, rw), TYRE, 0, r, -wb / 2, 0, 0, 0, 'wheelR');
   part(p, wheelGeo(r * 0.62, rw + 0.012), STEEL, 0, r, -wb / 2, 0, 0, 0, 'wheelR');
+  hub(p, r, fw, 0, r, wb / 2, 'wheelF'); hub(p, r, rw, 0, r, -wb / 2, 'wheelR');
 }
 function bars(p, wb, y, wide) {
   part(p, cyl(0.028, 0.028, 0.6), CHROME, 0.1, y, wb / 2 - 0.02, -0.4, 0, 0, 'steer');
@@ -217,6 +364,8 @@ Object.assign(MODELS, {
       part(p, cyl(0.05, 0.06, 0.7), BLACK, 0.18, 0.38, -0.4, Math.PI / 2 - 0.2);
       part(p, cyl(0.09, 0.09, 0.1, 12), DARK, 0, 0.9, 0.62, Math.PI / 2, 0, 0, 'steer');
       part(p, cyl(0.065, 0.065, 0.02, 12), LAMP, 0, 0.9, 0.68, Math.PI / 2, 0, 0, 'steer');
+      part(p, cyl(0.058, 0.058, 0.4), CHROME, 0.19, 0.43, -0.52, Math.PI / 2 - 0.2); // exhaust heat shield
+      bikeTrim(p, { barY: 1.02, barZ: 0.55, barW: 0.7, tailY: 0.8, tailZ: -0.64, indY: 0.88, indZ: 0.64 });
       return p;
     },
   },
@@ -233,6 +382,7 @@ Object.assign(MODELS, {
       part(p, box(0.32, 0.3, 0.36), DARK, 0, 0.4, 0.02);
       part(p, box(0.18, 0.16, 0.12), DARK, 0, 0.88, 0.58, -0.4, 0, 0, 'steer');
       part(p, box(0.1, 0.08, 0.03), LAMP, 0, 0.88, 0.65, -0.4, 0, 0, 'steer');
+      bikeTrim(p, { barY: 0.98, barZ: 0.53, barW: 0.64, tailY: 0.88, tailZ: -0.66, indY: 0.86, indZ: 0.6 });
       return p;
     },
   },
@@ -249,6 +399,7 @@ Object.assign(MODELS, {
       part(p, box(0.24, 0.06, 0.4), SEAT, 0, 0.74, -0.28);
       part(p, box(0.16, 0.1, 0.2), PAINT, 0, 0.7, 0.62, 0, 0, 0, 'steer');
       part(p, box(0.12, 0.06, 0.03), LAMP, 0, 0.68, 0.7, 0, 0, 0, 'steer');
+      bikeTrim(p, { barY: 0.94, barZ: 0.54, barW: 0.58, tailY: 0.72, tailZ: -0.56, indY: 0.66, indZ: 0.68 });
       return p;
     },
   },
@@ -265,6 +416,7 @@ Object.assign(MODELS, {
       part(p, box(0.22, 0.05, 0.32), SEAT, 0, 0.7, -0.35, 0.2);
       part(p, box(0.2, 0.04, 0.28), DARK, 0, 0.78, -0.62); // tail
       part(p, box(0.14, 0.08, 0.1), LAMP, 0, 0.62, 0.72, 0, 0, 0, 'steer');
+      bikeTrim(p, { barY: 0.9, barZ: 0.6, barW: 0.56, tailY: 0.78, tailZ: -0.76, indY: 0.6, indZ: 0.7 });
       return p;
     },
   },
@@ -281,6 +433,7 @@ Object.assign(MODELS, {
       part(p, box(0.32, 0.14, 0.34), GLASS, 0, 0.74, 0.18, -0.65);
       part(p, box(0.22, 0.05, 0.36), SEAT, 0, 0.72, -0.32);
       part(p, box(0.18, 0.08, 0.1), LAMP, 0, 0.64, 0.7, 0, 0, 0, 'steer');
+      bikeTrim(p, { barY: 0.92, barZ: 0.59, barW: 0.58, tailY: 0.72, tailZ: -0.56, indY: 0.62, indZ: 0.68 });
       return p;
     },
   },
@@ -300,7 +453,10 @@ Object.assign(MODELS, {
       part(p, box(1.15, 0.04, 0.4), PAINT, 0, 0.88, -2.3);
       for (const [z, tag, w] of [[1.8, 'wheelF', 0.28], [-1.8, 'wheelR', 0.4]]) for (const x of [-0.82, 0.82]) {
         part(p, wheelGeo(r, w), TYRE, x, r, z, 0, 0, 0, tag);
+        part(p, wheelGeo(r * 0.55, w + 0.012), DARK, x, r, z, 0, 0, 0, tag); // wheel cover
+        hub(p, r, w + 0.012, x, r, z, tag);
       }
+      part(p, box(0.1, 0.05, 0.04), RED, 0, 0.62, -2.42); // rain light
       return p;
     },
   },
@@ -309,7 +465,7 @@ Object.assign(MODELS, {
     hull: carHull({ L: 5.1, W: 1.95, H: 1.3, r: 0.36, cabin: [-0.2, 1.7] }), seat: [-0.4, 0.5, 0.1],
     colors: ['#f0c000', '#c8102e', '#1d4e9c', '#f4f4f4', '#111111'],
     build() {
-      const p = car({ L: 5.1, W: 1.95, H: 1.3, wb: 2.8, r: 0.36, cabin: [-0.2, 1.7], hood: 0.55 });
+      const p = car({ L: 5.1, W: 1.95, H: 1.3, wb: 2.8, r: 0.36, cabin: [-0.2, 1.7], hood: 0.55, trim: false }); // stock car: no plates or road trim
       part(p, box(1.6, 0.34, 0.08), PAINT, 0, 1.15, -2.2);
       part(p, box(0.4, 0.32, 0.02), C('#111'), -0.99, 0.72, 0.15);
       part(p, box(1.9, 0.04, 0.5), PAINT, 0, 0.5, 2.2);
@@ -405,8 +561,15 @@ const LOW = {};
 /** The procedural build of a model in one geometry: the far stand-in for its Blender version. */
 export function lowGeometry(key) { return (LOW[key] ??= merge(MODELS[key].build(), () => true)); }
 
-const vmat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const vmatTint = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffffff });
+// Standard material so the procedural-sky PMREM lights the paint; detailMaterial's paint mask splits
+// glossy paint/glass from matte tyres and satin chrome by vertex colour, so one material serves a whole vehicle.
+const paintMat = () => detailMaterial(
+  new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 0.7 }),
+  { key: 'veh-paint', mode: 'paint', grain: 0.06, scale: 0.9, bump: 0.25, env: 0.12 });
+const vmat = paintMat();
+// Live vehicles clone this and tint it. The clone must NOT inherit detailMaterial (clone() drops
+// onBeforeCompile but copies userData), so the base stays plain and each clone gets the detail applied.
+const vmatTint = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, envMapIntensity: 0.7 });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Physics
@@ -442,7 +605,8 @@ export class Vehicle {
     this.mass = m.mass; this.inertia = (m.mass * (m.len * m.len + m.width * m.width)) / 12;
     this.circles = hullCircles(m);
     const g = modelGeometry(key);
-    const mat = vmatTint.clone(); mat.color = this.color;
+    const mat = detailMaterial(vmatTint.clone(), { key: 'veh-paint', mode: 'paint', grain: 0.06, scale: 0.9, bump: 0.25, env: 0.12 });
+    mat.color = this.color;
     this.root = new THREE.Group(); this.root.name = `vehicle:${key}`;
     this.tilt = new THREE.Group(); this.root.add(this.tilt);
     const mk = geo => { const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
@@ -477,7 +641,7 @@ export class Vehicle {
   }
 }
 
-const vmatParked = new THREE.MeshLambertMaterial({ vertexColors: true });
+const vmatParked = paintMat();
 
 /**
  * All vehicles. Parked ones are instanced per model and registered as solids (you can stand on a car roof); riding
@@ -512,13 +676,28 @@ export class Garage {
         const col = v.c ?? M.colors[k % M.colors.length];
         im.setColorAt(k, new THREE.Color(col));
         if (lo) { lo.setMatrixAt(k, m4); lo.setColorAt(k, new THREE.Color(col)); }
-        const rec = { key, x: v.x, z: v.z, y, h: v.h, color: col, im, lo, k, id: `p${v.i}`, m: m4.clone(), near: true };
+        const rec = { key, x: v.x, z: v.z, y, h: v.h, color: col, im, lo, k, id: `p${v.i}`, m: m4.clone(), near: true, blobK: this.parked.length };
         rec.solids = this.#solidify(rec.id, M, v.x, y, v.z, v.h);
         this.parked.push(rec);
       });
       im.computeBoundingSphere();
       this.inst[key] = im; scene.add(im);
       if (lo) { lo.computeBoundingSphere(); scene.add(lo); lo.count = 0; }
+    }
+    // One instanced blob shadow under every parked vehicle: grounds them on Low (no shadow map) and
+    // tightens the contact patch on Medium/High. Index-stable (unlike the LOD-packed meshes), hidden on take().
+    if (this.parked.length) {
+      const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+      this.blobs = new THREE.InstancedMesh(blobGeo, contactShadowMaterial(0.28), this.parked.length);
+      this.blobs.name = 'parked:blob-shadows'; this.blobs.renderOrder = 1; this.blobs.frustumCulled = false;
+      const sc = new THREE.Vector3();
+      for (const r of this.parked) {
+        const M = MODELS[r.key];
+        e.set(0, r.h, 0); q.setFromEuler(e);
+        m4.compose(p.set(r.x, r.y + 0.03, r.z), q, sc.set(M.width * 1.3 + 0.25, 1, M.len * 1.08 + 0.3));
+        this.blobs.setMatrixAt(r.blobK, m4);
+      }
+      scene.add(this.blobs);
     }
     this._lodT = 0; this._lodDirty = true;
   }
@@ -564,6 +743,7 @@ export class Garage {
   take(hit) {
     if (hit.live) { this.#unsolidify(hit.live.solids); hit.live.solids = null; return hit.live; }
     const p = hit.parked; p.taken = true;
+    if (this.blobs) { this.blobs.setMatrixAt(p.blobK, HIDE); this.blobs.instanceMatrix.needsUpdate = true; }
     if (p.lo) { this._lodDirty = true; this._lodT = 0; } // repacked on the next lod()
     else { p.im.setMatrixAt(p.k, HIDE); p.im.instanceMatrix.needsUpdate = true; }
     this.#unsolidify(p.solids); p.solids = null;

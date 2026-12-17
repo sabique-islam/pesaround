@@ -222,11 +222,13 @@ function house(out, b, rnd, wall, pts, f, y0, lv, top, yr) {
 }
 
 function chajjas(out, pts, y0, floors, top, wall, skip) {
+  // Sunshades are cast concrete, usually left unpainted or faded well past the wall colour.
+  const shade = wall.clone().lerp(new THREE.Color('#cfc8ba'), 0.45);
   for (const w of walls(pts)) {
     if (w.L < 2.6 || skip.has(w.i)) continue;
     for (const s of windows(w.L)) for (let fl = 0; fl < floors; fl++) {
       if (fl * LEVEL + WIN_TOP > top) continue;
-      out.put('chajja', w.p[0] + w.d[0] * s, y0 + fl * LEVEL + WIN_TOP + 0.08, w.p[1] + w.d[1] * s, w.d[0], w.d[1], wall, null);
+      out.put('chajja', w.p[0] + w.d[0] * s, y0 + fl * LEVEL + WIN_TOP + 0.08, w.p[1] + w.d[1] * s, w.d[0], w.d[1], shade, null);
     }
   }
 }
@@ -235,10 +237,11 @@ function apartment(out, b, rnd, wall, pts, f, y0, lv, top, yr) {
   const rail = RAIL[Math.floor(rnd() * RAIL.length)];
   // Balconies on the two longest faces, every second window bay, on every floor above the ground.
   const long = walls(pts).sort((a, c) => c.L - a.L).slice(0, 2);
+  const bleached = wall.clone().lerp(new THREE.Color('#e8e2d4'), 0.18); // balcony concrete weathers paler than the wall
   for (const w of long) windows(w.L).forEach((s, j) => {
     if (j % 2) return;
     for (let fl = 1; fl < lv; fl++) for (const name of ['balconySlab', 'balconyTint', 'balconyTrim'])
-      out.put(name, w.p[0] + w.d[0] * s, y0 + fl * LEVEL, w.p[1] + w.d[1] * s, w.d[0], w.d[1], wall, rail);
+      out.put(name, w.p[0] + w.d[0] * s, y0 + fl * LEVEL, w.p[1] + w.d[1] * s, w.d[0], w.d[1], bleached, rail);
   });
   chajjas(out, pts, y0, lv, top, wall, new Set(long.map(w => w.i)));
   const lift = stairRoom(out, pts, f, yr, wall, rnd, 1.2, 1.6, 1.2);

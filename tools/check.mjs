@@ -201,6 +201,69 @@ check(foot.wave && foot.back > 0, `Q waves and nearby students wave back (${foot
 check(foot.eye > 1.4 && foot.eye < 1.8 && foot.hidden && foot.third, `C switches to eye-level first person and back (eye ${foot.eye} m)`);
 check(foot.sat && foot.stood, `E sits on a bench and walking stands up (sat ${foot.sat}, stood ${foot.stood})`);
 
+
+// Campus life: wallet/needs HUD, shop purchase, student talk, a mission objective, a cheat code.
+const life = await page.evaluate(() => {
+  const pes = window.pes, G = pes.gameplay;
+  return { cash: G.state.cash, shops: G.shops.shops.map(s => s.name), hud: !!document.querySelector('.gp-cash') };
+});
+check(life.hud && life.cash > 0 && life.shops.length >= 3, `wallet HUD and campus shops (${life.shops.join(', ')})`);
+const bought = await page.evaluate(() => {
+  const pes = window.pes, G = pes.gameplay, shop = G.shops.shops[0];
+  pes.tp(shop.x, shop.z, 0); pes.sim(0.2);
+  const before = { cash: G.state.cash, hunger: G.state.hunger };
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', key: 'f' }));
+  const panel = document.querySelector('.gp-panel');
+  const open = panel && !panel.hidden && /dosa|coffee|thali/i.test(panel.textContent);
+  panel?.querySelector('[data-buy]')?.click();
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+  return { open, spent: before.cash - G.state.cash, hungerUp: G.state.hunger - before.hunger, closed: panel.hidden };
+});
+check(bought.open && bought.spent > 0 && bought.closed, `F opens the canteen menu and buying spends rupees (spent ${bought.spent})`);
+const talked = await page.evaluate(() => {
+  const pes = window.pes, G = pes.gameplay;
+  const far = pes.crowd.list.find(n => !n.down && !n.asleep && G.shops.shops.every(s => Math.hypot(s.x - n.x, s.z - n.z) > 25));
+  if (!far) return { ok: false, why: 'no student away from shops' };
+  pes.tp(far.x + 1.2, far.z, 0); pes.sim(0.2);
+  const before = G.state.talks || 0;
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', key: 'f' }));
+  const panel = document.querySelector('.gp-panel');
+  const open = panel && !panel.hidden;
+  panel?.querySelector('[data-act="talk"]')?.click();
+  return { ok: open && (G.state.talks || 0) > before, name: far.name };
+});
+check(talked.ok, `F talks to a student (${talked.name ?? talked.why})`);
+const mission = await page.evaluate(() => {
+  const pes = window.pes, G = pes.gameplay;
+  const cash0 = G.state.cash;
+  const started = G.missions.start('late-class');
+  const t = G.missions.target();
+  if (t) pes.tp(t.x, t.z, 0);
+  pes.sim(1.2);
+  return { started, done: G.state.missionsDone.includes('late-class'), paid: G.state.cash - cash0, active: !!G.missions.active };
+});
+check(mission.started && mission.done && mission.paid > 0 && !mission.active, `mission objective completes and pays (₹${mission.paid})`);
+const cheat = await page.evaluate(() => {
+  const pes = window.pes, G = pes.gameplay, cash0 = G.state.cash;
+  for (const ch of 'PESRICH') window.dispatchEvent(new KeyboardEvent('keydown', { code: `Key${ch}`, key: ch.toLowerCase() }));
+  const rich = G.state.cash - cash0, active = G.cheats.has('PESRICH');
+  G.phone.cheatByCode('PESRICH'); // toggle back off from the phone list
+  return { rich, active, off: !G.cheats.has('PESRICH') };
+});
+check(cheat.rich === 10000 && cheat.active && cheat.off, `typed cheat code activates and toggles off (+₹${cheat.rich})`);
+const body = await page.evaluate(() => {
+  const pes = window.pes, P = pes.player;
+  pes.tp(-20, 140, 0); pes.sim(0.2);
+  const sta0 = P.stamina ?? 100;
+  P.keys.add('ShiftLeft'); P.keys.add('KeyW'); pes.sim(2.5); P.keys.clear(); pes.sim(0.3);
+  const drained = sta0 - (P.stamina ?? 100);
+  P.keys.add('ControlLeft'); pes.sim(0.6);
+  const crouched = !!(P.crouching || P.sneak > 0.3 || P.crouch > 0.3);
+  P.keys.clear(); pes.sim(0.3);
+  return { drained: +drained.toFixed(1), crouched };
+});
+check(body.drained > 3 && body.crouched, `sprint drains stamina and Ctrl crouches (stamina -${body.drained})`);
+
 await page.keyboard.press('Escape');
 await page.evaluate(() => window.pes.frames(1, true));
 const gl = await page.evaluate(() => window.pes.renderer.getContext().getError());

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { modelPiece } from './models.js';
+import { detailMaterial } from './surface.js';
 
 // A student is a jointed body: hips, knees, ankles, shoulders, elbows. The walker is still one capsule.
 // Clothes, build and gender change the silhouette; the crowd uses the same proportions and the same gait.
@@ -173,11 +174,19 @@ const _q = new THREE.Quaternion();
 /** The player mesh. `pose` is the gait; `aim` points the same joints at a ragdoll. */
 export function makeStudent(look) {
   const root = new THREE.Group(); root.name = 'student';
-  const M = hex => new THREE.MeshLambertMaterial({ color: hex });
+  // Standard materials for the sky PMREM. Cloth parts get procedural grain; the glossy small parts
+  // (helmet, glasses, shoes) keep a plain low roughness instead, since detailMaterial would override it.
+  const M = (hex, rough = 0.85, env = 0.4) => new THREE.MeshStandardMaterial({ color: hex, roughness: rough, envMapIntensity: env });
+  const cloth = m => detailMaterial(m, { key: 'char-cloth', mode: 'cloth', grain: 0.18, scale: 0.35, bump: 0.45, env: 0.04 });
   const mats = {
-    skin: M('#ccc'), hair: M('#222'), shirt: M('#fff'), hoodie: M('#fff'), pants: M('#333'),
-    shoe: M('#2a2624'), bag: M('#3b3f46'), side: M('#6a4a32'), strap: M('#1f4e9c'), card: M('#f4f1ea'),
-    helmet: M('#1b1b1d'), beard: M('#222'), glass: M('#1a1c1e'), pocket: M('#2a2c30'),
+    skin: detailMaterial(M('#ccc', 0.6), { key: 'char-skin', mode: 'generic', grain: 0.05, scale: 0.2, bump: 0.15, env: 0.05 }),
+    hair: detailMaterial(M('#222', 0.55), { key: 'char-hair', mode: 'generic', grain: 0.3, scale: 0.1, bump: 0.7, env: 0.06 }),
+    shirt: cloth(M('#fff')), hoodie: cloth(M('#fff')), pants: cloth(M('#333')),
+    shoe: M('#2a2624', 0.42, 0.55), sole: M('#948b7a', 0.7, 0.3),
+    bag: cloth(M('#3b3f46')), bagTrim: cloth(M('#26292f')), side: cloth(M('#6a4a32')),
+    strap: cloth(M('#1f4e9c')), card: M('#f4f1ea', 0.35, 0.5), cardPhoto: M('#7a9cc4', 0.4, 0.5),
+    helmet: M('#1b1b1d', 0.18, 0.85), beard: M('#222', 0.8), glass: M('#1a1c1e', 0.15, 0.9),
+    lens: M('#2c3844', 0.06, 1.1), pocket: cloth(M('#2a2c30')),
   };
   const box = (w, h, d, m, y = 0) => {
     const g = new THREE.BoxGeometry(w, h, d).translate(0, y, 0);
@@ -194,7 +203,8 @@ export function makeStudent(look) {
   const pocket = box(0.22, 0.1, 0.04, mats.hoodie, 0); pocket.position.set(0, 0.16, 0.15); hoodie.add(pocket);
   torso.add(box(0.08, 0.08, 0.08, mats.skin, 0.6));
   const head = new THREE.Group(); torso.add(head);
-  const skullMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const skullMat = detailMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, envMapIntensity: 0.4 }),
+    { key: 'char-skin', mode: 'generic', grain: 0.05, scale: 0.2, bump: 0.15, env: 0.05 });
   const skull = new THREE.Mesh(HEAD, skullMat);
   skull.castShadow = true; head.add(skull);
   const hairS = new THREE.Mesh(new THREE.SphereGeometry(0.138, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), mats.hair);
@@ -204,13 +214,47 @@ export function makeStudent(look) {
   const bun = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mats.hair);
   bun.position.set(0, 0.08, -0.12); bun.name = 'bun'; head.add(bun);
   const beard = box(0.12, 0.06, 0.06, mats.beard); beard.position.set(0, -0.07, 0.08); head.add(beard);
-  const glasses = box(0.14, 0.028, 0.02, mats.glass); glasses.position.set(0, 0.025, 0.11); head.add(glasses);
+  // Side volume over the ears, so hair reads as a mass from the side and back, not a cap shell.
+  const hairSide = new THREE.Group(); head.add(hairSide);
+  for (const sx of [-1, 1]) {
+    const side = box(0.032, 0.15, 0.17, mats.hair); side.position.set(sx * 0.122, -0.015, -0.012); hairSide.add(side);
+  }
+  const nape = box(0.17, 0.13, 0.035, mats.hair); nape.position.set(0, -0.03, -0.118); hairSide.add(nape);
+  const glasses = new THREE.Group(); head.add(glasses);
+  const frame = box(0.15, 0.032, 0.018, mats.glass); frame.position.set(0, 0.028, 0.115); glasses.add(frame);
+  for (const sx of [-1, 1]) {
+    const lens = box(0.056, 0.042, 0.008, mats.lens); lens.position.set(sx * 0.037, 0.024, 0.117); glasses.add(lens);
+    const temple = box(0.014, 0.014, 0.14, mats.glass); temple.position.set(sx * 0.076, 0.036, 0.045); glasses.add(temple);
+  }
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), mats.helmet);
   helmet.position.set(0, 0.03, 0); helmet.scale.set(1, 1.08, 1.12); helmet.visible = false; helmet.name = 'helmet'; head.add(helmet);
   const strapL = box(0.025, 0.28, 0.01, mats.strap); strapL.position.set(-0.07, 0.42, 0.12); strapL.rotation.z = -0.25; strapL.name = 'lanyard'; torso.add(strapL);
   const strapR = box(0.025, 0.28, 0.01, mats.strap); strapR.position.set(0.07, 0.42, 0.12); strapR.rotation.z = 0.25; strapR.name = 'lanyard'; torso.add(strapR);
   const card = box(0.07, 0.1, 0.01, mats.card); card.position.set(0, 0.24, 0.125); card.name = 'idcard'; torso.add(card);
+  const idTrim = new THREE.Group(); torso.add(idTrim);
+  const photo = box(0.028, 0.036, 0.006, mats.cardPhoto); photo.position.set(-0.016, 0.266, 0.133); idTrim.add(photo);
+  for (let i = 0; i < 3; i++) {
+    const line = box(0.026, 0.005, 0.005, mats.pocket); line.position.set(0.014, 0.278 - i * 0.014, 0.133); idTrim.add(line);
+  }
+  const stripe = box(0.07, 0.014, 0.005, mats.strap); stripe.position.set(0, 0.202, 0.133); idTrim.add(stripe);
+  const shirtTrim = new THREE.Group(); torso.add(shirtTrim);
+  const collar = box(0.21, 0.05, 0.17, mats.shirt); collar.position.set(0, 0.575, 0.005); shirtTrim.add(collar);
+  const placket = box(0.038, 0.36, 0.016, mats.shirt); placket.position.set(0, 0.37, 0.126); shirtTrim.add(placket);
+  for (let i = 0; i < 3; i++) {
+    const btn = box(0.012, 0.012, 0.008, mats.pocket); btn.position.set(0, 0.48 - i * 0.11, 0.136); shirtTrim.add(btn);
+  }
   const pack = box(0.32, 0.4, 0.14, mats.bag); pack.position.set(0, 0.28, -0.2); torso.add(pack);
+  const packTrim = new THREE.Group(); torso.add(packTrim);
+  for (const sx of [-1, 1]) { // shoulder straps over the chest, over the shoulder, into the pack
+    const chest = box(0.07, 0.44, 0.03, mats.bagTrim); chest.position.set(sx * 0.125, 0.34, 0.148); packTrim.add(chest);
+    const over = box(0.07, 0.028, 0.34, mats.bagTrim); over.position.set(sx * 0.125, 0.578, -0.03); packTrim.add(over);
+    const bottle = box(0.045, 0.17, 0.11, mats.bagTrim); bottle.position.set(sx * 0.178, 0.17, -0.21); packTrim.add(bottle);
+  }
+  const sternum = box(0.19, 0.032, 0.016, mats.bagTrim); sternum.position.set(0, 0.4, 0.166); packTrim.add(sternum);
+  const frontPocket = box(0.2, 0.23, 0.05, mats.bagTrim); frontPocket.position.set(0, 0.2, -0.3); packTrim.add(frontPocket);
+  const pocketZip = box(0.17, 0.014, 0.012, mats.pocket); pocketZip.position.set(0, 0.3, -0.328); packTrim.add(pocketZip);
+  const mainZip = box(0.26, 0.016, 0.04, mats.pocket); mainZip.position.set(0, 0.43, -0.295); packTrim.add(mainZip);
+  const grab = box(0.13, 0.03, 0.025, mats.bagTrim); grab.position.set(0, 0.492, -0.22); packTrim.add(grab);
   const sideBag = box(0.12, 0.2, 0.08, mats.side); sideBag.position.set(-0.26, 0.16, 0.04); sideBag.name = 'sidebag'; torso.add(sideBag);
 
   const limb = (x, y) => { const g = new THREE.Group(); g.position.set(x, y, 0); return g; };
@@ -234,6 +278,10 @@ export function makeStudent(look) {
   const footL = limb(0, -0.42), footR = limb(0, -0.42);
   const shoe = () => { const s = box(0.12, 0.07, 0.26, mats.shoe, -0.02); s.position.z = 0.05; return s; };
   footL.add(shoe()); footR.add(shoe());
+  for (const foot of [footL, footR]) {
+    const sole = box(0.112, 0.024, 0.242, mats.sole, -0.058); sole.position.z = 0.04; foot.add(sole);
+    const toe = box(0.11, 0.042, 0.06, mats.sole, -0.037); toe.position.z = 0.122; foot.add(toe);
+  }
   shinL.add(footL); shinR.add(footR); thighL.add(shinL); thighR.add(shinR); hips.add(thighL, thighR);
 
   // Blender-made parts (tools/blender/people.py) replace the boxes where they loaded. Each piece carries its own
@@ -287,8 +335,8 @@ export function makeStudent(look) {
     layout(m);
     const hooded = L.top === 'hoodie';
     shirt.visible = !hooded; hoodie.visible = hooded;
-    strapL.visible = strapR.visible = card.visible = !hooded;
-    pack.visible = L.bag === 'pack';
+    strapL.visible = strapR.visible = card.visible = idTrim.visible = shirtTrim.visible = !hooded;
+    pack.visible = packTrim.visible = L.bag === 'pack';
     sideBag.visible = L.bag === 'side' || L.bag === 'purse';
     sideBag.scale.setScalar(L.bag === 'purse' ? 0.62 : 1);
     sideBag.position.z = L.bag === 'purse' ? 0.1 : 0.04;
@@ -297,6 +345,7 @@ export function makeStudent(look) {
     shinL.children[0].scale.set(L.fit === 'baggy' ? 1.18 : 1, 1, L.fit === 'baggy' ? 1.18 : 1);
     shinR.children[0].scale.set(L.fit === 'baggy' ? 1.18 : 1, 1, L.fit === 'baggy' ? 1.18 : 1);
     pocketL.visible = pocketR.visible = L.fit === 'cargo';
+    hairSide.visible = true;
     hairS.visible = L.hairStyle === 'short';
     hairL.visible = L.hairStyle !== 'short';
     bun.visible = L.hairStyle === 'tied';
@@ -312,10 +361,10 @@ export function makeStudent(look) {
     const P = limbPose(phase, gait, kind, crouch, kind && kind !== 'sit' ? 0 : wave, t);
     const helmetOn = kind === 'bike' || kind === 'sport' || kind === 'scooter' || kind === 'classic';
     helmet.visible = helmetOn;
-    if (helmetOn) { hairS.visible = hairL.visible = bun.visible = false; }
+    if (helmetOn) { hairS.visible = hairL.visible = bun.visible = hairSide.visible = false; }
     else {
       const hs = api.look?.hairStyle ?? 'short';
-      hairS.visible = hs === 'short'; hairL.visible = hs !== 'short'; bun.visible = hs === 'tied';
+      hairS.visible = hs === 'short'; hairL.visible = hs !== 'short'; bun.visible = hs === 'tied'; hairSide.visible = true;
     }
     thighL.rotation.set(P.thighL, 0, 0.04); thighR.rotation.set(P.thighR, 0, -0.04);
     shinL.rotation.set(P.kneeL, 0, 0); shinR.rotation.set(P.kneeR, 0, 0);

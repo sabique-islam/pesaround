@@ -1,0 +1,285 @@
+// Student interactions and campus security attention ("wanted"-lite, campus-appropriate:
+// warning -> fine -> escorted to the gate; no weapons, no violence systems).
+// F near a student opens the interaction menu; friendship is per named student and persisted.
+
+const LINES = {
+  greet: [
+    'Bro, internals timetable dropped. We are finished.',
+    'Canteen queue is shorter than the library queue today, miracle.',
+    'Did you see the fest banner near Pixel Park?',
+    'Attendance is at 74%. Living dangerously.',
+    'The lake side at golden hour hits different.',
+    'Bus bay crowd today is full Bangalore traffic energy.',
+    'I have one lab record and three deadlines. Send help.',
+    'Coffee first. Everything else is negotiable.',
+  ],
+  notes: [
+    'Take my notes, but return them before the quiz. Photo also fine.',
+    'Unit 3 is just diagrams. Draw big, label bigger.',
+    'I highlighted the repeated questions. You owe me a dosa.',
+    'The professor said "important" four times. All four are in here.',
+  ],
+  compliment: [
+    'Ayy, thanks! You are not so bad yourself.',
+    'Stop it, I will start believing you.',
+    'That made my day. Internals cannot hurt me now.',
+  ],
+  annoyed: [
+    'Watch where you are going, maga!',
+    'Full speed in a corridor? This is not Hosur Road.',
+    'My ID card almost flew to Electronic City metro.',
+  ],
+  food: [
+    'You are a legend. This is going in my gratitude journal.',
+    'Food is the only love language that matters here.',
+    'Okay now we are officially friends.',
+  ],
+  follow: [
+    'Say less. Where are we going?',
+    'I have 20 minutes before class. Make it count.',
+    'Lead the way, campus tour guide.',
+  ],
+};
+const pick = (arr, seed = Math.random()) => arr[Math.floor(seed * arr.length) % arr.length];
+
+export function createSocial(deps) {
+  const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound, place } = deps;
+  const esc = api.esc, inr = api.inr;
+  const cooldowns = new Map();
+  let follower = null, chaosCd = 0, nearMissCd = 0, securityT = 0, markerClearT = 0;
+
+  function identity(p) {
+    if (!p) return { name: 'Student', archetype: 'student' };
+    if (!p.name) {
+      const i = crowd?.list?.indexOf(p) ?? 0;
+      const first = ['Aarav', 'Diya', 'Kabir', 'Meera', 'Rohan', 'Sana', 'Vikram', 'Ananya', 'Arjun', 'Priya', 'Nikhil', 'Kavya'];
+      p.name = `${first[Math.abs(i) % first.length]} ${String.fromCharCode(65 + (Math.abs(i * 7) % 26))}.`;
+      p.archetype = p.archetype || 'student';
+    }
+    return p;
+  }
+  function nearestStudent(maxD = 3.4) {
+    if (!crowd || player.vehicle || player.flying) return null;
+    const hit = crowd.nearest?.(player.pos.x, player.pos.z, maxD);
+    if (hit) {
+      const p = hit.p ?? hit;
+      if (p && !p.down) return { p: identity(p), dist: hit.dist ?? Math.hypot(p.x - player.pos.x, p.z - player.pos.z) };
+    }
+    let best = null, bd = maxD;
+    for (const p of crowd.list ?? []) {
+      if (p.down || p.asleep) continue;
+      const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+      if (d < bd && Math.abs(p.y - player.pos.y) < 2.2) { bd = d; best = p; }
+    }
+    return best ? { p: identity(best), dist: bd } : null;
+  }
+  const friendKey = p => p.name;
+  const friendship = p => state.friends[friendKey(p)] ?? 0;
+  function befriend(p, delta, why = '') {
+    const k = friendKey(p);
+    state.friends[k] = Math.max(-100, Math.min(100, (state.friends[k] ?? 0) + delta));
+    if (why) say(`${p.name} ${delta >= 0 ? '+' : ''}${delta} friendship · ${why}`);
+    save();
+    return state.friends[k];
+  }
+  const cooled = (p, kind, secs) => {
+    const k = `${friendKey(p)}:${kind}`, now = performance.now() / 1000;
+    if ((cooldowns.get(k) ?? 0) > now) return true;
+    cooldowns.set(k, now + secs);
+    return false;
+  };
+
+  function openTalk(p) {
+    identity(p);
+    crowd?.engage?.(p, player.pos.x, player.pos.z);
+    player.lookTarget = { x: p.x, z: p.z, t: 4 };
+    const f = friendship(p);
+    const bag = Object.keys(state.inventory).filter(id => state.inventory[id] > 0);
+    openPanel('talk', `
+      <h3>${esc(p.name)}</h3>
+      <p class="gp-sub">${esc(p.archetype || 'student')} · friendship ${f}${follower === p ? ' · following you' : ''}</p>
+      <button data-act="talk"><span>Talk</span><small>1</small></button>
+      <button data-act="notes"><span>Ask for notes</span><small>2</small></button>
+      <button data-act="directions"><span>Ask directions</span><small>3</small></button>
+      <button data-act="compliment"><span>Compliment</span><small>4</small></button>
+      <button data-act="give" ${bag.length ? '' : 'disabled'}><span>Give food / drink</span><small>${bag.length ? '5' : 'bag empty'}</small></button>
+      <button data-act="invite"><span>${follower === p ? 'Ask to head back' : 'Invite to hang out'}</span><small>6</small></button>
+      <button data-act="selfie"><span>Selfie</span><small>7</small></button>
+      <button data-act="close"><span>Bye</span><small>Esc</small></button>`);
+    const panel = document.querySelector('.gp-panel');
+    panel.onclick = e => {
+      const act = e.target.closest('button')?.dataset.act;
+      if (act) actOn(p, act);
+    };
+    panel.dataset.talk = '1';
+    api._talkTarget = p;
+  }
+  function actOn(p, act) {
+    identity(p);
+    const done = () => { closePanel(); crowd?.disengage?.(p); };
+    if (act === 'close') { done(); return; }
+    if (act === 'talk') {
+      dialogue(p.name, pick(LINES.greet), 4.6);
+      player.act?.('talk', 2.2); crowd?.react?.(p, Math.random() < 0.5 ? 'laugh' : 'wave');
+      state.talks = (state.talks || 0) + 1;
+      if (!cooled(p, 'talk', 60)) befriend(p, 2, 'good chat');
+      api.gainXp(4, 'student chat');
+    } else if (act === 'notes') {
+      if (friendship(p) >= 8 || Math.random() < 0.45) {
+        dialogue(p.name, pick(LINES.notes), 5);
+        crowd?.react?.(p, 'give'); player.act?.('give', 1.6);
+        api.gainXp(18, 'borrowed notes');
+        if (!cooled(p, 'notes', 180)) befriend(p, 3, 'notes shared');
+      } else {
+        dialogue(p.name, 'Notes? We just met. Buy me a coffee first, then we talk.', 4.4);
+        crowd?.react?.(p, 'shrug');
+      }
+    } else if (act === 'directions') {
+      const spots = ['PESU Library', 'Pixel Park Food Court', 'PES Cricket Ground', 'Beratena Agrahara Lake', 'MRD Student Center', 'PES Food Court', 'South Thindies'];
+      let best = null;
+      for (const name of spots) {
+        const at = place(name);
+        if (!at) continue;
+        const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+        if (!best || d < best.d) best = { ...at, d };
+      }
+      if (best) {
+        const dirs = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+        const ang = Math.atan2(best.x - player.pos.x, -(best.z - player.pos.z));
+        const dir = dirs[Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+        dialogue(p.name, `${best.name} is about ${Math.round(best.d)} m ${dir}. I marked it for you.`, 5);
+        api.setMarker(best.x, best.z, best.name);
+        markerClearT = 25;
+      }
+      crowd?.react?.(p, 'wave');
+    } else if (act === 'compliment') {
+      dialogue(p.name, pick(LINES.compliment), 4);
+      crowd?.react?.(p, 'laugh'); player.act?.('talk', 1.8);
+      if (!cooled(p, 'compliment', 120)) befriend(p, 4, 'compliment');
+      else say(`${p.name} has heard that one already`);
+    } else if (act === 'give') {
+      const ids = Object.keys(state.inventory).filter(id => state.inventory[id] > 0);
+      if (!ids.length) { say('Bag is empty'); return; }
+      const id = ids[0];
+      state.inventory[id]--; if (!state.inventory[id]) delete state.inventory[id];
+      save();
+      dialogue(p.name, pick(LINES.food), 4.4);
+      player.act?.('give', 1.8); crowd?.react?.(p, 'cheer');
+      befriend(p, 9, `shared ${api.shops?.ITEMS?.[id]?.name ?? id}`);
+      api.gainXp(10, 'shared food');
+    } else if (act === 'invite') {
+      if (follower === p) {
+        follower = null; crowd?.unfollow?.(p);
+        dialogue(p.name, 'Okay, see you around campus!', 3.4);
+      } else if (friendship(p) >= 12 || p.cast) {
+        follower = p; crowd?.follow?.(p);
+        dialogue(p.name, pick(LINES.follow), 4);
+        befriend(p, 3, 'hanging out');
+      } else {
+        dialogue(p.name, 'Maybe after we know each other a bit? Talk to me more first.', 4.4);
+        crowd?.react?.(p, 'shrug');
+      }
+    } else if (act === 'selfie') {
+      const a = player.facing;
+      p.x = player.pos.x + Math.sin(a) * 0.55 + Math.cos(a) * 0.55;
+      p.z = player.pos.z + Math.cos(a) * 0.55 - Math.sin(a) * 0.55;
+      p.facing = a;
+      crowd?.react?.(p, 'selfie');
+      player.act?.('selfie', 2.2);
+      sound?.blip?.('camera');
+      banner('SELFIE', p.name, 'saved to memories', 1.8);
+      if (!cooled(p, 'selfie', 90)) befriend(p, 3, 'selfie');
+      api.gainXp(6, 'campus selfie');
+      api.onSelfie?.(p);
+    }
+    done();
+  }
+
+  // ---------- security attention ----------
+  function addAttention(amount, why = '') {
+    if (player.creative) return;
+    const before = state.attention;
+    state.attention = Math.max(0, Math.min(3, state.attention + amount));
+    if (state.attention >= 1 && before < 1) { say(`Security noticed you${why ? ` — ${why}` : ''}`); sound?.sting?.('warn'); }
+    if (state.attention >= 2 && before < 2) dialogue('Security', 'Sir/Madam, slow down. This is a campus, not a racetrack.', 4.5);
+    if (state.attention >= 3 && before < 3) dialogue('Security', 'That is enough. Park it and come with me.', 4.5);
+    save(); api.refreshHud(true);
+  }
+  function clearAttention() { state.attention = 0; securityT = 0; save(); api.refreshHud(true); }
+  function settleSecurity(dt) {
+    if (state.attention < 2) { securityT = 0; return; }
+    const speed = player.vehicle ? Math.abs(player.vehicle.v ?? 0) : Math.hypot(player.vel.x, player.vel.z);
+    if (speed < 2.2) securityT += dt; else securityT = Math.max(0, securityT - dt * 0.5);
+    if (securityT < 4) return;
+    securityT = 0;
+    const fine = state.attention >= 3 ? 300 : 150;
+    const paid = Math.min(state.cash, fine);
+    state.cash -= paid; state.fines = (state.fines || 0) + paid;
+    banner('SECURITY', `Fine ${inr(paid)}`, state.attention >= 3 ? 'escorted to the gate' : 'drive like a student, not a stunt double', 3.4);
+    sound?.sting?.('fail');
+    if (state.attention >= 3) {
+      const gate = place('Campus Entrance') || place('Security') || place('Admission Enquiry');
+      if (gate && !player.vehicle) player.place(gate.x, gate.z, player.yaw);
+    }
+    clearAttention();
+  }
+
+  // ---------- stunts / chaos ----------
+  function stunt(kind, value) {
+    const table = { air: [60, 'Air time'], drift: [50, 'Drift'], wheelie: [70, 'Wheelie'], stoppie: [70, 'Stoppie'], nearMiss: [40, 'Near miss'], jump: [45, 'Campus jump'] };
+    const [cash, label] = table[kind] ?? [25, kind];
+    state.stunts = (state.stunts || 0) + 1;
+    api.earn(cash, `${label}${value ? ` ${(+value).toFixed(1)}s` : ''}`);
+    api.gainXp(12, label);
+    sound?.blip?.('stunt');
+  }
+
+  return {
+    LINES, nearestStudent, openTalk, actOn, friendship, befriend, addAttention, clearAttention, stunt,
+    get follower() { return follower; },
+    update(dt, mode) {
+      if (markerClearT > 0 && (markerClearT -= dt) <= 0 && !api.missions?.active) api.setMarker(null);
+      if (crowd) {
+        crowd.hour = deps.getHour?.() ?? crowd.hour;
+        crowd.playerSpeed = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
+        crowd.followTarget = follower ? { x: player.pos.x, z: player.pos.z, inVehicle: !!player.vehicle } : null;
+        crowd.avoid = player.vehicle && Math.abs(player.vehicle.v ?? 0) > 7
+          ? { x: player.vehicle.x, z: player.vehicle.z, r: 7 } : null;
+      }
+      if (mode !== 'play') return;
+      state.attention = Math.max(0, state.attention - dt * (state.attention >= 2 ? 0.008 : 0.03));
+      settleSecurity(dt);
+      chaosCd = Math.max(0, chaosCd - dt);
+      nearMissCd = Math.max(0, nearMissCd - dt);
+      const v = player.vehicle;
+      if (v) {
+        for (const ev of v.events?.splice(0) ?? []) stunt(ev.type, ev.value);
+        const speed = Math.abs(v.v ?? Math.hypot(v.vx, v.vz));
+        if (speed > 11 && nearMissCd <= 0 && crowd) {
+          const hit = crowd.nearest?.(v.x, v.z, 3.2);
+          const p = hit?.p ?? hit;
+          if (p && !p.down) { nearMissCd = 6; stunt('nearMiss'); crowd.react?.(p, 'surprised'); addAttention(0.34, 'near miss'); }
+        }
+        if ((v.impact ?? 0) > 0.55 && chaosCd <= 0) {
+          chaosCd = 3;
+          crowd?.startle?.(v.x, v.z, 14);
+          addAttention(v.impact > 1.1 ? 0.8 : 0.4, 'crash on campus');
+        }
+        if (speed > 16 && chaosCd <= 0) {
+          // Fast driving through pedestrian areas draws eyes even without a crash.
+          const hit = crowd?.nearest?.(v.x, v.z, 10);
+          if (hit) { chaosCd = 8; addAttention(0.22, 'speeding past students'); }
+        }
+      } else if (player.sprinting && crowd?.playerSpeed > 5) {
+        const hit = nearestStudent(0.85);
+        if (hit && chaosCd <= 0) {
+          chaosCd = 2.5;
+          crowd?.react?.(hit.p, 'annoyed');
+          dialogue(hit.p.name, pick(LINES.annoyed), 3);
+          befriend(hit.p, -3, 'barged past');
+          addAttention(0.12, 'barging through students');
+        }
+      }
+    },
+  };
+}

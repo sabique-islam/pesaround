@@ -1,0 +1,257 @@
+import * as THREE from 'three';
+import { CAMPUS } from './campus.js';
+import { createShops } from './shops.js';
+import { createSocial } from './social.js';
+import { createMissions } from './missions.js';
+import { createPhone } from './phone.js';
+
+// The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
+// GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
+// campus places, no weapons). Everything here is procedural and persisted in localStorage
+// through the same store as settings. Main owns the frame loop and calls update() once a
+// frame; player/vehicle/NPC systems expose small hooks (mods, statMul, act, react, events)
+// that this module drives.
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inr = n => `₹${Math.round(n).toLocaleString('en-IN')}`;
+const SAVE_KEY = 'gameplay-v1';
+
+function freshState() {
+  return {
+    cash: 500, xp: 0, level: 1,
+    hunger: 82, thirst: 78, energy: 90,
+    inventory: {}, friends: {}, missionsDone: [], best: {},
+    attention: 0, fines: 0, stunts: 0, meals: 0, talks: 0,
+  };
+}
+function cleanState(raw) {
+  const s = Object.assign(freshState(), raw && typeof raw === 'object' ? raw : {});
+  s.cash = clamp(+s.cash || 0, 0, 999999);
+  s.xp = clamp(+s.xp || 0, 0, 999999);
+  s.level = clamp(1 + Math.floor(s.xp / 250), 1, 99);
+  for (const k of ['hunger', 'thirst', 'energy']) s[k] = clamp(+s[k] ?? 80, 0, 100);
+  if (!s.inventory || typeof s.inventory !== 'object') s.inventory = {};
+  for (const k of Object.keys(s.inventory)) {
+    s.inventory[k] = clamp(Math.floor(+s.inventory[k] || 0), 0, 99);
+    if (!s.inventory[k]) delete s.inventory[k];
+  }
+  if (!s.friends || typeof s.friends !== 'object') s.friends = {};
+  for (const k of Object.keys(s.friends)) s.friends[k] = clamp(+s.friends[k] || 0, -100, 100);
+  if (!Array.isArray(s.missionsDone)) s.missionsDone = [];
+  if (!s.best || typeof s.best !== 'object') s.best = {};
+  s.attention = clamp(+s.attention || 0, 0, 3);
+  return s;
+}
+
+/** Centroid of a named place in the baked world, or null. Names come from world data only. */
+export function placePoint(world, name) {
+  const p = (world.places ?? []).find(q => q.name === name)
+    ?? (world.places ?? []).find(q => q.name.toLowerCase().includes(name.toLowerCase()));
+  if (!p?.pts?.length) return null;
+  let x = 0, z = 0;
+  for (const q of p.pts) { x += q[0]; z += q[1]; }
+  return { x: x / p.pts.length, z: z / p.pts.length, name: p.name, rank: p.rank };
+}
+
+export function createGameplay(ctx) {
+  const { scene, world, player, crowd, garage, spatial, store, sound, ui } = ctx;
+  const state = cleanState(store.get(SAVE_KEY, null));
+  let saveT = 0;
+  const save = (now = false) => {
+    if (!now && saveT > 0) return;
+    saveT = 4;
+    store.set(SAVE_KEY, state);
+  };
+
+  // ---------- DOM (inside #hud, monochrome mono like the rest of the UI) ----------
+  const hud = document.getElementById('hud');
+  const root = document.createElement('div');
+  root.className = 'gp';
+  root.innerHTML = `
+    <div class="gp-top">
+      <div class="gp-cash" title="Wallet (P for phone)"></div>
+      <div class="gp-attention" title="Security attention"></div>
+      <div class="gp-bars">
+        <label>HUN<i><u data-bar="hunger"></u></i></label>
+        <label>THR<i><u data-bar="thirst"></u></i></label>
+        <label>ENG<i><u data-bar="energy"></u></i></label>
+        <label>STA<i><u data-bar="stamina"></u></i></label>
+      </div>
+    </div>
+    <div class="gp-objective" hidden></div>
+    <div class="gp-dialogue" hidden></div>
+    <div class="gp-banner" hidden><small></small><b></b><span></span></div>
+    <div class="gp-panel" hidden></div>`;
+  hud.append(root);
+  const el = {
+    cash: root.querySelector('.gp-cash'),
+    attention: root.querySelector('.gp-attention'),
+    objective: root.querySelector('.gp-objective'),
+    dialogue: root.querySelector('.gp-dialogue'),
+    banner: root.querySelector('.gp-banner'),
+    panel: root.querySelector('.gp-panel'),
+    bars: Object.fromEntries([...root.querySelectorAll('[data-bar]')].map(b => [b.dataset.bar, b])),
+  };
+
+  let dialogueT = 0, bannerT = 0, hudT = 0;
+  function say(text) { ui?.say?.(text); }
+  function dialogue(who, text, seconds = 4.5) {
+    el.dialogue.innerHTML = `<b>${esc(who)}</b><span>${esc(text)}</span>`;
+    el.dialogue.hidden = false;
+    dialogueT = seconds;
+  }
+  function banner(small, big, sub = '', seconds = 3.6) {
+    el.banner.querySelector('small').textContent = small;
+    el.banner.querySelector('b').textContent = big;
+    el.banner.querySelector('span').textContent = sub;
+    el.banner.hidden = false;
+    el.banner.classList.remove('on'); void el.banner.offsetWidth; el.banner.classList.add('on');
+    bannerT = seconds;
+  }
+
+  // ---------- world marker (mission / objective beacon) ----------
+  const marker = new THREE.Group(); marker.name = 'gameplay-marker'; marker.visible = false;
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.6, 1.6, 26, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  beam.position.y = 13;
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.35, 1.7, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }),
+  );
+  ring.position.y = 0.12;
+  const diamond = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.42),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }),
+  );
+  diamond.position.y = 3.1;
+  marker.add(beam, ring, diamond);
+  scene.add(marker);
+  let markerTarget = null;
+  function setMarker(x, z, label = '') {
+    if (x == null) { markerTarget = null; marker.visible = false; return; }
+    const y = spatial.groundAt(x, z, spatial.heightAt(x, z) + 2);
+    markerTarget = { x, z, y, label };
+    marker.position.set(x, y, z);
+    marker.visible = true;
+  }
+
+  // ---------- economy / stats ----------
+  const cheats = new Set();
+  const rewardsOff = () => cheats.size > 0;
+  function earn(amount, why = '') {
+    if (!amount) return 0;
+    if (rewardsOff() && amount > 0) { say('Cheats active — no rewards'); return 0; }
+    state.cash = clamp(state.cash + amount, 0, 999999);
+    if (why) say(`${amount > 0 ? '+' : '−'}${inr(Math.abs(amount))} · ${why}`);
+    save(); refreshHud(true);
+    return amount;
+  }
+  function spend(amount) {
+    if (state.cash < amount) return false;
+    state.cash -= amount; save(); refreshHud(true);
+    return true;
+  }
+  function gainXp(amount, why = '') {
+    if (rewardsOff()) return;
+    const before = state.level;
+    state.xp += amount;
+    state.level = clamp(1 + Math.floor(state.xp / 250), 1, 99);
+    if (state.level > before) { banner('LEVEL UP', `Student level ${state.level}`, why); sound?.sting?.('level'); }
+    save();
+  }
+  let boostT = 0, boostPower = 0;
+  function applyNeeds(dt) {
+    // Needs drain over a long session, not a punishing one: hunger empties in ~28 min of play.
+    const moving = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
+    const exert = player.vehicle ? 0.35 : clamp(moving / 6.4, 0, 1.4);
+    state.hunger = clamp(state.hunger - dt * (0.045 + exert * 0.035), 0, 100);
+    state.thirst = clamp(state.thirst - dt * (0.06 + exert * 0.05), 0, 100);
+    state.energy = clamp(state.energy - dt * (0.028 + exert * 0.05), 0, 100);
+    if (player.seat) state.energy = clamp(state.energy + dt * 0.55, 0, 100); // sitting recovers
+    boostT = Math.max(0, boostT - dt);
+    const low = Math.min(state.hunger, state.thirst, state.energy);
+    const needMul = low < 12 ? 0.72 : low < 28 ? 0.86 : 1;
+    player.statMul = player.statMul ?? { sprint: 1, drain: 1 };
+    player.statMul.sprint = needMul * (boostT > 0 ? 1 + boostPower : 1);
+    player.statMul.drain = (low < 28 ? 1.7 : 1) * (boostT > 0 ? 0.45 : 1);
+    if (low < 12 && Math.random() < dt * 0.08) say(state.hunger <= state.thirst ? 'You are starving — find a canteen (F)' : 'You are parched — find a drink (F)');
+  }
+
+  function refreshHud(force = false) {
+    el.cash.innerHTML = `${inr(state.cash)}<small>LV ${state.level}${rewardsOff() ? ' · CHEATS' : ''}</small>`;
+    const a = Math.round(state.attention);
+    el.attention.textContent = a ? '★'.repeat(a) + '☆'.repeat(3 - a) : '';
+    el.attention.classList.toggle('on', a > 0);
+    for (const k of ['hunger', 'thirst', 'energy']) {
+      el.bars[k].style.width = `${state[k].toFixed(0)}%`;
+      el.bars[k].parentElement.parentElement.classList.toggle('low', state[k] < 25);
+    }
+    const sta = player.stamina ?? 100;
+    el.bars.stamina.style.width = `${clamp(sta, 0, 100).toFixed(0)}%`;
+    el.bars.stamina.parentElement.parentElement.classList.toggle('low', sta < 25);
+    if (force) hudT = 0;
+  }
+
+  // Panel plumbing shared by shops / talk / phone. World keeps running (GTA-style);
+  // player input is parked while a panel is open so WASD does not walk you away.
+  let panelKind = null, panelRestore = true;
+  function openPanel(kind, html) {
+    panelKind = kind;
+    el.panel.innerHTML = html;
+    el.panel.hidden = false;
+    panelRestore = player.enabled;
+    player.enabled = false;
+    player.keys?.clear?.();
+    document.exitPointerLock?.();
+  }
+  function closePanel() {
+    if (!panelKind) return;
+    panelKind = null;
+    el.panel.hidden = true;
+    el.panel.innerHTML = '';
+    if (ctx.getMode?.() === 'play') player.enabled = true;
+    else player.enabled = panelRestore;
+  }
+
+  const api = {
+    state, cheats, rewardsOff, earn, spend, gainXp, say, dialogue, banner, setMarker,
+    place: name => placePoint(world, name),
+    campus: CAMPUS.id,
+    get panelOpen() { return !!panelKind; },
+    get panelKind() { return panelKind; },
+    openPanel, closePanel, save, refreshHud, esc, inr,
+    setObjective(html) { el.objective.hidden = !html; el.objective.innerHTML = html ?? ''; },
+    modules: [],
+    register(name, mod) { api[name] = mod; api.modules.push(mod); return mod; },
+    boost(seconds, power) { boostT = Math.max(boostT, seconds); boostPower = Math.max(boostPower, power); },
+    get boostT() { return boostT; },
+    /** Per-frame tick from main. mode: title/play/paused/spectate/look. */
+    update(dt, mode) {
+      saveT = Math.max(0, saveT - dt);
+      if (mode === 'play' && !player.creative) applyNeeds(dt);
+      if (dialogueT > 0 && (dialogueT -= dt) <= 0) el.dialogue.hidden = true;
+      if (bannerT > 0 && (bannerT -= dt) <= 0) { el.banner.hidden = true; el.banner.classList.remove('on'); }
+      if (marker.visible) {
+        const t = performance.now() / 1000;
+        diamond.rotation.y = t * 2.4;
+        diamond.position.y = 3.1 + Math.sin(t * 2.2) * 0.28;
+        const s = 1 + Math.sin(t * 3) * 0.07;
+        ring.scale.set(s, 1, s);
+        beam.material.opacity = 0.13 + Math.sin(t * 2) * 0.04;
+      }
+      hudT -= dt;
+      if (hudT <= 0) { hudT = 0.15; refreshHud(); }
+      for (const m of api.modules) m.update?.(dt, mode);
+    },
+  };
+  const deps = { ...ctx, api, state, save, spend, say, dialogue, banner, openPanel, closePanel, place: api.place };
+  api.register('shops', createShops(deps));
+  api.register('social', createSocial(deps));
+  api.register('missions', createMissions(deps));
+  api.register('phone', createPhone(deps));
+  refreshHud(true);
+  return api;
+}

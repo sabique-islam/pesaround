@@ -19,7 +19,9 @@ npm run dev                       # http://localhost:5173
 
 ---
 
-Controls: WASD or arrow keys to move, Shift to run, Space to jump. Drag to look and scroll to zoom. E gets on or off a vehicle; then W/S is throttle and brake, A/D steers, Space is the handbrake and Shift boosts. M opens the map and Esc opens the menu. Creative (title menu, or G) lets you walk through walls, fly yourself or a vehicle (double-tap Space, then Space up and C down), and teleport (T, or click the map). A quiet procedural soundtrack plays under everything; Settings can turn it down.
+Controls: WASD or arrow keys to move, Shift to sprint (stamina), Space to jump and vault, Ctrl/X to crouch, hold right mouse to aim over the shoulder. Drag to look and scroll to zoom. **F** interacts — canteen menus, talking to students, starting missions. **P** opens your phone (missions, bag, friends, cheats), **I** eats or drinks from your bag. E gets on or off a vehicle; then W/S is throttle and brake, A/D steers, Space is the handbrake, C cycles cameras, N is the radio, comma/period are indicators, H horn, L headlights. M opens the map and Esc opens the menu. Creative (title menu, or G) lets you walk through walls, fly yourself or a vehicle (double-tap Space, then Space up and C down), and teleport (T, or click the map). A quiet procedural soundtrack plays under everything; Settings can turn it down.
+
+Campus life: earn rupees from a ten-mission story chain, side activities and driving stunts; spend them on dosas, filter coffee and thalis at the real canteens; mind hunger, thirst and energy; befriend named students; and keep security attention (★) down. Cheat codes can be typed anywhere — the phone lists them, and rewards pause while cheats are active. Progress saves in your browser.
 
 The time of day follows your local clock. You can walk into the main block (classrooms, labs, library, lobby), the Pixel Park food court and the MRD auditorium.
 

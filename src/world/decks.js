@@ -1,49 +1,189 @@
 import * as THREE from 'three';
+import { detailMaterial } from '../surface.js';
 
-/** Elevated decks on piers: the Electronic City Elevated Expressway and the Yellow Line metro viaduct. */
+/**
+ * Elevated decks on piers: the Electronic City Elevated Expressway and the Yellow Line metro viaduct.
+ * One merged mesh, one material. A per-vertex attribute aDeck = (along, across, kind, aux) drives the
+ * shader: kind 0 expressway top, 1 metro slab, 2 parapet/deck side, 3 soffit, 4 pier, 5 metal
+ * (running rails, barrier rail, poles), 6 sign board, 7 plinth/trough/walkway, 8 third rail, 9 lamp
+ * head. For the deck kinds `along` is metres from the start of the deck and `across` the signed offset
+ * from its centreline (positive to the left of travel); aux is the lane width on the expressway top
+ * and the height above deck level on the sides. Piers instead carry (height above ground, distance
+ * below the cap). kind also packs the deck half-width in its fraction for the top surfaces.
+ * Collision is exactly the old slab/parapet/pier boxes; rails, poles and gantries are visual only
+ * and sit inside the parapet line.
+ */
 export function buildDecks(world, heightAt, phys) {
-  const pos = [], nor = [], colr = [];
+  const pos = [], nor = [], colr = [], att = [];
   const c = new THREE.Color();
-  const push = (p, n, hex) => { c.set(hex); pos.push(...p); nor.push(...n); colr.push(c.r, c.g, c.b); };
-  const quad = (a, b, cc, d, n, hex) => { for (const v of [a, b, cc, a, cc, d]) push(v, n, hex); };
-  const box = (x, z, hw, hd, ya, yb, hex, ang = 0) => {
+  const push = (p, n, hex, a) => { c.set(hex); pos.push(...p); nor.push(...n); colr.push(c.r, c.g, c.b); att.push(...a); };
+  const quad = (a, b, cc, d, n, hex, aa, ab, ac, ad) => {
+    push(a, n, hex, aa); push(b, n, hex, ab); push(cc, n, hex, ac);
+    push(a, n, hex, aa); push(cc, n, hex, ac); push(d, n, hex, ad);
+  };
+  // A pier box: sides, cap and underside. The only boxes that collide.
+  const box = (x, z, hw, hd, ya, yb, hex, ang, ground) => {
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const P = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [x + u * ca - v * sa, z + u * sa + v * ca]);
     phys?.push([P, ya, yb]);
-    for (let i = 0; i < 4; i++) { const p = P[i], q = P[(i + 1) % 4]; const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); quad([p[0], ya, p[1]], [p[0], yb, p[1]], [q[0], yb, q[1]], [q[0], ya, q[1]], [dz / L, 0, -dx / L], hex); }
+    const A = y => [y - ground, yb - y, 4, 0];
+    for (let i = 0; i < 4; i++) {
+      const p = P[i], q = P[(i + 1) % 4], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz);
+      quad([p[0], ya, p[1]], [p[0], yb, p[1]], [q[0], yb, q[1]], [q[0], ya, q[1]], [dz / L, 0, -dx / L], hex, A(ya), A(yb), A(yb), A(ya));
+    }
+    quad([P[0][0], yb, P[0][1]], [P[1][0], yb, P[1][1]], [P[2][0], yb, P[2][1]], [P[3][0], yb, P[3][1]], [0, 1, 0], hex, A(yb), A(yb), A(yb), A(yb));
+    quad([P[0][0], ya, P[0][1]], [P[3][0], ya, P[3][1]], [P[2][0], ya, P[2][1]], [P[1][0], ya, P[1][1]], [0, -1, 0], hex, A(ya), A(ya), A(ya), A(ya));
   };
+  // A visual-only box (pole, gantry, bearing plinth, insulator...). `at(u, v, y)` gives the attribute.
+  const vbox = (x, z, hu, hv, ya, yb, hex, ang, at, caps = true) => {
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const corner = (u, v, y) => [x + u * ca - v * sa, y, z + u * sa + v * ca];
+    const face = (u0, v0, u1, v1) => {
+      const dx = (u1 - u0) * ca - (v1 - v0) * sa, dz = (u1 - u0) * sa + (v1 - v0) * ca, L = Math.hypot(dx, dz) || 1;
+      quad(corner(u0, v0, ya), corner(u0, v0, yb), corner(u1, v1, yb), corner(u1, v1, ya),
+        [dz / L, 0, -dx / L], hex, at(u0, v0, ya), at(u0, v0, yb), at(u1, v1, yb), at(u1, v1, ya));
+    };
+    face(-hu, -hv, hu, -hv); face(hu, -hv, hu, hv); face(hu, hv, -hu, hv); face(-hu, hv, -hu, -hv);
+    if (caps) {
+      quad(corner(-hu, -hv, yb), corner(hu, -hv, yb), corner(hu, hv, yb), corner(-hu, hv, yb), [0, 1, 0], hex,
+        at(-hu, -hv, yb), at(hu, -hv, yb), at(hu, hv, yb), at(-hu, hv, yb));
+      quad(corner(-hu, -hv, ya), corner(-hu, hv, ya), corner(hu, hv, ya), corner(hu, -hv, ya), [0, -1, 0], hex,
+        at(-hu, -hv, ya), at(-hu, hv, ya), at(hu, hv, ya), at(hu, -hv, ya));
+    }
+  };
+  const kindAt = kind => () => [0, 0, kind, 0];
+
   for (const d of world.decks) {
     const pts = d.pts; if (pts.length < 2) continue;
-    const hw = d.w / 2, depth = d.kind === 'rail' ? 2.2 : 1.7;
-    const top = d.kind === 'rail' ? '#8e8b86' : '#575656', side = '#bdb6aa', under = '#8f897f';
+    const rail = d.kind === 'rail', hw = d.w / 2, depth = rail ? 2.2 : 1.7, ph = rail ? 1.4 : 0.9, t = 0.25;
+    const top = rail ? '#8e8b86' : '#575656', side = '#bdb6aa', under = '#8f897f';
+    const lanes = Math.max(1, Math.round(d.w / 3.7)), laneW = d.w / lanes;
     // Smooth deck level: terrain under the line plus the deck height, low-passed so the deck doesn't ripple.
     const ys = pts.map(([x, z]) => heightAt(x, z) + d.y);
     const sm = ys.map((_, i) => (ys[Math.max(0, i - 1)] + ys[i] * 2 + ys[Math.min(ys.length - 1, i + 1)]) / 4);
-    const L = [], R = [];
+    // Stations along the deck: position, smoothed level, tangent, distance from the start.
+    const st = []; let sAcc = 0;
     for (let i = 0; i < pts.length; i++) {
-      const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-      let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-      L.push([p[0] + dz * hw, p[1] - dx * hw]); R.push([p[0] - dz * hw, p[1] + dx * hw]);
+      if (i) sAcc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1;
+      st.push({ x: pts[i][0], z: pts[i][1], y: sm[i], tx: tx / l, tz: tz / l, s: sAcc });
     }
-    for (let i = 0; i < pts.length - 1; i++) {
-      const y0 = sm[i], y1 = sm[i + 1];
-      const l0 = [L[i][0], y0, L[i][1]], l1 = [L[i + 1][0], y1, L[i + 1][1]], r0 = [R[i][0], y0, R[i][1]], r1 = [R[i + 1][0], y1, R[i + 1][1]];
-      const dx = pts[i + 1][0] - pts[i][0], dz = pts[i + 1][1] - pts[i][1], l = Math.hypot(dx, dz) || 1;
-      const nl = [dz / l, 0, -dx / l], nr = [-dz / l, 0, dx / l];
+    const total = sAcc;
+    const at = s => {                       // interpolate a station at distance s
+      let i = 0; while (i < st.length - 2 && st[i + 1].s < s) i++;
+      const a = st[i], b = st[i + 1], f = Math.max(0, Math.min(1, (s - a.s) / Math.max(1e-6, b.s - a.s)));
+      let tx = b.x - a.x, tz = b.z - a.z; const l = Math.hypot(tx, tz) || 1;
+      return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, y: a.y + (b.y - a.y) * f, tx: tx / l, tz: tz / l };
+    };
+    const off = (p, o, dy = 0) => [p.x + p.tz * o, p.y + dy, p.z - p.tx * o];   // o > 0: left of travel
+
+    for (let i = 0; i < st.length - 1; i++) {
+      const a = st[i], b = st[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+      const lv = [dz / l, 0, -dx / l], rv = [-dz / l, 0, dx / l];               // left / right normals
+      const seg = a, segB = b;   // station (point) tangents, so the slab/parapet footprints are unchanged
+      const L0 = off(seg, hw), L1 = off(segB, hw), R0 = off(seg, -hw), R1 = off(segB, -hw);
       const lo = (v, y) => [v[0], y - depth, v[2]];
-      quad(l0, r0, r1, l1, [0, 1, 0], top);
-      // Deck segment: slab under the running surface (top at the lower end so it never pokes through) + parapets.
-      phys?.push([[L[i], R[i], R[i + 1], L[i + 1]], Math.min(y0, y1) - depth, Math.min(y0, y1)]);
-      quad(r0, lo(r0, y0), lo(r1, y1), r1, nr, side);
-      quad(l0, l1, lo(l1, y1), lo(l0, y0), nl, side);
-      quad(lo(l0, y0), lo(l1, y1), lo(r1, y1), lo(r0, y0), [0, -1, 0], under);
-      // Crash barriers / parapets.
-      const ph = d.kind === 'rail' ? 1.4 : 0.9, t = 0.25;
-      quad(r0, [r0[0], y0 + ph, r0[2]], [r1[0], y1 + ph, r1[2]], r1, nl, side);
-      quad(l1, [l1[0], y1 + ph, l1[2]], [l0[0], y0 + ph, l0[2]], l0, nr, side);
-      quad([r0[0], y0 + ph, r0[2]], [r0[0] + (dz / l) * t, y0 + ph, r0[2] - (dx / l) * t], [r1[0] + (dz / l) * t, y1 + ph, r1[2] - (dx / l) * t], [r1[0], y1 + ph, r1[2]], [0, 1, 0], side);
-      if (phys) { const ym = Math.min(y0, y1); phys.push([[R[i], R[i + 1], [R[i + 1][0] + (dz / l) * t, R[i + 1][1] - (dx / l) * t], [R[i][0] + (dz / l) * t, R[i][1] - (dx / l) * t]], ym, Math.max(y0, y1) + ph], [[L[i], L[i + 1], [L[i + 1][0] - (dz / l) * t, L[i + 1][1] + (dx / l) * t], [L[i][0] - (dz / l) * t, L[i][1] + (dx / l) * t]], ym, Math.max(y0, y1) + ph]); }
+      const topKind = (rail ? 1 : 0) + hw / 100;
+      quad(L0, R0, R1, L1, [0, 1, 0], top,
+        [a.s, hw, topKind, laneW], [a.s, -hw, topKind, laneW], [b.s, -hw, topKind, laneW], [b.s, hw, topKind, laneW]);
+      // Deck segment: slab under the running surface (top at the lower end so it never pokes through).
+      phys?.push([[[L0[0], L0[2]], [R0[0], R0[2]], [R1[0], R1[2]], [L1[0], L1[2]]], Math.min(a.y, b.y) - depth, Math.min(a.y, b.y)]);
+      quad(R0, lo(R0, a.y), lo(R1, b.y), R1, rv, side,
+        [a.s, -hw, 2, 0], [a.s, -hw, 2, -depth], [b.s, -hw, 2, -depth], [b.s, -hw, 2, 0]);
+      quad(L0, L1, lo(L1, b.y), lo(L0, a.y), lv, side,
+        [a.s, hw, 2, 0], [b.s, hw, 2, 0], [b.s, hw, 2, -depth], [a.s, hw, 2, -depth]);
+      quad(lo(L0, a.y), lo(L1, b.y), lo(R1, b.y), lo(R0, a.y), [0, -1, 0], under,
+        [a.s, hw, 3 + hw / 100, 0], [b.s, hw, 3 + hw / 100, 0], [b.s, -hw, 3 + hw / 100, 0], [a.s, -hw, 3 + hw / 100, 0]);
+      // Parapets as real strips: outer face, coping top, inner face (the collision footprint).
+      const inner = {};
+      for (const sgn of [1, -1]) {
+        const nOut = sgn > 0 ? rv.map(v => -v) : rv;                            // sgn +1 is the left (L) side
+        const o0 = sgn > 0 ? L0 : R0, o1 = sgn > 0 ? L1 : R1;
+        const i0 = [o0[0] - sgn * lv[0] * t, o0[1], o0[2] - sgn * lv[2] * t];
+        const i1 = [o1[0] - sgn * lv[0] * t, o1[1], o1[2] - sgn * lv[2] * t];
+        inner[sgn] = [i0, i1];
+        const up = (v, p) => [v[0], p.y + ph, v[2]];
+        quad(o0, up(o0, a), up(o1, b), o1, nOut, side,
+          [a.s, sgn * hw, 2, 0], [a.s, sgn * hw, 2, ph], [b.s, sgn * hw, 2, ph], [b.s, sgn * hw, 2, 0]);
+        quad(up(o0, a), up(i0, a), up(i1, b), up(o1, b), [0, 1, 0], side,
+          [a.s, sgn * hw, 2, ph], [a.s, sgn * (hw - t), 2, ph], [b.s, sgn * (hw - t), 2, ph], [b.s, sgn * hw, 2, ph]);
+        quad(up(i0, a), i0, i1, up(i1, b), nOut.map(v => -v), side,
+          [a.s, sgn * (hw - t), 2, ph], [a.s, sgn * (hw - t), 2, 0], [b.s, sgn * (hw - t), 2, 0], [b.s, sgn * (hw - t), 2, ph]);
+      }
+      if (phys) {
+        const ym = Math.min(a.y, b.y), yM = Math.max(a.y, b.y) + ph;
+        phys.push(
+          [[[R0[0], R0[2]], [R1[0], R1[2]], [inner[-1][1][0], inner[-1][1][2]], [inner[-1][0][0], inner[-1][0][2]]], ym, yM],
+          [[[L0[0], L0[2]], [L1[0], L1[2]], [inner[1][1][0], inner[1][1][2]], [inner[1][0][0], inner[1][0][2]]], ym, yM]);
+      }
     }
+
+    // A continuous strip along the deck (rail, plinth, barrier rail, trough): top and both sides.
+    const strip = (o, width, dy0, dy1, hex, kind) => {
+      for (let i = 0; i < st.length - 1; i++) {
+        const a = st[i], b = st[i + 1];
+        const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+        const seg = a, segB = b;
+        const lv = [dz / l, 0, -dx / l], rv = [-dz / l, 0, dx / l];
+        const A = sgn => [a.s, o + sgn * width / 2, kind, 0], B = sgn => [b.s, o + sgn * width / 2, kind, 0];
+        quad(off(seg, o + width / 2, dy1), off(seg, o - width / 2, dy1), off(segB, o - width / 2, dy1), off(segB, o + width / 2, dy1),
+          [0, 1, 0], hex, A(1), A(-1), B(-1), B(1));
+        quad(off(seg, o + width / 2, dy0), off(seg, o + width / 2, dy1), off(segB, o + width / 2, dy1), off(segB, o + width / 2, dy0),
+          lv, hex, A(1), A(1), B(1), B(1));
+        quad(off(seg, o - width / 2, dy1), off(seg, o - width / 2, dy0), off(segB, o - width / 2, dy0), off(segB, o - width / 2, dy1),
+          rv, hex, A(-1), A(-1), B(-1), B(-1));
+      }
+    };
+
+    if (rail) {
+      // Slab track: concrete plinths, bright running rails, a covered third rail on insulators on the
+      // outer side (the two viaducts run side by side; outer is -across on both), walkway beside it,
+      // cable trough along the inner parapet, and a steel rail along both parapet copings.
+      for (const sgn of [1, -1]) {
+        strip(sgn * 0.7175, 0.55, 0, 0.18, '#a49d92', 7);
+        strip(sgn * 0.7175, 0.09, 0.18, 0.35, '#c9ced2', 5);
+        strip(sgn * (hw - 0.125), 0.32, ph + 0.01, ph + 0.07, '#7d8388', 5);
+      }
+      strip(-1.55, 0.3, 0.3, 0.42, '#b3922e', 8);
+      strip(-(hw - 1.05), 1.3, 0, 0.09, '#b0aa9e', 7);
+      strip(hw - 0.6, 0.5, 0, 0.3, '#989184', 7);
+      for (let s = 3; s < total; s += 6) {
+        const p = at(s), [x, , z] = off(p, -1.55);
+        vbox(x, z, 0.09, 0.11, p.y, p.y + 0.3, '#4a4238', Math.atan2(p.tz, p.tx), () => [s, -1.55, 8, 0], false);
+      }
+    } else {
+      // Crash-barrier top rail along both parapet copings.
+      for (const sgn of [1, -1]) strip(sgn * (hw - 0.125), 0.3, ph + 0.01, ph + 0.09, '#9aa0a3', 5);
+      if (hw <= 6 && total > 80) {
+        // Street-light poles on the parapet every 40 m, alternating sides, arms over the carriageway.
+        let sideSign = 1;
+        for (let s = 24; s < total - 10; s += 40, sideSign = -sideSign) {
+          const p = at(s), ang = Math.atan2(p.tz, p.tx), o = sideSign * (hw - 0.125);
+          const [x, , z] = off(p, o), base = p.y + ph, topY = base + 9.5;
+          vbox(x, z, 0.11, 0.11, base, base + 4.75, '#8b9094', ang, kindAt(5), false);
+          vbox(x, z, 0.075, 0.075, base + 4.75, topY, '#8b9094', ang, kindAt(5), false);
+          const [ax, , az] = off(p, o - sideSign * 1.1);
+          vbox(ax, az, 0.07, 1.2, topY - 0.16, topY - 0.02, '#8b9094', ang, kindAt(5));
+          const [hx, , hz] = off(p, o - sideSign * 2.15);
+          vbox(hx, hz, 0.38, 0.17, topY - 0.3, topY - 0.16, '#3a3d40', ang, kindAt(9));
+        }
+        // Blank green direction-sign gantries now and then (no invented text).
+        if (total > 600) for (let s = 380; s < total - 60; s += 760) {
+          const p = at(s), ang = Math.atan2(p.tz, p.tx);
+          for (const sgn of [1, -1]) {
+            const [x, , z] = off(p, sgn * (hw - 0.45));
+            vbox(x, z, 0.14, 0.14, p.y, p.y + 7.4, '#7e858a', ang, kindAt(5), false);
+          }
+          vbox(p.x, p.z, 0.18, hw - 0.3, p.y + 7.0, p.y + 7.45, '#7e858a', ang, kindAt(5));
+          const [bx, , bz] = off(p, -hw * 0.3), bw = Math.min(2.4, hw * 0.58);
+          vbox(bx, bz, 0.06, bw, p.y + 5.1, p.y + 7.35, '#0e5c34', ang,
+            (u, v, y) => [v / bw, ((y - p.y - 5.1) / 2.25) * 2 - 1, 6, 0]);
+        }
+      }
+    }
+
     // Piers every ~32 m along the line. A pier that would stand in a ground road or a building
     // slides along the deck, then sideways; if nowhere is clear, that pier is left out.
     const pierBlocked = (x, z) => {
@@ -85,19 +225,146 @@ export function buildDecks(world, heightAt, phys) {
           x = found[0]; z = found[1];
         }
         const g = heightAt(x, z) - 0.5, y = sm[i] + (sm[i + 1] - sm[i]) * (acc / seg) - depth;
-        if (d.kind === 'rail') { box(x, z, 0.9, 0.9, g, y - 1.2, '#c4bdb1', ang); box(x, z, 1.0, hw * 0.75, y - 1.2, y, '#b9b2a6', ang); }
-        else { box(x, z, 0.8, Math.min(hw * 0.45, 3), g, y, '#c4bdb1', ang); box(x, z, 1.0, hw * 0.85, y - 1.0, y, '#b9b2a6', ang); }
+        const shaft = rail ? [0.9, 0.9, y - 1.2] : [0.8, Math.min(hw * 0.45, 3), y];
+        if (rail) { box(x, z, 0.9, 0.9, g, y - 1.2, '#c4bdb1', ang, g); box(x, z, 1.0, hw * 0.75, y - 1.2, y, '#b9b2a6', ang, g); }
+        else { box(x, z, 0.8, Math.min(hw * 0.45, 3), g, y, '#c4bdb1', ang, g); box(x, z, 1.0, hw * 0.85, y - 1.0, y, '#b9b2a6', ang, g); }
+        // Bearing plinths proud of the crosshead face, and a footing slab at the base (visual only).
+        const pierAt = topY => (u, v, yy) => [yy - g, topY - yy, 4, 0];
+        for (const sgn of [1, -1]) {
+          const o = sgn * hw * 0.45;
+          vbox(x - Math.sin(ang) * o, z + Math.cos(ang) * o, 1.12, 0.55, y - 0.38, y + 0.01, '#a89f92', ang, pierAt(y), false);
+        }
+        vbox(x, z, shaft[0] + 0.35, shaft[1] + 0.35, g, g + 0.95, '#b3aa9c', ang, pierAt(g + 0.95));
         acc += 32;
       }
       acc -= seg;
     }
   }
+
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  g.setAttribute('aDeck', new THREE.Float32BufferAttribute(att, 4));
   g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  mat.customProgramCacheKey = () => 'decks2';
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aDeck; varying vec4 vDeck; varying vec3 vDeckW; varying vec3 vDeckN;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vDeck = aDeck;
+        vDeckW = (modelMatrix * vec4(position, 1.0)).xyz;
+        vDeckN = normalize(mat3(modelMatrix) * objectNormal);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vDeck; varying vec3 vDeckW; varying vec3 vDeckN;
+        float dkHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float dkNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(dkHash(i), dkHash(i + vec2(1.0, 0.0)), f.x),
+                     mix(dkHash(i + vec2(0.0, 1.0)), dkHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float dAlong = vDeck.x, dAcross = vDeck.y, dAux = vDeck.w;
+  float dKind = floor(vDeck.z + 0.01), dHw = (vDeck.z - dKind) * 100.0, aAcross = abs(dAcross);
+  vec3 c = diffuseColor.rgb;
+  vec3 dN = normalize(vDeckN) * (gl_FrontFacing ? 1.0 : -1.0);
+  float blotch = dkNoise(vDeckW.xz * 0.055 + vDeckW.y * 0.03);
+  float joint32 = 1.0 - smoothstep(0.05, 0.16, abs(fract(dAlong / 32.0 + 0.5) - 0.5) * 32.0);
+  if (dKind < 0.5) {
+    // Expressway carriageway: asphalt tone, wheel polish, worn lane paint, expansion joints.
+    c *= (0.9 + 0.16 * dkNoise(vDeckW.xz * 1.9)) * (0.88 + 0.22 * blotch);
+    float lf = fract(dAcross / dAux);
+    float polish = 1.0 - smoothstep(0.0, 0.16, abs(abs(lf - 0.5) - 0.25) * dAux);
+    c *= 1.0 - 0.08 * polish * (0.5 + 0.5 * blotch);
+    float oil = (1.0 - smoothstep(0.1, 0.55, abs(lf - 0.5) * dAux)) * smoothstep(0.55, 0.8, blotch);
+    c = mix(c, vec3(0.05, 0.05, 0.055), oil * 0.4);
+    float wear = 0.55 + 0.45 * smoothstep(0.25, 0.65, dkNoise(vDeckW.xz * 2.6));
+    float lineD = min(lf, 1.0 - lf) * dAux;
+    float dash = (1.0 - smoothstep(0.05, 0.1, lineD)) * step(fract(dAlong / 9.0), 0.4)
+      * (1.0 - smoothstep(dHw - 0.85, dHw - 0.6, aAcross));
+    float edge = 1.0 - smoothstep(0.05, 0.1, abs(aAcross - (dHw - 0.42)));
+    c = mix(c, vec3(0.87, 0.86, 0.81), max(dash, edge) * wear * (1.0 - joint32));
+    c = mix(c, vec3(0.32, 0.32, 0.33), joint32 * 0.75);          // expansion-joint plate
+    c = mix(c, vec3(0.5, 0.44, 0.36), smoothstep(dHw - 0.5, dHw, aAcross) * 0.3);   // dust at the parapet
+  } else if (dKind < 1.5) {
+    // Metro slab: precast segment joints, drainage grooves, rust and grime under the track.
+    c *= (0.92 + 0.13 * dkNoise(vDeckW.xz * 1.6)) * (0.9 + 0.18 * blotch);
+    float segJ = 1.0 - smoothstep(0.02, 0.07, abs(fract(dAlong / 3.2 + 0.5) - 0.5) * 3.2);
+    c *= 1.0 - 0.22 * segJ - 0.3 * joint32;
+    float groove = 1.0 - smoothstep(0.03, 0.1, abs(aAcross - (dHw - 0.78)));
+    c *= 1.0 - 0.3 * groove;
+    c = mix(c, c * vec3(0.78, 0.76, 0.74), (1.0 - smoothstep(1.2, 1.9, aAcross)) * (0.4 + 0.4 * blotch));
+    float rust = (1.0 - smoothstep(0.05, 0.3, abs(aAcross - 0.72))) * smoothstep(0.4, 0.75, blotch);
+    c = mix(c, vec3(0.42, 0.27, 0.17), rust * 0.35);
+  } else if (dKind < 2.5) {
+    // Parapet and deck edge: segment joints, formwork lines, rain streaks washing down from the
+    // coping, algae near the soffit, a grime band where road spray hits below the parapet.
+    c *= 0.94 + 0.1 * dkNoise(vec2(dAlong * 1.8, dAux * 2.2));
+    float segJ = 1.0 - smoothstep(0.02, 0.07, abs(fract(dAlong / 3.2 + 0.5) - 0.5) * 3.2);
+    c *= 1.0 - 0.16 * segJ - 0.3 * joint32;
+    float form = (1.0 - smoothstep(0.015, 0.05, abs(dAux + 0.85))) + (1.0 - smoothstep(0.015, 0.05, abs(dAux - 0.6)));
+    c *= 1.0 - 0.1 * min(form, 1.0);
+    float col = dkNoise(vec2(dAlong * 1.15, sign(dAcross) * 13.7));
+    float streak = smoothstep(0.56, 0.82, col);
+    float fade = dAux > 0.0 ? 0.45 + 0.55 * (1.0 - smoothstep(0.0, 1.5, dAux)) : exp(dAux * 0.7);
+    c = mix(c, c * vec3(0.7, 0.68, 0.64), streak * fade * 0.55);
+    c = mix(c, vec3(0.34, 0.42, 0.28), smoothstep(1.2, 2.0, -dAux) * smoothstep(0.5, 0.8, blotch) * 0.3);
+    c *= 1.0 - 0.12 * (1.0 - smoothstep(0.0, 0.3, abs(dAux + 0.12)));
+    c *= 1.0 + 0.07 * smoothstep(0.75, 1.35, dAux);               // sun-bleached coping
+  } else if (dKind < 3.5) {
+    // Soffit: segment joints, longitudinal beam lines, damp staining.
+    c *= (0.9 + 0.14 * dkNoise(vDeckW.xz * 1.4)) * (0.82 + 0.3 * blotch);
+    float segJ = 1.0 - smoothstep(0.02, 0.08, abs(fract(dAlong / 3.2 + 0.5) - 0.5) * 3.2);
+    float beam = 1.0 - smoothstep(0.04, 0.14, abs(aAcross - dHw * 0.45));
+    c *= 1.0 - 0.2 * segJ - 0.18 * beam;
+    c = mix(c, vec3(0.36, 0.38, 0.3), smoothstep(0.6, 0.85, blotch) * 0.35);
+  } else if (dKind < 4.5) {
+    // Pier: formwork lifts, rain streaks, a dark splash zone at the base, shadow gap under the cap.
+    c *= 0.94 + 0.1 * dkNoise(vDeckW.xz * 1.7 + vDeckW.y);
+    float lift = 1.0 - smoothstep(0.015, 0.05, abs(fract(dAlong / 1.5 + 0.5) - 0.5) * 1.5);
+    c *= 1.0 - 0.09 * lift;
+    float streak = smoothstep(0.58, 0.85, dkNoise(vec2((vDeckW.x + vDeckW.z) * 1.25, 4.3)));
+    c = mix(c, c * vec3(0.74, 0.72, 0.68), streak * 0.45);
+    float splash = 1.0 - smoothstep(0.15, 1.45, dAlong);
+    c = mix(c, vec3(0.3, 0.28, 0.22), splash * (0.4 + 0.3 * blotch));
+    c = mix(c, vec3(0.3, 0.4, 0.24), splash * smoothstep(0.55, 0.85, blotch) * 0.4);
+    c *= 1.0 - 0.3 * (1.0 - smoothstep(0.04, 0.42, dAcross));
+  } else if (dKind < 5.5) {
+    // Steel: bright running-rail crowns, duller sides, a fresnel sheen on poles and barrier rail.
+    vec3 V = normalize(cameraPosition - vDeckW);
+    float fres = pow(1.0 - max(dot(dN, V), 0.0), 3.0);
+    c *= 0.8 + 0.32 * max(dN.y, 0.0);
+    c += fres * 0.16;
+    c = mix(c, vec3(0.45, 0.32, 0.22), smoothstep(0.68, 0.9, blotch) * 0.25);
+  } else if (dKind < 6.5) {
+    // Blank direction sign: pale border, rain streaks, slight sheen. No invented lettering.
+    float border = max(step(0.9, abs(dAlong)), step(0.85, abs(dAcross)));
+    c = mix(c, vec3(0.78, 0.8, 0.76), border * 0.6);
+    c *= 0.92 + 0.12 * dkNoise(vec2(dAlong * 7.0, dAcross));
+    vec3 V = normalize(cameraPosition - vDeckW);
+    c += pow(1.0 - max(dot(dN, V), 0.0), 3.0) * 0.1;
+  } else if (dKind < 7.5) {
+    // Plinths, trough and walkway slabs: a groove and a tone change at every segment.
+    float seg = floor(dAlong / 0.65);
+    c *= 0.92 + 0.14 * dkHash(vec2(seg, dAcross * 7.0));
+    float groove = 1.0 - smoothstep(0.015, 0.05, abs(fract(dAlong / 0.65 + 0.5) - 0.5) * 0.65);
+    c *= (1.0 - 0.22 * groove) * (0.86 + 0.14 * max(dN.y, 0.0));
+  } else if (dKind < 8.5) {
+    // Third-rail cover board and its insulators: joints every 4 m, dusty top, dark sides.
+    float segJ = 1.0 - smoothstep(0.02, 0.06, abs(fract(dAlong / 4.0 + 0.5) - 0.5) * 4.0);
+    c *= (1.0 - 0.25 * segJ) * (0.68 + 0.4 * max(dN.y, 0.0)) * (0.92 + 0.14 * blotch);
+  } else {
+    // Lamp head: dark housing, pale lens underneath.
+    c = mix(c, vec3(0.85, 0.82, 0.68), 1.0 - smoothstep(-0.75, -0.35, dN.y));
+  }
+  diffuseColor.rgb = c;
+}`);
+  };
+  detailMaterial(mat, { key: 'decks', mode: 'concrete', grain: 0.13, scale: 2.2, bump: 0.45, env: 0.05 });
+  const m = new THREE.Mesh(g, mat);
   m.castShadow = m.receiveShadow = true; m.name = 'decks';
   return m;
 }

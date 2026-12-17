@@ -46,6 +46,7 @@ The look is a Bengaluru morning on campus. It's warm and a little hazy. The terr
   | Lake | `#466f52` |
   | Asphalt | `#4d4c4c` |
 - Lighting has two tones. Sunlit surfaces are albedo × sun tint. Shade is albedo × a cool sky colour from the hemisphere light, so shade keeps its hue. Fog takes the horizon colour, and Neutral tone mapping keeps the terracotta from shifting red.
+- Surfaces are procedural, never photographic: world-space grain and bump, facade panel joints, rain streaks and dust, worn road paint and kerbs, solar-panel cell grids. Vehicle paint, glass and metal reflect the procedural sky (PMREM image-based lighting from the sky dome, re-baked as the hour changes; Low quality skips it). Kites circle the thermals, dust drifts in the sunlight, and a Yellow Line train runs the viaduct.
 - Time of day is a keyframe table in `src/sky.js`. The clock follows the player's local time, so it's night on campus when it's night where they are. Settings can fix the hour instead.
 - Everything that isn't the 3D scene (loader, title, menus, HUD, panels, maps) is monochrome and monospace: JetBrains Mono, pure white on black, hierarchy by opacity and weight only, one panel style, no accent colour. The maps are greyscale with campus buildings in white. In-world things (signboards, furniture, vehicles, the student's colour swatches) keep their own colours; signboards use Sora.
 
@@ -63,7 +64,22 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
 - Place banners appear when you enter a landmark. The minimap turns with the camera, and pressing M opens a full map where clicking a spot moves you there.
 - Creative mode (the title menu, or G while walking) is a sandbox. Walls don't stop you, falls don't stagger you, and a crash won't throw you off a bike. Double-tap Space to fly, on foot or on whatever you're riding: Space climbs, C or Ctrl descends, Shift is fast. T puts you where you're looking. The map, and the place list in the pause menu, teleport anywhere, including indoors. G turns it off and the ordinary rules return.
 - Sound is procedural and stays quiet: footsteps, a soft engine, chatter when students are close, and a thud on a hard landing or a collision. No recorded samples. Settings can mute it or turn it down. It starts on the first click or key.
-- **Signature mechanic: not chosen yet.** It should come from PES EC culture, for example a fest, a ritual route or a campus joke.
+- **Signature mechanic: campus life.** The sandbox runs on student systems, GTA-style in feel and
+  PES in identity: a rupee wallet, hunger/thirst/energy and sprint stamina, canteens and food
+  stalls at their real spots (F to order, I to eat from your bag), named students you can talk
+  to, borrow notes from, compliment, feed, invite along and take selfies with (friendship
+  persists), a ten-mission story chain plus repeatable delivery/race/photo side activities
+  (markers, objective HUD, timers, rewards, best times), a phone (P) tying missions, bag,
+  friends, cheats and help together, and type-anywhere cheat codes (rewards pause while any
+  cheat is active). Driving pays too: air time, drifts, wheelies, stoppies and near misses
+  earn cash and XP.
+- Security attention is the wanted system, campus-appropriate: reckless driving, crashes,
+  near misses and barging through students raise ★; warnings become fines, and at three stars
+  security escorts you to the gate. No weapons or violence systems, ever.
+- Controls follow the GTA layout where it fits: sprint with stamina, crouch (Ctrl/X), shoulder
+  aim camera (hold right mouse/R, Z swaps shoulder), vault and mantle (Space at low obstacles),
+  swimming in the lake, vehicle camera presets (C), indicators (comma/period), hazards (B),
+  horn (H), headlights (L) and procedural radio stations (N).
 
 ## Devices
 

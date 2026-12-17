@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Batch, STYLE } from './buildings.js';
 import { slabPts, boxPts } from '../physics/collide.js';
 import { loadAround } from './stream.js';
+import { detailMaterial } from '../surface.js';
 
 // Interior rendering: walls (inner skin with daylight windows, partitions), tiled floors, ceilings, instanced
 // furniture, tube lights and ceiling fans that actually turn.
@@ -52,7 +53,7 @@ export function buildInteriors(world, facade, phys) {
 
   const FLOOR = { tile: '#cbc3b3', carpet: '#7c3036', step: '#cfc6b6', stage: '#7a5a3e', tread: '#b7ad9c', court: '#2f6b55' };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
-  const mat = indoorLit(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.42);
+  const mat = detailMaterial(indoorLit(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.42), { key: 'furniture', mode: 'generic', grain: 0.14, scale: 0.55, bump: 0.35, env: 0.12 });
   const tubeGeo = new THREE.BoxGeometry(1.2, 0.05, 0.09), tubeMat = new THREE.MeshBasicMaterial({ color: '#fbfbf6' });
   const fanGeo = fanGeometry();
   const furnGeo = new Map();

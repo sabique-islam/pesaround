@@ -4,9 +4,12 @@ import { PAL } from '../palette.js';
 import { slabPts, boxPts } from '../physics/collide.js';
 import { loadAround } from './stream.js';
 import { loadTownKit, whenKit, kitReady, townGeometry } from './town.js';
+import { detailMaterial } from '../surface.js';
 
-// Facade styles (aFac.z). Windows, floor lines and plinths are drawn by one shared shader from these attributes.
-export const STYLE = { plain: 0, beige: 0, pes: 1, pesLight: 1, ribbon: 2, shed: 3, kiosk: 4, glass: 5, pesGrid: 6, inner: 7, floor: 8, court: 9, pixel: 10, strip: 11, mrd: 12, kims: 13 };
+// Facade styles (aFac.z). Windows, floor lines, weathering and roofs are drawn by one shared shader from
+// these attributes; 14-18 are the roof surfaces (solar cells, flat-roof concrete, clay tiles, sheet metal,
+// parapet trim). Walls of parapet buildings carry style + 0.25 so the shader can place the coping shadow.
+export const STYLE = { plain: 0, beige: 0, pes: 1, pesLight: 1, ribbon: 2, shed: 3, kiosk: 4, glass: 5, pesGrid: 6, inner: 7, floor: 8, court: 9, pixel: 10, strip: 11, mrd: 12, kims: 13, solar: 14, roof: 15, tile: 16, sheet: 17, trim: 18 };
 const LEVEL = 3.5;
 const DETAIL_FAR = 110;
 const col = new THREE.Color();
@@ -59,15 +62,16 @@ export class Batch {
   }
 }
 
-/** A flat polygon at height y facing up (or down). */
-export function cap(batch, pts, y, color, up = true) {
+/** A flat polygon at height y facing up (or down). With a style, aFac carries world x/z for the roof shader. */
+export function cap(batch, pts, y, color, up = true, style = -1) {
   const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
+  const fac = (...P) => style < 0 ? undefined : P.flatMap(p => [p[0], p[2], style, 0]);
   for (const [i, j, k] of tris) {
     const a = pts[i], b = pts[j], c = pts[k];
     const ny = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
     const flip = (ny < 0) === up;
     const A = [a[0], y, a[1]], B = [b[0], y, b[1]], C = [c[0], y, c[1]];
-    if (flip) batch.tri(A, C, B, [0, up ? 1 : -1, 0], color); else batch.tri(A, B, C, [0, up ? 1 : -1, 0], color);
+    if (flip) batch.tri(A, C, B, [0, up ? 1 : -1, 0], color, fac(A, C, B)); else batch.tri(A, B, C, [0, up ? 1 : -1, 0], color, fac(A, B, C));
   }
 }
 
@@ -98,7 +102,7 @@ function addBuilding(batch, b, phys, courts = []) {
     const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
     const n = [dz / L, 0, -dx / L], half = L / 2, ux = dx / L, uz = dz / L;
     const court = intoCourt(p, q, n), est = court ? STYLE.court : style, ecol = court ? cream : wall;
-    const f = (u, y) => [u - half, y - yOff, est, winTop];
+    const f = (u, y) => [u - half, y - yOff, est + (parapet ? 0.25 : 0), winTop];
     const at = (u, y) => [p[0] + ux * u, y, p[1] + uz * u];
     const piece = (ua, ub, ya, yb) => { if (ub - ua > 0.01 && yb - ya > 0.01) batch.quad(at(ua, ya), at(ua, yb), at(ub, yb), at(ub, ya), n, ecol, [f(ua, ya - y0), f(ua, yb - y0), f(ub, yb - y0), f(ub, ya - y0)], half); };
     const gaps = (b.doors ?? []).filter(d => d[0] === i).sort((a, c) => a[1] - c[1]);
@@ -153,14 +157,18 @@ function addBuilding(batch, b, phys, courts = []) {
     for (let i = 0; i < inner.length; i++) {
       const p = inner[i], q = inner[(i + 1) % inner.length], P = pts[i], Q = pts[(i + 1) % pts.length];
       const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1;
-      batch.quad([q[0], yr, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], [p[0], yr, p[1]], [-dz / L, 0, dx / L], trim);
-      batch.quad([P[0], y1, P[1]], [p[0], y1, p[1]], [q[0], y1, q[1]], [Q[0], y1, Q[1]], [0, 1, 0], trim);
+      // Terrace-side face and coping take the trim style: u along the parapet, v up the face / across the coping.
+      batch.quad([q[0], yr, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], [p[0], yr, p[1]], [-dz / L, 0, dx / L], trim,
+        [[L, 0, STYLE.trim, 0], [L, parapet, STYLE.trim, 0], [0, parapet, STYLE.trim, 0], [0, 0, STYLE.trim, 0]]);
+      batch.quad([P[0], y1, P[1]], [p[0], y1, p[1]], [q[0], y1, q[1]], [Q[0], y1, Q[1]], [0, 1, 0], trim,
+        [[0, 0, STYLE.trim, 1], [0, 0.35, STYLE.trim, 1], [L, 0.35, STYLE.trim, 1], [L, 0, STYLE.trim, 1]]);
       if (phys) phys.push([[P, Q, q, p], yr, y1]); // parapet ring, edge by edge
     }
-    cap(batch, inner, yr, col.set(b.roof ?? '#9a948a').clone());
+    cap(batch, inner, yr, col.set(b.roof ?? '#9a948a').clone(), true, STYLE.roof);
     if (b.solar) solarRows(batch, inner, yr, phys, b.solarSkip);
   } else {
-    cap(batch, pts, y1, col.set(b.style === 'shed' ? (b.roof ?? '#8d9499') : b.roof ?? '#9a948a').clone());
+    cap(batch, pts, y1, col.set(b.style === 'shed' ? (b.roof ?? '#8d9499') : b.roof ?? '#9a948a').clone(), true,
+      b.style === 'shed' ? STYLE.sheet : STYLE.roof);
   }
 }
 
@@ -174,8 +182,15 @@ function hipRoof(batch, pts, y, phys) {
   const r0 = [cx - ux * r, y + rise, cz - uz * r], r1 = [cx + ux * r, y + rise, cz + uz * r];
   const grow = q => [cx + (q[0] - cx) * (1 + eave / S), cz + (q[1] - cz) * (1 + eave / S)];
   const [e0, e1, e2, e3] = [p0, p1, p2, p3].map(grow).map(q => [q[0], y - 0.15, q[1]]);
-  const tri = (A, B, C) => { const n = new THREE.Vector3().crossVectors(new THREE.Vector3(...B).sub(new THREE.Vector3(...A)), new THREE.Vector3(...C).sub(new THREE.Vector3(...A))).normalize(); if (n.y < 0) { batch.tri(A, C, B, [-n.x, -n.y, -n.z], tile); } else batch.tri(A, B, C, [n.x, n.y, n.z], tile); };
-  tri(e0, e1, r1); tri(e0, r1, r0); tri(e2, e3, r0); tri(e2, r0, r1); tri(e1, e2, r1); tri(e3, e0, r0);
+  // Tile style: u along the face's contour axis, v the height above the eave, w the rise (for the ridge cap).
+  const rl = L || 1, rx = ux / rl, rz = uz / rl;
+  const tri = (A, B, C, ax, az) => {
+    const n = new THREE.Vector3().crossVectors(new THREE.Vector3(...B).sub(new THREE.Vector3(...A)), new THREE.Vector3(...C).sub(new THREE.Vector3(...A))).normalize();
+    const fac = (...P) => P.flatMap(p => [p[0] * ax + p[2] * az, p[1] - y, STYLE.tile, rise]);
+    if (n.y < 0) batch.tri(A, C, B, [-n.x, -n.y, -n.z], tile, fac(A, C, B)); else batch.tri(A, B, C, [n.x, n.y, n.z], tile, fac(A, B, C));
+  };
+  tri(e0, e1, r1, rx, rz); tri(e0, r1, r0, rx, rz); tri(e2, e3, r0, rx, rz); tri(e2, r0, r1, rx, rz);
+  tri(e1, e2, r1, -rz, rx); tri(e3, e0, r0, -rz, rx);
   // Collision: the roof as a stack of shrinking slabs following the hip planes (0.25 m steps).
   if (phys) for (let k = 1; k <= 4; k++) { const f = 1 - k / 5; phys.push([[p0, p1, p2, p3].map(q => [cx + (q[0] - cx) * f, cz + (q[1] - cz) * f]), y, y + rise * (k / 5)]); }
 }
@@ -190,17 +205,29 @@ function solarRows(batch, ring, y, phys, skip = []) {
   for (let z = z0 + 1.6; z < z1 - 1.2; z += gapZ) for (let x = x0 + 1.4; x < x1 - 1.4; x += W + 0.15) {
     if (!inside([x, z], keep) || !inside([x + W, z + D], keep) || !inside([x + W, z], keep) || !inside([x, z + D], keep)) continue;
     if (skip.some(s => inside([x + W / 2, z + D / 2], s))) continue; // a terrace or skylight kept clear of panels
-    // Panel top surface tilted toward the south (+z), low edge at z + D.
+    // Panel top surface tilted toward the south (+z), low edge at z + D. Solar style: u/v across the panel
+    // and a per-panel seed in w, so cell tones and the reflection tilt vary panel to panel.
     const a = [x, y + 0.25 + rise, z], b = [x + W, y + 0.25 + rise, z], c = [x + W, y + 0.25, z + D], d = [x, y + 0.25, z + D];
     const n = new THREE.Vector3(0, D, rise).normalize();
-    batch.quad(a, d, c, b, [n.x, n.y, n.z], panel);
-    // Back face (north) so the row reads from both sides.
-    batch.quad([x, y + 0.2, z], a, b, [x + W, y + 0.2, z], [0, 0, -1], frame);
+    const seed = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+    batch.quad(a, d, c, b, [n.x, n.y, n.z], panel,
+      [[0, 1, STYLE.solar, seed], [0, 0, STYLE.solar, seed], [1, 0, STYLE.solar, seed], [1, 1, STYLE.solar, seed]]);
+    // Back face (north) so the row reads from both sides: sheet metal in metres across/up.
+    batch.quad([x, y + 0.2, z], a, b, [x + W, y + 0.2, z], [0, 0, -1], frame,
+      [[0, 0, STYLE.sheet, 0], [0, 0.5, STYLE.sheet, 0], [W, 0.5, STYLE.sheet, 0], [W, 0, STYLE.sheet, 0]]);
     if (phys) phys.push([[[x, z], [x + W, z], [x + W, z + D], [x, z + D]], y, y + 0.25 + rise * 0.5]);
   }
 }
 
-/** Shared facade material: Lambert lighting + procedural windows, floor lines, plinth, lit windows at night. */
+/** Shared facade material: Lambert lighting + procedural windows with frames/mullions/curtains, render-panel
+ *  joints and floor-slab lines, rain streaks, base dirt and algae, panel patching, lit windows at night, and
+ *  the roof surfaces (solar cells, flat-roof concrete, clay tiles, sheet metal, parapet trim) as styles 14-18.
+ *  aFac = (u along the wall from its centre, y above the building base, style, window top). A fractional .25
+ *  on the style marks a parapet building, so the shader knows where the coping sits (winTop + 1.5 m, else the
+ *  eave at winTop + 0.4 m). Roof styles reuse the slots: solar (u, v across the panel, seed in w), flat roof
+ *  and sheet (world x, z), tile (u along the contour, height above the eave, rise in w), trim (u along the
+ *  parapet, height above the roof or across the coping, w = 1 on the coping top). Fine detail is faded with
+ *  distance and every hard edge is fwidth-antialiased, so distant facades average instead of shimmering. */
 export function facadeMaterial(noiseTex, indoor = 0) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.userData.uniforms = { uNight: { value: 0 }, uNoise: { value: noiseTex }, uIndoor: { value: indoor }, ...ENV };
@@ -208,67 +235,252 @@ export function facadeMaterial(noiseTex, indoor = 0) {
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, m.userData.uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aFac; attribute float aHalf; varying vec4 vFac; varying float vHalf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFac = aFac; vHalf = aHalf;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aFac; attribute float aHalf; varying vec4 vFac; varying float vHalf; varying vec3 vFacW; varying vec3 vFacN;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vFac = aFac; vHalf = aHalf;
+vFacW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vFacN = normalize(mat3(modelMatrix) * objectNormal);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec4 vFac; varying float vHalf; uniform sampler2D uNoise; uniform float uIndoor;
+varying vec4 vFac; varying float vHalf; varying vec3 vFacW; varying vec3 vFacN;
+uniform sampler2D uNoise; uniform float uIndoor;
 ${SKY_GLSL}
-const vec3 GLASS = vec3(${hex3(PAL.glass)}); const vec3 GLASS_SKY = vec3(${hex3(PAL.glassSky)}); const vec3 LIT = vec3(${hex3(PAL.litWindow)});`)
+const vec3 GLASS = vec3(${hex3(PAL.glass)}); const vec3 GLASS_SKY = vec3(${hex3(PAL.glassSky)}); const vec3 LIT = vec3(${hex3(PAL.litWindow)});
+// A repeating joint line: x in cycles, w its half-width in cycles. The clamp keeps the average darkening
+// honest when a pixel covers many joints, so lines fade out with distance instead of greying the wall.
+float facLine(float x, float w) {
+  float d = min(fract(x), 1.0 - fract(x));
+  float aa = fwidth(x) * 0.7 + 1e-5;
+  return (1.0 - smoothstep(w - aa, w + aa, d)) * clamp(w / (w + aa), 0.0, 1.0);
+}
+float facRectE(float x, float a, float b, float e) { return smoothstep(a - e, a + e, x) * (1.0 - smoothstep(b - e, b + e, x)); }
+float facRect(float x, float a, float b) { return facRectE(x, a, b, fwidth(x) * 0.8 + 1e-5); }
+// One window in bay coords (fu across the bay, fy up the floor, rect a..b x c..d, bay = bay width in metres).
+// o = (pane, frame + mullions, sill shadow, head shadow); v = height within the pane, 0..1.
+// mull: 0 none, 1 centre bar, 2 centre + transom, 3 thirds, 4 two transoms (the tall PES slits).
+void facWin(float fu, float fy, float a, float b, float c, float d, float bay, float mull, out vec4 o, out float v) {
+  float tu = 0.05 / bay, ty = 0.0143; // a 5 cm frame, in fu and fy units
+  float eu = fwidth(fu) * 0.8 + 1e-5, ey = fwidth(fy) * 0.8 + 1e-5;
+  float outer = facRectE(fu, a, b, eu) * facRectE(fy, c, d, ey);
+  float pane = facRectE(fu, a + tu, b - tu, eu) * facRectE(fy, c + ty, d - ty, ey);
+  float mid = (a + b) * 0.5, mw = 0.024 / bay, bars = 0.0;
+  if (mull > 0.5 && mull < 2.5) bars += facRectE(fu, mid - mw, mid + mw, eu);
+  if (mull > 2.5 && mull < 3.5) bars += facRectE(fu, a + (b - a) / 3.0 - mw, a + (b - a) / 3.0 + mw, eu)
+                                     + facRectE(fu, b - (b - a) / 3.0 - mw, b - (b - a) / 3.0 + mw, eu);
+  v = clamp((fy - c) / max(d - c, 0.01), 0.0, 1.0);
+  if (mull > 1.5 && mull < 2.5) bars += facRectE(fy, c + (d - c) * 0.68 - 0.007, c + (d - c) * 0.68 + 0.007, ey);
+  if (mull > 3.5) bars += facRectE(fy, c + (d - c) * 0.36 - 0.007, c + (d - c) * 0.36 + 0.007, ey)
+                        + facRectE(fy, c + (d - c) * 0.68 - 0.007, c + (d - c) * 0.68 + 0.007, ey);
+  pane *= 1.0 - min(bars, 1.0) * pane;
+  float sill = facRectE(fu, a - tu * 0.6, b + tu * 0.6, eu) * smoothstep(c - 0.08, c - 0.008, fy) * (1.0 - step(c, fy));
+  float head = facRectE(fu, a, b, eu) * (1.0 - smoothstep(d, d + 0.055, fy)) * step(d, fy);
+  o = vec4(pane, clamp(outer - pane, 0.0, 1.0), sill * (1.0 - outer), head * (1.0 - outer));
+}
+// Rain streaks below a sill at fy = c under a window spanning fu a..b: noise rivulets fading down the wall.
+float facStreak(float fu, float fy, float a, float b, float c, float rivN) {
+  float ds = mod(c - fy, 1.0) * ${LEVEL.toFixed(1)}; // metres below the nearest sill above
+  float fall = clamp(1.0 - ds / 0.85, 0.0, 1.0);
+  return facRect(fu, a + 0.015, b - 0.015) * fall * fall * (0.25 + 0.75 * smoothstep(0.32, 0.78, rivN));
+}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-float litAmt = 0.0, dayPane = 0.0, winAmt = 0.0;
+float litAmt = 0.0, dayPane = 0.0, winAmt = 0.0, reflBoost = 1.0;
 float st = vFac.z;
 if (st > -0.5) {
   float u = vFac.x, y = vFac.y, top = vFac.w;
+  float parFlag = step(0.1, fract(st)), stI = floor(st + 0.001);
   float fl = floor(y / ${LEVEL.toFixed(1)}), fy = fract(y / ${LEVEL.toFixed(1)});
   float edgeOK = step(abs(u), vHalf - 0.8);
   float band = step(0.0, y) * step(y, top);
-  float win = 0.0, cell = 0.0;
-  if (st < 0.5) {
+  float dist = length(vViewPosition);
+  float fadeFine = 1.0 - smoothstep(30.0, 90.0, dist);  // grain, mullions, tile grooves
+  float fadeMid = 1.0 - smoothstep(80.0, 220.0, dist);  // joints, streaks, blotches
+  // Noise fields, fetched unconditionally so implicit derivatives stay valid: fine grain, mid blotch,
+  // large patching (world-based, so it wraps corners), roof stains, and the vertical rivulet field.
+  vec4 nzA = texture2D(uNoise, vec2(u, y) * 0.11);
+  vec4 nzB = texture2D(uNoise, vec2(u, y) * 0.028 + 0.13);
+  vec4 nzC = texture2D(uNoise, vec2(vFacW.x + vFacW.z, vFacW.y) * 0.0022 + 0.41);
+  vec4 nzE = texture2D(uNoise, vFacW.xz * 0.021 + 0.57);
+  float rivN = texture2D(uNoise, vec2(u * 2.4 + 0.31, y * 0.06)).r;
+  float win = 0.0, cell = 0.0, paneCell = -1.0, winV = fy, varW = 1.0, extraRefl = 0.0;
+  float frameM = 0.0, sillM = 0.0, headM = 0.0, streakM = 0.0;
+  vec3 frameCol = vec3(0.15, 0.14, 0.13);
+  float jStep = 0.0, jOff = 0.0, jStr = 0.1, slabStr = 0.1, hStr = 0.05, patchStr = 1.0, edgeW = edgeOK;
+  vec4 wo, w2; float wv, v2;
+  if (stI > 17.5) {
+    // Parapet trim: coping top (w = 1) or the terrace-side face, with joints and coping streaks.
+    diffuseColor.rgb *= (0.93 + 0.12 * nzB.g) * (0.96 + 0.08 * nzA.r * fadeFine);
+    diffuseColor.rgb *= 1.0 - 0.16 * facLine(u / 3.0, 0.008);
+    if (top > 0.5) {
+      diffuseColor.rgb *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.35, y)) * nzE.r; // dirt toward the outer edge
+    } else {
+      float dt = 1.1 - y;
+      diffuseColor.rgb *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.9, dt)) * smoothstep(0.35, 0.8, rivN);
+      diffuseColor.rgb *= mix(0.78, 1.0, smoothstep(0.0, 0.45, y)); // grime at the roof junction
+    }
+    varW = 0.0;
+  } else if (stI > 16.5) {
+    // Sheet metal: solar-panel backs and shed roofs. Corrugation, sheet seams, rust at the foot.
+    float corr = 0.5 + 0.5 * sin(u * 34.9);
+    diffuseColor.rgb *= 0.86 + 0.14 * corr * (0.4 + 0.6 * fadeFine) + 0.06 * (nzB.g - 0.5);
+    diffuseColor.rgb *= 1.0 - 0.12 * facLine(u / 1.9, 0.006);
+    float rust = smoothstep(0.62, 0.85, nzE.g) * (1.0 - smoothstep(0.0, 0.4, y)) * (1.0 - step(0.5, vFacN.y));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.5, 0.38), rust * 0.5);
+    varW = 0.0; extraRefl = 0.12;
+  } else if (stI > 15.5) {
+    // Clay hip tiles: courses up the slope (y = height above the eave), barrel grooves along the contour.
+    float row = floor(y / 0.21), fv = fract(y / 0.21);
+    float uu = u + mod(row, 2.0) * 0.14, colI = floor(uu / 0.28);
+    float th = texelFetch(uNoise, ivec2(mod(vec2(colI * 3.0 + row * 7.0, row * 11.0 + colI), 256.0)), 0).g;
+    vec3 tile = diffuseColor.rgb * (0.82 + 0.36 * th);
+    tile = mix(tile, tile * vec3(1.08, 0.82, 0.7), step(0.82, th) * 0.6);   // pale over-fired tiles
+    tile = mix(tile, tile * vec3(0.62, 0.55, 0.52), step(th, 0.14) * 0.55); // dark weathered ones
+    float rowShade = (1.0 - smoothstep(0.0, 0.32, fv)) * 0.34
+                   + smoothstep(0.32, 0.55, fv) * (1.0 - smoothstep(0.75, 1.0, fv)) * 0.08;
+    tile *= 1.0 - rowShade * (0.45 + 0.55 * fadeMid);
+    tile *= 1.0 - 0.28 * facLine(uu / 0.28, 0.035) * (0.4 + 0.6 * fadeFine);
+    tile *= 0.94 + 0.1 * nzA.r * fadeFine;
+    float moss = (1.0 - smoothstep(0.0, 0.7, y)) * smoothstep(0.45, 0.8, nzB.b);
+    tile = mix(tile, tile * vec3(0.55, 0.72, 0.45), moss * 0.4);
+    tile = mix(tile, tile * 1.12 + vec3(0.03, 0.015, 0.0), smoothstep(top - 0.22, top - 0.05, y) * 0.7); // ridge cap
+    diffuseColor.rgb = tile; varW = 0.0;
+  } else if (stI > 14.5) {
+    // Flat roof concrete in world x/z: expansion joints, stains, dust wash, ponding sheen, gravel speckle.
+    vec3 rc = diffuseColor.rgb;
+    rc *= 0.9 + 0.16 * nzB.g + 0.1 * (nzA.r - 0.5) * fadeFine;
+    rc *= 1.0 - 0.14 * facLine(u / 3.2, 0.007);
+    rc *= 1.0 - 0.14 * facLine(y / 3.2, 0.007);
+    float stain = smoothstep(0.55, 0.85, nzE.r);
+    rc *= 1.0 - 0.22 * stain;
+    rc = mix(rc, rc * vec3(0.8, 0.72, 0.62), smoothstep(0.6, 0.9, nzC.b) * 0.5);
+    float pond = smoothstep(0.58, 0.75, nzC.g) * (1.0 - stain * 0.5);
+    rc *= 1.0 - 0.28 * pond;
+    diffuseColor.rgb = rc; varW = 0.0; extraRefl = pond * 0.5; reflBoost = 0.8;
+  } else if (stI > 13.5) {
+    // Solar panel, u/v across the panel, seed in w: cell grid, busbars, aluminium frame, dust film.
+    vec2 cellId = vec2(floor(u * 12.0), floor(vFac.y * 6.0));
+    float ch = texelFetch(uNoise, ivec2(mod(cellId * vec2(7.0, 13.0) + top * 91.0, 256.0)), 0).b;
+    vec3 cellCol = mix(vec3(0.035, 0.07, 0.14), vec3(0.09, 0.15, 0.27), ch) * (0.85 + 0.3 * vFac.y);
+    float grid = max(facLine(u * 12.0, 0.045), facLine(vFac.y * 6.0, 0.04));
+    cellCol = mix(cellCol, vec3(0.55, 0.58, 0.6), grid * 0.75 * (0.35 + 0.65 * fadeFine));
+    cellCol = mix(cellCol, vec3(0.7, 0.72, 0.75), facLine(u * 36.0 + 0.5, 0.02) * 0.35 * fadeFine);
+    float dust = smoothstep(0.4, 0.8, nzE.r);
+    cellCol = mix(cellCol, vec3(0.42, 0.38, 0.32), dust * 0.22);
+    float fr = max(max(1.0 - smoothstep(0.013, 0.021, u), smoothstep(0.979, 0.987, u)),
+                   max(1.0 - smoothstep(0.023, 0.035, vFac.y), smoothstep(0.965, 0.977, vFac.y)));
+    cellCol = mix(cellCol, vec3(0.52, 0.54, 0.56) * (0.85 + 0.3 * vFac.y), fr);
+    diffuseColor.rgb = cellCol; varW = 0.0;
+    extraRefl = (1.0 - fr) * (1.0 - dust * 0.55); reflBoost = 1.8;
+  } else if (stI < 0.5) {
+    // Plain town render: one window per 3.4 m bay, pale frames (the chajjas in town.js sit over these).
     float fu = fract(u / 3.4 + 0.5); cell = floor(u / 3.4 + 0.5);
-    win = step(0.27, fu) * step(fu, 0.73) * step(0.30, fy) * step(fy, 0.80);
-    diffuseColor.rgb *= 1.0 - 0.06 * step(fy, 0.06);
-  } else if (st < 1.5) {
+    facWin(fu, fy, 0.27, 0.73, 0.30, 0.80, 3.4, 1.0, wo, wv);
+    win = wo.x; frameM = wo.y; sillM = wo.z; headM = wo.w; winV = wv;
+    frameCol = vec3(0.72, 0.7, 0.66);
+    streakM = facStreak(fu, fy, 0.27, 0.73, 0.30, rivN);
+    jStep = 3.4; jOff = 1.7; jStr = 0.07; slabStr = 0.12; hStr = 0.04; patchStr = 1.5;
+  } else if (stI < 1.5) {
+    // PES terracotta: the slit pair in a recessed reveal, sky-occluded toward the head.
     float fu = fract(u / 4.8 + 0.5); cell = floor(u / 4.8 + 0.5);
-    win = (step(0.31, fu) * step(fu, 0.45) + step(0.55, fu) * step(fu, 0.69)) * step(0.10, fy) * step(fy, 0.95);
-    // Recessed reveal around the slit pair reads as depth at a distance.
-    float rev = step(0.27, fu) * step(fu, 0.73) * (1.0 - win);
-    diffuseColor.rgb *= 1.0 - 0.13 * rev * band * edgeOK;
-  } else if (st < 2.5) {
-    float fu = fract(u / 1.6); cell = floor(u / 6.4);
-    win = step(0.05, fu) * step(0.36, fy) * step(fy, 0.82);
-  } else if (st < 3.5) {
-    diffuseColor.rgb *= 0.9 + 0.1 * step(0.5, fract(u / 0.6));
-  } else if (st < 4.5) {
-    // Plain painted wall (kiosks, interior partitions): no windows.
-  } else if (st < 5.5) {
-    float fu = fract(u / 1.5); cell = floor(u / 3.0);
-    win = step(0.04, fu) * step(0.06, fy);
-  } else if (st < 6.5) {
+    facWin(fu, fy, 0.31, 0.45, 0.10, 0.95, 4.8, 4.0, wo, wv);
+    facWin(fu, fy, 0.55, 0.69, 0.10, 0.95, 4.8, 4.0, w2, v2);
+    win = wo.x + w2.x; frameM = wo.y + w2.y; sillM = wo.z + w2.z; winV = wv;
+    paneCell = cell * 2.0 + step(0.5, fu);
+    frameCol = vec3(0.13, 0.11, 0.1);
+    float rev = facRect(fu, 0.27, 0.73) * (1.0 - min(win + frameM, 1.0));
+    diffuseColor.rgb *= 1.0 - (0.08 + 0.13 * smoothstep(0.55, 0.98, fy)) * rev * band * edgeOK;
+    streakM = facStreak(fu, fy, 0.29, 0.71, 0.10, rivN);
+    jStep = 2.4; jOff = 1.2; jStr = 0.09; slabStr = 0.1; hStr = 0.055;
+  } else if (stI < 2.5) {
+    float fu = fract(u / 1.6); cell = floor(u / 6.4); paneCell = floor(u / 1.6);
+    facWin(fu, fy, 0.02, 0.98, 0.36, 0.82, 1.6, 0.0, wo, wv);
+    win = wo.x; frameM = wo.y; sillM = wo.z; headM = wo.w; winV = wv;
+    streakM = facStreak(fu, fy, 0.05, 0.95, 0.36, rivN) * 0.8;
+    slabStr = 0.08; hStr = 0.0;
+  } else if (stI < 3.5) {
+    // Shed cladding: smooth corrugation shading instead of hard stripes, dirt streaks below the eave.
+    diffuseColor.rgb *= 0.88 + 0.12 * (0.5 + 0.5 * sin(u * 10.47)) * (0.4 + 0.6 * fadeFine);
+    varW = 0.0; jStep = 3.0; jStr = 0.12; slabStr = 0.0; hStr = 0.0; patchStr = 0.7;
+    streakM = smoothstep(0.4, 0.8, rivN) * (1.0 - smoothstep(0.0, 2.2, top - y)) * 0.7;
+  } else if (stI < 4.5) {
+    // Plain painted wall (kiosks outside; interior partitions get no weathering via uIndoor).
+    varW = 0.0; jStep = 1.2; jOff = 0.6; jStr = 0.06; slabStr = 0.05; hStr = 0.04; patchStr = 0.8;
+  } else if (stI < 5.5) {
+    // Curtain glass: full-height panes with a transom, slab band per floor.
+    float fu = fract(u / 1.5); cell = floor(u / 3.0); paneCell = floor(u / 1.5);
+    facWin(fu, fy, 0.015, 0.985, 0.03, 0.97, 1.5, 2.0, wo, wv);
+    win = wo.x; frameM = wo.y; winV = wv;
+    frameCol = vec3(0.2, 0.21, 0.22); varW = 0.7;
+    slabStr = 0.0; hStr = 0.0; patchStr = 0.3;
+  } else if (stI < 6.5) {
     // Deep square punched windows in a grid, framed by a lighter reveal.
     float fu = fract(u / 2.4 + 0.5); cell = floor(u / 2.4 + 0.5);
-    float w0 = step(0.22, fu) * step(fu, 0.78) * step(0.3, fy) * step(fy, 0.78);
-    float rev = step(0.16, fu) * step(fu, 0.84) * step(0.24, fy) * step(fy, 0.84) * (1.0 - w0);
-    win = w0; diffuseColor.rgb *= 1.0 - 0.18 * rev * band * edgeOK;
-  } else if (st > 12.5) {
-    // KIMS / PES University Hospital (place photos, 2026): full-height exposed-brick piers every 3.2 m, a dark
-    // grey-framed window per floor between them over a brick spandrel, and a blue glass band on the top storey.
-    float fu = fract(u / 3.2 + 0.5); cell = floor(u / 3.2 + 0.5);
-    vec2 bg = vec2(u / 0.23 + 0.5 * mod(floor(y / 0.075), 2.0), y / 0.075);
-    float joint = step(fract(bg.x), 0.08) + step(fract(bg.y), 0.12);
-    vec3 brick = vec3(0.6, 0.29, 0.19) * (0.9 + 0.12 * texelFetch(uNoise, ivec2(mod(floor(bg), 256.0)), 0).g);
-    brick = mix(brick, vec3(0.52, 0.44, 0.38), min(joint, 1.0) * 0.45);
-    float pier = step(fu, 0.24) + step(0.84, fu);
-    float topBand = step(top - ${LEVEL.toFixed(1)}, y) * step(y, top - 0.6);
-    vec3 c = brick;
-    float frame = (1.0 - pier) * step(0.26, fy) * step(fy, 0.94) * (1.0 - topBand);
-    c = mix(c, vec3(0.27, 0.28, 0.3), frame);
-    win = (1.0 - pier) * step(0.3, fy) * step(fy, 0.9) * step(fract(u / 1.6), 0.94) * (1.0 - topBand) * edgeOK;
-    c = mix(c, mix(vec3(0.18, 0.45, 0.78), vec3(0.42, 0.66, 0.88), fy), topBand * band);
-    c = mix(c, vec3(0.78, 0.77, 0.74), step(top - 0.6, y));
+    facWin(fu, fy, 0.22, 0.78, 0.30, 0.78, 2.4, 2.0, wo, wv);
+    win = wo.x; frameM = wo.y; sillM = wo.z; winV = wv;
+    float rev = facRect(fu, 0.16, 0.84) * facRect(fy, 0.24, 0.84) * (1.0 - min(win + frameM, 1.0));
+    diffuseColor.rgb *= 1.0 - (0.12 + 0.14 * smoothstep(0.5, 0.84, fy)) * rev * band * edgeOK;
+    streakM = facStreak(fu, fy, 0.22, 0.78, 0.30, rivN);
+    jStep = 2.4; jOff = 1.2; jStr = 0.08; slabStr = 0.1; hStr = 0.05;
+  } else if (stI < 7.5) {
+    // Interior side of an exterior wall: the same slit rhythm, seen as bright daylight panes.
+    float fu = fract(u / 4.8 + 0.5); cell = floor(u / 4.8 + 0.5);
+    facWin(fu, fy, 0.31, 0.45, 0.10, 0.95, 4.8, 4.0, wo, wv);
+    facWin(fu, fy, 0.55, 0.69, 0.10, 0.95, 4.8, 4.0, w2, v2);
+    float pane = (wo.x + w2.x) * edgeOK;
+    frameM = (wo.y + w2.y) * edgeOK;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.95) * (0.82 + 0.18 * wv), pane);
+    dayPane = pane; varW = 0.0; patchStr = 0.0;
+  } else if (stI < 8.5) {
+    // Floor tiles in world x/z (u, y carry x, z here): 60 cm kota stone with dark joints and slight tone variation.
+    vec2 g = vec2(u, y) / 0.6, fg = fract(g);
+    float joint = step(fg.x, 0.03) + step(fg.y, 0.03);
+    float tone = texelFetch(uNoise, ivec2(mod(floor(g), 256.0)), 0).g;
+    diffuseColor.rgb *= (0.93 + 0.1 * tone) * (1.0 - 0.22 * min(joint, 1.0));
+    diffuseColor.rgb *= 0.96 + 0.07 * nzB.g + 0.05 * (nzA.r - 0.5) * fadeFine; // wear and dust
+    top = -1.0; varW = 0.0; patchStr = 0.0;
+  } else if (stI < 9.5) {
+    // Courtyard face (photos of the main block's inner courts): open corridors on every floor, an orange slab
+    // edge per floor, black railings, cream columns every bay, a blue window and a brown door on the back wall.
+    float fu = fract(u / 4.8 + 0.5); cell = floor(u / 4.8 + 0.5);
+    float colm = step(fu, 0.05) + step(0.95, fu);
+    float slab = step(fy, 0.13) * step(0.5, fl + 0.5) + step(top, y);
+    float upper = step(0.5, fl);
+    float bay = (1.0 - colm) * (1.0 - slab) * band;
+    vec3 cream = diffuseColor.rgb, c = cream * 0.8;
+    facWin(fu, fy, 0.12, 0.50, 0.42, 0.82, 4.8, 1.0, wo, wv);
+    float dr = step(0.64, fu) * step(fu, 0.8) * step(0.13, fy) * step(fy, 0.82);
+    float drF = facRect(fu, 0.635, 0.805) * facRect(fy, 0.125, 0.825) * (1.0 - dr);
+    c = mix(c, vec3(0.2, 0.12, 0.07), drF * bay);
+    c = mix(c, vec3(0.34, 0.19, 0.11), dr * bay);
+    c = mix(c, cream, colm);
+    c = mix(c, vec3(0.85, 0.43, 0.17), min(slab, 1.0));
+    float bars = step(fract(u / 0.14), 0.22) + step(0.39, fy) * step(fy, 0.42);
+    c = mix(c, vec3(0.05), min(bars, 1.0) * bay * upper * step(0.13, fy) * step(fy, 0.42));
     diffuseColor.rgb = c;
-    win *= band;
-  } else if (st > 11.5) {
+    win = wo.x * bay; frameM = wo.y * bay; sillM = wo.z * bay; winV = wv; paneCell = cell;
+    edgeW = 1.0; slabStr = 0.0; hStr = 0.0; patchStr = 0.5;
+    streakM = facStreak(fu, fy, 0.12, 0.5, 0.42, rivN) * 0.5;
+  } else if (stI < 10.5) {
+    // Pixel Park: two wide punched windows per 4.8 m bay.
+    float fu = fract(u / 4.8 + 0.5); cell = floor(u / 4.8 + 0.5);
+    facWin(fu, fy, 0.08, 0.44, 0.36, 0.72, 4.8, 2.0, wo, wv);
+    facWin(fu, fy, 0.56, 0.92, 0.36, 0.72, 4.8, 2.0, w2, v2);
+    win = (wo.x + w2.x) * edgeOK * band; frameM = wo.y + w2.y; sillM = wo.z + w2.z; winV = wv;
+    paneCell = cell * 2.0 + step(0.5, fu);
+    float rev = (facRect(fu, 0.05, 0.47) + facRect(fu, 0.53, 0.95)) * facRect(fy, 0.32, 0.76) * (1.0 - min(win + frameM, 1.0));
+    diffuseColor.rgb *= 1.0 - (0.1 + 0.13 * smoothstep(0.45, 0.76, fy)) * min(rev, 1.0) * band * edgeOK;
+    streakM = facStreak(fu, fy, 0.08, 0.44, 0.36, rivN) + facStreak(fu, fy, 0.56, 0.92, 0.36, rivN);
+    jStep = 2.4; jStr = 0.09; slabStr = 0.1; hStr = 0.055;
+  } else if (stI < 11.5) {
+    // Pixel Park's entrance strip: three floors of blue curtain glass, then two of recessed yellow balconies.
+    float k = mod(fl, 5.0), glassF = step(k, 2.5);
+    float mull = min(facLine(u / 1.2, 0.035) + facLine(fy, 0.014), 1.0);
+    float rail = (1.0 - glassF) * step(0.1, fy) * step(fy, 0.36) * step(fract(u / 0.15), 0.3) * (0.35 + 0.65 * fadeFine);
+    float pane = glassF * (1.0 - mull) * band;
+    diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + 0.3 * step(0.36, fy)), vec3(0.12), rail);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.16, 0.42, 0.78), vec3(0.3, 0.6, 0.9), fy), pane);
+    cell = floor(u / 1.2) + fl * 9.0; varW = 0.0; extraRefl = pane * 0.75;
+    slabStr = 0.0; hStr = 0.0; patchStr = 0.4;
+  } else if (stI < 12.5) {
     // MRD Student Center (campus photo, 2025): two storeys of exposed brick with ribbon windows, a white storey
     // with grey-framed windows, and a charcoal perforated (jali) box on top.
     float fu = fract(u / 3.0 + 0.5); cell = floor(u / 3.0 + 0.5);
@@ -278,77 +490,118 @@ if (st > -0.5) {
     brick = mix(brick, vec3(0.5, 0.42, 0.36), min(joint, 1.0) * 0.5);
     vec3 c = brick;
     if (fl < 0.5) {
-      win = step(0.1, fract(u / 6.0)) * step(fract(u / 6.0), 0.45) * step(0.04, fy) * step(fy, 0.8);
+      float fu6 = fract(u / 6.0);
+      facWin(fu6, fy, 0.10, 0.45, 0.06, 0.80, 6.0, 3.0, wo, wv);
+      win = wo.x; frameM = wo.y; sillM = wo.z; headM = wo.w; winV = wv; paneCell = floor(u / 2.0);
+      streakM = facStreak(fu6, fy, 0.10, 0.45, 0.06, rivN) * 0.6;
     } else if (fl < 1.5) {
-      win = step(0.45, fy) * step(fy, 0.62) * step(0.06, fract(u / 1.2)) * edgeOK;
+      float fu12 = fract(u / 1.2);
+      facWin(fu12, fy, 0.03, 0.97, 0.45, 0.62, 1.2, 0.0, wo, wv);
+      win = wo.x; frameM = wo.y; sillM = wo.z; headM = wo.w; winV = wv; paneCell = floor(u / 1.2);
       c = mix(c, vec3(0.33, 0.33, 0.35), step(0.9, fy));
+      streakM = facStreak(fu12, fy, 0.05, 0.95, 0.45, rivN) * 0.7;
     } else if (fl < 2.5) {
       c = vec3(0.9, 0.9, 0.88);
-      float fr = step(0.2, fu) * step(fu, 0.8) * step(0.28, fy) * step(fy, 0.8);
-      win = step(0.24, fu) * step(fu, 0.76) * step(0.32, fy) * step(fy, 0.76);
-      c = mix(c, vec3(0.32, 0.33, 0.35), fr * (1.0 - win));
+      facWin(fu, fy, 0.20, 0.80, 0.28, 0.80, 3.0, 1.0, wo, wv);
+      win = wo.x; frameM = wo.y; sillM = wo.z; headM = wo.w; winV = wv; paneCell = cell;
+      frameCol = vec3(0.32, 0.33, 0.35);
+      streakM = facStreak(fu, fy, 0.20, 0.80, 0.28, rivN);
     } else {
       vec2 jg = fract(vec2(u, y) / 0.42);
-      float hole = step(0.25, jg.x) * step(jg.x, 0.75) * step(0.25, jg.y) * step(jg.y, 0.75);
+      float hole = step(0.25, jg.x) * step(jg.x, 0.75) * step(0.25, jg.y) * step(jg.y, 0.75) * (0.4 + 0.6 * fadeFine);
       c = mix(vec3(0.24, 0.25, 0.27), vec3(0.12, 0.12, 0.13), hole * step(0.08, fy + fl - 3.0) * band);
-      win = 0.0; cell = floor(u / 0.42);
+      win = 0.0; cell = floor(u / 0.42); varW = 0.0;
     }
     diffuseColor.rgb = c;
     win *= band * edgeOK;
-  } else if (st > 10.5) {
-    // Pixel Park's entrance strip: three floors of blue curtain glass, then two of recessed yellow balconies.
-    float k = mod(fl, 5.0), glassF = step(k, 2.5);
-    float mull = step(fract(u / 1.2), 0.05) + step(fy, 0.04);
-    float rail = (1.0 - glassF) * step(0.1, fy) * step(fy, 0.36) * step(fract(u / 0.15), 0.3);
-    float pane = glassF * (1.0 - min(mull, 1.0)) * band;
-    diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + 0.3 * step(0.36, fy)), vec3(0.12), rail);
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.16, 0.42, 0.78), vec3(0.3, 0.6, 0.9), fy), pane);
-    cell = floor(u / 1.2) + fl * 9.0;
-  } else if (st > 9.5) {
-    // Pixel Park: two wide punched windows per 4.8 m bay.
-    float fu = fract(u / 4.8 + 0.5); cell = floor(u / 4.8 + 0.5);
-    win = (step(0.08, fu) * step(fu, 0.44) + step(0.56, fu) * step(fu, 0.92)) * step(0.36, fy) * step(fy, 0.72) * edgeOK * band;
-    float rev = (step(0.05, fu) * step(fu, 0.47) + step(0.53, fu) * step(fu, 0.95)) * step(0.32, fy) * step(fy, 0.76) * (1.0 - win);
-    diffuseColor.rgb *= 1.0 - 0.15 * rev * band * edgeOK;
-  } else if (st > 8.5) {
-    // Courtyard face (photos of the main block's inner courts): open corridors on every floor, an orange slab
-    // edge per floor, black railings, cream columns every bay, a blue window and a brown door on the back wall.
-    float fu = fract(u / 4.8 + 0.5); cell = floor(u / 4.8 + 0.5);
-    float colm = step(fu, 0.05) + step(0.95, fu);
-    float slab = step(fy, 0.13) * step(0.5, fl + 0.5) + step(top, y);
-    float upper = step(0.5, fl);
-    float bay = (1.0 - colm) * (1.0 - slab) * band;
-    vec3 cream = diffuseColor.rgb, c = cream * 0.8;
-    float wn = step(0.12, fu) * step(fu, 0.5) * step(0.42, fy) * step(fy, 0.82);
-    float dr = step(0.64, fu) * step(fu, 0.8) * step(0.13, fy) * step(fy, 0.82);
-    c = mix(c, vec3(0.34, 0.19, 0.11), dr * bay);
-    c = mix(c, cream, colm);
-    c = mix(c, vec3(0.85, 0.43, 0.17), min(slab, 1.0));
-    float bars = step(fract(u / 0.14), 0.22) + step(0.39, fy) * step(fy, 0.42);
-    c = mix(c, vec3(0.05), min(bars, 1.0) * bay * upper * step(0.13, fy) * step(fy, 0.42));
-    diffuseColor.rgb = c;
-    win = wn * bay;
-  } else if (st > 7.5) {
-    // Floor tiles in world x/z (u, y carry x, z here): 60 cm kota stone with dark joints and slight tone variation.
-    vec2 g = vec2(u, y) / 0.6, fg = fract(g);
-    float joint = step(fg.x, 0.03) + step(fg.y, 0.03);
-    float tone = texelFetch(uNoise, ivec2(mod(floor(g), 256.0)), 0).g;
-    diffuseColor.rgb *= (0.93 + 0.1 * tone) * (1.0 - 0.22 * min(joint, 1.0));
-    top = -1.0;
+    patchStr = 0.7; slabStr = 0.05; hStr = 0.0;
   } else {
-    // Interior side of an exterior wall: the same slit rhythm, seen as bright daylight panes.
-    float fu = fract(u / 4.8 + 0.5); cell = floor(u / 4.8 + 0.5);
-    float pane = (step(0.31, fu) * step(fu, 0.45) + step(0.55, fu) * step(fu, 0.69)) * step(0.1, fy) * step(fy, 0.95) * edgeOK;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.95), pane);
-    dayPane = pane;
+    // KIMS / PES University Hospital (place photos, 2026): full-height exposed-brick piers every 3.2 m, a dark
+    // grey-framed window per floor between them over a brick spandrel, and a blue glass band on the top storey.
+    float fu = fract(u / 3.2 + 0.5); cell = floor(u / 3.2 + 0.5);
+    vec2 bg = vec2(u / 0.23 + 0.5 * mod(floor(y / 0.075), 2.0), y / 0.075);
+    float joint = step(fract(bg.x), 0.08) + step(fract(bg.y), 0.12);
+    vec3 brick = vec3(0.6, 0.29, 0.19) * (0.9 + 0.12 * texelFetch(uNoise, ivec2(mod(floor(bg), 256.0)), 0).g);
+    brick = mix(brick, vec3(0.52, 0.44, 0.38), min(joint, 1.0) * 0.45);
+    float topBand = step(top - ${LEVEL.toFixed(1)}, y) * step(y, top - 0.6);
+    facWin(fu, fy, 0.255, 0.825, 0.30, 0.90, 3.2, 3.0, wo, wv);
+    win = wo.x * (1.0 - topBand) * edgeOK; frameM = wo.y * (1.0 - topBand); sillM = wo.z; headM = wo.w;
+    winV = wv; paneCell = cell; frameCol = vec3(0.27, 0.28, 0.3);
+    vec3 blue = mix(vec3(0.18, 0.45, 0.78), vec3(0.42, 0.66, 0.88), fy);
+    blue *= 1.0 - 0.3 * facLine(u / 1.6, 0.02); // curtain mullions on the top band
+    vec3 c = mix(brick, blue, topBand * band);
+    c = mix(c, vec3(0.78, 0.77, 0.74), step(top - 0.6, y));
+    diffuseColor.rgb = c;
+    win *= band;
+    extraRefl = topBand * band * 0.85;
+    streakM = facStreak(fu, fy, 0.26, 0.82, 0.30, rivN) * 0.8;
+    patchStr = 0.7; slabStr = 0.04; hStr = 0.0;
   }
-  if (st < 6.5) win *= edgeOK * band;
-  if (st < 7.5) diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(-0.2, 0.15, y));
-  vec3 glass = mix(GLASS, GLASS_SKY, 0.15 + 0.5 * fy);
-  diffuseColor.rgb = mix(diffuseColor.rgb, glass * 0.55, win);
-  winAmt = win * (1.0 - uIndoor);
-  float r = texelFetch(uNoise, ivec2(mod(vec2(cell * 7.0 + fl * 3.0, fl * 11.0 + cell), 256.0)), 0).r;
-  litAmt = win * step(0.52, r) * uNight * (0.6 + 0.4 * fract(r * 13.0));
+  if (stI < 6.5) win *= edgeOK * band;
+  frameM *= band * edgeW; sillM *= band * edgeW; headM *= band * edgeW;
+  // Weathering and render detail on exterior walls (never indoors, on the inner skin, or on floors/roofs).
+  // It composes with the brick styles too: streaks and damp over brick read as monsoon staining.
+  float extW = clamp(1.0 - uIndoor * 2.0, 0.0, 1.0);
+  float wallW = (stI < 13.5 && !(stI > 6.5 && stI < 8.5)) ? 1.0 : 0.0;
+  float weaW = wallW * extW;
+  if (stI > 10.5 && stI < 11.5) weaW *= 0.3;  // entrance strip: mostly glass and balcony paint
+  if (stI > 8.5 && stI < 9.5) weaW *= 0.45;   // courtyard corridor, sheltered from rain
+  if (stI > 4.5 && stI < 5.5) weaW *= 0.35;   // curtain glass
+  if (weaW > 0.001) {
+    // Large-scale tonal patching and per-panel repair tones.
+    diffuseColor.rgb *= 1.0 + (nzC.b - 0.5) * 0.1 * patchStr * weaW;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.04, 0.99, 0.93),
+                           smoothstep(0.62, 0.88, nzC.b) * 0.45 * patchStr * weaW);
+    float pStep = jStep > 0.0 ? jStep : 2.4;
+    float pTone = texelFetch(uNoise, ivec2(mod(vec2(floor((u + jOff) / pStep) * 5.0 + floor(y / 1.75) * 3.0 + 37.0,
+                                                    floor(y / 1.75) * 7.0 + floor((u + jOff) / pStep)), 256.0)), 0).b;
+    diffuseColor.rgb *= 1.0 + (pTone - 0.5) * 0.055 * patchStr * weaW * step(y, top + 0.05);
+    // Mid blotches and fine render grain.
+    diffuseColor.rgb *= 1.0 + (nzB.g - 0.5) * 0.07 * weaW * (0.4 + 0.6 * fadeMid);
+    diffuseColor.rgb *= 1.0 + (nzA.r - 0.5) * 0.09 * weaW * fadeFine;
+    // Panel joints, half-floor joints and the floor-slab shadow line (glass covers them where they cross).
+    if (jStep > 0.0) diffuseColor.rgb *= 1.0 - jStr * facLine((u + jOff) / jStep, 0.011 / jStep) * weaW * (0.35 + 0.65 * fadeMid);
+    diffuseColor.rgb *= 1.0 - hStr * facLine(fy * 2.0, 0.0063) * weaW * (0.35 + 0.65 * fadeMid) * step(y, top + 0.05);
+    diffuseColor.rgb *= 1.0 - slabStr * facLine(fy, 0.006) * weaW * (0.4 + 0.6 * fadeMid) * step(y, top + 0.05) * step(0.2, y);
+    // Rain streaks below the sills.
+    float streak = min(streakM, 1.0) * weaW * edgeW * step(y, top + 0.1);
+    diffuseColor.rgb *= 1.0 - 0.17 * streak * (0.4 + 0.6 * fadeMid);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.88, 0.84, 0.8), streak * 0.5);
+    // Coping shadow line, light on the coping edge, streaks and grime below the parapet.
+    float dt = top + (parFlag > 0.5 ? 1.5 : 0.4) - y;
+    diffuseColor.rgb *= 1.0 - 0.2 * (1.0 - smoothstep(0.03, 0.2, dt)) * step(0.0, dt) * weaW;
+    diffuseColor.rgb *= 1.0 + 0.06 * (1.0 - smoothstep(0.0, 0.035, dt)) * step(0.0, dt) * weaW;
+    diffuseColor.rgb *= 1.0 - 0.15 * (1.0 - smoothstep(0.1, 1.25, dt)) * step(0.0, dt) * smoothstep(0.38, 0.82, rivN) * weaW * (0.4 + 0.6 * fadeMid);
+    diffuseColor.rgb *= 1.0 - 0.07 * (1.0 - smoothstep(0.0, 1.1, dt)) * step(0.0, dt) * weaW;
+    // Dust and splash at the base, algae on the shaded north side. y sits up to 0.75 m below the wall foot
+    // on campus buildings (the plinth offset), so the gradients are centred a little below zero.
+    float baseG = 1.0 - smoothstep(-0.6, 1.3, y);
+    float splash = (1.0 - smoothstep(-0.5, 0.4, y)) * (0.35 + 0.65 * nzA.g);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.53, 0.45), weaW * (baseG * 0.26 + splash * 0.2));
+    float algae = (1.0 - smoothstep(-0.4, 0.8, y)) * clamp(0.5 - 0.55 * vFacN.z, 0.0, 1.0) * (0.3 + 0.7 * nzB.b);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.52, 0.7, 0.48), weaW * algae * 0.38);
+    if (stI > 8.5) diffuseColor.rgb *= 1.0 - weaW * 0.16 * (1.0 - smoothstep(-0.2, 0.35, y)); // plinth shade
+  }
+  if (stI < 7.5) diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(-0.2, 0.15, y));
+  // Frames and mullions over the weathered wall, sill and head shadows under/over them.
+  diffuseColor.rgb = mix(diffuseColor.rgb, frameCol * (0.9 + 0.2 * nzA.b * fadeFine), clamp(frameM, 0.0, 1.0));
+  diffuseColor.rgb *= 1.0 - 0.24 * clamp(sillM, 0.0, 1.0);
+  diffuseColor.rgb *= 1.0 - 0.18 * clamp(headM, 0.0, 1.0);
+  // Per-pane variation: tint, some curtained or blinded pale, a few open and dark. Night lighting is kept,
+  // softer behind curtains, brighter through open panes; curtains and open panes barely reflect the sky.
+  float pc = paneCell > -0.5 ? paneCell : cell;
+  vec3 wh = texelFetch(uNoise, ivec2(mod(vec2(pc * 7.0 + fl * 3.0, fl * 11.0 + pc), 256.0)), 0).rgb;
+  vec3 glass = mix(GLASS, GLASS_SKY, 0.18 + 0.48 * winV) * (0.82 + 0.36 * wh.b);
+  glass = mix(glass, glass * vec3(0.85, 1.0, 1.05), step(0.75, wh.b) * 0.5);
+  float curt = smoothstep(0.7, 0.8, wh.g) * varW;
+  float openW = (1.0 - smoothstep(0.08, 0.16, wh.g)) * varW;
+  vec3 curtCol = vec3(0.74, 0.71, 0.64) * (0.78 + 0.22 * winV);
+  curtCol *= (0.92 + 0.08 * sin(u * 26.0) * fadeFine) * (0.94 + 0.06 * step(0.5, fract(winV * 10.0)) * fadeFine);
+  vec3 paneCol = mix(glass * 0.55 * (1.0 - 0.45 * openW), curtCol * 0.92, curt);
+  diffuseColor.rgb = mix(diffuseColor.rgb, paneCol, win);
+  winAmt = (win * (1.0 - curt * 0.85) * (1.0 - openW * 0.65) + extraRefl) * (1.0 - uIndoor);
+  litAmt = win * step(0.52, wh.r) * uNight * (0.6 + 0.4 * fract(wh.r * 13.0)) * mix(1.0, 0.5, curt) * (1.0 + 0.25 * openW);
+  if (stI > 13.5) litAmt = 0.0;
 }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLASS_REFLECT + '\ntotalEmissiveRadiance += LIT * litAmt * 1.6 + vec3(0.75, 0.8, 0.88) * dayPane * (1.0 - uNight) * 0.85 + diffuseColor.rgb * uIndoor * (1.0 - dayPane);');
   };
@@ -362,12 +615,12 @@ if (winAmt > 0.0) {
   vec3 Vv = normalize(vViewPosition);
   vec3 Nv = normalize(normal);
   vec3 Rw = inverseTransformDirection(reflect(Vv, Nv), viewMatrix);
-  float tilt = texelFetch(uNoise, ivec2(mod(vec2(floor(vFac.x / 1.2) * 7.0, floor(vFac.y / 3.5) * 13.0 + 5.0), 256.0)), 0).r - 0.5;
+  float tilt = texelFetch(uNoise, ivec2(mod(vec2(floor(vFac.x / 1.2) * 7.0 + vFac.w * 17.0, floor(vFac.y / 3.5) * 13.0 + 5.0), 256.0)), 0).r - 0.5;
   Rw = normalize(Rw + vec3(tilt * 0.06, tilt * 0.04, -tilt * 0.05));
   float cosT = clamp(dot(-Vv, Nv), 0.0, 1.0);
   float fres = 0.05 + 0.4 * pow(1.0 - cosT, 4.0);
   vec3 refl = envSky(Rw) * fres * 0.6 + envGlint(Rw, 1400.0) * 0.5;
-  totalEmissiveRadiance += refl * winAmt * (1.0 - litAmt) * (1.0 - 0.85 * uNight);
+  totalEmissiveRadiance += refl * reflBoost * winAmt * (1.0 - litAmt) * (1.0 - 0.85 * uNight);
 }`;
 const hex3 = h => { const c = new THREE.Color(h); return `${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}`; };
 
@@ -386,7 +639,9 @@ export function buildBuildings(world, material, phys) {
   const sink = { push(item) { if (linked) linked.addSolid(item[0], item[1], item[2]); else phys?.push(item); } };
   // Sunshades, balconies and roof clutter from the Blender kit (town.js), drawn within DETAIL_FAR of the camera.
   // Chunks that mount before the kit arrives get theirs when it does.
-  const detailMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // Chajjas, balconies, tanks and AC units: procedural grain and a slight sky sheen over the kit colours.
+  const detailMat = detailMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }),
+    { key: 'town-detail', mode: 'generic', grain: 0.13, scale: 0.9, bump: 0.45, env: 0.4 });
   const mounted = [];
   const dress = list => {
     const geo = townGeometry(list); if (!geo) return;
@@ -525,8 +780,10 @@ export function buildCanopies(world, material, phys) {
 /** Tensile sail canopies (the main block's rooftop café). */
 export function buildSails(world) {
   const g = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: '#f3ede2', side: THREE.DoubleSide });
-  const mast = new THREE.MeshLambertMaterial({ color: '#c9c3b8' });
+  const mat = detailMaterial(new THREE.MeshLambertMaterial({ color: '#f3ede2', side: THREE.DoubleSide }),
+    { key: 'sail-cloth', mode: 'cloth', grain: 0.08, scale: 0.7, bump: 0.3, env: 0.3 });
+  const mast = detailMaterial(new THREE.MeshLambertMaterial({ color: '#c9c3b8' }),
+    { key: 'sail-mast', mode: 'metal', grain: 0.06, scale: 0.5, bump: 0.25, env: 0.6 });
   for (const s of world.sails ?? []) {
     const host = world.buildings.find(b => b.id === s.base);
     const y = host ? host.base + host.h : 8;

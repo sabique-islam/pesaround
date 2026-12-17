@@ -8,11 +8,11 @@ const KEYS = [
   { h: 0, top: '#0a0f24', hor: '#1d2442', sun: '#8496c8', si: 0.28, hs: '#2a3560', hg: '#1a1712', hi: 0.55, fog: 0.00099, night: 1 },
   { h: 5.2, top: '#121a3c', hor: '#3a3654', sun: '#a08aa0', si: 0.2, hs: '#363c66', hg: '#1c1915', hi: 0.55, fog: 0.00110, night: 1 },
   { h: 6.1, top: '#47679c', hor: '#eaa676', sun: '#ffab6a', si: 1.0, hs: '#8798c2', hg: '#5a4a3a', hi: 0.8, fog: 0.00132, night: 0.45 },
-  { h: 7.2, top: '#6a95c8', hor: '#f0cfab', sun: '#ffd3a2', si: 2.0, hs: '#a6bddc', hg: '#7e6c52', hi: 0.95, fog: 0.00110, night: 0 },
-  { h: 10, top: '#5c8fcf', hor: '#dde3e2', sun: '#fff1df', si: 2.6, hs: '#b2c9e4', hg: '#8c7b5e', hi: 1.05, fog: 0.00083, night: 0 },
-  { h: 13, top: '#5a8dd0', hor: '#e1e4e0', sun: '#fff5e8', si: 2.75, hs: '#b6cce6', hg: '#8e7d60', hi: 1.05, fog: 0.00083, night: 0 },
-  { h: 16, top: '#6591cb', hor: '#ecdcc2', sun: '#ffe1b8', si: 2.5, hs: '#b0c4de', hg: '#8a785a', hi: 1.0, fog: 0.00088, night: 0 },
-  { h: 17.4, top: '#6e8ebf', hor: '#f3c894', sun: '#ffc07a', si: 2.05, hs: '#a8b8d4', hg: '#857055', hi: 0.92, fog: 0.00105, night: 0 },
+  { h: 7.2, top: '#6a95c8', hor: '#f0cfab', sun: '#ffd3a2', si: 1.95, hs: '#a6bddc', hg: '#8a7558', hi: 1.12, fog: 0.00110, night: 0 },
+  { h: 10, top: '#5c8fcf', hor: '#dde3e2', sun: '#fff1df', si: 2.45, hs: '#b2c9e4', hg: '#97835f', hi: 1.22, fog: 0.00083, night: 0 },
+  { h: 13, top: '#5a8dd0', hor: '#e1e4e0', sun: '#fff5e8', si: 2.6, hs: '#b6cce6', hg: '#998661', hi: 1.22, fog: 0.00083, night: 0 },
+  { h: 16, top: '#6591cb', hor: '#ecdcc2', sun: '#ffe1b8', si: 2.4, hs: '#b0c4de', hg: '#95805e', hi: 1.16, fog: 0.00088, night: 0 },
+  { h: 17.4, top: '#6e8ebf', hor: '#f3c894', sun: '#ffc07a', si: 2.0, hs: '#a8b8d4', hg: '#8f7a5c', hi: 1.06, fog: 0.00105, night: 0 },
   { h: 18.25, top: '#58699b', hor: '#ef9866', sun: '#ff9550', si: 1.05, hs: '#8f96b8', hg: '#5c4836', hi: 0.8, fog: 0.00127, night: 0.3 },
   { h: 19, top: '#2a3463', hor: '#9e6278', sun: '#c86e5c', si: 0.35, hs: '#4f5486', hg: '#2c241e', hi: 0.62, fog: 0.00115, night: 0.8 },
   { h: 20.2, top: '#121838', hor: '#2c2b4c', sun: '#8496c8', si: 0.28, hs: '#2c3662', hg: '#1c1813', hi: 0.55, fog: 0.00099, night: 1 },
@@ -43,7 +43,7 @@ export function sunDirection(hour, out = new THREE.Vector3()) {
   return out.set(Math.cos(th) * 0.6, 0.55 + Math.sin(th) * 0.4, -0.4).normalize();
 }
 
-export function createSky(scene) {
+export function createSky(scene, renderer = null) {
   const uniforms = {
     uTop: ENV.uSkyTop, uHor: ENV.uSkyHor, uSun: ENV.uSunCol, uSunDir: ENV.uSunDir, uNight: ENV.uNight, uTime: ENV.uTime,
     uDay: { value: 1 }, uCloud: { value: 0.5 }, uCamY: { value: 0 },
@@ -68,14 +68,16 @@ export function createSky(scene) {
         col += uSun * pow(s, 2.0) * 0.06 * uDay * (1.0 - clamp(e * 2.0, 0.0, 1.0));
         float disk = smoothstep(0.99955, 0.99975, s);
         col += uSun * disk * 6.0 * uDay;
-        // Clouds: a drifting fair-weather layer, flattened toward the horizon. Lit from the sun side, grey underneath.
+        // Clouds: a drifting fair-weather layer, flattened toward the horizon. Density is sampled again toward
+        // the sun so cloud tops catch the light and bases shade themselves; a finer octave breaks the edges.
         if (e > 0.0) {
           vec2 p = d.xz / (e + 0.08) * 1.15 + vec2(uTime * 0.0045, uTime * 0.0018);
-          float n = fbm(p * 1.3);
-          float dens = smoothstep(1.0 - uCloud, 1.0 - uCloud + 0.28, n) * smoothstep(0.0, 0.18, e);
+          float n = fbm(p * 1.3) * 0.82 + fbm(p * 4.6 + 7.3) * 0.18;
+          float dens = smoothstep(1.0 - uCloud, 1.0 - uCloud + 0.26, n) * smoothstep(0.0, 0.18, e);
+          float nSun = fbm((p + uSunDir.xz * 0.14) * 1.3) * 0.82 + fbm((p + uSunDir.xz * 0.14) * 4.6 + 7.3) * 0.18;
+          float shade = clamp(0.62 + (n - nSun) * 2.6, 0.18, 1.25);
           float lit = clamp(0.55 + 0.45 * dot(normalize(vec3(d.x, 0.35, d.z)), uSunDir), 0.0, 1.0);
-          float edge = smoothstep(0.0, 0.5, dens);
-          vec3 day = mix(uHor * 0.78 + uTop * 0.1, vec3(1.0) * (0.75 + 0.35 * lit) + uSun * 0.22 * lit, 1.0 - edge * 0.45);
+          vec3 day = mix(uHor * 0.72 + uTop * 0.08, vec3(1.02) * (0.72 + 0.38 * lit) + uSun * 0.2 * lit, shade * (1.0 - dens * 0.35));
           vec3 cloud = mix(day, uHor * 0.35 + vec3(0.02, 0.025, 0.04), uNight * 0.9);
           cloud += uSun * pow(s, 8.0) * (1.0 - dens) * 0.8 * uDay; // silver lining toward the sun
           col = mix(col, cloud, dens * 0.92);
@@ -99,17 +101,42 @@ export function createSky(scene) {
   const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   const sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.castShadow = true;
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.6;
+  // Tight biases: contact shadows hug walls, kerbs and feet instead of floating 0.6 m off the caster.
+  sun.shadow.bias = -0.00035; sun.shadow.normalBias = 0.18;
   scene.add(hemi, sun, sun.target);
   scene.fog = new THREE.FogExp2(0xffffff, 0.0015);
 
   const dir = new THREE.Vector3();
   let state = sample(16.5);
+  // Image-based lighting: the procedural sky (sun disk, haze, clouds) baked through PMREM into
+  // scene.environment, so Standard materials (vehicle paint/glass, helmets, metal) reflect the actual
+  // sky at the actual hour. Re-baked only when the hour crosses a half-hour bucket; Low quality skips it.
+  let pmrem = null, envRT = null, envBucket = -1, envOn = !!renderer;
+  const envScene = new THREE.Scene();
+  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), mat));
+  function bakeEnv(hour) {
+    if (!renderer || !envOn) return;
+    const bucket = Math.floor(hour * 2);
+    if (bucket === envBucket && envRT) return;
+    envBucket = bucket;
+    pmrem ??= new THREE.PMREMGenerator(renderer);
+    const rt = pmrem.fromScene(envScene, 0.04, 1, 100);
+    scene.environment = rt.texture;
+    scene.environmentIntensity = 0.55;
+    envRT?.dispose();
+    envRT = rt;
+  }
+  function setEnvEnabled(on) {
+    envOn = !!on && !!renderer;
+    if (!envOn) { scene.environment = null; envBucket = -1; }
+  }
   function update(hour, focus) {
     state = sample(hour);
     sunDirection(hour, dir);
     uniforms.uTop.value.copy(state.top); uniforms.uHor.value.copy(state.hor); uniforms.uSun.value.copy(state.sun);
     uniforms.uSunDir.value.copy(dir); uniforms.uNight.value = state.night; uniforms.uDay.value = 1 - state.night;
+    // Fair-weather cumulus builds through the Bengaluru afternoon and thins at night.
+    uniforms.uCloud.value = 0.34 + 0.24 * Math.max(0, Math.sin(((hour - 7) / 12) * Math.PI)) * (1 - state.night) + 0.08 * (1 - state.night);
     ENV.uSunI.value = state.si;
     hemi.color.copy(state.hs); hemi.groundColor.copy(state.hg); hemi.intensity = state.hi;
     sun.color.copy(state.sun); sun.intensity = state.si;
@@ -117,7 +144,8 @@ export function createSky(scene) {
     sun.position.copy(focus).addScaledVector(dir, 400); sun.target.position.copy(focus);
     scene.fog.color.copy(state.hor).multiplyScalar(0.97); scene.fog.density = state.fog;
     dome.position.copy(focus);
+    bakeEnv(hour);
     return state;
   }
-  return { update, sun, hemi, dome, get state() { return state; } };
+  return { update, sun, hemi, dome, setEnvEnabled, get state() { return state; } };
 }
