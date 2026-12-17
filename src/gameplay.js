@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CAMPUS } from './campus.js';
+import { createShops } from './shops.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -217,7 +218,10 @@ export function createGameplay(ctx) {
     place: name => placePoint(world, name),
     campus: CAMPUS.id,
     get panelOpen() { return !!panelKind; },
-    closePanel,
+    get panelKind() { return panelKind; },
+    openPanel, closePanel, save, refreshHud, esc, inr,
+    modules: [],
+    register(name, mod) { api[name] = mod; api.modules.push(mod); return mod; },
     boost(seconds, power) { boostT = Math.max(boostT, seconds); boostPower = Math.max(boostPower, power); },
     get boostT() { return boostT; },
     /** Per-frame tick from main. mode: title/play/paused/spectate/look. */
@@ -236,9 +240,10 @@ export function createGameplay(ctx) {
       }
       hudT -= dt;
       if (hudT <= 0) { hudT = 0.15; refreshHud(); }
-      api.systems?.update?.(dt, mode);
+      for (const m of api.modules) m.update?.(dt, mode);
     },
   };
+  api.register('shops', createShops({ ...ctx, api, state, save, spend, say, dialogue, openPanel, closePanel, place: api.place }));
   refreshHud(true);
   return api;
 }
