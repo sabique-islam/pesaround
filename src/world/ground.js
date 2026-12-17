@@ -42,10 +42,26 @@ export function paintGround(world, size, opts = {}) {
       const [x0, z0] = P([Math.min(...a.pts.map(p => p[0])), Math.min(...a.pts.map(p => p[1]))]);
       const [x1, z1] = P([Math.max(...a.pts.map(p => p[0])), Math.max(...a.pts.map(p => p[1]))]);
       const tones = a.kind === 'wetland'
-        ? ['rgba(30,62,24,0.35)', 'rgba(96,140,58,0.30)', 'rgba(62,98,40,0.35)', 'rgba(120,150,80,0.25)', 'rgba(70,60,70,0.18)']
-        : ['rgba(200,180,150,0.35)', 'rgba(150,120,90,0.30)', 'rgba(110,120,70,0.30)', 'rgba(220,210,190,0.30)'];
+        ? ['rgba(30,62,24,0.4)', 'rgba(96,140,58,0.32)', 'rgba(62,98,40,0.38)', 'rgba(126,156,82,0.28)', 'rgba(70,60,70,0.2)']
+        : ['rgba(200,180,150,0.35)', 'rgba(150,120,90,0.32)', 'rgba(110,120,70,0.3)', 'rgba(220,210,190,0.3)', 'rgba(128,84,58,0.32)'];
       const n = Math.min(6000, ((x1 - x0) * (z1 - z0)) / (sx * sx * 8));
       for (let i = 0; i < n; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (0.8 + rnd() * 3) * sx; g.fillStyle = tones[(rnd() * tones.length) | 0]; g.beginPath(); g.ellipse(x, y, r, r * (0.5 + rnd() * 0.5), rnd() * 3, 0, 7); g.fill(); }
+      if (a.kind === 'wetland') {
+        // Dark open-water patches between the reed beds, and pale dry reed flecks on top.
+        for (let i = 0, m = Math.min(240, n / 10); i < m; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (2 + rnd() * 5) * sx; g.fillStyle = rnd() > 0.4 ? 'rgba(22,42,38,0.5)' : 'rgba(34,58,48,0.45)'; g.beginPath(); g.ellipse(x, y, r, r * (0.45 + rnd() * 0.4), rnd() * 3, 0, 7); g.fill(); }
+        g.fillStyle = 'rgba(196,184,120,0.35)';
+        g.beginPath();
+        for (let i = 0, m = Math.min(1000, n / 3); i < m; i++) g.rect(x0 + rnd() * (x1 - x0), z0 + rnd() * (z1 - z0), (0.4 + rnd() * 0.7) * sx, 0.14 * sx);
+        g.fill();
+      } else {
+        // Laterite and spoil: damp dark patches and a speckle of pale and dark stones.
+        for (let i = 0, m = Math.min(160, n / 16); i < m; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (2.5 + rnd() * 6) * sx; g.fillStyle = 'rgba(84,56,38,0.28)'; g.beginPath(); g.ellipse(x, y, r, r * 0.6, rnd() * 3, 0, 7); g.fill(); }
+        for (const style of ['rgba(232,214,188,0.5)', 'rgba(96,66,44,0.5)']) {
+          g.fillStyle = style; g.beginPath();
+          for (let i = 0, m = Math.min(1800, n / 2); i < m; i++) { const r = (0.12 + rnd() * 0.3) * sx; g.rect(x0 + rnd() * (x1 - x0), z0 + rnd() * (z1 - z0), r, r); }
+          g.fill();
+        }
+      }
       g.restore();
     }
     if (!map && (a.kind === 'field' || a.kind === 'grass')) {
@@ -54,20 +70,77 @@ export function paintGround(world, size, opts = {}) {
       const [x0, z0] = P([Math.min(...a.pts.map(p => p[0])), Math.min(...a.pts.map(p => p[1]))]);
       const [x1, z1] = P([Math.max(...a.pts.map(p => p[0])), Math.max(...a.pts.map(p => p[1]))]);
       if (a.kind === 'field') {
-        g.fillStyle = 'rgba(255,255,230,0.06)';
+        g.fillStyle = 'rgba(255,255,230,0.07)';
         const w = 6 * sx; for (let x = x0; x < x1; x += w * 2) g.fillRect(x, z0, w, z1 - z0);
+        for (let i = 0; i < 36; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (3 + rnd() * 9) * sx; g.fillStyle = rnd() > 0.45 ? 'rgba(196,186,110,0.10)' : 'rgba(36,74,26,0.10)'; g.beginPath(); g.ellipse(x, y, r, r * 0.65, rnd() * 3, 0, 7); g.fill(); }
       } else {
-        for (let i = 0; i < 40; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (4 + rnd() * 12) * sx; g.fillStyle = rnd() > 0.5 ? 'rgba(120,110,50,0.12)' : 'rgba(40,70,20,0.10)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+        for (let i = 0; i < 80; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (3 + rnd() * 12) * sx; g.fillStyle = rnd() > 0.55 ? 'rgba(150,132,62,0.15)' : rnd() > 0.4 ? 'rgba(40,70,20,0.13)' : 'rgba(196,172,104,0.13)'; g.beginPath(); g.ellipse(x, y, r, r * (0.55 + rnd() * 0.4), rnd() * 3, 0, 7); g.fill(); }
       }
       g.restore();
     }
     if (!map && a.kind === 'field' && a.name && /cricket/i.test(a.name)) cricketPitch(g, a.pts, P, sx);
     if (!map && a.kind === 'plaza') {
-      // Red stone paving with a light grout grid.
-      g.save(); poly(a.pts); g.clip(); g.strokeStyle = 'rgba(240,220,200,0.35)'; g.lineWidth = 0.06 * sx;
+      // Red stone paving: two-tone checker slabs (a few replaced darker), light grout, inset banding.
+      g.save(); poly(a.pts); g.clip();
       const [x0, z0] = P([Math.min(...a.pts.map(p => p[0])), Math.min(...a.pts.map(p => p[1]))]), [x1, z1] = P([Math.max(...a.pts.map(p => p[0])), Math.max(...a.pts.map(p => p[1]))]);
-      for (let x = x0; x < x1; x += 1.2 * sx) { g.beginPath(); g.moveTo(x, z0); g.lineTo(x, z1); g.stroke(); }
-      for (let z = z0; z < z1; z += 1.2 * sx) { g.beginPath(); g.moveTo(x0, z); g.lineTo(x1, z); g.stroke(); }
+      const cell = 1.2 * sx;
+      for (let x = x0, i = 0; x < x1; x += cell, i++) for (let z = z0, j = 0; z < z1; z += cell, j++) {
+        g.fillStyle = rnd() < 0.04 ? 'rgba(52,30,26,0.22)' : (i + j) % 2 ? 'rgba(255,238,215,0.09)' : 'rgba(70,26,20,0.08)';
+        g.fillRect(x, z, cell, cell);
+      }
+      g.strokeStyle = 'rgba(240,220,200,0.35)'; g.lineWidth = 0.06 * sx; g.beginPath();
+      for (let x = x0; x < x1; x += cell) { g.moveTo(x, z0); g.lineTo(x, z1); }
+      for (let z = z0; z < z1; z += cell) { g.moveTo(x0, z); g.lineTo(x1, z); }
+      g.stroke();
+      const cx = a.pts.reduce((t, p) => t + p[0], 0) / a.pts.length, cz = a.pts.reduce((t, p) => t + p[1], 0) / a.pts.length;
+      for (const [k, alpha] of [[0.88, 0.28], [0.72, 0.16]]) {
+        poly(a.pts.map(([x, z]) => [cx + (x - cx) * k, cz + (z - cz) * k]));
+        g.strokeStyle = `rgba(255,230,200,${alpha})`; g.lineWidth = 0.18 * sx; g.stroke();
+      }
+      g.restore();
+    }
+    if (!map && a.kind === 'parking') parkingPaint(g, a.pts, P, sx, rnd);
+    if (!map && a.kind === 'court') {
+      // Worn court surface: tonal blotches, scuffs, and a faded boundary line inside the edge.
+      g.save(); poly(a.pts); g.clip();
+      const [x0, z0] = P([Math.min(...a.pts.map(p => p[0])), Math.min(...a.pts.map(p => p[1]))]), [x1, z1] = P([Math.max(...a.pts.map(p => p[0])), Math.max(...a.pts.map(p => p[1]))]);
+      for (let i = 0; i < 34; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (1.5 + rnd() * 5) * sx; g.fillStyle = rnd() > 0.5 ? 'rgba(255,246,230,0.09)' : 'rgba(60,44,32,0.10)'; g.beginPath(); g.ellipse(x, y, r, r * 0.6, rnd() * 3, 0, 7); g.fill(); }
+      g.strokeStyle = 'rgba(70,52,40,0.14)'; g.lineWidth = 0.09 * sx;
+      for (let i = 0; i < 14; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (1 + rnd() * 3) * sx, a0 = rnd() * 7; g.beginPath(); g.arc(x, y, r, a0, a0 + 1 + rnd() * 2); g.stroke(); }
+      const cx = a.pts.reduce((t, p) => t + p[0], 0) / a.pts.length, cz = a.pts.reduce((t, p) => t + p[1], 0) / a.pts.length;
+      poly(a.pts.map(([x, z]) => [cx + (x - cx) * 0.93, cz + (z - cz) * 0.93]));
+      g.strokeStyle = 'rgba(250,250,245,0.3)'; g.lineWidth = 0.1 * sx; g.stroke();
+      g.restore();
+    }
+    if (!map && (a.kind === 'pave' || a.kind === 'scrub' || a.kind === 'wood' || a.kind === 'farm')) {
+      g.save(); poly(a.pts); g.clip();
+      const [x0, z0] = P([Math.min(...a.pts.map(p => p[0])), Math.min(...a.pts.map(p => p[1]))]), [x1, z1] = P([Math.max(...a.pts.map(p => p[0])), Math.max(...a.pts.map(p => p[1]))]);
+      const areaM = ((x1 - x0) * (z1 - z0)) / (sx * sx);
+      if (a.kind === 'pave') {
+        for (let i = 0, m = Math.min(60, areaM / 40); i < m; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (2 + rnd() * 6) * sx; g.fillStyle = rnd() > 0.5 ? 'rgba(255,244,226,0.08)' : 'rgba(72,58,44,0.09)'; g.beginPath(); g.ellipse(x, y, r, r * 0.65, rnd() * 3, 0, 7); g.fill(); }
+        g.strokeStyle = 'rgba(84,70,56,0.22)'; g.lineWidth = 0.05 * sx; g.beginPath();
+        for (let x = x0; x < x1; x += 1.5 * sx) { g.moveTo(x, z0); g.lineTo(x, z1); }
+        for (let z = z0; z < z1; z += 1.5 * sx) { g.moveTo(x0, z); g.lineTo(x1, z); }
+        g.stroke();
+      } else if (a.kind === 'farm') {
+        // Crop rows along the plot's long edge.
+        const [cx, cz] = P([a.pts.reduce((t, p) => t + p[0], 0) / a.pts.length, a.pts.reduce((t, p) => t + p[1], 0) / a.pts.length]);
+        g.translate(cx, cz); g.rotate(longEdgeAngle(a.pts));
+        const diag = Math.hypot(x1 - x0, z1 - z0);
+        g.strokeStyle = 'rgba(70,66,34,0.16)'; g.lineWidth = 0.5 * sx; g.beginPath();
+        for (let y = -diag / 2; y < diag / 2; y += 2.2 * sx) { g.moveTo(-diag / 2, y); g.lineTo(diag / 2, y); }
+        g.stroke();
+      } else {
+        // Scrub and woodland floor: dark canopy mottling with dry flecks.
+        const tones = a.kind === 'wood' ? ['rgba(30,48,22,0.3)', 'rgba(52,74,34,0.28)', 'rgba(84,96,48,0.22)'] : ['rgba(74,80,40,0.3)', 'rgba(140,128,74,0.26)', 'rgba(96,84,48,0.28)'];
+        const blobs = [[], [], []];
+        for (let i = 0, m = Math.min(900, areaM / 14); i < m; i++) blobs[(rnd() * 3) | 0].push([x0 + rnd() * (x1 - x0), z0 + rnd() * (z1 - z0), (1 + rnd() * 3.4) * sx, rnd() * 3]);
+        blobs.forEach((list, ti) => {
+          g.fillStyle = tones[ti]; g.beginPath();
+          for (const [x, y, r, rot] of list) { g.moveTo(x + r, y); g.ellipse(x, y, r, r * 0.7, rot, 0, 7); }
+          g.fill();
+        });
+      }
       g.restore();
     }
     if (!map && a.kind === 'court' && a.pts.length > 12) badmintonLines(g, a.pts, P, sx);
@@ -82,6 +155,23 @@ export function paintGround(world, size, opts = {}) {
     for (const b of world.buildings) {
       og.beginPath(); b.pts.forEach((p, i) => { const [a, c] = P(p); i ? og.lineTo(a, c) : og.moveTo(a, c); }); og.closePath(); og.fill();
     }
+    // Tree canopies ground themselves the same way: one soft ellipse per tree (radius capped),
+    // all in a single path so ~17k trees cost one fill, plus a darker core under the big crowns.
+    og.fillStyle = 'rgba(26,20,12,0.2)';
+    og.beginPath();
+    for (const t of world.trees ?? []) {
+      const r = Math.min(t[2] * 0.55, 3.4) * sx; if (r < 0.8) continue;
+      const [a, c] = P(t); og.moveTo(a + r, c); og.ellipse(a, c, r, r * 0.82, 0, 0, 7);
+    }
+    og.fill();
+    og.fillStyle = 'rgba(26,20,12,0.15)';
+    og.beginPath();
+    for (const t of world.trees ?? []) {
+      if (t[2] < 3.6) continue;
+      const r = Math.min(t[2] * 0.28, 1.7) * sx, [a, c] = P(t);
+      og.moveTo(a + r, c); og.ellipse(a, c, r, r * 0.82, 0, 0, 7);
+    }
+    og.fill();
     g.save(); g.filter = `blur(${Math.max(1, 2.2 * sx)}px)`; g.drawImage(off, 0, 0); g.restore();
   }
 
@@ -89,6 +179,17 @@ export function paintGround(world, size, opts = {}) {
   const RANK = { footway: 0, path: 0, steps: 0, cycleway: 0, track: 1, service: 2, living_street: 2, residential: 3, unclassified: 3, tertiary_link: 4, tertiary: 5, motorway_link: 6, trunk_link: 6, secondary: 6, primary: 7, trunk: 8, motorway: 9 };
   const roads = [...world.roads].sort((a, b) => (RANK[a.kind] ?? 0) - (RANK[b.kind] ?? 0));
   g.lineJoin = 'round'; g.lineCap = 'round';
+  if (!map) {
+    // Dry worn grass where feet and tyres stray off paths and campus drives; the road paint
+    // drawn next covers the middle, leaving the halo.
+    for (const [w, style] of [[3.2, 'rgba(178,158,96,0.13)'], [1.5, 'rgba(122,106,62,0.11)']]) {
+      g.strokeStyle = style;
+      for (const r of roads) {
+        if (!(/footway|path|cycleway/.test(r.kind) || r.campus)) continue;
+        g.lineWidth = (r.w + w) * sx; path(r.pts); g.stroke();
+      }
+    }
+  }
   for (const pass of ['kerb', 'surface']) for (const r of roads) {
     const foot = /footway|path|steps|cycleway/.test(r.kind);
     path(r.pts);
@@ -103,6 +204,11 @@ export function paintGround(world, size, opts = {}) {
     g.stroke();
   }
   if (!map) {
+    // Unpaved tracks: a dark twin-rut band with the pale ridge left between the wheels.
+    for (const [w, style] of [[1.9, 'rgba(90,64,42,0.2)'], [0.65, 'rgba(216,184,142,0.16)']]) {
+      g.strokeStyle = style; g.lineWidth = w * sx;
+      for (const r of roads) if (r.unpaved || r.kind === 'track') { path(r.pts); g.stroke(); }
+    }
     g.setLineDash([3 * sx, 6 * sx]); g.strokeStyle = 'rgba(240,236,220,0.55)'; g.lineWidth = 0.15 * sx;
     for (const r of roads) if (/motorway|trunk|primary|secondary|tertiary/.test(r.kind) && !r.unpaved) { path(r.pts); g.stroke(); }
     g.setLineDash([]);
@@ -119,6 +225,43 @@ export function paintGround(world, size, opts = {}) {
     poly(world.campus); g.strokeStyle = 'rgba(70,52,40,0.55)'; g.lineWidth = 0.5 * sx; g.stroke();
   }
   return cv;
+}
+
+/** Direction of a polygon's longest edge, for aligning bays and crop rows to the plot. */
+function longEdgeAngle(pts) {
+  let best = 0, ang = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
+    const l = Math.hypot(bx - ax, bz - az);
+    if (l > best) { best = l; ang = Math.atan2(bz - az, bx - ax); }
+  }
+  return ang;
+}
+
+function parkingPaint(g, pts, P, sx, rnd) {
+  // Faded bay lines in rows along the plot's long edge (5 m bays, 6 m aisles), tonal wear, oil stains.
+  g.save();
+  g.beginPath(); pts.forEach((p, i) => { const [a, b] = P(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.clip();
+  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+  const [x0, z0] = P([Math.min(...xs), Math.min(...zs)]), [x1, z1] = P([Math.max(...xs), Math.max(...zs)]);
+  for (let i = 0; i < 46; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (3 + rnd() * 9) * sx; g.fillStyle = rnd() > 0.5 ? 'rgba(255,248,236,0.07)' : 'rgba(52,48,44,0.09)'; g.beginPath(); g.ellipse(x, y, r, r * 0.6, rnd() * 3, 0, 7); g.fill(); }
+  const [cx, cz] = P([xs.reduce((t, v) => t + v, 0) / xs.length, zs.reduce((t, v) => t + v, 0) / zs.length]);
+  g.translate(cx, cz); g.rotate(longEdgeAngle(pts));
+  const diag = Math.hypot(x1 - x0, z1 - z0), bay = 2.6 * sx, depth = 5 * sx, period = 11 * sx;
+  g.strokeStyle = 'rgba(240,236,222,0.38)'; g.lineWidth = 0.12 * sx; g.beginPath();
+  for (let y = -diag / 2; y < diag / 2; y += period) {
+    g.moveTo(-diag / 2, y); g.lineTo(diag / 2, y);
+    g.moveTo(-diag / 2, y + depth); g.lineTo(diag / 2, y + depth);
+    for (let x = -diag / 2; x < diag / 2; x += bay) { g.moveTo(x, y); g.lineTo(x, y + depth); }
+  }
+  g.stroke();
+  const stains = Math.min(90, ((x1 - x0) * (z1 - z0)) / (sx * sx * 350));
+  for (let i = 0; i < stains; i++) {
+    const x = (rnd() - 0.5) * diag * 0.8, y = (rnd() - 0.5) * diag * 0.8, r = (0.5 + rnd() * 1.1) * sx;
+    g.fillStyle = `rgba(28,26,26,${0.16 + rnd() * 0.16})`;
+    g.beginPath(); g.ellipse(x, y, r, r * (0.5 + rnd() * 0.4), rnd() * 3, 0, 7); g.fill();
+  }
+  g.restore();
 }
 
 export function basketballLines(g, C, P, sx) {
@@ -167,18 +310,41 @@ function cricketPitch(g, pts, P, sx) {
   // block of strips (16 x 32 m, near north-south), and a bare patch of red earth east of it at mid-on.
   g.save(); g.translate(px, pz - 3 * sx); g.rotate((-5 * Math.PI) / 180);
   g.fillStyle = 'rgba(196,190,128,0.45)'; g.fillRect(-13 * sx, -17.5 * sx, 26 * sx, 35 * sx);
+  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,235,0.05)' : 'rgba(70,90,40,0.05)'; g.fillRect((-13 + i * 3.25) * sx, -17.5 * sx, 3.25 * sx, 35 * sx); }
   g.fillStyle = '#b98a62'; g.fillRect(-8 * sx, -16 * sx, 16 * sx, 32 * sx);
   for (let i = 0; i < 6; i++) { g.fillStyle = i % 2 ? 'rgba(150,104,72,0.55)' : 'rgba(214,170,128,0.45)'; g.fillRect((-7 + i * 2.4) * sx, -15 * sx, 2.2 * sx, 30 * sx); }
+  // The match strip down the middle, paler and cracked from play.
+  g.fillStyle = 'rgba(228,198,152,0.4)'; g.fillRect(-1.5 * sx, -13 * sx, 3 * sx, 26 * sx);
+  let seed = 23; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.strokeStyle = 'rgba(120,84,56,0.35)'; g.lineWidth = 0.045 * sx;
+  for (let i = 0; i < 26; i++) {
+    const x = (rnd() - 0.5) * 2.6 * sx, y = (rnd() - 0.5) * 24 * sx;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 0.8 * sx, y + (0.4 + rnd()) * sx); g.stroke();
+  }
+  // Bowler's footmarks: scuffed pale patches at the delivery stride and follow-through, both ends.
+  for (const e of [-1, 1]) for (let i = 0; i < 42; i++) {
+    const x = (rnd() - 0.5) * 1.7 * sx, y = e * (8.2 + rnd() * 2.6) * sx, r = (0.14 + rnd() * 0.3) * sx;
+    g.fillStyle = `rgba(238,222,188,${0.25 + rnd() * 0.35})`;
+    g.beginPath(); g.ellipse(x, y, r * 0.55, r, rnd() * 0.6 - 0.3, 0, 7); g.fill();
+  }
+  // Creases at both ends: bowling crease through the stumps, popping crease 1.22 m in front,
+  // return creases joining them.
   g.fillStyle = 'rgba(255,255,255,0.85)';
-  for (const y of [-10.06, 10.06]) g.fillRect(-1.5 * sx, y * sx, 3 * sx, 0.12 * sx);
+  for (const e of [-1, 1]) {
+    g.fillRect(-1.32 * sx, (e * 10.06 - 0.035) * sx, 2.64 * sx, 0.07 * sx);
+    g.fillRect(-1.83 * sx, (e * 8.84 - 0.035) * sx, 3.66 * sx, 0.07 * sx);
+    for (const x of [-1.32, 1.32]) g.fillRect((x - 0.035) * sx, (e < 0 ? -11.4 : 8.84) * sx, 0.07 * sx, 2.56 * sx);
+  }
   g.restore();
   g.save(); g.translate(px + 21 * sx, pz - 15 * sx);
   const grd = g.createRadialGradient(0, 0, 0, 0, 0, 9 * sx); grd.addColorStop(0, 'rgba(168,98,66,0.9)'); grd.addColorStop(0.7, 'rgba(168,98,66,0.55)'); grd.addColorStop(1, 'rgba(168,98,66,0)');
   g.fillStyle = grd; g.scale(1, 0.6); g.beginPath(); g.arc(0, 0, 9 * sx, 0, 7); g.fill();
   g.restore();
   g.save(); g.translate(px, pz);
-  // Boundary rope and the 30-yard circle.
-  g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 0.25 * sx; g.beginPath(); g.ellipse(0, 0, 60 * sx, 60 * sx, 0, 0, 7); g.stroke();
+  // Boundary rope (with its shadow) and the 30-yard circle.
+  g.strokeStyle = 'rgba(30,40,20,0.22)'; g.lineWidth = 0.3 * sx; g.beginPath(); g.ellipse(0.35 * sx, 0.35 * sx, 60 * sx, 60 * sx, 0, 0, 7); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 0.25 * sx; g.setLineDash([2.2 * sx, 0.35 * sx]);
+  g.beginPath(); g.ellipse(0, 0, 60 * sx, 60 * sx, 0, 0, 7); g.stroke(); g.setLineDash([]);
   // 30-yard circle, faint.
   g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 0.15 * sx; g.beginPath(); g.ellipse(0, 0, 27 * sx, 30 * sx, 0, 0, 7); g.stroke();
   g.restore();

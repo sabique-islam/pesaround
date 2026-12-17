@@ -4,6 +4,7 @@ import { waterMaterial } from './water.js';
 import { Batch } from './buildings.js';
 import { boxPts, circlePts } from '../physics/collide.js';
 import { basketballLines } from './ground.js';
+import { detailMaterial } from '../surface.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 let PHYS = null; // collision collector for the current build
@@ -93,23 +94,31 @@ export function buildProps(world, material, heightAt, phys) {
   const pole = new THREE.CylinderGeometry(0.07, 0.1, 8, 6).translate(0, 4, 0);
   const arm = new THREE.BoxGeometry(0.08, 0.08, 1.6).translate(0, 7.9, 0.75);
   const head = new THREE.BoxGeometry(0.34, 0.12, 0.7).translate(0, 7.82, 1.5);
-  const poles = new THREE.InstancedMesh(mergeTwo(pole, arm), new THREE.MeshLambertMaterial({ color: '#7c8086' }), L.length);
+  // Galvanised pole/arm: metal grain and sky glint (the Blender swap keeps this material, only tinting it).
+  const poleMat = detailMaterial(new THREE.MeshLambertMaterial({ color: '#7c8086' }),
+    { key: 'lamp-pole', mode: 'metal', grain: 0.08, scale: 0.7, bump: 0.3, env: 0.7 });
+  const poles = new THREE.InstancedMesh(mergeTwo(pole, arm), poleMat, L.length);
   const headMat = new THREE.MeshBasicMaterial({ color: '#3a3a36' });
   const heads = new THREE.InstancedMesh(head, headMat, L.length);
+  // Pale diffuser lens under the head: reads as the lamp's underside by day, the light source by night. It
+  // sits a centimetre into the procedural head, so the Blender head swap can only bury it, never float it.
+  const lensMat = new THREE.MeshBasicMaterial({ color: '#cfd4d2' });
+  const lenses = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.03, 0.55).translate(0, 7.755, 1.5), lensMat, L.length);
   const glowMat = new THREE.MeshBasicMaterial({ color: '#ffcf8a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, map: radialTexture() });
   const glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), glowMat, L.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
   L.forEach(([x, y, z, rot], i) => {
     e.set(0, rot, 0); q.setFromEuler(e); m4.compose(p.set(x, y, z), q, one);
     phys?.push([circlePts(x, z, 0.1, 6), y - 0.2, y + 8]);
-    poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4);
+    poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4); lenses.setMatrixAt(i, m4);
     const gx = x + Math.sin(rot) * 1.5, gz = z + Math.cos(rot) * 1.5;
     glows.setMatrixAt(i, new THREE.Matrix4().makeTranslation(gx, heightAt(gx, gz) + 0.06, gz));
   });
-  for (const im of [poles, heads, glows]) im.computeBoundingSphere();
-  poles.castShadow = true; g.add(poles, heads, glows);
+  for (const im of [poles, heads, lenses, glows]) im.computeBoundingSphere();
+  poles.castShadow = true; g.add(poles, heads, lenses, glows);
   g.userData.setNight = n => {
     headMat.color.setRGB(0.23 + n * 0.77, 0.23 + n * 0.62, 0.21 + n * 0.35);
+    lensMat.color.setRGB(0.81 + n * 0.85, 0.83 + n * 0.45, 0.82 - n * 0.3);
     glowMat.opacity = Math.max(0, (n - 0.3) / 0.7) * 0.55;
   };
 
@@ -150,6 +159,10 @@ function instanced(scene, mats) {
     if (!o.isMesh || !mats.length) return;
     const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
     const src = o.material, m = new THREE.MeshLambertMaterial({ color: src.color, transparent: src.transparent, opacity: src.opacity, depthWrite: !src.transparent, side: src.transparent ? THREE.DoubleSide : THREE.FrontSide });
+    // Procedural grain and sky sheen over the kit colours; transparent parts (glass, leaves) stay cleaner.
+    detailMaterial(m, src.transparent
+      ? { key: 'glb-prop-clear', mode: 'generic', grain: 0.04, scale: 0.8, bump: 0.15, env: 0.8 }
+      : { key: 'glb-prop', mode: 'generic', grain: 0.12, scale: 0.8, bump: 0.4, env: 0.45 });
     const im = new THREE.InstancedMesh(geo, m, mats.length);
     mats.forEach((M, i) => im.setMatrixAt(i, M));
     im.computeBoundingSphere(); im.castShadow = !src.transparent; im.receiveShadow = true; g.add(im);
@@ -169,6 +182,13 @@ function radialTexture() {
   x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   return (RADIAL = new THREE.CanvasTexture(c));
 }
+// Shared signboard hardware: painted-metal frame and posts with grain and a sky sheen. The printed face
+// stays clean so the lettering reads at an angle.
+const signFrameMat = detailMaterial(new THREE.MeshLambertMaterial({ color: '#3b3330' }),
+  { key: 'sign-frame', mode: 'metal', grain: 0.1, scale: 0.6, bump: 0.3, env: 0.5 });
+const signPostMat = detailMaterial(new THREE.MeshLambertMaterial({ color: '#4a4440' }),
+  { key: 'sign-post', mode: 'metal', grain: 0.1, scale: 0.6, bump: 0.3, env: 0.45 });
+
 /** A board with the name in the campus type, on two posts (or flat on a wall). */
 function signboard(s, phys) {
   const g = new THREE.Group();
@@ -184,11 +204,11 @@ function signboard(s, phys) {
     const m = x.measureText(s.text).width; x.save(); x.translate(W / 2, H / 2); x.scale(W * 0.97 / m, 1); x.fillText(s.text, 0, 0); x.restore();
   } else x.fillText(s.text, W / 2, H * (s.sub ? 0.4 : 0.5));
   if (s.sub) { x.globalAlpha = 0.85; x.font = `400 ${Math.round(H * 0.14)}px 'JetBrains Mono', ui-monospace, monospace`; x.fillText(s.sub.split('').join(String.fromCharCode(8202)), W / 2, H * 0.76); }
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshLambertMaterial({ map: tex, transparent: !!s.letters, alphaTest: s.letters ? 0.4 : 0 }));
   face.position.z = 0.051; g.add(face);
-  if (!s.letters) g.add(new THREE.Mesh(new THREE.BoxGeometry(s.w + 0.12, s.h + 0.12, 0.1), new THREE.MeshLambertMaterial({ color: '#3b3330' })));
-  if (!s.wall) for (const d of [-s.w * 0.35, s.w * 0.35]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.y + s.h / 2, 0.14), new THREE.MeshLambertMaterial({ color: '#4a4440' })); post.position.set(d, -(s.y + s.h / 2) / 2, -0.06); g.add(post); }
+  if (!s.letters) g.add(new THREE.Mesh(new THREE.BoxGeometry(s.w + 0.12, s.h + 0.12, 0.1), signFrameMat));
+  if (!s.wall) for (const d of [-s.w * 0.35, s.w * 0.35]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.y + s.h / 2, 0.14), signPostMat); post.position.set(d, -(s.y + s.h / 2) / 2, -0.06); g.add(post); }
   g.position.set(s.x, (s.wall ? s.y : (s.ground ?? 0) + s.y + s.h / 2), s.z); g.rotation.y = s.rot;
   if (phys && !s.wall && !s.letters) {
     // Same placement as the group: board centred at g.position, posts behind it reaching the ground.

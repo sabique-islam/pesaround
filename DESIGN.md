@@ -46,6 +46,7 @@ The look is a Bengaluru morning on campus. It's warm and a little hazy. The terr
   | Lake | `#466f52` |
   | Asphalt | `#4d4c4c` |
 - Lighting has two tones. Sunlit surfaces are albedo × sun tint. Shade is albedo × a cool sky colour from the hemisphere light, so shade keeps its hue. Fog takes the horizon colour, and Neutral tone mapping keeps the terracotta from shifting red.
+- Surfaces are procedural, never photographic: world-space grain and bump, facade panel joints, rain streaks and dust, worn road paint and kerbs, solar-panel cell grids. Vehicle paint, glass and metal reflect the procedural sky (PMREM image-based lighting from the sky dome, re-baked as the hour changes; Low quality skips it). Kites circle the thermals, dust drifts in the sunlight, and a Yellow Line train runs the viaduct.
 - Time of day is a keyframe table in `src/sky.js`. The clock follows the player's local time, so it's night on campus when it's night where they are. Settings can fix the hour instead.
 - Everything that isn't the 3D scene (loader, title, menus, HUD, panels, maps) is monochrome and monospace: JetBrains Mono, pure white on black, hierarchy by opacity and weight only, one panel style, no accent colour. The maps are greyscale with campus buildings in white. In-world things (signboards, furniture, vehicles, the student's colour swatches) keep their own colours; signboards use Sora.
 

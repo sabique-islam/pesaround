@@ -26,6 +26,8 @@ import { createUI } from './ui.js';
 import { createSound } from './audio.js';
 import { createGamepad } from './gamepad.js';
 import { PAL } from './palette.js';
+import { detailMaterial, contactShadowMaterial } from './surface.js';
+import { createLife } from './world/life.js';
 import { readMachine } from './machine.js';
 import { loadPack } from './pack.js';
 import { CAMPUS } from './campus.js';
@@ -59,10 +61,10 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 5000);
 const QUALITY = {
   low: { dpr: 1, shadow: 0, shadowSize: 1024, range: 60 },
-  medium: { dpr: 1.5, shadow: 1, shadowSize: 2048, range: 90 },
-  high: { dpr: 1.5, shadow: 1, shadowSize: 2048, range: 130 },
+  medium: { dpr: 1.5, shadow: 1, shadowSize: 2048, range: 95 },
+  high: { dpr: 1.5, shadow: 1, shadowSize: 2560, range: 120 },
 };
-let autoDpr = 1.5, autoTier = 'medium', sky = null, post = null;
+let autoDpr = 1.5, autoTier = 'medium', sky = null, post = null, life = null;
 const machine = readMachine();
 // Auto starts from the machine. A saved Low / Med / High still wins, and a weak machine never gets the big texture.
 if (settings.quality === 'auto') {
@@ -88,8 +90,11 @@ function applyQuality() {
   // The gap between 1.15 and 1.35 keeps the map from being rebuilt on every small step.
   if (settings.quality === 'auto') {
     if (autoDpr < 1.15) autoTier = 'low';
+    else if (autoDpr > 1.42) autoTier = 'high';
     else if (autoDpr > 1.35) autoTier = 'medium';
   }
+  sky.setEnvEnabled(settings.quality !== 'low' && !(settings.quality === 'auto' && autoTier === 'low'));
+  life?.setQuality(settings.quality === 'auto' ? autoTier : settings.quality);
   const sq = settings.quality === 'auto' ? QUALITY[autoTier] : q;
   sky.sun.castShadow = !!sq.shadow;
   if (sky.sun.shadow.mapSize.x !== sq.shadowSize) { sky.sun.shadow.mapSize.set(sq.shadowSize, sq.shadowSize); sky.sun.shadow.map?.dispose(); sky.sun.shadow.map = null; }
@@ -127,10 +132,11 @@ async function boot() {
         float n1 = texture2D(uNoise, vWXZ * 0.031).r, n2 = texture2D(uNoise, vWXZ * 0.23).g;
         diffuseColor.rgb *= 0.88 + 0.16 * n1 + 0.10 * (n2 - 0.5);`);
   };
+  detailMaterial(groundMat, { key: 'ground', mode: 'concrete', grain: 0.1, scale: 2.4, bump: 0.5, env: 0.05 });
   mark('paint');
   const ground = new THREE.Mesh(terrainGeometry(world.terrain, world.bounds), groundMat);
   ground.receiveShadow = true; ground.name = 'ground'; scene.add(ground);
-  const outer = new THREE.Mesh(outerGround(world.bounds, Math.min(...world.terrain.h)), new THREE.MeshLambertMaterial({ color: PAL.groundBase }));
+  const outer = new THREE.Mesh(outerGround(world.bounds, Math.min(...world.terrain.h)), detailMaterial(new THREE.MeshLambertMaterial({ color: PAL.groundBase }), { key: 'outer', mode: 'concrete', grain: 0.22, scale: 7, bump: 0.3, env: 0.03 }));
   scene.add(outer);
   await tick();
 
@@ -141,7 +147,7 @@ async function boot() {
   const buildings = buildBuildings(world, facade, phys); scene.add(buildings);
   const facadeIn = facadeMaterial(noise, 0.5);
   const interiors = buildInteriors(world, facadeIn, phys); scene.add(interiors);
-  scene.add(buildCanopies(world, new THREE.MeshLambertMaterial({ vertexColors: true }), phys));
+  scene.add(buildCanopies(world, detailMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'canopy', mode: 'generic', grain: 0.12, scale: 1.1, bump: 0.4, env: 0.1 }), phys));
   scene.add(buildSails(world));
   // Signboards are drawn into canvases: make sure the mono font is ready first (or give up after 3 s).
   await Promise.race([document.fonts?.load("800 40px 'JetBrains Mono'"), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
@@ -177,8 +183,9 @@ async function boot() {
   garage.crowd = crowd;
   await tick();
 
-  sky = createSky(scene);
+  sky = createSky(scene, renderer);
   scene.add(buildWater(world, heightAt, noise));
+  life = createLife(world, heightAt); scene.add(life.group);
   renderer.info.autoReset = false;
   post = createPost(renderer, scene, camera);
   applyQuality();
@@ -210,6 +217,9 @@ async function boot() {
   let lightsHand = null;
   player.sens = settings.sens; player.invertY = settings.invertY;
   player.place(world.spawn.x, world.spawn.z, world.spawn.yaw ?? 0);
+  // Soft contact shadow under the student: grounds them on Low (no shadow map) and at jump height.
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), contactShadowMaterial(0.4));
+  blob.renderOrder = 2; scene.add(blob);
   player.beforePlace = warm;
   player.bindStick(document.getElementById('stick'));
   const spectator = new Spectator(camera, canvas); spectator.sens = settings.sens;
@@ -501,7 +511,16 @@ async function boot() {
     if (mode !== 'title') lifts.update(dt, mode === 'play' ? player : null);
     renderer.info.reset();
     const golden = Math.max(0, 1 - Math.abs(hour - 17.6) / 1.2) + Math.max(0, 1 - Math.abs(hour - 6.6) / 0.9);
-    post.render(st.night, Math.min(1, golden));
+    {
+      const gy = heightAt(player.pos.x, player.pos.z), air = Math.max(0, player.pos.y - gy);
+      blob.visible = mode !== 'title' && !player.vehicle;
+      blob.position.set(player.pos.x, Math.max(gy, player.pos.y - air) + 0.04, player.pos.z);
+      const bs = 0.95 + Math.min(air, 6) * 0.16;
+      blob.scale.set(bs, 1, bs * 1.25);
+      blob.material.opacity = 0.4 / (1 + air * 0.55) * (1 - st.night * 0.55);
+    }
+    life?.update(dt, camera, st.night);
+    post.render(st.night, Math.min(1, golden), ENV.uTime.value);
     if (!forced) { ui.frame(dt, hour, mode); hudVehicle(); }
   }
   function loop(now) {

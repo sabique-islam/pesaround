@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HEAD, LOOKS, hang, limbPose, metricsOf, normalizeLook } from './character.js';
 import { modelPiece } from './models.js';
+import { detailMaterial } from './surface.js';
 
 // Campus crowd. Body parts are InstancedMeshes, posed with the same knees and elbows as the player.
 // Walkers follow the baked path graph. A fast vehicle puts one student into the ragdoll; everyone else stays a capsule.
@@ -25,7 +26,30 @@ const PARTS = {
   foot: () => box(0.12, 0.07, 0.24, 0, -0.03, 0.05),
   bag: () => box(0.32, 0.4, 0.14, 0, 0.28, -0.2),
   hipbag: () => box(0.12, 0.18, 0.08, 0, 0, 0),
+  // Lanyard + ID card, vertex-coloured so one instanced part carries strap, card and photo block.
+  lanyard: () => mergeCol([
+    [new THREE.BoxGeometry(0.025, 0.28, 0.01).rotateZ(-0.25).translate(-0.07, 0.42, 0.135), '#1f4e9c'],
+    [new THREE.BoxGeometry(0.025, 0.28, 0.01).rotateZ(0.25).translate(0.07, 0.42, 0.135), '#1f4e9c'],
+    [box(0.07, 0.1, 0.012, 0, 0.24, 0.14), '#f4f1ea'],
+    [box(0.028, 0.036, 0.006, -0.016, 0.266, 0.148), '#7a9cc4'],
+    [box(0.07, 0.014, 0.006, 0, 0.202, 0.148), '#1f4e9c'],
+  ]),
 };
+function mergeCol(parts) {
+  let n = 0; const gs = parts.map(([g, hex]) => { const geo = g.index ? g.toNonIndexed() : g; n += geo.attributes.position.count; return [geo, new THREE.Color(hex)]; });
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  let o = 0;
+  for (const [geo, c] of gs) {
+    pos.set(geo.attributes.position.array, o * 3);
+    for (let i = 0; i < geo.attributes.position.count; i++) col.set([c.r, c.g, c.b], (o + i) * 3);
+    o += geo.attributes.position.count;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
 function mergePos(a, b) {
   const n = a.attributes.position.count + b.attributes.position.count;
   const pos = new Float32Array(n * 3);
@@ -73,8 +97,10 @@ export class Crowd {
     for (const s of world.spots ?? []) this.list.push(this.#npc({ mode: s.k === 'sit' ? 'sit' : 'stand', x: s.x, z: s.z, y: s.y, facing: s.f ?? rnd() * 6.28 }));
 
     const n = this.list.length;
-    const mat = fill(new THREE.MeshLambertMaterial({ color: '#ffffff' }));
-    const matV = fill(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }));
+    const mat = detailMaterial(fill(new THREE.MeshLambertMaterial({ color: '#ffffff' })),
+      { key: 'npc-cloth', mode: 'cloth', grain: 0.16, scale: 0.4, bump: 0.4, env: 0.05 });
+    const matV = detailMaterial(fill(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true })),
+      { key: 'npc-head', mode: 'generic', grain: 0.06, scale: 0.25, bump: 0.2, env: 0.05 });
     const mk = (geo, count, m = mat, shadow = false) => {
       const im = new THREE.InstancedMesh(geo, m, count);
       im.castShadow = shadow; im.receiveShadow = false; im.frustumCulled = false; scene.add(im); return im;
@@ -87,7 +113,7 @@ export class Crowd {
       for (const k of KEYS) {
         const shadow = k === 'torso' || k === 'hoodie' || k === 'head' || k === 'thigh' || k === 'shin';
         const geo = (hi && modelPiece('people', k, k === 'head')) || PARTS[k]();
-        out[k] = mk(geo, DOUBLED.has(k) ? count * 2 : count, k === 'head' ? matV : mat, shadow);
+        out[k] = mk(geo, DOUBLED.has(k) ? count * 2 : count, k === 'head' || k === 'lanyard' ? matV : mat, shadow);
       }
       return out;
     };
@@ -115,6 +141,7 @@ export class Crowd {
     im.torso.setColorAt(j, c.set(shirt)); im.hoodie.setColorAt(j, c.set(shirt).multiplyScalar(0.92));
     im.head.setColorAt(j, c.set(skin)); im.hair.setColorAt(j, c.set(hair)); im.hairL.setColorAt(j, c.set(hair)); im.beard.setColorAt(j, c.set(hair));
     im.glasses.setColorAt(j, c.set('#1a1c1e'));
+    im.lanyard.setColorAt(j, c.set('#ffffff')); // colours are baked into the geometry
     im.bag.setColorAt(j, c.set(['#3b3f46', '#1f2a44', '#5a2e2e', '#2f3a2f'][i % 4]));
     im.hipbag.setColorAt(j, c.set(['#6a4a32', '#2c2a28', '#8a6a45', '#1f2a44'][i % 4]));
     for (const k of [0, 1]) {
@@ -310,11 +337,34 @@ export class Crowd {
     const m = p.met, L = p.look;
     const sit = p.mode === 'sit', walk = p.mode === 'walk' && p.speed > 0.15;
     const P = limbPose(p.phase, walk ? Math.min(1, p.speed / 1.6) : 0, sit ? 'sit' : null, 0, p.waveT > 0 ? Math.min(1, p.waveT * 3, (p.waveMax - p.waveT) * 4) : 0, this.time);
+    // Standing students cycle through idle gestures on their own phase: checking a phone, arms folded,
+    // gesturing mid-chat. Smooth in/out envelopes blend the limb angles; walk/sit/wave are untouched.
+    let armZL = 0, armZR = 0, headPitch = 0;
+    if (p.mode === 'stand' && !(p.waveT > 0)) {
+      const u = (p.sway + p.phase * 13.7) % 26;
+      const env = (a, b) => { const t = Math.max(0, Math.min(1, (u - a) / 0.9, (b - u) / 0.9)); return t * t * (3 - 2 * t); };
+      const mix = (cur, target, e) => cur + (target - cur) * e;
+      const phone = env(3, 9), fold = env(12, 17.5), chat = env(20, 24);
+      if (phone > 0) { // right forearm up in front of the chest, head down at it
+        P.armR = mix(P.armR, -0.42, phone); P.elbowR = mix(P.elbowR, -1.5, phone);
+        P.armL = mix(P.armL, -0.18, phone); P.elbowL = mix(P.elbowL, -0.7, phone);
+        headPitch = 0.4 * phone;
+      } else if (fold > 0) { // forearms crossed over the chest
+        P.armL = mix(P.armL, -0.55, fold); P.armR = mix(P.armR, -0.55, fold);
+        P.elbowL = mix(P.elbowL, -1.45, fold); P.elbowR = mix(P.elbowR, -1.45, fold);
+        armZL = 0.5 * fold; armZR = -0.5 * fold;
+      } else if (chat > 0) { // one hand talking, the other mostly still
+        const w = Math.sin(p.sway * 2.3 + p.phase * 5), w2 = Math.sin(p.sway * 3.4 + p.phase * 9);
+        if (p.side > 0) { P.armR = mix(P.armR, -0.72 + w * 0.22, chat); P.elbowR = mix(P.elbowR, -0.95 + w2 * 0.3, chat); }
+        else { P.armL = mix(P.armL, -0.72 + w * 0.22, chat); P.elbowL = mix(P.elbowL, -0.95 + w2 * 0.3, chat); }
+        headPitch = 0.06 * chat * w2;
+      }
+    }
     const bob = walk ? Math.abs(Math.cos(p.phase)) * 0.04 : Math.sin(p.sway * 1.3) * 0.006;
     const hipY = (sit ? 0.5 : m.hipY) + bob;
     const root = this._root.compose(this._v.set(p.x, p.y, p.z), this._q.setFromAxisAngle(UP, p.facing), this._s.setScalar(p.jitter));
-    const at = (mesh, idx, x, y, z, rx = 0, ry = 0, sx = 1, sy = 1, sz = 1) => {
-      this._t.compose(this._v2.set(x, y, z), this._q2.setFromEuler(this._e.set(rx, ry, 0)), this._s2.set(sx, sy, sz));
+    const at = (mesh, idx, x, y, z, rx = 0, ry = 0, sx = 1, sy = 1, sz = 1, rz = 0) => {
+      this._t.compose(this._v2.set(x, y, z), this._q2.setFromEuler(this._e.set(rx, ry, rz)), this._s2.set(sx, sy, sz));
       this._m.multiplyMatrices(root, this._t); mesh.setMatrixAt(idx, this._m);
     };
     const hood = L.top === 'hoodie', fit = L.fit === 'baggy' ? 1.26 : L.fit === 'cargo' ? 1.1 : 1, shinF = L.fit === 'baggy' ? 1.16 : 1;
@@ -323,11 +373,12 @@ export class Crowd {
     const hy = hipY + m.head * Math.cos(P.torsoX), hz = m.head * Math.sin(P.torsoX);
     const look = p.mode === 'stand' ? Math.sin(p.sway * 0.4) * 0.25 : 0;
     const hsx = m.female ? 0.94 : 1, hsy = m.female ? 1.02 : 1.1, hsz = m.female ? 1.05 : 1;
-    at(im.head, i, 0, hy, hz, P.torsoX, look, hsx, hsy, hsz);
-    if (L.hairStyle === 'short') { at(im.hair, i, 0, hy, hz, P.torsoX, look); im.hairL.setMatrixAt(i, this._hide); }
-    else { im.hair.setMatrixAt(i, this._hide); at(im.hairL, i, 0, hy, hz, P.torsoX, look); }
-    if (L.beard) at(im.beard, i, 0, hy, hz, P.torsoX, look); else im.beard.setMatrixAt(i, this._hide);
-    if (L.glasses) at(im.glasses, i, 0, hy, hz, P.torsoX, look); else im.glasses.setMatrixAt(i, this._hide);
+    at(im.head, i, 0, hy, hz, P.torsoX + headPitch, look, hsx, hsy, hsz);
+    if (L.hairStyle === 'short') { at(im.hair, i, 0, hy, hz, P.torsoX + headPitch, look); im.hairL.setMatrixAt(i, this._hide); }
+    else { im.hair.setMatrixAt(i, this._hide); at(im.hairL, i, 0, hy, hz, P.torsoX + headPitch, look); }
+    if (L.beard) at(im.beard, i, 0, hy, hz, P.torsoX + headPitch, look); else im.beard.setMatrixAt(i, this._hide);
+    if (L.glasses) at(im.glasses, i, 0, hy, hz, P.torsoX + headPitch, look); else im.glasses.setMatrixAt(i, this._hide);
+    if (hood) im.lanyard.setMatrixAt(i, this._hide); else at(im.lanyard, i, 0, hipY, 0, P.torsoX);
     if (L.bag === 'pack') at(im.bag, i, 0, hipY, 0, P.torsoX); else im.bag.setMatrixAt(i, this._hide);
     if (L.bag === 'side' || L.bag === 'purse') {
       const sc = L.bag === 'purse' ? 0.62 : 1;
@@ -338,8 +389,9 @@ export class Crowd {
       const arm = k ? P.armR : P.armL, elbow = k ? P.elbowR : P.elbowL;
       const thigh = k ? P.thighR : P.thighL, knee = k ? P.kneeR : P.kneeL, foot = k ? P.footR : P.footL;
       const e = hang(arm, m.arm), kn = hang(thigh, m.thigh), an = hang(thigh + knee, m.shin);
+      const armZ = k ? armZR : armZL;
       at(im.sleeve, i * 2 + k, m.shoulderX * s, hipY + m.shoulderY, 0, arm);
-      at(im.fore, i * 2 + k, m.shoulderX * s, hipY + m.shoulderY + e.y, e.z, arm + elbow);
+      at(im.fore, i * 2 + k, m.shoulderX * s, hipY + m.shoulderY + e.y, e.z, arm + elbow, 0, 1, 1, 1, armZ * 1.8);
       at(im.thigh, i * 2 + k, m.hipX * s, hipY, 0, thigh, 0, fit, 1, fit);
       at(im.shin, i * 2 + k, m.hipX * s, hipY + kn.y, kn.z, thigh + knee, 0, shinF, 1, shinF);
       at(im.foot, i * 2 + k, m.hipX * s, hipY + kn.y + an.y, kn.z + an.z, thigh + knee + foot);

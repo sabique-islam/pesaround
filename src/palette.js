@@ -13,7 +13,7 @@ export const PAL = {
   asphalt: '#4d4c4c', campusRoad: '#6b6864', kerb: '#a19a8d', footway: '#b8a98e', dirt: '#b68660', dirtEdge: '#a07450',
 
   // Buildings
-  pes: '#b5654a', pesShade: '#a1634a', pesTrim: '#d79c7c', pesLight: '#d3a68b', pesCream: '#ecdfc2',
+  pes: '#c27b5a', pesShade: '#a96a4e', pesTrim: '#d79c7c', pesLight: '#d3a68b', pesCream: '#ecdfc2',
   glass: '#26303a', glassSky: '#7d93a3', litWindow: '#ffd59a',
   solar: '#2a3546',
 

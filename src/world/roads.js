@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { asset } from '../url.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PAL } from '../palette.js';
+import { detailMaterial } from '../surface.js';
 import { readKit } from './town.js';
 
 // Roads as real surfaces instead of paint on the ground texture: asphalt with grain, dust toward the edges and
@@ -41,11 +42,11 @@ function roadGrid(roads) {
       const a = r.pts[i - 1], b = r.pts[i], pad = r.w / 2 + 4;
       const x0 = Math.floor((Math.min(a[0], b[0]) - pad) / C), x1 = Math.floor((Math.max(a[0], b[0]) + pad) / C);
       const z0 = Math.floor((Math.min(a[1], b[1]) - pad) / C), z1 = Math.floor((Math.max(a[1], b[1]) + pad) / C);
-      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * 100003 + z; if (!cells.has(k)) cells.set(k, []); cells.get(k).push([ri, a, b, r.w / 2]); }
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * 100003 + z; if (!cells.has(k)) cells.set(k, []); cells.get(k).push([ri, a, b, r.w / 2, r]); }
     }
   });
   /** Distance from (x, z) to the edge of the nearest road other than `skip` (negative: on it). */
-  return (x, z, skip) => {
+  const near = (x, z, skip) => {
     let best = Infinity;
     for (const [ri, a, b, hw] of cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)) ?? []) {
       if (ri === skip) continue;
@@ -55,6 +56,19 @@ function roadGrid(roads) {
     }
     return best;
   };
+  /** The nearest other road at (x, z): its width, whether it is a major road, and sin of the crossing angle. */
+  near.info = (x, z, skip, tx, tz) => {
+    let best = Infinity, out = null;
+    for (const [ri, a, b, hw, r] of cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)) ?? []) {
+      if (ri === skip) continue;
+      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, l = Math.sqrt(l2);
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
+      const d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) - hw;
+      if (d < best) { best = d; out = { w: r.w, major: MAJOR.test(r.kind), sin: Math.abs(tx * dz / l - tz * dx / l) }; }
+    }
+    return out;
+  };
+  return near;
 }
 
 /** Building footprints in 20 m cells, so footpaths can stop at a wall. */
@@ -70,9 +84,12 @@ function buildingGrid(buildings) {
 }
 
 class Out {
-  constructor() { this.p = []; this.c = []; this.r = []; this.i = []; }
-  vert(x, y, z, col, across, along, mark, kind, hw) {
+  constructor() { this.p = []; this.c = []; this.r = []; this.j = []; this.i = []; }
+  // junc: [distance along the road to the nearest zebra-worthy junction edge (negative inside it), side:
+  // +1 approaching it in the +along direction, -1 approaching against it]. 99 = no junction near.
+  vert(x, y, z, col, across, along, mark, kind, hw, junc = [99, 1]) {
     this.p.push(x, y, z); this.c.push(col.r, col.g, col.b); this.r.push(across, along, mark, kind * 100 + hw);
+    this.j.push(junc[0], junc[1]);
     return this.p.length / 3 - 1;
   }
   /** Quad a-b-c-d (vertex indices), wound to face `up`-ward or along a given direction (checked on positions). */
@@ -87,6 +104,7 @@ class Out {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     g.setAttribute('aRoad', new THREE.Float32BufferAttribute(this.r, 4));
+    g.setAttribute('aRoadJ', new THREE.Float32BufferAttribute(this.j, 2));
     g.setIndex(this.i);
     g.computeVertexNormals(); g.computeBoundingSphere();
     return g;
@@ -95,50 +113,103 @@ class Out {
 
 function roadMaterial(noise) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  m.customProgramCacheKey = () => 'roads';
+  m.customProgramCacheKey = () => 'roads2';
   m.onBeforeCompile = sh => {
     sh.uniforms.uNoise = { value: noise };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aRoad; varying vec4 vRoad; varying vec2 vXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad; vXZ = (modelMatrix * vec4(position, 1.0)).xz;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aRoad; attribute vec2 aRoadJ; varying vec4 vRoad; varying vec2 vRoadJ; varying vec2 vXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad; vRoadJ = aRoadJ; vXZ = (modelMatrix * vec4(position, 1.0)).xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vRoad; varying vec2 vXZ; uniform sampler2D uNoise;')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vRoad; varying vec2 vRoadJ; varying vec2 vXZ; uniform sampler2D uNoise;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   float across = vRoad.x, along = vRoad.y, mark = vRoad.z;
   float kind = floor(vRoad.w / 100.0 + 0.01), hw = vRoad.w - kind * 100.0, aa = abs(across);
+  float jd = vRoadJ.x, jside = vRoadJ.y;   // metres to the nearest zebra junction edge; side of approach
   float n1 = texture2D(uNoise, vXZ * 0.37).r, n2 = texture2D(uNoise, vXZ * 2.3).g, n3 = texture2D(uNoise, vXZ * 0.045).b;
   vec3 c = diffuseColor.rgb;
   if (kind < 1.5) {
-    // Asphalt: aggregate grain, broad patch repairs, dust drifting in from the edges, darker wheel tracks.
+    // Asphalt: aggregate grain, broad tonal patching, darker wheel tracks.
     c *= 0.9 + 0.16 * n2;
     c *= mix(1.0, 0.82 + 0.3 * n3, 0.6);
     float lane = hw > 4.5 ? hw * 0.5 : hw;
-    float track = 1.0 - smoothstep(0.0, 0.5, abs(abs(mod(across + hw, lane) - lane * 0.5) - 0.9));
-    c *= 1.0 - 0.07 * track;
-    c = mix(c, vec3(0.55, 0.47, 0.38), smoothstep(hw - 1.3, hw, aa) * (0.25 + 0.3 * n1));
+    float laneOff = mod(across + hw, lane) - lane * 0.5;      // 0 at a lane centre
+    float track = 1.0 - smoothstep(0.0, 0.5, abs(abs(laneOff) - 0.9));
+    c *= 1.0 - 0.08 * track * (0.6 + 0.4 * n3);
+    // Rectangular patch repairs aligned to the road, with tar seams round the fresh ones.
+    vec2 cell = vec2(along / 6.0, across / 3.5), cf = fract(cell);
+    float ph = texelFetch(uNoise, ivec2(mod(floor(cell) * vec2(37.0, 91.0), 256.0)), 0).g;
+    float patchM = step(0.8, ph), oldPatch = step(0.68, ph) * (1.0 - patchM);
+    float edgeD = min(min(cf.x, 1.0 - cf.x) * 6.0, min(cf.y, 1.0 - cf.y) * 3.5);
+    c *= 1.0 - 0.16 * patchM + 0.07 * oldPatch;
+    c *= 1.0 - 0.35 * patchM * (1.0 - smoothstep(0.02, 0.1, edgeD));
+    // Cracks: thin dark ridges along an iso-line of the mid noise, plus a fainter sealed set.
+    float cr = texture2D(uNoise, vXZ * 0.13).r;
+    float crack = (1.0 - smoothstep(0.0, 0.03, abs(cr - 0.5))) * smoothstep(0.35, 0.6, n1);
+    c *= 1.0 - 0.28 * crack;
+    // Oil and coolant stains pooled in the lane centres, blotchy along the road.
+    float oil = (1.0 - smoothstep(0.15, 0.8, abs(laneOff))) * smoothstep(0.52, 0.78, n1 * 0.6 + n3 * 0.4);
+    c = mix(c, vec3(0.045, 0.045, 0.055), oil * 0.45);
+    // Dust and mud washed in from the edges, heaviest where tyres track it out of a junction.
+    float jDust = jd < 20.0 ? exp(-max(jd, 0.0) * 0.16) : 0.0;
+    float dust = smoothstep(hw - 1.3, hw, aa) * (0.22 + 0.3 * n1) * (1.0 + 0.9 * jDust);
+    c = mix(c, mix(vec3(0.55, 0.47, 0.38), vec3(0.42, 0.33, 0.24), jDust), min(dust, 0.75));
+    // Paint, eroded by noise at its edges so markings look worn rather than printed.
+    float wear = 0.5 + 0.5 * smoothstep(0.2, 0.65, n2 * 0.7 + n1 * 0.3);
+    float rag = (n2 - 0.5) * 0.07;
     if (kind > 0.5) {
-      float paint = 0.0;
-      paint += step(aa, 0.075) * step(fract(along / 9.0), 0.33);
-      if (hw > 4.0) paint += step(abs(aa - (hw - 0.4)), 0.075);
-      c = mix(c, vec3(0.86, 0.85, 0.8), min(paint, 1.0) * mark * (0.75 + 0.25 * n2));
+      float paint = (1.0 - smoothstep(0.045, 0.1, aa + rag)) * step(fract(along / 9.0), 0.33);
+      if (hw > 4.0) paint += 1.0 - smoothstep(0.045, 0.1, abs(aa - (hw - 0.4)) + rag);
+      // Lane paint gives way to the crossing and stop line at a zebra junction.
+      paint *= smoothstep(5.3, 6.4, jd);
+      c = mix(c, vec3(0.86, 0.85, 0.8), min(paint, 1.0) * mark * wear);
+    }
+    // Zebra crossing 1.5-4.5 m before the junction edge and a stop line on the approach half
+    // (traffic keeps left: the approach half flips with the side the junction is approached from).
+    if (jd < 6.0) {
+      float band = smoothstep(1.35, 1.6, jd) * (1.0 - smoothstep(4.35, 4.6, jd));
+      float stripe = 1.0 - smoothstep(0.5, 0.62, fract(across / 0.95 + 0.5) + rag * 2.0);
+      float zebra = band * stripe * (1.0 - smoothstep(hw - 0.55, hw - 0.3, aa));
+      float stop = smoothstep(4.8, 4.92, jd) * (1.0 - smoothstep(5.18, 5.3, jd))
+        * step(0.0, across * jside) * (1.0 - smoothstep(hw - 0.55, hw - 0.3, aa));
+      c = mix(c, vec3(0.88, 0.87, 0.82), max(zebra, stop) * wear * 0.92);
     }
   } else if (kind < 2.5) {
-    // Campus drive: concrete bays with sawn joints every 4.5 m and down the middle.
-    c *= 0.93 + 0.1 * n2;
+    // Campus drive: concrete bays, each poured a slightly different tone, sawn joints every 4.5 m
+    // and down the middle, tyre-polished wheel lines and dirt creeping in from the edges.
+    vec2 bay = vec2(floor(along / 4.5), step(0.0, across));
+    float bt = texelFetch(uNoise, ivec2(mod(bay * vec2(53.0, 149.0), 256.0)), 0).r;
+    c *= (0.9 + 0.14 * bt) * (0.95 + 0.08 * n2);
+    float polish = 1.0 - smoothstep(0.0, 0.5, abs(aa - 0.85));
+    c *= 1.0 - 0.11 * polish * (0.55 + 0.45 * n3);
+    float drip = (1.0 - smoothstep(0.05, 0.35, aa)) * smoothstep(0.55, 0.8, n1);
+    c = mix(c, vec3(0.08, 0.08, 0.085), drip * 0.35);
     float j = step(fract(along / 4.5), 0.008) + step(aa, 0.012);
-    c *= 1.0 - 0.3 * min(j, 1.0) * mark;
+    float joint = min(j, 1.0) * mark;
+    c *= 1.0 - 0.3 * joint;
+    c = mix(c, vec3(0.2, 0.3, 0.14), joint * smoothstep(0.6, 0.85, n1) * 0.5);   // weeds in the joints
+    c = mix(c, vec3(0.5, 0.43, 0.34), smoothstep(hw - 0.8, hw, aa) * (0.18 + 0.3 * n1));
   } else if (kind < 3.5 || kind > 4.5) {
     // Interlocking pavers: 20 x 10 cm in a running bond (footways), 30 cm squares (footpaths), dark joints.
+    // A few pavers are darker replacements or pale new ones; moss greens the joints in the damp patches.
     vec2 g = kind < 3.5 ? vec2(along / 0.2 + 0.5 * mod(floor(across / 0.1), 2.0), across / 0.1) : vec2(along, across) / 0.3;
     vec2 f = fract(g);
-    float joint = step(f.x, 0.06) + step(f.y, 0.08);
-    float tone = texelFetch(uNoise, ivec2(mod(floor(g), 256.0)), 0).r;
-    c *= (0.88 + 0.18 * tone) * (1.0 - 0.25 * min(joint, 1.0));
+    float joint = min(step(f.x, 0.06) + step(f.y, 0.08), 1.0);
+    vec4 tone = texelFetch(uNoise, ivec2(mod(floor(g), 256.0)), 0);
+    float rep = step(0.94, tone.r) * -0.3 + step(tone.r, 0.05) * 0.16;
+    c *= (0.88 + 0.18 * tone.r + rep) * (1.0 - 0.25 * joint);
+    float moss = joint * smoothstep(0.5, 0.8, n3 * 0.6 + tone.g * 0.4);
+    c = mix(c, vec3(0.16, 0.27, 0.12), moss * 0.55);
+    c = mix(c, vec3(0.52, 0.45, 0.36), smoothstep(0.62, 0.85, n1) * 0.18);       // dust settled on top
+    if (kind > 4.5) c = mix(c, vec3(0.45, 0.39, 0.3), smoothstep(1.1, 1.9, aa - hw) * (0.15 + 0.25 * n1));
   } else {
-    // Kerb stones in alternating black and yellow 1 m bands, worn at the top edge.
-    float band = step(0.5, fract(along / 1.0));
+    // Kerb stones in alternating black and yellow 1 m bands, paint chipped back to concrete
+    // and splashed with road dirt.
+    float band = step(0.5, fract(along + (n2 - 0.5) * 0.09));
     c = mix(vec3(0.07, 0.07, 0.07), vec3(0.78, 0.6, 0.1), band) * (0.85 + 0.2 * n2);
+    float chip = smoothstep(0.66, 0.8, n1 * 0.55 + n2 * 0.45);
+    c = mix(c, vec3(0.56, 0.54, 0.5), chip * 0.8);
+    c = mix(c, vec3(0.4, 0.33, 0.26), smoothstep(0.55, 0.85, n3) * 0.25);
   }
   diffuseColor.rgb = c;
 }`);
@@ -162,15 +233,45 @@ export function buildRoads(world, heightAt, noise) {
     const col = new THREE.Color(foot ? PAL.footway : r.campus ? PAL.campusRoad : PAL.asphalt);
     const hw = r.w / 2, S = resample(r.pts), lift = 0.035 + (RANK[r.kind] ?? 5) * 0.004 + (ri >= 0 ? (ri % 5) * 0.0015 : 0);
     const cols = Math.max(1, Math.ceil(r.w / 3.5));
+    const total = S[S.length - 1].s;
+    // Junctions worth a zebra crossing: where this carriageway crosses a major road (from a side
+    // street) or a comparably big road crosses it. Each is an interval of `s` inside the junction;
+    // the shader paints the crossing and stop line at fixed distances before either edge, using the
+    // per-vertex distance to the nearest edge (affine in s, so 2 m sections still place it exactly).
+    const juncs = [];
+    const dn = ri >= 0 ? S.map(p => near(p.x, p.z, ri)) : null;
+    if (dn && kind <= KIND.major && total > 30 && hw >= 2.6) {
+      for (let i = 0; i < S.length;) {
+        if (dn[i] >= 0.6) { i++; continue; }
+        let j = i; while (j + 1 < S.length && dn[j + 1] < 0.6) j++;
+        const s0 = i === 0 ? -2 : S[i - 1].s + (dn[i - 1] - 0.6) / Math.max(1e-6, dn[i - 1] - dn[i]) * (S[i].s - S[i - 1].s);
+        const s1 = j === S.length - 1 ? total + 2 : S[j].s + (0.6 - dn[j]) / Math.max(1e-6, dn[j + 1] - dn[j]) * (S[j + 1].s - S[j].s);
+        const mid = S[(i + j) >> 1], info = near.info(mid.x, mid.z, ri, mid.tx, mid.tz);
+        const len = s1 - s0;
+        if (info && len >= 2.5 && len <= 24 && info.sin > 0.3
+          && (kind === KIND.major ? info.major || info.w >= 6 : info.major)) juncs.push([s0, s1]);
+        i = j + 1;
+      }
+    }
+    const juncAt = s => {
+      let best = 99, side = 1;
+      for (const [s0, s1] of juncs) {
+        const d = s < s0 ? s0 - s : s > s1 ? s - s1 : -Math.min(s - s0, s1 - s);
+        if (Math.abs(d) < Math.abs(best)) { best = d; side = s <= (s0 + s1) / 2 ? 1 : -1; }
+      }
+      return [best, side];
+    };
     // Surface: a ribbon `cols` quads wide, every vertex on the terrain.
     let prev = null;
-    for (const p of S) {
+    for (let pi = 0; pi < S.length; pi++) {
+      const p = S[pi];
       const rx = p.tz, rz = -p.tx;      // to the right of the direction of travel
-      const mark = (ri >= 0 && near(p.x, p.z, ri) < 0.6) || p.s < 4 || S[S.length - 1].s - p.s < 4 ? 0 : 1;
+      const mark = (dn && dn[pi] < 0.6) || p.s < 4 || total - p.s < 4 ? 0 : 1;
+      const junc = juncs.length ? juncAt(p.s) : undefined;
       const row = [];
       for (let k = 0; k <= cols; k++) {
         const a = -hw + (2 * hw * k) / cols, x = p.x + rx * a, z = p.z + rz * a;
-        row.push(surf.vert(x, heightAt(x, z) + lift, z, col, a, p.s, mark, kind, hw));
+        row.push(surf.vert(x, heightAt(x, z) + lift, z, col, a, p.s, mark, kind, hw, junc));
       }
       if (prev) for (let k = 0; k < cols; k++) surf.quad(prev[k], prev[k + 1], row[k + 1], row[k], [0, 1, 0]);
       prev = row;
@@ -242,7 +343,8 @@ export function buildRoads(world, heightAt, noise) {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
     geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const mesh = new THREE.Mesh(geo, detailMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }),
+      { key: 'street', mode: 'concrete', grain: 0.15, scale: 0.7, bump: 0.5, env: 0.06 }));
     mesh.receiveShadow = true; mesh.name = 'streetParts';
     group.add(mesh);
   }, err => console.warn('street kit:', err?.message ?? err));

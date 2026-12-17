@@ -113,23 +113,50 @@ function roadIndex(roads) {
   };
 }
 
-function coverMaterial(sway) {
+// kind: 'grass' | 'reed' (swaying blades, backlit glow, dry seed-head tips on grass) or 'hard' (shrubs, rocks).
+// Gusts travel across the ground in bands — phase from world xz — so a wave visibly runs through the grass,
+// with a smaller per-tuft flutter on top. Backlit blades glow where the sun shines through them toward the
+// camera, like the tree foliage.
+function coverMaterial(kind) {
+  const sway = kind !== 'hard';
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: sway ? THREE.DoubleSide : THREE.FrontSide });
-  m.customProgramCacheKey = () => `cover${sway}`;
+  m.customProgramCacheKey = () => `cover-${kind}`;
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = ENV.uTime;
+    if (sway) { sh.uniforms.uSunDir = ENV.uSunDir; sh.uniforms.uSunCol = ENV.uSunCol; sh.uniforms.uNight = ENV.uNight; }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <common>', `#include <common>\nuniform float uTime;${sway ? ' varying vec3 vCovW; varying float vCovY;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 base = instanceMatrix[3].xyz;
         float fade = 1.0 - smoothstep(${(RADIUS - FADE).toFixed(1)}, ${RADIUS.toFixed(1)}, distance(base.xz, cameraPosition.xz));
         transformed *= fade;
-        ${sway ? `float s = max(position.y, 0.0) * 0.12;
-        transformed.x += sin(uTime * 1.7 + base.x * 0.31 + base.z * 0.17) * s;
-        transformed.z += cos(uTime * 1.3 + base.z * 0.29) * s * 0.7;` : ''}`);
-    // Blades are drawn from both sides but keep their upward normal on the back face too, so none turn black.
-    if (sway) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
-      THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
+        ${sway ? `vCovY = position.y;
+        float gust = pow(0.5 + 0.5 * sin(dot(base.xz, vec2(0.11, 0.075)) - uTime * 1.7), 2.0);
+        float hgt = max(position.y, 0.0);
+        float bend = hgt * 0.085 * (0.3 + 1.05 * gust) + sin(uTime * 1.9 + base.x * 0.31 + base.z * 0.17) * hgt * 0.03;
+        transformed.xz += vec2(0.83, 0.55) * bend;
+        transformed.z += cos(uTime * 1.5 + base.z * 0.29 + base.x * 0.11) * hgt * 0.025;
+        vCovW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;` : ''}`);
+    if (sway) {
+      // Blades are drawn from both sides but keep their upward normal on the back face too, so none turn black.
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <normal_fragment_begin>',
+          THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
+        .replace('#include <common>', `#include <common>
+          uniform vec3 uSunDir, uSunCol; uniform float uNight; varying vec3 vCovW; varying float vCovY;
+          float ch(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float cn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(ch(i), ch(i + vec2(1, 0)), f.x), mix(ch(i + vec2(0, 1)), ch(i + vec2(1, 1)), f.x), f.y); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          diffuseColor.rgb *= mix(0.72, 1.06, smoothstep(0.0, ${kind === 'reed' ? '0.9' : '0.35'}, vCovY));
+          ${kind === 'grass' ? `float seed = smoothstep(0.16, 0.48, vCovY) * smoothstep(0.45, 0.75, cn(vCovW.xz * 1.7)) * 0.65;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.38, 0.14), seed);` : ''}`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          vec3 toCam = normalize(vCovW - cameraPosition);
+          float through = pow(max(dot(toCam, uSunDir), 0.0), 4.0) * 0.55 + pow(max(dot(toCam, uSunDir), 0.0), 2.0) * 0.12;
+          float tipGlow = smoothstep(0.05, ${kind === 'reed' ? '1.2' : '0.4'}, vCovY);
+          totalEmissiveRadiance += diffuseColor.rgb * uSunCol * through * tipGlow * (1.0 - uNight) * step(0.0, uSunDir.y);`);
+    }
   };
   return m;
 }
@@ -176,7 +203,11 @@ export function buildCover(world, heightAt) {
   function place(mesh, n, i, L) {
     q.setFromAxisAngle(up, L[i + 3]); pos.set(L[i], L[i + 1], L[i + 2]); scl.setScalar(L[i + 4]);
     mesh.setMatrixAt(n, m4.compose(pos, q, scl));
-    mesh.setColorAt(n, col.setScalar(L[i + 5]));
+    // Tint: brightness from the cell sampler, plus a warm/cool hue swing hashed from position so neighbouring
+    // tufts differ; the warmest few read as dried-out patches.
+    const t = L[i + 5], hx = Math.sin(L[i] * 12.9898 + L[i + 2] * 78.233) * 43758.5453, h = hx - Math.floor(hx);
+    const warm = (h - 0.5) * 0.24, dry = h > 0.86 ? 1 : 0;
+    mesh.setColorAt(n, col.setRGB(t * (1 + warm + dry * 0.12), t * (1 + warm * 0.25 - dry * 0.02), t * (1 - warm * 0.9 - dry * 0.28)));
   }
   function refill(cx, cz) {
     const gx0 = Math.floor((cx - RADIUS) / CELL), gx1 = Math.floor((cx + RADIUS) / CELL), gz0 = Math.floor((cz - RADIUS) / CELL), gz1 = Math.floor((cz + RADIUS) / CELL);
@@ -208,7 +239,7 @@ export function buildCover(world, heightAt) {
   }
 
   new GLTFLoader().loadAsync(asset('models/ground.glb')).then(g => {
-    const kit = readKit(g.scene), soft = coverMaterial(true), hard = coverMaterial(false);
+    const kit = readKit(g.scene), grassMat = coverMaterial('grass'), reedMat = coverMaterial('reed'), hard = coverMaterial('hard');
     meshes = {};
     const add = (mesh, name) => {
       mesh.setColorAt(0, col.setScalar(1));
@@ -226,12 +257,12 @@ export function buildCover(world, heightAt) {
         // Grass lit like the ground it grows from: normals point up, so tufts don't flicker light and dark.
         const nr = geo.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0);
       }
-      const mat = blades ? soft : hard;
+      const mat = blades ? (n === 'reeds' ? reedMat : grassMat) : hard;
       const mesh = new THREE.InstancedMesh(geo, mat, Math.min(MAX[n], NEAR_CAP[n] ?? MAX[n]));
       mesh.receiveShadow = true; mesh.castShadow = n === 'shrub';
       add(mesh, `cover-${n}`); meshes[n] = mesh;
       if (blades) {
-        const far = new THREE.InstancedMesh(tuftCard(k.pos, k.col), soft, MAX[n]);
+        const far = new THREE.InstancedMesh(tuftCard(k.pos, k.col), mat, MAX[n]);
         far.receiveShadow = false; far.castShadow = false;
         add(far, `cover-${n}-far`); farMeshes[n] = far;
       } else if (n === 'shrub') {
