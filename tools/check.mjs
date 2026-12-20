@@ -143,6 +143,43 @@ const park = await page.evaluate(() => {
 });
 check(park.n < park.baked * 0.7 && park.close === 0, `parked vehicles are thinned and never stacked (${park.n} of ${park.baked}, ${park.close} stacked)`);
 
+// Parked life: a capped few instanced cars are alarmed (hazard overlay lamps flash in episodes)
+// and a handful run hot (bonnet smoke). Force both episodes near a fake camera and assert the
+// blink toggles both ways, the lamp instances actually scale up, smoke particles spawn, and the
+// distance gate kills the blink from far away.
+const parkedFx = await page.evaluate(() => {
+  const pes = window.pes, G = pes.garage;
+  const out = { alarmed: G.alarmed.length, smokers: G.smokers.length, lampCount: G.alarmLamps?.count ?? 0 };
+  const r = G.alarmed.find(a => !a.taken), sm = G.smokers.find(a => !a.taken);
+  if (!r || !sm) return { ...out, ok: false };
+  const cam = { x: r.x + 9, z: r.z + 9 };
+  const P = r.alarm.period;
+  r.alarm.phase = ((0.05 - (G._fxT % P)) + P) % P; // episode starts now
+  let sawOn = false, sawOff = false, lampScale = 0;
+  for (let i = 0; i < 180; i++) {
+    G.lod(cam, 1 / 60);
+    if (r.alarm.blink) { sawOn = true; lampScale = Math.max(lampScale, G.alarmLamps.instanceMatrix.array[r.alarm.k * 4 * 16]); }
+    else if (r.alarm.active) sawOff = true;
+  }
+  out.blink = sawOn && sawOff; out.lampScale = +lampScale.toFixed(2); out.active = r.alarm.active;
+  G.lod({ x: r.x + 500, z: r.z + 500 }, 1 / 60);
+  out.farOff = !r.alarm.blink && !r.alarm.active;
+  const SP = sm.smoke.period;
+  sm.smoke.phase = ((0.05 - (G._fxT % SP)) + SP) % SP;
+  const camSm = { x: sm.x + 9, z: sm.z + 9 };
+  let alive = 0;
+  for (let i = 0; i < 180; i++) {
+    G.lod(camSm, 1 / 60);
+    alive = Math.max(alive, [...G.engineSmoke.life].filter(l => l > 0).length);
+  }
+  out.smokeAlive = alive; out.smokeActive = sm.smoke.active; out.smokeKey = sm.key; out.alarmKey = r.key;
+  return out;
+});
+check(parkedFx.alarmed > 0 && parkedFx.alarmed <= 24 && parkedFx.smokers > 0 && parkedFx.smokers <= 4 &&
+  parkedFx.lampCount === parkedFx.alarmed * 4 && parkedFx.blink && parkedFx.lampScale > 0.5 && parkedFx.farOff &&
+  parkedFx.smokeActive && parkedFx.smokeAlive > 0,
+  `parked cars blink and smoke in episodes (${parkedFx.alarmed} alarmed ${parkedFx.alarmKey}, ${parkedFx.smokers} hot ${parkedFx.smokeKey}, lamp scale ${parkedFx.lampScale}, ${parkedFx.smokeAlive} smoke puffs alive, far gate off=${parkedFx.farOff})`);
+
 // Driving controls: headlights come on after dark and L switches them, H sounds the horn, C puts the camera on
 // the bonnet and back.
 const ctl = await page.evaluate(() => {
@@ -169,6 +206,86 @@ const crowd = await page.evaluate(() => {
   return { n: c.list.length, moved: near.filter((n, i) => Math.hypot(n.x - a[i][0], n.z - a[i][1]) > 2).length, walkers: near.length };
 });
 check(crowd.n > 100 && crowd.walkers > 8 && crowd.moved > crowd.walkers * 0.8, `nearby students walk (${crowd.moved}/${crowd.walkers}, ${crowd.n} total)`);
+
+// Vendor queues shuffle forward: force one queue to advance, step it through, and assert the front
+// student rotated to the back, everyone landed on their new slot, and nobody clipped each other
+// or the vendor/counter on the way.
+const queue = await page.evaluate(() => {
+  const pes = window.pes, q = pes.crowd.queues.find(g => g.members.length >= 3) ?? pes.crowd.queues[0];
+  if (!q) return { ok: false, why: 'no vendor queue' };
+  pes.tp(q.vendor.x + q.dir.x * 6, q.vendor.z + q.dir.z * 6, Math.atan2(-q.dir.x, -q.dir.z));
+  pes.frames(3);
+  // Let any in-flight advance / reaction finish so the forced cycle starts from the slots.
+  for (let t = 0; t < 25; t += 0.25) {
+    const settled = !q.advancing && q.members.every((p, i) => !p.queueMove && !p.goto && !p.engaged && !p.down &&
+      Math.hypot(p.x - q.slots[i].x, p.z - q.slots[i].z) < 0.3);
+    if (settled) break;
+    pes.sim(0.25);
+  }
+  const front0 = q.members[0], second0 = q.members[1];
+  const start = new Map(q.members.map(p => [p, { x: p.x, z: p.z }]));
+  q.timer = 0;
+  let minPair = 9, minVendor = 9, shuffled = 0;
+  for (let t = 0; t < 12; t += 0.1) {
+    pes.sim(0.1);
+    for (let i = 0; i < q.members.length; i++) {
+      const p = q.members[i];
+      minVendor = Math.min(minVendor, Math.hypot(p.x - q.vendor.x, p.z - q.vendor.z));
+      for (let j = i + 1; j < q.members.length; j++)
+        minPair = Math.min(minPair, Math.hypot(p.x - q.members[j].x, p.z - q.members[j].z));
+    }
+    if (!q.advancing && t > 1) break;
+  }
+  q.members.forEach(p => { const s = start.get(p); if (Math.hypot(p.x - s.x, p.z - s.z) > 0.3) shuffled++; });
+  const slotErr = Math.max(...q.members.map((p, i) => Math.hypot(p.x - q.slots[i].x, p.z - q.slots[i].z)));
+  return { place: q.place, n: q.members.length, rotated: q.members[0] === second0 && q.members[q.members.length - 1] === front0,
+    shuffled, slotErr: +slotErr.toFixed(2), minPair: +minPair.toFixed(2), minVendor: +minVendor.toFixed(2), advancing: q.advancing };
+});
+check(queue.rotated && queue.shuffled === queue.n && queue.slotErr < 0.25 && queue.minPair > 0.45 && queue.minVendor > 1.2 && !queue.advancing,
+  `vendor queue shuffles forward (${queue.place}, ${queue.shuffled}/${queue.n} moved, slot err ${queue.slotErr} m, closest pair ${queue.minPair} m, counter clearance ${queue.minVendor} m)`);
+
+// NPC routing: the heap Dijkstra must match the old sort-and-shift algorithm exactly — same
+// path (insertion-order tie-break), same nulls — over random pairs, same-node goals and a
+// temporarily severed node (unreachable), restored exactly afterwards.
+const routing = await page.evaluate(() => {
+  const c = window.pes.crowd, adj = c.adj, N = c.nodes.length;
+  const oldRoute = (from, goal) => {
+    const dist = new Map([[from, 0]]), prev = new Map(), open = [[0, from]];
+    while (open.length) {
+      open.sort((a, b) => a[0] - b[0]); const [d, u] = open.shift();
+      if (u === goal) break; if (d > (dist.get(u) ?? Infinity)) continue;
+      for (const [v, w] of adj[u]) { const nd = d + w; if (nd < (dist.get(v) ?? Infinity)) { dist.set(v, nd); prev.set(v, u); open.push([nd, v]); } }
+      if (open.length > 4000) break;
+    }
+    if (!prev.has(goal)) return null;
+    const path = [goal]; let u = goal; while (prev.has(u)) { u = prev.get(u); path.unshift(u); }
+    return path;
+  };
+  const cost = p => { let s = 0; for (let i = 1; i < p.length; i++) s += adj[p[i - 1]].find(e => e[0] === p[i])[1]; return s; };
+  let seed = 987654321; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let pairs = 0, nulls = 0, mismatch = 0, maxCost = 0;
+  const trial = (from, goal) => {
+    pairs++;
+    const a = oldRoute(from, goal), b = c.route(from, goal);
+    if ((a === null) !== (b === null)) { mismatch++; return; }
+    if (!a) { nulls++; return; }
+    if (a.length !== b.length || a.some((n, i) => n !== b[i]) || Math.abs(cost(a) - cost(b)) > 1e-9) mismatch++;
+    maxCost = Math.max(maxCost, cost(b));
+  };
+  for (let i = 0; i < 400; i++) trial((rnd() * N) | 0, (rnd() * N) | 0);
+  for (let i = 0; i < 20; i++) { const n = (rnd() * N) | 0; trial(n, n); } // goal === from: null
+  const iso = (rnd() * N) | 0, own = adj[iso], saved = [];
+  for (const [v] of own) { const i = adj[v].findIndex(e => e[0] === iso); saved.push([v, i, adj[v][i]]); }
+  adj[iso] = [];
+  for (const [v, i] of saved) adj[v].splice(i, 1);
+  trial((iso + 1) % N, iso); trial(iso, (iso + 1) % N); // unreachable both ways: null
+  adj[iso] = own;
+  for (const [v, i, e] of saved) adj[v].splice(i, 0, e);
+  trial((iso + 1) % N, iso); // restored graph routes again
+  return { pairs, nulls, mismatch, nodes: N, maxCost: Math.round(maxCost) };
+});
+check(routing.mismatch === 0 && routing.nulls >= 22,
+  `heap routing matches old Dijkstra (${routing.pairs} pairs on ${routing.nodes} nodes, ${routing.nulls} nulls, longest ${routing.maxCost} m, ${routing.mismatch} mismatches)`);
 
 // On foot: a gamepad stick walks, Q waves and the students around wave back, C gives eye-level first person,
 // E sits on a free bench seat and walking off stands up again.
@@ -351,6 +468,69 @@ const fuel = await page.evaluate(() => {
   return after;
 });
 check(fuel.litres > 2 && fuel.fuel > 0.35 && fuel.spent > 250, `refuel at ${fuel.station} (+${fuel.litres} L, tank ${fuel.fuel}, spent ₹${fuel.spent})`);
+
+// Per-panel damage: scripted impacts into each face dent only that panel, the steering pull follows
+// the bent side, repeat hits deepen, repair clears every panel, and saves round-trip the dents while
+// an old save without panel data still loads with its global damage.
+const dent = await page.evaluate(() => {
+  const pes = window.pes, G = pes.gameplay;
+  const v = pes.garage.spawn('sedan', 30, 220, 0, '#7b1f24');
+  const hl = v.m.len / 2, hw = v.m.width / 2;
+  const hit = (panel, x, z) => {
+    v.repair(); v._clock += 1;
+    v.applyImpact(11, { x, z });
+    const others = Object.entries(v.panels).filter(([p, a]) => p !== panel && a > 0).length;
+    return { amt: +v.panels[panel].toFixed(2), others, pull: +v.damagePull.toFixed(2),
+      patch: !!(v._dentMesh?.visible && v._dentMesh.geometry.attributes.position.count > 0),
+      displaced: (() => { // body vertices near the dent actually moved inward from authored
+        const pos = v.body.geometry.attributes.position.array, base = v._bodyBase.pos;
+        let mx = 0; for (let i = 0; i < pos.length; i++) mx = Math.max(mx, Math.abs(pos[i] - base[i]));
+        return +mx.toFixed(3);
+      })() };
+  };
+  const sides = {
+    front: hit('front', 0, hl), rear: hit('rear', 0, -hl),
+    left: hit('left', hw, 0), right: hit('right', -hw, 0),
+  };
+  // Repeat hits on the same panel deepen it; a hit elsewhere starts its own dent.
+  v.repair(); v._clock += 1; v.applyImpact(9, { x: hw, z: 0 });
+  const first = v.panels.left;
+  v._clock += 1; v.applyImpact(9, { x: hw, z: 0.2 });
+  const deepened = v.panels.left, dentsAfterRepeat = v.dents.length;
+  v._clock += 1; v.applyImpact(9, { x: 0, z: hl });
+  const twoPanels = v.dents.length === 2 && v.panels.front > 0 && v.panels.left === deepened;
+  v.repair();
+  const repaired = v.damage === 0 && v.damagePull === 0 && v.dents.length === 0 &&
+    Object.values(v.panels).every(a => a === 0) && !v._dentMesh.visible;
+  // Bus flank and bike side dent too (procedural / two-wheeler geometry).
+  const bus = pes.garage.spawn('bus', 44, 220, 0);
+  bus.applyImpact(16, { x: 1.27, z: 1.5 });
+  const duke = pes.garage.spawn('duke', 22, 220, 0);
+  duke.applyImpact(9, { x: 0.21, z: 0 });
+  // Old save (no panels field): loads, keeps global damage, invents no dents.
+  const snap = G.saves.snapshot();
+  snap.vehicle = { key: 'sedan', color: '#7b1f24', x: 30, z: 214, heading: 0, fuel: 0.8, damage: 0.6, riding: false };
+  const oldOk = G.saves.apply(snap);
+  const oldCar = pes.garage.live.at(-1);
+  const legacy = { ok: oldOk, damage: oldCar.damage, dents: oldCar.dents.length };
+  // New save: dent the loaded car, snapshot, reload, dents survive.
+  oldCar._clock += 1; oldCar.applyImpact(10, { x: hw, z: 0 });
+  const snap2 = G.saves.snapshot();
+  const savedPanels = snap2.vehicle?.panels;
+  G.saves.apply(snap2);
+  const reloaded = pes.garage.live.at(-1);
+  return { sides, first: +first.toFixed(2), deepened: +deepened.toFixed(2), dentsAfterRepeat, twoPanels, repaired,
+    bus: +bus.panels.left.toFixed(2), duke: +duke.panels.left.toFixed(2), legacy,
+    savedPanels, reloadedLeft: +reloaded.panels.left.toFixed(2), reloadedPull: +reloaded.damagePull.toFixed(2) };
+});
+check(Object.values(dent.sides).every(s => s.amt > 0.4 && s.others === 0 && s.patch && s.displaced > 0.03) &&
+  Math.abs(dent.sides.front.pull) < 0.05 && dent.sides.left.pull < -0.5 && dent.sides.right.pull > 0.5 &&
+  dent.deepened > dent.first && dent.dentsAfterRepeat === 1 && dent.twoPanels && dent.repaired &&
+  dent.bus > 0.2 && dent.duke > 0.3 &&
+  dent.legacy.ok && dent.legacy.damage === 0.6 && dent.legacy.dents === 0 &&
+  dent.savedPanels?.length === 1 && dent.reloadedLeft > 0.4 && dent.reloadedPull < -0.5,
+  `per-panel dents (front ${dent.sides.front.amt}/rear ${dent.sides.rear.amt}/left ${dent.sides.left.amt}/right ${dent.sides.right.amt}, pull L ${dent.sides.left.pull} R ${dent.sides.right.pull}, repeat ${dent.first}->${dent.deepened}, bus ${dent.bus}, duke ${dent.duke}, legacy save dmg ${dent.legacy.damage}, reloaded left ${dent.reloadedLeft})`);
+
 
 // Saves: slot captures position/cash/missions, load restores, and it survives a page reload.
 const saved = await page.evaluate(() => {

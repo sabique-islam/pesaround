@@ -41,7 +41,9 @@ export function createSaves(deps) {
       state: JSON.parse(JSON.stringify(state)),
       vehicle: v ? {
         key: v.key, color: `#${v.color.getHexString()}`, x: v.x, z: v.z,
-        heading: v.heading, fuel: v.fuel, damage: v.damage, riding: player.vehicle === v,
+        heading: v.heading, fuel: v.fuel, damage: v.damage,
+        panels: v.dentState?.() ?? null, // per-panel dents [[panel, x, z, amt], ...]
+        riding: player.vehicle === v,
       } : null,
       follower: api.social?.follower?.name ?? null,
     };
@@ -88,7 +90,10 @@ export function createSaves(deps) {
       const v = garage.spawn(sv.key, sv.x, sv.z, sv.heading, sv.color);
       if (v) {
         if (v.tank && Number.isFinite(sv.fuel)) v.fuel = Math.max(0, Math.min(1, sv.fuel));
-        if (Number.isFinite(sv.damage)) { v.damage = Math.max(0, Math.min(1, sv.damage)); v.repair && sv.damage === 0 && v.repair(); }
+        // Per-panel dents when the save has them; older saves carry only global damage and load
+        // with that (restoreDamage invents no panel history for them).
+        if (v.restoreDamage) v.restoreDamage(sv.damage, sv.panels);
+        else if (Number.isFinite(sv.damage)) v.damage = Math.max(0, Math.min(1, sv.damage));
         if (sv.riding) player.mount(garage.take({ live: v }));
       }
     }

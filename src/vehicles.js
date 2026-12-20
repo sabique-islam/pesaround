@@ -689,6 +689,28 @@ function paintBox(w, h, d) {
   return g;
 }
 
+// Per-panel damage: eight perimeter panels plus the underside (hard landings). A dent is a spot on one
+// panel {panel, x, z, amt} in vehicle space (+z forward, +x the vehicle's left); hits near an existing
+// spot deepen it, hits elsewhere start a new one. Panel totals and the steering pull derive from the
+// spots, so the bent side is always the side that was actually hit.
+export const PANELS = ['front', 'rear', 'left', 'right', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight', 'under'];
+const PANEL_IN = { // inward direction (x, z) a dent on each panel is pushed
+  front: [0, -1], rear: [0, 1], left: [-1, 0], right: [1, 0],
+  frontLeft: [-0.707, -0.707], frontRight: [0.707, -0.707], rearLeft: [-0.707, 0.707], rearRight: [0.707, 0.707],
+  under: [0, 0],
+};
+const PANEL_PULL = { left: -1, right: 1, frontLeft: -0.7, frontRight: 0.7, rearLeft: -0.7, rearRight: 0.7, front: 0, rear: 0, under: 0 };
+/** Deterministic 0..1 hash for crumple jitter / scuff variation (same dent, same folds, every rebuild). */
+const dhash = (a, b, c) => { const h = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return h - Math.floor(h); };
+let _dentMat = null;
+/** Shared crumple-patch material: vertex-colour scuff with alpha fading at the patch edge. */
+function dentMaterial() {
+  return _dentMat ??= new THREE.MeshStandardMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, roughness: 1, metalness: 0.05, envMapIntensity: 0.12,
+    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+}
+
 /** A drivable vehicle with its own mesh and rigid-body state. */
 export class Vehicle {
   constructor(key, color, x, z, heading, y) {
@@ -701,7 +723,9 @@ export class Vehicle {
     this.wh = 0; this.whV = 0; this.leanV = 0; this.wt = 0; this.gear = 1; this.rpm = 0; this.shiftT = 0; // see physics/handling.js
     this.ax = 0; this.ar = 0; // longitudinal / lateral acceleration (for body pitch and roll)
     // GTA layer: damage, lights, indicators, door, stunts. Coordinator drains `events`; see drive().
-    this.damage = 0; this.damagePull = 0; this.lastImpact = { speed: 0, t: -99 };
+    // damage is the global 0..1 (engine/smoke/pull thresholds); dents/panels are the per-panel truth.
+    this.damage = 0; this.damagePull = 0; this.lastImpact = { speed: 0, t: -99, panel: null };
+    this.dents = []; this.panels = Object.fromEntries(PANELS.map(p => [p, 0]));
     this.indicator = 0; this.hazard = false; this.indBlink = false;
     this.lightsOn = false; this.lightsAuto = true; this.night = 0;
     this.doorT = 0; this.airTime = 0; this.lastAirTime = 0;
@@ -767,7 +791,12 @@ export class Vehicle {
       head: basic(0x8a8574), tail: basic(0x4a0f0c), rev: basic(0x555550),
       indL: basic(0x5c3405), indR: basic(0x5c3405),
     };
-    const add = (mat, w, h, d, x, y, z) => { const mesh = new THREE.Mesh(lampGeo(w, h, d), mat); mesh.position.set(x, y, z); this.tilt.add(mesh); return mesh; };
+    this._lampMeshes = []; // remembered so front/rear dents can shove the lamp overlays in with the panel
+    const add = (mat, w, h, d, x, y, z) => {
+      const mesh = new THREE.Mesh(lampGeo(w, h, d), mat); mesh.position.set(x, y, z); this.tilt.add(mesh);
+      this._lampMeshes.push({ mesh, x, y, z });
+      return mesh;
+    };
     const fz = car ? m.len / 2 + 0.02 : m.wb / 2 + 0.14;
     const rz = car ? -m.len / 2 - 0.02 : -m.wb / 2 - 0.14;
     const fy = m.bus ? 1.12 : car ? (m.hcg ?? 0.55) + 0.16 : 0.9;
@@ -822,8 +851,21 @@ export class Vehicle {
   /** Manual headlight switch (turns the night auto mode off until lightsAuto is re-enabled). */
   setLights(on) { this.lightsOn = !!on; this.lightsAuto = false; this.sync(); return this.lightsOn; }
   toggleLights() { return this.setLights(!this.lightsOn); }
-  /** Record an impact at `speed` m/s: lastImpact for gameplay, damage past a threshold (tougher when heavy). */
-  applyImpact(speed) {
+  /** Hull footprint centre/extents in vehicle space: [cx, cz, halfWidth, halfLength]. */
+  #hullBox() { const [cx, cz, w, d] = this.m.hull[0]; return [cx, cz, w / 2, d / 2]; }
+  /** Which panel a contact point (vehicle space) struck: corner panels near the corners, else the
+   *  dominant face. +x is the vehicle's left, +z forward. */
+  panelAt(x, z) {
+    const [cx, cz, hw, hl] = this.#hullBox();
+    const rx = Math.abs(x - cx) / hw, rz = Math.abs(z - cz) / hl;
+    if (rx > 0.72 && rz > 0.72) return (z >= cz ? 'front' : 'rear') + (x >= cx ? 'Left' : 'Right');
+    return rz >= rx ? (z >= cz ? 'front' : 'rear') : (x >= cx ? 'left' : 'right');
+  }
+  /** Record an impact at `speed` m/s: lastImpact for gameplay, damage past a threshold (tougher when
+   *  heavy). `hit` says where it struck, in vehicle space: {x, z} contact point (the collision solver
+   *  passes the real one), or {panel} for a hard landing ('under'). Without a hit the struck panel is
+   *  inferred from the velocity direction (driving into something nose-first dents the front). */
+  applyImpact(speed, hit = null) {
     if (!(speed > 0)) return this.damage;
     this.lastImpact.speed = Math.max(speed, this._clock - this.lastImpact.t < 0.3 ? this.lastImpact.speed : 0);
     this.lastImpact.t = this._clock;
@@ -832,22 +874,243 @@ export class Vehicle {
     if (speed <= thr) return this.damage;
     this._dmgT = this._clock;
     const tough = this.two ? 1.15 : THREE.MathUtils.clamp(1200 / this.mass, 0.22, 1.5);
-    this.damage = Math.min(1, this.damage + Math.min(0.45, ((speed - thr) / 16) ** 1.25) * tough);
-    if (!this.damagePull) this.damagePull = (this._clock * 7 % 2 < 1 ? -1 : 1);
+    const delta = Math.min(0.45, ((speed - thr) / 16) ** 1.25) * tough;
+    this.damage = Math.min(1, this.damage + delta);
+    // Resolve the struck panel and contact point.
+    const [cx, cz, hw, hl] = this.#hullBox();
+    let panel, x, z;
+    if (hit && PANELS.includes(hit.panel)) {
+      panel = hit.panel;
+      x = Number.isFinite(hit.x) ? hit.x : cx + (panel.includes('Left') || panel === 'left' ? hw : panel.includes('Right') || panel === 'right' ? -hw : 0);
+      z = Number.isFinite(hit.z) ? hit.z : cz + (panel.startsWith('front') ? hl : panel.startsWith('rear') ? -hl : 0);
+    } else if (hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)) {
+      x = THREE.MathUtils.clamp(hit.x, cx - hw, cx + hw);
+      z = THREE.MathUtils.clamp(hit.z, cz - hl, cz + hl);
+      panel = this.panelAt(x, z);
+    } else {
+      const s = Math.sin(this.heading), c = Math.cos(this.heading);
+      const u = this.vx * s + this.vz * c, lat = this.vx * c - this.vz * s; // forward / toward-the-left speed
+      if (Math.abs(u) >= Math.abs(lat)) { panel = u < 0 ? 'rear' : 'front'; x = cx + THREE.MathUtils.clamp(-lat * 0.06, -hw * 0.6, hw * 0.6); z = cz + (u < 0 ? -hl : hl); }
+      else { panel = lat > 0 ? 'left' : 'right'; x = cx + (lat > 0 ? hw : -hw); z = cz + THREE.MathUtils.clamp(-u * 0.06, -hl * 0.6, hl * 0.6); }
+    }
+    this.lastImpact.panel = panel;
+    // A nearby dent on the same panel deepens (and drifts a little toward the new hit); a hit
+    // elsewhere starts its own dent. Capped, so the visual rebuild stays trivial.
+    const amt = Math.min(1, ((speed - thr) / 14) ** 1.1 * (this.two ? 1.1 : THREE.MathUtils.clamp(1600 / this.mass, 0.35, 1.2))), merge = this.m.bus ? 1.3 : this.two ? 0.45 : 0.75;
+    let dent = null, bd = merge;
+    for (const d of this.dents) {
+      if (d.panel !== panel) continue;
+      const dist = panel === 'under' ? 0 : Math.hypot(d.x - x, d.z - z);
+      if (dist < bd) { bd = dist; dent = d; }
+    }
+    if (dent) {
+      const w = amt / (dent.amt + amt) * 0.5;
+      dent.x += (x - dent.x) * w; dent.z += (z - dent.z) * w;
+      dent.amt = Math.min(1, dent.amt + amt);
+    } else {
+      if (this.dents.length >= 14) this.dents.splice(this.dents.indexOf(this.dents.reduce((a, d) => d.amt < a.amt ? d : a)), 1);
+      this.dents.push({ panel, x, z, amt });
+    }
+    this.#recomputePanels();
     this.#damageVisual();
     return this.damage;
   }
-  /** Panel shop / cheat repair: damage, pull and the dented, darkened look all reset. */
-  repair() {
-    this.damage = 0; this.damagePull = 0; this._dmgT = -99;
+  /** Panel totals and steering pull from the dent spots. Pull sign matches steer (+ = right): a bent
+   *  right side pulls right, a bent left side pulls left, a centred front/rear hit pulls neither way
+   *  (an off-centre one pulls toward its side). No clock, no coin flip. */
+  #recomputePanels() {
+    for (const p of PANELS) this.panels[p] = 0;
+    const [, , hw] = this.#hullBox();
+    let pull = 0;
+    for (const d of this.dents) {
+      this.panels[d.panel] = 1 - (1 - this.panels[d.panel]) * (1 - d.amt);
+      const bias = (d.panel === 'front' || d.panel === 'rear')
+        ? THREE.MathUtils.clamp(-d.x / hw, -1, 1) * 0.6 : PANEL_PULL[d.panel];
+      pull += d.amt * bias;
+    }
+    this.damagePull = THREE.MathUtils.clamp(pull * 1.3, -1, 1);
+  }
+  /** Compact dent list for saves: [[panel, x, z, amt], ...], or null when undamaged. */
+  dentState() {
+    return this.dents.length ? this.dents.map(d => [d.panel, +d.x.toFixed(2), +d.z.toFixed(2), +d.amt.toFixed(3)]) : null;
+  }
+  /** Restore saved damage. `dents` is dentState()'s list; an old save without it keeps its global
+   *  damage (and the mild scorch) with no invented panel history. */
+  restoreDamage(damage, dents) {
+    this.damage = Number.isFinite(damage) ? THREE.MathUtils.clamp(damage, 0, 1) : 0;
+    this.dents = [];
+    if (Array.isArray(dents)) for (const d of dents.slice(0, 14)) {
+      const [panel, x, z, amt] = Array.isArray(d) ? d : [d?.panel, d?.x, d?.z, d?.amt];
+      if (PANELS.includes(panel) && Number.isFinite(x) && Number.isFinite(z) && Number.isFinite(amt) && amt > 0)
+        this.dents.push({ panel, x, z, amt: Math.min(1, amt) });
+    }
+    this.#recomputePanels();
     this.#damageVisual(); this.sync();
     return this;
   }
+  /** Panel shop / cheat repair: every panel, the pull and the dented look all reset. */
+  repair() {
+    this.damage = 0; this.damagePull = 0; this._dmgT = -99;
+    this.dents = []; for (const p of PANELS) this.panels[p] = 0;
+    this.#damageVisual(); this.sync();
+    return this;
+  }
+  /** Dent centre height: mid lower-body on cars (below the glasshouse), flank on the bus, tank/engine
+   *  height on two-wheelers. */
+  #dentY() { return this.two ? 0.58 : this.m.bus ? 1.18 : THREE.MathUtils.clamp((this.m.roofY ?? 1.5) * 0.42, 0.42, 0.72); }
+  /** Local damage look, rebuilt only on impact/repair/repaint (never per frame): the body geometry is
+   *  cloned lazily on the first dent and its vertices near each dent are pushed in along the panel
+   *  normal with crumple jitter, scuffed vertex colours and perturbed normals; one merged faceted
+   *  crumple/scuff patch per dent (a single extra draw call, only while damaged) keeps the damage
+   *  readable on the sparse procedural bodies (bus, superbikes) whose box faces have no vertices to
+   *  displace. Undamaged vehicles share the cached geometry and pay nothing. */
   #damageVisual() {
     const d = this.damage;
-    this._mat.color.copy(this.color).multiplyScalar(1 - 0.38 * d); // scorched, dusty panels
-    this.body.scale.set(1 - 0.03 * d, 1 - 0.02 * d, 1 - 0.045 * d); // crumple
-    this.body.rotation.y = this.damagePull * 0.035 * d; // bent shell
+    this._mat.color.copy(this.color).multiplyScalar(1 - 0.2 * d); // light overall scorch/dust
+    this.body.scale.set(1, 1, 1); this.body.rotation.y = 0; // no generic bent-shell transform any more
+    if (this._dentMesh) this._dentMesh.visible = this.dents.length > 0;
+    // Lamp overlays ride in with a dented front/rear panel instead of floating where the nose was.
+    for (const L of this._lampMeshes ?? []) {
+      let shift = 0;
+      for (const dent of this.dents) {
+        if (L.z > 0 ? !dent.panel.startsWith('front') : !dent.panel.startsWith('rear')) continue;
+        const dx = (L.x - dent.x) / 0.55;
+        shift = Math.max(shift, dent.amt * 0.16 * Math.exp(-dx * dx));
+      }
+      L.mesh.position.z = L.z - Math.sign(L.z) * shift;
+      L.mesh.rotation.z = shift * (L.x >= 0 ? 0.7 : -0.7); // knocked askew
+    }
+    if (!this.dents.length) {
+      if (this._bodyBase) { // repair: put the cloned geometry back exactly as authored
+        const g = this.body.geometry;
+        g.attributes.position.array.set(this._bodyBase.pos);
+        g.attributes.normal.array.set(this._bodyBase.nor);
+        if (g.attributes.color) g.attributes.color.array.set(this._bodyBase.col);
+        for (const k of ['position', 'normal', 'color']) if (g.attributes[k]) g.attributes[k].needsUpdate = true;
+        g.computeBoundingSphere();
+      }
+      return;
+    }
+    if (!this._bodyBase) {
+      const g = this.body.geometry.clone(); this.body.geometry = g;
+      this._bodyBase = {
+        pos: Float32Array.from(g.attributes.position.array),
+        nor: Float32Array.from(g.attributes.normal.array),
+        col: g.attributes.color ? Float32Array.from(g.attributes.color.array) : null,
+      };
+    }
+    const g = this.body.geometry, base = this._bodyBase;
+    const pos = g.attributes.position.array, nor = g.attributes.normal.array;
+    const col = g.attributes.color?.array;
+    pos.set(base.pos); nor.set(base.nor); if (col && base.col) col.set(base.col);
+    const cy = this.#dentY();
+    const R0 = this.m.bus ? 1.35 : this.two ? 0.42 : 0.7, depth0 = this.m.bus ? 0.2 : this.two ? 0.07 : 0.16;
+    const n = g.attributes.position.count;
+    for (let i = 0; i < n; i++) {
+      const bx = base.pos[i * 3], by = base.pos[i * 3 + 1], bz = base.pos[i * 3 + 2];
+      let dx = 0, dy = 0, dz = 0, scuff = 0;
+      for (const dent of this.dents) {
+        const R = R0 * (0.75 + 0.45 * dent.amt);
+        const ex = bx - dent.x, ey = (by - cy) * 0.85, ez = bz - dent.z;
+        const q2 = (ex * ex + ey * ey + ez * ez) / (R * R);
+        if (q2 >= 1) continue;
+        let w = 1 - q2; w = w * w * (3 - 2 * w);
+        const [ix, iz] = PANEL_IN[dent.panel], depth = depth0 * dent.amt * w;
+        const j = (dhash(Math.round(bx * 2.6), Math.round(by * 2.6), Math.round(bz * 2.6)) - 0.5) * 0.055 * dent.amt * w; // crumple folds, quantized so neighbours fold together
+        if (dent.panel === 'under') { if (by < 0.55) { dy += depth * 0.7 + Math.abs(j); scuff = Math.max(scuff, w * dent.amt); } continue; }
+        dx += ix * (depth + j) - iz * j * 0.6;
+        dz += iz * (depth + j) + ix * j * 0.6;
+        dy += (dhash(Math.round(bz * 2.6), Math.round(bx * 2.6), Math.round(by * 2.6)) - 0.5) * 0.04 * dent.amt * w;
+        scuff = Math.max(scuff, w * dent.amt);
+      }
+      if (!scuff) continue;
+      pos[i * 3] = bx + dx; pos[i * 3 + 1] = by + dy; pos[i * 3 + 2] = bz + dz;
+      if (col) { // scuff toward dark primer, with occasional bright bare-metal scratches
+        const scratch = dhash(bx * 23.7, by * 23.7, bz * 23.7) > 0.93 ? 0.12 * scuff : 0;
+        for (let k = 0; k < 3; k++) {
+          const b = base.col[i * 3 + k], primer = [0.08, 0.07, 0.06][k];
+          col[i * 3 + k] = (b + (primer - b) * 0.75 * scuff) * (1 - 0.4 * scuff) + scratch;
+        }
+      }
+      const nx = base.nor[i * 3] + (dhash(Math.round(bx * 2.6), Math.round(bz * 2.6), Math.round(by * 2.6)) - 0.5) * 0.35 * scuff;
+      const ny = base.nor[i * 3 + 1] + (dhash(Math.round(by * 2.6), Math.round(bx * 2.6), Math.round(bz * 2.6)) - 0.5) * 0.35 * scuff;
+      const nz = base.nor[i * 3 + 2] + (dhash(Math.round(bz * 2.6), Math.round(by * 2.6), Math.round(bx * 2.6)) - 0.5) * 0.35 * scuff;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nor[i * 3] = nx / nl; nor[i * 3 + 1] = ny / nl; nor[i * 3 + 2] = nz / nl;
+    }
+    for (const k of ['position', 'normal', 'color']) if (g.attributes[k]) g.attributes[k].needsUpdate = true;
+    g.computeBoundingSphere();
+    this.#dentPatches(cy);
+  }
+  /** Merged crumple/scuff patches, one per dent, in a single mesh. Each patch is an irregular faceted
+   *  disc on the struck panel's plane: folded relief, primer/scratch vertex colours, alpha fading to
+   *  nothing at the rim so it sits on the paint instead of looking pasted on. */
+  #dentPatches(cy) {
+    const [cx, cz, hw, hl] = this.#hullBox();
+    const P = [], Cc = [];
+    const SEG = 12, RINGS = [0.38, 0.68, 1];
+    for (const dent of this.dents) {
+      if (dent.panel === 'under') continue; // underside damage reads through the sill scuff above
+      const [ix, iz] = PANEL_IN[dent.panel], ox = -ix, oz = -iz; // outward
+      // Project the dent centre onto its panel plane, a hair proud of the surface. Two-wheeler hulls
+      // are wider/longer than their bodywork (bars, wheels), so their planes pull in onto the tank /
+      // fairing / tail instead of floating beside it.
+      const planeX = hw * (this.two ? 0.88 : 1), planeZ = hl * (this.two ? 0.8 : 1);
+      let px = dent.x, pz = dent.z;
+      if (dent.panel.startsWith('front')) pz = cz + planeZ;
+      if (dent.panel.startsWith('rear')) pz = cz - planeZ;
+      if (dent.panel === 'left' || dent.panel.endsWith('Left')) px = cx + planeX;
+      if (dent.panel === 'right' || dent.panel.endsWith('Right')) px = cx - planeX;
+      px += ox * 0.014; pz += oz * 0.014;
+      const tx = -oz, tz = ox; // horizontal tangent along the panel
+      const rx = (this.m.bus ? 0.95 : this.two ? 0.26 : 0.52) * (0.65 + 0.55 * dent.amt);
+      const ry = Math.min(rx * 0.58, Math.max(0.12, cy - 0.14));
+      const seed = dent.x * 31.7 + dent.z * 17.3 + dent.panel.length * 7.1;
+      const streak = dhash(seed, 3.3, 9.9) * Math.PI, sx = Math.cos(streak), sy = Math.sin(streak);
+      const vert = (ring, seg) => {
+        const a = (seg / SEG) * Math.PI * 2, f = ring === 0 ? 0 : RINGS[ring - 1];
+        const irr = ring === 3 ? 0.8 + 0.4 * dhash(seed, seg, 5) : 1;
+        const lx = Math.cos(a) * rx * f * irr, ly = Math.sin(a) * ry * f * irr;
+        const relief = ring === 0 ? 0.008 * dent.amt
+          : ring === 3 ? 0.003
+          : 0.004 + dhash(seed, Math.floor(seg / 2) * 3.1, ring * 7.7) * 0.016 * dent.amt; // folded metal
+        // Tone varies in broad groups, not per segment (per-segment hash read as a pinwheel).
+        const h = dhash(seed, Math.floor(seg / 3), ring * 3.9);
+        const along = lx * -sy + ly * sx; // distance across the scratch direction
+        const scratch = Math.abs(((along * 5.5) % 1 + 1) % 1 - 0.5) < 0.07 && ring > 0;
+        const base = scratch ? [0.17, 0.16, 0.15] : [0.025 + h * 0.055, 0.022 + h * 0.045, 0.02 + h * 0.035];
+        const alpha = ring === 0 ? 0.97 : ring === 1 ? 0.95 : ring === 2 ? 0.72 : 0;
+        return {
+          p: [px + tx * lx + ox * relief, cy + ly, pz + tz * lx + oz * relief],
+          c: [...base, alpha * Math.min(1, 0.55 + 0.45 * dent.amt)],
+        };
+      };
+      const centre = vert(0, 0);
+      const rings = RINGS.map((_, r) => Array.from({ length: SEG }, (_, s) => vert(r + 1, s)));
+      const tri = (a, b, c) => { for (const v of [a, b, c]) { P.push(...v.p); Cc.push(...v.c); } };
+      for (let s = 0; s < SEG; s++) {
+        const s1 = (s + 1) % SEG;
+        tri(centre, rings[0][s], rings[0][s1]);
+        for (let r = 0; r < 2; r++) {
+          tri(rings[r][s], rings[r + 1][s], rings[r + 1][s1]);
+          tri(rings[r][s], rings[r + 1][s1], rings[r][s1]);
+        }
+      }
+    }
+    if (!this._dentMesh) {
+      this._dentMesh = new THREE.Mesh(new THREE.BufferGeometry(), dentMaterial());
+      this._dentMesh.name = 'vehicle:dents';
+      this._dentMesh.frustumCulled = false; this._dentMesh.renderOrder = 1;
+      this.tilt.add(this._dentMesh);
+    }
+    const old = this._dentMesh.geometry;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Cc), 4));
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    this._dentMesh.geometry = g;
+    this._dentMesh.visible = P.length > 0;
+    old.dispose();
   }
   /** Repaint (garage.setColor calls this); damage darkening is reapplied on top. */
   setColor(hex) { this.color.set(hex); this.#damageVisual(); return this; }
@@ -1054,13 +1317,51 @@ export class Garage {
       });
       scene.add(this.busLetters);
     }
+    // Parked life, without un-instancing anything: a deterministic few parked cars are alarmed
+    // (hazards flash for a 7 s episode every minute or so, as if knocked / just locked) and a
+    // handful run hot (faint bonnet smoke in episodes). Blinkers are one extra InstancedMesh of
+    // amber lamp overlays at the live cars' indicator positions, scaled to zero while off so the
+    // baked lenses show; smoke reuses the engine-smoke pool. Both are distance-gated in lod()
+    // and capped here, so the cost is a few matrix writes on blink edges, never per-frame churn.
+    // garage.parkedFx = false turns the whole layer off (quality hook).
+    this.parkedFx = true; this._fxT = 0; this.alarmed = []; this.smokers = [];
+    const hash = (x, z, a, b) => Math.abs(Math.sin(x * a + z * b) * 43758.5453) % 1;
+    const plain = this.parked.filter(r => { const M = MODELS[r.key]; return M.kind === 'car' && !M.bus && r.key !== 'f1' && r.key !== 'nascar'; });
+    const byAlarm = [...plain].sort((a, b) => hash(a.x, a.z, 12.9898, 78.233) - hash(b.x, b.z, 12.9898, 78.233));
+    const nAlarm = Math.min(24, Math.max(Math.min(6, byAlarm.length), Math.round(byAlarm.length * 0.1)));
+    this.alarmed = byAlarm.slice(0, nAlarm);
+    const rest = byAlarm.slice(nAlarm).sort((a, b) => hash(a.x, a.z, 26.651, 41.317) - hash(b.x, b.z, 26.651, 41.317));
+    this.smokers = rest.slice(0, Math.min(4, rest.length));
+    this.alarmed.forEach((r, k) => {
+      const M = MODELS[r.key], h = hash(r.x, r.z, 39.346, 11.135);
+      r.alarm = { k, period: 55 + h * 65, phase: h * 97, active: false, blink: false, mats: [] };
+      const ix = M.width / 2 - 0.09, fy = (M.hcg ?? 0.55) + 0.16, fz = M.len / 2 + 0.035, rz = -M.len / 2 - 0.035;
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r.h, 0));
+      for (const [lx, lz] of [[-ix, fz], [ix, fz], [-ix, rz], [ix, rz]]) {
+        const c = Math.cos(r.h), s = Math.sin(r.h);
+        r.alarm.mats.push(new THREE.Matrix4().compose(
+          new THREE.Vector3(r.x + lx * c + lz * s, r.y + fy, r.z - lx * s + lz * c), q, one));
+      }
+    });
+    if (this.alarmed.length) {
+      this.alarmLamps = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.13, 0.11, 0.045),
+        new THREE.MeshBasicMaterial({ color: 0xffa018 }), this.alarmed.length * 4);
+      this.alarmLamps.name = 'parked:alarm-lamps'; this.alarmLamps.frustumCulled = false;
+      for (let i = 0; i < this.alarmed.length * 4; i++) this.alarmLamps.setMatrixAt(i, HIDE);
+      scene.add(this.alarmLamps);
+    }
+    this.smokers.forEach(r => {
+      const h = hash(r.x, r.z, 17.771, 53.913);
+      r.smoke = { period: 150 + h * 90, phase: h * 211, active: false, acc: 0 };
+    });
     this._lodT = 0; this._lodDirty = true;
   }
   /** Parked vehicles: the detailed model within LOD_NEAR metres of the camera, the simple one beyond. Each
    *  model's two instanced meshes are packed (near ones in the detailed mesh, far ones in the simple one) and draw
    *  only their own count, so a far car costs its few hundred box triangles, not the Blender body. */
   lod(cam, dt) {
-    // Every frame (the LOD repack below is throttled): smoke particles, smoking parked wrecks, hazard blinkers.
+    // Every frame (the LOD repack below is throttled): smoke particles, alarmed / hot parked cars.
     this.tyreSmoke.update(dt); this.engineSmoke.update(dt);
     for (const v of this.live) {
       if (!v.ridden) {
@@ -1068,6 +1369,7 @@ export class Garage {
         if (v.damage > 0.55) this.#smoke(v, dt);
       }
     }
+    this.#parkedFxStep(cam, dt);
     if ((this._lodT -= dt) > 0) return; this._lodT = 0.3;
     let change = this._lodDirty; this._lodDirty = false;
     for (const r of this.parked) {
@@ -1090,6 +1392,41 @@ export class Garage {
       for (const m of [hi, lo]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     }
   }
+  /** Alarmed parked cars flash their hazards in short episodes; hot ones wisp bonnet smoke.
+   *  Distance-gated (blink 70 m, smoke LOD_NEAR), matrix writes only on blink edges. */
+  #parkedFxStep(cam, dt) {
+    if (!(dt > 0)) return;
+    this._fxT += dt;
+    for (const r of this.alarmed) {
+      const a = r.alarm; if (!a) continue;
+      const near = !r.taken && (r.x - cam.x) ** 2 + (r.z - cam.z) ** 2 < 70 * 70;
+      const t = (this._fxT + a.phase) % a.period;
+      a.active = near && this.parkedFx && t < 7;
+      const blink = a.active && (t * 1.5) % 1 < 0.5; // hazard rate ~90/min
+      if (blink !== a.blink) {
+        a.blink = blink;
+        for (let i = 0; i < 4; i++) this.alarmLamps.setMatrixAt(a.k * 4 + i, blink ? a.mats[i] : HIDE);
+        this.alarmLamps.instanceMatrix.needsUpdate = true;
+      }
+    }
+    for (const r of this.smokers) {
+      const sm = r.smoke; if (!sm) continue;
+      const near = !r.taken && (r.x - cam.x) ** 2 + (r.z - cam.z) ** 2 < LOD_NEAR * LOD_NEAR;
+      const t = (this._fxT + sm.phase) % sm.period;
+      sm.active = near && this.parkedFx && t < 25;
+      if (!sm.active) continue;
+      sm.acc += dt * 2.5;
+      const M = MODELS[r.key], s = Math.sin(r.h), c = Math.cos(r.h), lz = M.len * 0.3;
+      while (sm.acc >= 1) {
+        sm.acc -= 1;
+        const j = (Math.random() - 0.5) * 0.35;
+        this.engineSmoke.emit(
+          r.x + lz * s + j * c, r.y + (M.hcg ?? 0.55) + 0.32, r.z + lz * c - j * s,
+          j * 0.4, 0.65 + Math.random() * 0.5, j * 0.4,
+          1.1 + Math.random() * 0.9);
+      }
+    }
+  }
   #solidify(id, M, x, y, z, h) { return hullPrisms(M, x, y, z, h).map(([pts, y0, y1]) => this.spatial.cw.add(pts, y0, y1, 'vehicle', { id })); }
   #unsolidify(list) { for (const s of list ?? []) this.spatial.cw.remove(s); }
   nearest(x, z, reach = 2.6) {
@@ -1110,6 +1447,12 @@ export class Garage {
       return hit.live;
     }
     const p = hit.parked; p.taken = true;
+    if (p.alarm && this.alarmLamps) { // the live vehicle brings its own lamps
+      for (let i = 0; i < 4; i++) this.alarmLamps.setMatrixAt(p.alarm.k * 4 + i, HIDE);
+      this.alarmLamps.instanceMatrix.needsUpdate = true;
+      p.alarm.blink = false; p.alarm.active = false;
+    }
+    if (p.smoke) p.smoke.active = false;
     if (this.blobs) { this.blobs.setMatrixAt(p.blobK, HIDE); this.blobs.instanceMatrix.needsUpdate = true; }
     if (this.busLetters && p.letterK != null) {
       this.busLetters.setMatrixAt(p.letterK, HIDE); this.busLetters.setMatrixAt(p.letterK + 1, HIDE);
@@ -1341,7 +1684,11 @@ export class Garage {
         const jt = THREE.MathUtils.clamp(-vt / (1 / v.mass + (kt * kt) / v.inertia), -mu * j, mu * j);
         v.vx += (jt * tx) / v.mass; v.vz += (jt * tz) / v.mass; v.w += (jt * kt) / v.inertia;
         v.impact = Math.max(v.impact, -vn / 10);
-        v.applyImpact(-vn); // damage + lastImpact for wanted / stunt systems
+        // Damage + lastImpact for wanted / stunt systems, with the real contact point (the hull
+        // sample pushed out to the surface along the wall normal) in vehicle space, so the dent
+        // lands on the panel that actually struck.
+        const lnx = nx * c - nz * s, lnz = nx * s + nz * c;
+        v.applyImpact(-vn, { x: lx - lnx * r, z: lz - lnz * r, nx: lnx, nz: lnz });
       }
     }
     if (pd > 0) { v.x += px; v.z += pz; }
@@ -1357,7 +1704,7 @@ export class Garage {
     else { const fl = W(hw, hl), fr = W(-hw, hl), rl = W(hw, -hl), rr = W(-hw, -hl); yf = (fl + fr) / 2; yr = (rl + rr) / 2; yl = (fl + rl) / 2; yri = (fr + rr) / 2; }
     const target = (yf + yr) / 2;
     if (target >= v.y - 0.02 || (v.grounded && v.vy <= 1.2 && v.y - target < 0.3)) {
-      if (!v.grounded && v.vy < -5) { v.impact = Math.max(v.impact, -v.vy / 12); v.applyImpact(-v.vy * 0.55); }
+      if (!v.grounded && v.vy < -5) { v.impact = Math.max(v.impact, -v.vy / 12); v.applyImpact(-v.vy * 0.55, { panel: 'under', x: 0, z: 0 }); }
       const rise = target - v.y;
       v.vy = v.grounded ? THREE.MathUtils.clamp(rise / h, -6, 6) : 0;
       v.y = target; v.grounded = true;

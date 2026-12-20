@@ -161,7 +161,7 @@ export class Crowd {
     // Coordinator-set state: hour (0..24), followTarget {x,z,inVehicle?}|null, avoid {x,z,r}|null, playerSpeed.
     this.hour = 9.5; this.followTarget = undefined; // undefined = track update() player, null = wait
     this.follower = null; this.engagedP = null;
-    this.avoid = null; this.playerSpeed = 0; this.lines = LINES; this.vendors = []; this.cast = [];
+    this.avoid = null; this.playerSpeed = 0; this.lines = LINES; this.vendors = []; this.cast = []; this.queues = [];
     this.spawn = world.spawn ?? { x: 0, z: 0 };
     this.canopies = world.canopies ?? [];
     this.places = (world.places ?? []).map(p => {
@@ -320,12 +320,27 @@ export class Crowd {
       const vx = nx - dx * 1.1, vz = nz - dz * 1.1, facing = Math.atan2(dx, dz);
       this.addVendor({ x: vx, z: vz, facing, place: place.name });
       const qn = 2 + (place.name.length % 2);
+      const members = [], slots = [];
       for (let q = 0; q < qn; q++) {
         const qx = nx + dx * (0.9 + q * 0.85) - dz * (q % 2 ? 0.18 : -0.12);
         const qz = nz + dz * (0.9 + q * 0.85) + dx * (q % 2 ? 0.18 : -0.12);
         const qf = Math.atan2(vx - qx, vz - qz);
-        this.list.push(this.#npc({ mode: 'stand', x: qx, z: qz, facing: qf, queue: true, home: { x: qx, z: qz, facing: qf }, homeMode: 'stand' }));
+        const p = this.#npc({ mode: 'stand', x: qx, z: qz, facing: qf, queue: true, home: { x: qx, z: qz, facing: qf }, homeMode: 'stand' });
+        p.queueSlot = q;
+        members.push(p); slots.push({ x: qx, z: qz, facing: qf });
+        this.list.push(p);
       }
+      // A living queue: every period the front student steps to the counter, collects, slips out
+      // sideways and rejoins at the back while everyone else shuffles one slot forward (see
+      // #queuesStep). Slots are fixed, so nobody ever advances past the front slot into the counter.
+      const qi = this.queues.length;
+      const group = {
+        place: place.name, vendor: { x: vx, z: vz }, dir: { x: dx, z: dz },
+        members, slots, advancing: false, cycles: 0,
+        period: 11 + (qi % 4) * 1.7, timer: 4 + (qi * 2.7) % 7,
+      };
+      for (const p of members) p.queueGroup = group;
+      this.queues.push(group);
     }
     // Petrol-pump attendants at the two real pumps, and a cricket side on the ground.
     for (const c of this.canopies) {
@@ -360,7 +375,7 @@ export class Crowd {
     }
     let best = null, bd = 60 * 60;
     for (const p of this.list) {
-      if (p.cast || p.vendor || p.down || p === this.follower || p.mode === 'sit') continue;
+      if (p.cast || p.vendor || p.queue || p.down || p === this.follower || p.mode === 'sit') continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = dx * dx + dz * dz;
       if (d < bd) { bd = d; best = p; }
     }
@@ -372,18 +387,170 @@ export class Crowd {
     const entry = { p: best, place: o.place ?? o.name ?? 'Vendor', x: o.x, z: o.z };
     this.vendors.push(entry); return entry;
   }
-  #route(from, goalNode) {
-    const goal = goalNode != null && goalNode >= 0 ? goalNode : (this.rnd() * this.nodes.length) | 0;
-    const dist = new Map([[from, 0]]), prev = new Map(), open = [[0, from]];
-    while (open.length) {
-      open.sort((a, b) => a[0] - b[0]); const [d, u] = open.shift();
-      if (u === goal) break; if (d > (dist.get(u) ?? Infinity)) continue;
-      for (const [v, w] of this.adj[u]) { const nd = d + w; if (nd < (dist.get(v) ?? Infinity)) { dist.set(v, nd); prev.set(v, u); open.push([nd, v]); } }
-      if (open.length > 4000) break;
+  /**
+   * Vendor queues shuffle forward. Idle members sway and glance about; on the group's timer the
+   * front student steps 0.35 m toward the counter (still 1.65 m clear of the vendor), pauses to
+   * collect, exits along a side lane 0.95 m off the queue line and rejoins at the back. The rest
+   * step one slot (0.85 m) forward at a slow shuffle, staggered front-to-back so the gap ahead
+   * only ever opens — nobody clips the counter or each other. Frozen while any member is busy
+   * (conversation, shove, ragdoll, companion) and while the camera is far away; a member who
+   * leaves for good (companion, converted) is dropped and the slots close up.
+   */
+  #queuesStep(dt, cx, cz, player) {
+    for (const q of this.queues) {
+      if (q.members.length < 2) continue;
+      const nearCam = (q.vendor.x - cx) ** 2 + (q.vendor.z - cz) ** 2 <= 85 * 85;
+      const nearPlayer = player && (q.vendor.x - player.x) ** 2 + (q.vendor.z - player.z) ** 2 <= 85 * 85;
+      if (!nearCam && !nearPlayer) continue;
+      let dropped = false;
+      for (let i = q.members.length - 1; i >= 0; i--) {
+        const p = q.members[i];
+        if (p.vendor || !p.queue || p === this.follower || (p.mode !== 'stand' && !p.queueMove)) {
+          p.queueMove = null; p.queueGroup = null;
+          q.members.splice(i, 1); dropped = true;
+        }
+      }
+      if (dropped) { // close the slots up; remaining members shuffle into place on the next cycle
+        q.slots.length = q.members.length;
+        q.advancing = false; q.timer = Math.min(q.timer, 2);
+        q.members.forEach((p, i) => { p.queueMove = null; p.queueSlot = i; p.home = { ...q.slots[i] }; p.holdT = Math.max(p.holdT, 0.4); });
+        if (q.members.length < 2) continue;
+      }
+      const busy = q.members.some(p => p.down || p.engaged || p.goto || p.poseKind);
+      if (busy) { for (const p of q.members) if (p.queueMove) p.speed = 0; continue; }
+      if (!q.advancing) {
+        for (const p of q.members) { // idle: face the counter, with a slow glance drift
+          const s = q.slots[p.queueSlot];
+          if (s) p.facing += wrapAngle(s.facing + Math.sin(p.sway * 0.35 + p.phase * 3) * 0.12 - p.facing) * Math.min(1, dt * 2);
+        }
+        q.timer -= dt;
+        if (q.timer > 0) continue;
+        q.advancing = true; q.cycles++;
+        const { dir, slots } = q, front = q.members[0], last = slots[slots.length - 1];
+        const counter = { x: slots[0].x - dir.x * 0.35, z: slots[0].z - dir.z * 0.35 };
+        // Exit on whichever side lane is clear of counters/props (probe both with the collider).
+        const laneScore = sgn => {
+          let score = 0;
+          for (const base of [counter, slots[0], last]) {
+            const probe = { x: base.x - dir.z * 0.95 * sgn, z: base.z + dir.x * 0.95 * sgn };
+            const ox = probe.x, oz = probe.z;
+            this.spatial.collide(probe, 0.28, front.y + 0.45, front.y + 1.7);
+            score += Math.hypot(probe.x - ox, probe.z - oz);
+          }
+          return score;
+        };
+        const sgn = laneScore(1) <= laneScore(-1) ? 1 : -1;
+        const lat = { x: -dir.z * sgn, z: dir.x * sgn };
+        front.queueMove = {
+          delay: 0, finalFacing: last.facing,
+          pts: [
+            { ...counter, speed: 0.45, pause: 0.9, facing: Math.atan2(q.vendor.x - counter.x, q.vendor.z - counter.z) },
+            { x: counter.x + lat.x * 0.95, z: counter.z + lat.z * 0.95, speed: 0.7 },
+            { x: last.x + lat.x * 0.95, z: last.z + lat.z * 0.95, speed: 1.05 },
+            { x: last.x, z: last.z, speed: 0.6 },
+          ],
+        };
+        front.queueSlot = slots.length - 1; front.home = { ...last };
+        for (let i = 1; i < q.members.length; i++) {
+          const p = q.members[i], s = slots[i - 1];
+          p.queueMove = { delay: 1.2 + (i - 1) * 0.5, finalFacing: s.facing, pts: [{ x: s.x, z: s.z, speed: 0.5 }] };
+          p.queueSlot = i - 1; p.home = { ...s };
+        }
+        q.members.push(q.members.shift()); // front rejoins at the back
+      }
+      let done = true;
+      for (const p of q.members) if (p.queueMove) { this.#queueMoveStep(p, dt); if (p.queueMove) done = false; }
+      if (done) { q.advancing = false; q.timer = q.period + (q.cycles % 3) * 1.3; }
     }
-    if (!prev.has(goal)) return null;
-    const path = [goal]; let u = goal; while (prev.has(u)) { u = prev.get(u); path.unshift(u); }
-    return path;
+  }
+  /** One queued student's shuffle along its waypoints: slow, short steps, colliding like walking. */
+  #queueMoveStep(p, dt) {
+    const mv = p.queueMove;
+    if (mv.delay > 0) { mv.delay -= dt; p.speed = Math.max(0, p.speed - dt * 3); p.sway += dt; return; }
+    const w = mv.pts[0];
+    if (!w) { p.queueMove = null; p.speed = 0; return; }
+    if (w.arrived && w.pause > 0) { // at the counter, collecting: face the vendor, weight shifting
+      w.pause -= dt; p.speed = 0; p.sway += dt;
+      if (w.facing != null) p.facing += wrapAngle(w.facing - p.facing) * Math.min(1, dt * 5);
+      if (w.pause <= 0) mv.pts.shift();
+      return;
+    }
+    const ex = w.x - p.x, ez = w.z - p.z, d = Math.hypot(ex, ez);
+    if (d < 0.07) {
+      p.x = w.x; p.z = w.z; p.y = this.groundAt(p.x, p.z, p.y); p.speed = 0; w.arrived = true;
+      if (w.pause > 0) return; // next tick counts the pause down
+      mv.pts.shift();
+      if (!mv.pts.length) { p.queueMove = null; if (mv.finalFacing != null) p.facing = mv.finalFacing; }
+      return;
+    }
+    const want = Math.min(w.speed ?? 0.5, 0.25 + d * 1.6);
+    p.speed += (want - p.speed) * Math.min(1, dt * 5);
+    p.facing += wrapAngle(Math.atan2(ex, ez) - p.facing) * Math.min(1, dt * 7);
+    const ox = p.x, oz = p.z;
+    p.x += Math.sin(p.facing) * p.speed * dt; p.z += Math.cos(p.facing) * p.speed * dt;
+    this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+    const moved = Math.hypot(p.x - ox, p.z - oz);
+    p.stuck = moved < p.speed * dt * 0.25 ? p.stuck + dt : 0;
+    if (p.stuck > 1.5) { // blocked (a prop in the lane): skip this leg, keep the rest of the route
+      p.stuck = 0; p.speed = 0; mv.pts.shift();
+      if (!mv.pts.length) { p.queueMove = null; p.holdT = Math.max(p.holdT, 0.6); }
+      return;
+    }
+    const gy = this.groundAt(p.x, p.z, p.y);
+    if (gy < p.y - 0.6) { p.x = ox; p.z = oz; p.speed = 0; p.queueMove = null; p.holdT = Math.max(p.holdT, 0.6); return; }
+    p.y = gy;
+    p.phase += (p.speed * dt / 1.05) * Math.PI; // short shuffle stride, not a full walk cycle
+  }
+  /**
+   * Dijkstra over the nav graph: node path from `from` to `goalNode` (a random goal when
+   * omitted), or null when unreachable or goal === from. Binary heap keyed by (distance,
+   * insertion order) — the tie-break the old sort-and-shift open list had — so expansion
+   * order, the 4000-entry open cap and the returned path are unchanged. Distances live in
+   * typed arrays, not Maps: on this graph the open list stays tiny (≤29 measured), so Map
+   * hashing, not the sort, was most of the old cost. Public so the check probe can verify
+   * it against the old algorithm.
+   */
+  route(from, goalNode) {
+    const adj = this.adj, N = this.nodes.length;
+    const goal = goalNode != null && goalNode >= 0 ? goalNode : (this.rnd() * N) | 0;
+    const dist = new Float64Array(N).fill(Infinity);
+    const prev = new Int32Array(N).fill(-1);
+    dist[from] = 0;
+    const hd = [0], hn = [from], hs = [0]; // heap entries, parallel: distance, node, insertion sequence
+    let seq = 1;
+    const swap = (i, j) => {
+      let t = hd[i]; hd[i] = hd[j]; hd[j] = t;
+      t = hn[i]; hn[i] = hn[j]; hn[j] = t;
+      t = hs[i]; hs[i] = hs[j]; hs[j] = t;
+    };
+    while (hd.length) {
+      const d = hd[0], u = hn[0], last = hd.length - 1;
+      hd[0] = hd[last]; hn[0] = hn[last]; hs[0] = hs[last];
+      hd.pop(); hn.pop(); hs.pop();
+      for (let i = 0; ;) { // sift the promoted last entry down
+        let m = i; const l = i * 2 + 1, r = l + 1;
+        if (l < hd.length && (hd[l] < hd[m] || (hd[l] === hd[m] && hs[l] < hs[m]))) m = l;
+        if (r < hd.length && (hd[r] < hd[m] || (hd[r] === hd[m] && hs[r] < hs[m]))) m = r;
+        if (m === i) break;
+        swap(i, m); i = m;
+      }
+      if (u === goal) break; if (d > dist[u]) continue;
+      for (const [v, w] of adj[u]) {
+        const nd = d + w;
+        if (nd >= dist[v]) continue;
+        dist[v] = nd; prev[v] = u;
+        hd.push(nd); hn.push(v); hs.push(seq++);
+        for (let i = hd.length - 1; i > 0;) {
+          const p = (i - 1) >> 1;
+          if (hd[i] > hd[p] || (hd[i] === hd[p] && hs[i] > hs[p])) break;
+          swap(i, p); i = p;
+        }
+      }
+      if (hd.length > 4000) break;
+    }
+    if (prev[goal] < 0) return null;
+    const path = [goal]; let u = goal; while (prev[u] >= 0) { u = prev[u]; path.push(u); }
+    return path.reverse();
   }
   /** A fast hit flops one student. A slow one shoves them aside. */
   bump(v) {
@@ -610,6 +777,7 @@ export class Crowd {
     this.frame++; this.time += dt;
     const pos = cam.position ?? cam;
     const cx = pos.x, cz = pos.z, cy = pos.y ?? 2;
+    this.#queuesStep(dt, cx, cz, player);
     if (cam.position) { cam.getWorldDirection(this._fwd); this._fx = this._fwd.x; this._fz = this._fwd.z; }
     // Simulation range is unchanged. Drawing is a smaller bubble: upper floors stay unposed from the street,
     // and students behind the camera are only drawn when they are close enough that a turn would reveal them.
@@ -889,9 +1057,9 @@ export class Crowd {
           if (Math.hypot(lx - p.x, lz - p.z) > 0.6) p.goto = { x: lx, z: lz, facing: ang + Math.PI, speed: 1.3, hold: 0 };
           return;
         }
-        p.path = this.#route(p.node, goal);
-        if (!p.path) p.path = this.#route(p.node);
-      } else p.path = this.#route(p.node);
+        p.path = this.route(p.node, goal);
+        if (!p.path) p.path = this.route(p.node);
+      } else p.path = this.route(p.node);
       p.k = 1;
       if (!p.path || p.path.length < 2) { p.wait = 1 + this.rnd() * 3; p.path = null; return; }
     }
@@ -1004,7 +1172,13 @@ export class Crowd {
     if (p.jumpT > 0) hop += Math.sin(Math.PI * (1 - Math.max(0, p.jumpT) / 0.45)) * 0.16;
     const bob = (walk ? Math.abs(Math.cos(p.phase)) * 0.04 : Math.sin(p.sway * 1.3) * 0.006) + hop;
     const hipY = (p.poseKind === 'pillion' ? 0.1 : sit || p.poseKind ? 0.5 : m.hipY) + (p.poseKind ? 0 : bob);
-    const root = this._root.compose(this._v.set(p.x, p.y, p.z), this._q.setFromEuler(this._e.set(p.ridePitch || 0, p.facing, p.rideLean || 0, 'YXZ')), this._s.setScalar(p.jitter));
+    // Queued students shift their weight foot to foot while they wait (2 cm, pose only).
+    const qShift = p.queue && !walk ? Math.sin(p.sway * 0.85 + p.phase * 3) * 0.022 : 0;
+    const qRock = p.queue && !walk ? Math.sin(p.sway * 0.53 + p.phase) * 0.012 : 0;
+    const root = this._root.compose(this._v.set(
+      p.x + Math.cos(p.facing) * qShift + Math.sin(p.facing) * qRock, p.y,
+      p.z - Math.sin(p.facing) * qShift + Math.cos(p.facing) * qRock),
+    this._q.setFromEuler(this._e.set(p.ridePitch || 0, p.facing, p.rideLean || 0, 'YXZ')), this._s.setScalar(p.jitter));
     const at = (mesh, idx, x, y, z, rx = 0, ry = 0, sx = 1, sy = 1, sz = 1, rz = 0) => {
       this._t.compose(this._v2.set(x, y, z), this._q2.setFromEuler(this._e.set(rx, ry, rz)), this._s2.set(sx, sy, sz));
       this._m.multiplyMatrices(root, this._t); mesh.setMatrixAt(idx, this._m);
