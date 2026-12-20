@@ -6,7 +6,7 @@ import { buildInteriors } from './world/interiors.js';
 import { buildProps } from './world/props.js';
 import { buildDecks } from './world/decks.js';
 import { buildMetro } from './world/metro.js';
-import { auditPlacements } from './world/placement.js';
+import { auditPlacements, auditCollision, roadClearance } from './world/placement.js';
 import { buildRoads } from './world/roads.js';
 import { buildCover } from './world/cover.js';
 import { buildTrees } from './world/trees.js';
@@ -153,21 +153,24 @@ async function boot() {
   // Every builder registers the exact prisms it draws into `phys`; the collision world is built from that list.
   // Buildings, interiors and trees are chunked and only the chunks near the player are built before play.
   const phys = [];
+  // Tag every collision prism with its builder so the placement audit can report
+  // by category (the guard-booth hole was an untagged, unaudited baked prim).
+  const physFor = tag => ({ push: (...items) => { for (const it of items) phys.push([it[0], it[1], it[2], it[3], tag]); } });
   const facade = facadeMaterial(noise);
-  const buildings = buildBuildings(world, facade, phys); scene.add(buildings);
+  const buildings = buildBuildings(world, facade, physFor('buildings')); scene.add(buildings);
   const facadeIn = facadeMaterial(noise, 0.5);
-  const interiors = buildInteriors(world, facadeIn, phys); scene.add(interiors);
-  scene.add(buildCanopies(world, detailMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'canopy', mode: 'generic', grain: 0.12, scale: 1.1, bump: 0.4, env: 0.1 }), phys, heightAt));
+  const interiors = buildInteriors(world, facadeIn, physFor('interiors')); scene.add(interiors);
+  scene.add(buildCanopies(world, detailMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'canopy', mode: 'generic', grain: 0.12, scale: 1.1, bump: 0.4, env: 0.1 }), physFor('canopy'), heightAt));
   scene.add(buildSails(world));
   // Signboards are drawn into canvases: make sure the mono font is ready first (or give up after 3 s).
   await Promise.race([document.fonts?.load("800 40px 'JetBrains Mono'"), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
-  const props = buildProps(world, facade, heightAt, phys); scene.add(props);
+  const props = buildProps(world, facade, heightAt, physFor('props')); scene.add(props);
   scene.add(buildRoads(world, heightAt, noise));
   const cover = buildCover(world, heightAt); scene.add(cover);
-  scene.add(buildDecks(world, heightAt, phys));
-  metro = buildMetro(world, heightAt, phys); scene.add(metro.group);
+  scene.add(buildDecks(world, heightAt, physFor('decks')));
+  metro = buildMetro(world, heightAt, physFor('metro')); scene.add(metro.group);
   await tick();
-  const trees = buildTrees(world, heightAt, phys); scene.add(trees);
+  const trees = buildTrees(world, heightAt, physFor('trees')); scene.add(trees);
   const scripted = params.has('step') || params.has('shot');
   // The boot check and screenshots need the whole campus. A player gets the disk around spawn
   // (it covers the title flyby); everything past that appears as the camera gets close.
@@ -551,7 +554,19 @@ async function boot() {
         list.push({ kind: `parked-${r.key}`, x: r.x, z: r.z, rot: r.h, hw: (m.width ?? 1.8) / 2, hd: (m.len ?? 4) / 2,
           allow: inParking ? 'mapped parking area' : undefined });
       }
-      return auditPlacements(world, list);
+      const placed = auditPlacements(world, list);
+      const collision = auditCollision(world, phys, heightAt);
+      // Spawns, NPC stand/sit spots and the guard-booth regression: the audit
+      // must flag the booth's old in-road coordinates, or it has a hole again.
+      const spawnClear = roadClearance(world, world.spawn.x, world.spawn.z).clearance;
+      const spotsInRoad = (world.spots ?? []).filter(s => roadClearance(world, s.x ?? s[0], s.z ?? s[1]).clearance < 0.3).length;
+      const isEC = (world.places ?? []).some(p => p.name === 'Plaza');
+      const guardRegression = isEC
+        ? auditPlacements(world, [{ kind: 'guard-booth-old', x: -208, z: 302, rot: 0, hw: 1.5, hd: 1.5 }]).violations
+        : null;
+      return { ...placed, collision, spawnClear: +spawnClear.toFixed(2), spotsInRoad,
+        spots: (world.spots ?? []).length, guardRegression,
+        violations: placed.violations + collision.violations + (spawnClear < 0.3 ? 1 : 0) };
     },
     /** Triangles actually queued, by mesh name, so a profile can see what the frame is made of. */
     triangles() {

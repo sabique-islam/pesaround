@@ -1271,7 +1271,28 @@ export class Garage {
       }
       return c;
     })());
-    const placedVehicles = (world.vehicles ?? []).map(v => {
+    // Baked rows that sat in the carriageway or on grass, re-parked properly:
+    // college buses into the painted bays between pool and north drive (angled
+    // with the drive), the featured show bikes in a kerb row facing the drive
+    // (the white scooter sat mid-carriageway, the rest on the Pixel lawn), the
+    // east parking-lane cars following the shed angle instead of a constant x
+    // that drifted onto grass, and the orange hatch onto the west parking lane.
+    let busBay = 0, showRow = 0;
+    const SHOW = new Set(['duke', 'guerrilla', 'cycle', 'scooter', 'hunter', 'mt15', 'rs457', 'panigale', 's1000rr']);
+    const reparked = (world.vehicles ?? []).map(v => {
+      if (v.m === 'bus' && v.z === -57 && v.x >= -12 && v.x <= 27)
+        return { ...v, x: -14 + busBay++ * 13, z: -55.8, h: 1.41 };
+      if (v.c && SHOW.has(v.m) && v.x > 40 && v.x < 62 && v.z < -50 && v.z > -80) {
+        const x = 43.5 + showRow++ * 1.7;
+        return { ...v, x, z: -63.5 + 0.16 * (x - 15.6) - 3.7, h: 2.98 };
+      }
+      if (v.x === 107 && v.z >= -60 && v.z <= 65 && MODELS[v.m]?.kind === 'car')
+        return { ...v, x: 110.1 - 0.151 * (v.z + 49.16) + 2.6, h: v.h > 0 ? 1.42 : -1.72 };
+      if (v.c && v.m === 'hatch' && v.x === 64 && v.z === 10)
+        return { ...v, x: 73.6, z: 10, h: -0.11 };
+      return v;
+    });
+    const placedVehicles = reparked.map(v => {
       const M = MODELS[v.m];
       if (!M || inParking(v.x, v.z)) return v;
       const [x, z] = pushOffRoad(world, v.x, v.z, v.h ?? 0, (M.width ?? 1.8) / 2, (M.len ?? 4) / 2, 0.12);

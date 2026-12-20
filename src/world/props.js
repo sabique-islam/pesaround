@@ -232,6 +232,18 @@ export function buildProps(world, material, heightAt, phys) {
   }).catch(() => {});
   loadModel('bench').then(s => { g.add(instanced(s, at(benches))); g.remove(benchStandIn); benchStandIn.geometry.dispose(); }).catch(() => {});
   // Campus-specific Blender parts (tools/blender/ringroad.py and the like), one InstancedMesh per part and material.
+  // Kit instances register like everything else: ground-level parts (cricket
+  // nets) are pushed off carriageways and collide; overhead parts (facade fins,
+  // bridge, gate, skylights) record an explicit overhead allow.
+  for (const [model, parts] of Object.entries(kits))
+    for (const [part, list] of Object.entries(parts))
+      list.forEach((inst, i) => {
+        const [x, y, z, rot] = inst;
+        if (y - heightAt(x, z) > 2.6) { record(`kit-${part}`, x, z, rot, 1, 1, 'overhead kit part'); return; }
+        const [cx, cz] = clear(`kit-${part}`, x, z, rot, 1.2, 1.2);
+        list[i] = [cx, y, cz, ...inst.slice(4)];
+        phys?.push([boxPts(cx, cz, 2.4, 2.4, rot), y, y + 3]);
+      });
   for (const [model, parts] of Object.entries(kits)) loadModel(model).then(s => {
     for (const [part, list] of Object.entries(parts)) {
       const o = s.getObjectByName(part); if (!o) continue;
@@ -369,11 +381,14 @@ export function signboard(s, phys) {
   if (!s.letters && !s.noFrame) g.add(new THREE.Mesh(new THREE.BoxGeometry(s.w + 0.12, s.h + 0.12, 0.1), signFrameMat));
   if (!s.wall && !s.noFrame) for (const d of [-s.w * 0.35, s.w * 0.35]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.y + s.h / 2, 0.14), signPostMat); post.position.set(d, -(s.y + s.h / 2) / 2, -0.06); g.add(post); }
   g.position.set(s.x, (s.wall ? s.y : (s.ground ?? 0) + s.y + s.h / 2), s.z); g.rotation.y = s.rot;
-  if (phys && !s.wall && !s.letters) {
-    // Same placement as the group: board centred at g.position, posts behind it reaching the ground.
+  if (phys && !s.wall && !s.letters && !s.noFrame) {
+    // Collision must match what is drawn: frame + posts exist only for framed
+    // boards. noFrame boards (gate arch, fascia, helper signs) previously got
+    // invisible solid posts to the ground — two ghost posts across the entrance
+    // drive under the PES UNIVERSITY arch board.
     const cy = g.position.y, c = Math.cos(s.rot), sn = Math.sin(s.rot), at = (u, v) => [s.x + u * c + v * sn, s.z - u * sn + v * c];
     phys.push([boxPts(s.x, s.z, s.w + 0.12, 0.1, s.rot), cy - (s.h + 0.12) / 2, cy + (s.h + 0.12) / 2]);
-    if (!s.wall) for (const d of [-s.w * 0.35, s.w * 0.35]) { const [px, pz] = at(d, -0.06); phys.push([boxPts(px, pz, 0.14, 0.14, s.rot), (s.ground ?? 0) - 0.1, cy]); }
+    for (const d of [-s.w * 0.35, s.w * 0.35]) { const [px, pz] = at(d, -0.06); phys.push([boxPts(px, pz, 0.14, 0.14, s.rot), (s.ground ?? 0) - 0.1, cy]); }
   }
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
@@ -420,6 +435,19 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     for (let i = 0; i < 5; i++) { const u = -1.6 + i * 0.8;
       f.box(u, -0.35, 0, 0.05, 0.75, 0.05, '#7c8086'); f.box(u, 0.35, 0, 0.05, 0.75, 0.05, '#7c8086'); f.box(u, 0, 0.72, 0.05, 0.05, 0.75, '#7c8086'); }
     f.box(0, 0, 0, 3.6, 0.06, 0.9, '#9a948a', true); };
+  // Outdoor cafe set: table with four red canteen chairs, for terraces where
+  // chair clusters otherwise sat with no table.
+  const cafeSet = (x, z, rot) => { [x, z] = clear('cafeSet', x, z, rot, 1.15, 1.15); const f = frame(x, z, rot);
+    f.box(0, 0, 0.72, 1.05, 0.05, 1.05, '#e8e1d2', true);
+    f.box(0, 0, 0, 0.09, 0.72, 0.09, '#6d7378', true);
+    f.box(0, 0, 0, 0.6, 0.04, 0.6, '#6d7378');
+    f.box(-0.22, 0.18, 0.77, 0.34, 0.025, 0.26, '#2b5f8a'); f.box(0.26, -0.2, 0.77, 0.08, 0.13, 0.08, '#d8521e');
+    for (const [u, v, ry] of [[0, -0.82, 0], [0, 0.82, Math.PI], [-0.82, 0, Math.PI / 2], [0.82, 0, -Math.PI / 2]]) {
+      const [px, pz] = f.at(u, v), cf = frame(px, pz, rot + ry);
+      cf.box(0, 0, 0.44, 0.42, 0.05, 0.42, '#b23a2e', true);
+      cf.box(0, -0.2, 0.5, 0.42, 0.46, 0.05, '#a83428');
+      for (const [lu, lv] of [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]]) cf.box(lu, lv, 0, 0.05, 0.44, 0.05, '#8e2c22');
+    } };
   const vending = (x, z, rot, col = '#b3312c') => { [x, z] = clear('vending', x, z, rot, 0.62, 0.45); const f = frame(x, z, rot);
     f.box(0, 0, 0, 1.15, 1.92, 0.78, col, true);
     f.box(-0.14, 0.4, 0.42, 0.78, 1.28, 0.03, '#1d262e');
@@ -477,7 +505,27 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     solid(false); cyl(batch, x, y + 8.0, z, 0.12, 0.18, '#e8c33a', 8); solid(true);
     flag = [x, y + 7.95, z, rot]; };
   // Foot overbridge: deck, stairs both ends, railings, piers clear of the carriageway.
-  const footOverbridge = (x, z, rot, span = 34) => {
+  const footOverbridge = (x0, z0, rot, span0 = 34) => {
+    // Piers and stair feet must land on verges, not in the trunk carriageway
+    // (west pier was -2.24 m inside Hosur Road under a blanket allow record).
+    // Search span/centre along the bridge axis until every ground footprint clears.
+    let x = x0, z = z0, span = span0;
+    const groundClear = (cx, cz, sp) => {
+      const f0 = frame(cx, cz, rot);
+      for (const sgn of [-1, 1]) for (const u of [sgn * (sp / 2 - 1.2), sgn * (sp / 2 + 5.5), sgn * (sp / 2 + 11)])
+        for (const v of [-1.3, 0, 1.3]) {
+          const [px, pz] = f0.at(u, v);
+          if (roadClearance(world, px, pz).clearance < 0.35) return false;
+        }
+      return true;
+    };
+    if (!groundClear(x, z, span)) {
+      outer: for (let sp = span0; sp <= span0 + 64; sp += 2)
+        for (let shift = -24; shift <= 24; shift += 2) {
+          const f0 = frame(x0, z0, rot), [cx, cz] = f0.at(shift, 0);
+          if (groundClear(cx, cz, sp)) { x = cx; z = cz; span = sp; break outer; }
+        }
+    }
     const f = frame(x, z, rot), H = 5.6;
     solid(true);
     f.box(0, 0, H - 0.25, span, 0.5, 3.2, '#b8b2a6', true); // deck
@@ -497,7 +545,13 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
         f.box(sgn * (span / 2 + run / 2), dz, H / 2 + 0.9, run + 1, 0.07, 0.07, '#5a6068');
     }
     solid(true);
-    record('foot-overbridge', x, z, rot, span / 2, 1.7, 'deck spans the carriageway, piers on verges');
+    record('foot-overbridge-deck', x, z, rot, span / 2, 1.7, 'deck spans the carriageway overhead');
+    for (const sgn of [-1, 1]) {
+      const [px, pz] = f.at(sgn * (span / 2 - 1.2), 0);
+      record('foot-overbridge-pier', px, pz, rot, 0.55, 1.3);
+      const [sx, sz] = f.at(sgn * (span / 2 + 5.5), 0);
+      record('foot-overbridge-stairs', sx, sz, rot, 5.5, 1.3);
+    }
   };
   // Main entrance dressing: arch + bilingual board over the gate, security cabin
   // detail, entry/exit lane markings, zebra, speed breaker, visitor bays.
@@ -518,6 +572,12 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     signs.push({ text: 'PES UNIVERSITY', sub: 'ELECTRONIC CITY CAMPUS',
       x: gx - Math.cos(rot) * 0.34, z: gz + Math.sin(rot) * 0.34,
       rot: rot + Math.PI / 2, w: 13, h: 1.1, y: 5.72, ground: f.y, bg: '#17283f', fg: '#ffffff', double: true, noFrame: true });
+    // Second board on the campus face of the beam, readable driving out: the
+    // single board's back face sat flush inside the 0.55 m beam, so from inside
+    // the arch was a blank black bar.
+    signs.push({ text: 'PES UNIVERSITY', sub: 'ELECTRONIC CITY CAMPUS',
+      x: gx + Math.cos(rot) * 0.34, z: gz - Math.sin(rot) * 0.34,
+      rot: rot + Math.PI / 2, w: 13, h: 1.1, y: 5.72, ground: f.y, bg: '#17283f', fg: '#ffffff', double: false, noFrame: true });
     // Security cabin beside the entry lane (booth at -208,302 in the bake).
     const [cabX, cabZ] = clear('security-cabin', -205.5, 299.5, rot, 1.8, 1.6);
     const cf = frame(cabX, cabZ, rot);
@@ -572,7 +632,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     }
     solid(true);
     // Sightscreen dressing over the baked screens: slats, frame, wheels (EC positions).
-    if (has('Plaza')) for (const [sx, sz] of [[-22, 76], [-17, 199]]) {
+    if (has('Plaza')) for (const [sx, sz] of [[-23.6, 72.3], [-18.2, 202.3]]) {
       const sf = frame(sx, sz, 0.09);
       for (let k = 0; k < 7; k++) sf.box(0, sz < cz ? 0.16 : -0.16, 0.35 + k * 0.66, 11.6, 0.09, 0.05, '#d9d4c6');
       sf.box(0, 0, 4.92, 12.1, 0.18, 0.34, '#8a8d88');
@@ -660,7 +720,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     glow.push([cx, base + 0.12, cz, w + 6, d + 6]);
     // Two pump islands, two dispensers each: body, brand panel, display, hose loop, nozzle, labels.
     const dispenser = (u, v, face) => {
-      record('petrol-dispenser', cx + u, cz + v, face > 0 ? 0 : Math.PI, 0.55, 0.35, 'forecourt pump island');
+      record('petrol-dispenser', cx + u, cz + v, face > 0 ? 0 : Math.PI, 0.55, 0.35);
       const g = frame(cx + u, cz + v, face > 0 ? 0 : Math.PI); g.y = heightAt(cx + u, cz + v) + 0.18;
       g.box(0, 0, 0.16, 0.95, 1.5, 0.52, '#e9e7e2', true);
       g.box(0, 0.28, 1.18, 0.95, 0.48, 0.04, brand);
@@ -678,7 +738,14 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       }
     };
     for (const s of [-1, 1]) {
-      const u = s * w / 4, iy = heightAt(cx + u, cz);
+      // Island must sit on the forecourt, not in the avenue: IOCL's east island
+      // was 1.88 m inside Hewlett Packard Avenue. Slide inward until clear.
+      let u = s * w / 4;
+      const islandClear = uu => Math.min(...[-0.85, 0.85].flatMap(dx => [-3.8, 0, 3.8].map(dz =>
+        roadClearance(world, cx + uu + dx, cz + dz).clearance)));
+      while (islandClear(u) < 0.35 && Math.abs(u) > 2.2) u -= s * 0.5;
+      record('petrol-island', cx + u, cz, 0, 0.87, 3.82);
+      const iy = heightAt(cx + u, cz);
       solid(true); box(batch, cx + u, iy - 0.05, cz, 1.7, 0.24, 7.6, '#c9c2b2', 0); solid(false); // island plinth
       box(batch, cx + u, iy + 0.19, cz, 1.74, 0.05, 7.64, accent, 0);
       dispenser(u, -1.9, 1); dispenser(u, 1.9, -1);
@@ -731,7 +798,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
 
   if (has('Plaza')) { // ---- Electronic City ----
     sign('PESU LIBRARY', -72, -2, -Math.PI / 2, 4.2, 'WEST WING');
-    sign('PIXEL PARK FOOD COURT', 43.2, -123.5, Math.PI, 5.2);
+    sign('PIXEL PARK FOOD COURT', 57, -130, Math.PI / 2, 5.2); // on the east terrace, not inside the hall
     sign('PIXEL PARK', 25.5, -57.5, Math.PI, 4.6, 'A BLOCK · B BLOCK'); // directory totem at the Pixel entrance
     sign('VAKULA CANTEEN', 125, -266, 0, 4.4, 'BOYS HOSTEL');
     sign('BOYS HOSTEL', 108, -258.5, 0.2, 4.2);
@@ -765,16 +832,30 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       for (let k = 0; k <= 12; k++) f.box(-3.05 + k * 0.51, 0, 0.85, 0.015, 0.7, 0.015, '#d8d8d2');
       f.box(0, 0, 1.5, 6.2, 0.07, 0.03, '#f4f2ee'); f.box(0, 0, 1.18, 6.2, 0.02, 0.02, '#d8d8d2'); f.box(0, 0, 0.86, 6.2, 0.02, 0.02, '#d8d8d2');
       solid(true); f.box(-3.2, 0, 0, 0.07, 1.62, 0.07, '#4a6a7a', true); f.box(3.2, 0, 0, 0.07, 1.62, 0.07, '#4a6a7a', true); }
-    // Food spots: vending + coffee where students queue (coordinator interact points in the report).
-    vending(39.5, -124.8, Math.PI); coffeeKiosk(49, -124.5, Math.PI); twinBin(44.5, -122.8, Math.PI); notice(35.5, -124.8, Math.PI);
-    festRect([[36, -120.5], [52, -120.5], [52, -128.5], [36, -128.5]]);
-    addBench(38, -120, 0); addBench(50, -120, 0); cycleStand(58, -66, 0);
+    // Food court: the hall (Pixel ground floor + annex, z -102..-142) keeps only
+    // interior props against its walls, clear of the door at (43,-127). The
+    // roofed coffee kiosk, fest poles, benches and notice board are exterior
+    // furniture and live on the terrace south of the annex instead of inside.
+    vending(35.2, -124.6, Math.PI); twinBin(52.2, -124.6, Math.PI);
+    // East terrace beside the annex (south is the basketball court steps),
+    // on its own paving slab so the furniture does not sit on grass.
+    { const tf = frame(58.5, -132, 0); solid(false);
+      tf.box(0, 0, -0.02, 9.5, 0.09, 13.5, '#b7ae9c');
+      tf.box(0, 0, 0.07, 9.5, 0.015, 0.14, '#8f897d'); solid(true); }
+    coffeeKiosk(59, -133, Math.PI / 2); notice(55.5, -136.5, Math.PI / 2);
+    festRect([[55, -126], [62, -126], [62, -138], [55, -138]]);
+    addBench(56, -127.5, Math.PI / 2); addBench(61, -137, -Math.PI / 2);
+    cafeSet(57.5, -136, 0.3); cafeSet(60.5, -129.5, -0.2);
+    cycleStand(58, -66, 0);
     vending(63, 84, -Math.PI / 2, '#2b5f8a'); twinBin(63, 98, -Math.PI / 2); cycleStand(64, 106, Math.PI / 2);
     // East verge by the Food Point, facing the ground — not in the ring road (was 52,120, on the carriageway).
     addBench(57.6, 111.5, -Math.PI / 2); addBench(52, 155, -Math.PI / 2); twinBin(55, 128, -Math.PI / 2);
     coffeeKiosk(55, 126, -Math.PI / 2);
-    vending(116, -259.5, 0, '#2b7a4a'); notice(110, -257.5, 0); twinBin(120, -259.5, 0); cycleStand(126, -257, 0);
-    vending(169, -219, 2.84); notice(173, -215.5, 2.84); twinBin(165.5, -221.5, 2.84); cycleStand(160, -216, 2.84);
+    // Hostel frontage: props east of the door, clear of the BOYS HOSTEL sign.
+    vending(118, -260.5, 0.2, '#2b7a4a'); notice(101, -255.5, 0.2); twinBin(122, -259, 0.2); cycleStand(128, -257, 0.2);
+    // MRD frontage: cluster west along the forecourt, facing out over it, clear
+    // of the door at (175,-223) it used to block.
+    vending(152, -229, -0.3); notice(156.5, -227.5, -0.3); twinBin(148.5, -230, -0.3); cycleStand(144, -231, -0.3);
     notice(34, -64, Math.PI); notice(-71, 6, -Math.PI / 2); addBench(-74, -10, Math.PI / 2);
     // Bus bay shelter on the north drive + one at the campus entrance, gate leaves swung open.
     entrance();
@@ -787,13 +868,22 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       const [sx, sz] = clear('sutta-stall', -22, 672, 0.65, 2.2, 1.6);
       const sf = frame(sx, sz, 0.65);
       sf.box(0, 0, 0, 4.2, 2.5, 2.6, '#e8ddc8', true);
-      sf.box(0, 1.5, 0.95, 4.0, 0.08, 1.1, '#b3312c'); // striped awning read
       sf.box(0, 1.35, 0, 3.8, 1.0, 0.5, '#7a5a3a'); // counter
-      signs.push({ text: 'ROSHNI PAN & TEA', sub: 'KONAPPANA AGRAHARA SIGNAL',
-        x: sx + Math.sin(0.65) * 1.45, z: sz + Math.cos(0.65) * 1.45, rot: 0.65,
-        w: 4.0, h: 0.8, y: 2.55, ground: sf.y, bg: '#7a1f1f', fg: '#ffffff', noFrame: true, small: true });
+      // Sign/canopy: life.js stall dressing (boards on 3 faces).
     }
     shelter(8, -63.5, Math.PI); shelter(-198, 292, 0.6); twinBin(-204, 300, 0.6); addBench(-200, 306, 0.6);
+    // Painted bus bays on the paved strip between pool and north drive, angled
+    // with the drive: the college buses park in these, clear of the carriageway.
+    { const bf = frame(5.5, -55.8, -0.158); solid(false);
+      for (const v of [-1.75, 1.75]) bf.box(0, v, 0.05, 54, 0.02, 0.16, '#e8e4d8');
+      for (let u = -26; u <= 26; u += 13) bf.box(u, 0, 0.05, 0.16, 0.02, 3.5, '#e8e4d8');
+      solid(true); }
+    // Paved two-wheeler strip on the south kerb of the north drive, under the
+    // featured bike row: they park on paving, not on the Pixel lawn.
+    { const bf = frame(50, -62.2, -0.158); solid(false);
+      bf.box(0, 0, 0, 19, 0.07, 3.6, '#b7ae9c');
+      for (let u = -8.5; u <= 8.5; u += 1.7) bf.box(u, 0, 0.075, 0.09, 0.015, 3.2, '#e8e4d8');
+      solid(true); }
     for (const [x, z, rot] of [[-228.5, 297.5, 2.36], [-213.5, 315.5, -0.79]]) { const f = frame(x, z, rot);
       for (const dy of [0.35, 1.15, 1.95]) f.box(0, 0, dy, 5.2, 0.07, 0.07, '#4a4440', true);
       for (const u of [-2.5, -1.25, 0, 1.25, 2.5]) f.box(u, 0, 0.2, 0.06, 1.95, 0.06, '#4a4440'); }
@@ -841,12 +931,14 @@ function pesFlag([x, y, z, rot]) {
         transformed.y += sin(fw * 5.0 - uTime * 5.3) * 0.06 * fw;`);
   };
   const geo = new THREE.PlaneGeometry(2.7, 1.65, 16, 8).translate(1.35, -0.83, 0);
+  mat.transparent = false; mat.depthWrite = true; mat.side = THREE.FrontSide;
   const m = new THREE.Group();
-  const front = new THREE.Mesh(geo, mat); front.position.z = 0.006;
+  const front = new THREE.Mesh(geo, mat); front.position.z = 0.035;
   // The back face is its own plane turned around, so PES reads correctly from both sides of the pole
-  // (a single DoubleSide plane mirrors the lettering — visible from spawn).
+  // (a single DoubleSide plane mirrors the lettering — visible from spawn). The
+  // faces sit 7 cm apart: at 1.2 cm they z-fought into a translucent slab.
   const backGeo = new THREE.PlaneGeometry(2.7, 1.65, 16, 8).rotateY(Math.PI).translate(1.35, -0.83, 0);
-  const back = new THREE.Mesh(backGeo, mat); back.position.z = -0.006;
+  const back = new THREE.Mesh(backGeo, mat); back.position.z = -0.035;
   m.add(front, back);
   m.position.set(x, y, z); m.rotation.y = rot; m.name = 'pes-flag';
   m.traverse(o => { if (o.isMesh) o.castShadow = true; });

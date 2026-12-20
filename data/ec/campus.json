@@ -162,6 +162,8 @@
     { "kind": "court", "frame": "main", "pts": [[-23, -24], [-4, -24], [-4, 12], [-9, 12], [-9, 45], [-23, 45]] },
     { "kind": "court", "frame": "main", "pts": [[10, -24], [47, -24], [47, 12], [10, 12]] },
     { "kind": "plaza", "_note": "Canteen floor under the white roof.", "pts": [[-1.6, -18.6], [7.9, -23.6], [20.2, -5.5], [11.8, 0.3]] },
+    { "kind": "pave", "_note": "East parking lane apron beside parking sheds: car noses on paving, not grass", "pts": [[93.5, 62], [101.5, 63], [118, -48], [109.5, -50.5]] },
+    { "kind": "pave", "_note": "West parking lane apron beside parking sheds", "pts": [[67, -52], [82, -50], [95, 62], [79, 64]] },
     { "kind": "pave", "_note": "Paved verge and parking south of the main block, where OSM drew a second road (Google satellite z19, Dec 2026).", "pts": [[-56, 43.5], [34, 56.5], [42, 56.6], [50, 62], [51, 76], [38, 73], [-57, 61]] }
   ],
   "pool": { "frame": "main", "pts": [[13.5, -56.5], [45.5, -56.5], [45.5, -44], [13.5, -44]] },
@@ -194,7 +196,6 @@
     [31, -40, 0.785], [49, -20, -0.785], [-20, -58.5, 3.14], [-6, -58.5, 3.14], [64, 76, 1.57], [64, 86, 1.57]
   ],
   "signs": [
-    { "text": "PES UNIVERSITY", "sub": "ELECTRONIC CITY CAMPUS", "x": -205, "z": 296, "rot": 0.6, "w": 7, "h": 2.2, "y": 1.2 },
     { "text": "PES UNIVERSITY", "sub": "SCHOOL OF ENGINEERING", "x": 49, "z": -36, "rot": 2.36, "w": 6, "h": 1.4, "y": 0.6 },
     { "text": "PIXEL PARK", "sub": "FOOD COURT · OFFICES", "x": 32, "z": -61.5, "rot": 3.14, "w": 5, "h": 1.2, "y": 0.6 },
     { "text": "MRD BLOCK", "sub": "STUDENT CENTER", "x": 175, "z": -203, "rot": 2.84, "w": 5, "h": 1.2, "y": 0.6 },
@@ -232,7 +233,7 @@
   "gates": [{ "a": [-226, 300], "b": [-216, 313], "booth": [-208, 302] }],
   "cricket": { "c": [-19.6, 138] },
   "floodlights": [[33.7, 84.3], [-73.7, 84.3], [-73.7, 191.7], [33.7, 191.7]],
-  "sightscreens": [{ "c": [-22, 76], "rot": 0.09 }, { "c": [-17, 199], "rot": 0.09 }],
+  "sightscreens": [{ "c": [-23.6, 72.3], "rot": 0.09 }, { "c": [-18.2, 202.3], "rot": 0.09 }],
 
   "roadCuts": [
     { "way": 230400954, "_note": "OSM draws the south road twice as a one-way pair; this outer leg runs over the palms and parking.", "pts": [[-54, 50], [37, 61.5], [51, 63.5], [51, 80], [-54, 67]] },
@@ -324,7 +325,7 @@
     { "name": "SV Lake View", "rank": 2, "pts": [[-591, -398], [-509, -398], [-509, -273], [-591, -273]] }
   ],
 
-  "spawn": { "x": 44.5, "z": -61.5, "yaw": 2.45 },
+  "spawn": { "x": 44.5, "z": -65.5, "yaw": 2.45 },
 
   "flyby": [
     { "target": [-15, -5], "radius": 125, "height": 60, "name": "PES Main Block" },

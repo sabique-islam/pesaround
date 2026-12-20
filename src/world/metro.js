@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { detailMaterial } from '../surface.js';
 import { partGeometry } from '../character.js';
+import { roadClearance } from './placement.js';
 
 // Namma Metro Yellow Line, built properly: the two elevated stations the baked world already
 // reserves slabs for (Beratena Agrahara and Electronic City, either side of PES EC on Hosur Road),
@@ -132,6 +133,16 @@ function smallBoard(lines, bg = '#17283f', fg = '#fff') {
     });
   }, 768, 256);
 }
+function wideBoard(lines, bg = '#17283f', fg = '#fff') {
+  return signTexture((x, W, H) => {
+    x.fillStyle = bg; x.fillRect(0, 0, W, H);
+    x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+    lines.forEach((ln, i) => {
+      x.font = `${i ? 600 : 800} ${H * (lines.length > 1 ? 0.34 : 0.46)}px 'JetBrains Mono', monospace`;
+      x.fillText(ln, W / 2, H * (lines.length > 1 ? 0.3 + i * 0.42 : 0.52));
+    });
+  }, 1536, 256);
+}
 function plane(tex, w, h, x, y, z, ry = 0) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
     new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.32 }));
@@ -204,7 +215,9 @@ export function buildMetro(world, heightAt, phys) {
     // so the map stays honest about what is actually there.
     const spawn = world.spawn ?? { x: 0, z: 0 };
     const b = new Batch();
-    const hx = spawn.x - 26, hz = spawn.z + 34, hy = heightAt(hx, hz);
+    const hx = spawn.x - 26; let hz = spawn.z + 34;
+    while (roadClearance(world, hx + 13.5, hz).clearance < 0.6 && hz < spawn.z + 60) hz += 2;
+    const hy = heightAt(hx, hz);
     for (let i = 0; i < 7; i++) {
       b.box(4.4, 2.6, 0.12, hx + i * 4.5, hy + 1.3, hz, i % 2 ? '#e8e2d4' : '#f0b429');
       b.box(0.14, 2.8, 0.14, hx + i * 4.5 - 2.2, hy + 1.4, hz - 0.2, STEEL);
@@ -213,7 +226,7 @@ export function buildMetro(world, heightAt, phys) {
     const board = plane(smallBoard(['NAMMA METRO · ORANGE LINE', 'ನಮ್ಮ ಮೆಟ್ರೋ · ಕಿತ್ತಳೆ ಮಾರ್ಗ']), 9, 2.2, hx + 13.5, hy + 1.45, hz + 0.09);
     group.add(board);
     phys?.push([[[hx - 2.4, hz - 0.3], [hx + 29.4, hz - 0.3], [hx + 29.4, hz + 0.3], [hx - 2.4, hz + 0.3]], hy, hy + 2.6]);
-    return { group, stations: [], update() {}, prompt: () => '', interact: () => false, riding: null };
+    return { group, stations: [], update() {}, prompt: () => '', interact: () => false, riding: null, setHooks() {} };
   }
 
   // Extend both tracks beyond the baked decks to the real neighbouring stations
@@ -374,7 +387,8 @@ export function buildMetro(world, heightAt, phys) {
           if (top - gy < 2) continue;
           b.box(1.8, top - gy, 1.8, px, (top + gy) / 2, pz, CONC, yaw);
           b.box(7.5, 1.2, 2.2, px, top + 0.4, pz, CONC_D, yaw); // crosshead
-          phys?.push([[[px - 1, pz - 1], [px + 1, pz - 1], [px + 1, pz + 1], [px - 1, pz + 1]], gy, top]);
+          const pc = Math.cos(yaw), ps = Math.sin(yaw);
+          phys?.push([[[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9]].map(([u, v]) => [px + u * pc + v * ps, pz - u * ps + v * pc]), gy, top]);
         }
       }
     });
@@ -394,18 +408,95 @@ export function buildMetro(world, heightAt, phys) {
         const a = pts[i - 1], c = pts[i], dx = c[0] - a[0], dz = c[1] - a[1], len = Math.hypot(dx, dz) || 1;
         const yaw = Math.atan2(dx, dz), mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
         const gy = heightAt(mx, mz);
-        b.box(64, 0.24, len + 1, mx, gy - 0.1, mz, '#8a7a5c', yaw); // red-earth corridor
+        b.box(64, 1.3, len + 1, mx, gy - 0.63, mz, '#8a7a5c', yaw); // red-earth corridor, skirt buried in the slope
         const ox = dz / len, oz = -dx / len;
-        b.box(14, 0.3, len + 1, mx + ox * 15, gy - 0.02, mz + oz * 15, '#4c4c4e', yaw); // Hosur Road
-        b.box(6, 0.3, len + 1, mx - ox * 11, gy - 0.02, mz - oz * 11, '#5a5a5c', yaw); // service road
+        b.box(14, 1.1, len + 1, mx + ox * 21, gy - 0.42, mz + oz * 21, '#4c4c4e', yaw); // Hosur Road, clear of station entrances
+        b.box(6, 1.1, len + 1, mx - ox * 17, gy - 0.42, mz - oz * 17, '#5a5a5c', yaw); // service road
         for (const lane of [-3.5, 3.5])
-          b.box(0.16, 0.34, len * 0.55, mx + ox * (15 + lane), gy + 0.02, mz + oz * (15 + lane), '#e8e4d8', yaw);
-        // Low-detail blocks and trees back from the corridor.
+          b.box(0.16, 0.34, len * 0.55, mx + ox * (21 + lane), gy + 0.02, mz + oz * (21 + lane), '#e8e4d8', yaw);
+        // Footpaths, planted median and street lamps so the corridor reads as a
+        // street, not a brown strip with a viaduct on it.
+        b.box(3.2, 1.0, len + 1, mx + ox * 12.4, gy - 0.31, mz + oz * 12.4, '#b3aa9c', yaw);
+        b.box(2.8, 1.0, len + 1, mx - ox * 12.6, gy - 0.31, mz - oz * 12.6, '#aca294', yaw);
+        b.box(7, 1.0, len + 1, mx, gy - 0.37, mz, '#6d7048', yaw); // planted median under the viaduct
+        if (i % 2 === 0) for (const sgn of [-1, 1]) {
+          const lx = mx + ox * sgn * 13.4, lz = mz + oz * sgn * 13.4, ly = heightAt(lx, lz);
+          b.cyl(0.07, 0.1, 7.5, lx, ly + 3.75, lz, STEEL, 6);
+          b.box(1.7, 0.09, 0.09, lx - ox * sgn * 0.8, ly + 7.45, lz - oz * sgn * 0.8, STEEL, yaw);
+          b.box(0.62, 0.14, 0.3, lx - ox * sgn * 1.55, ly + 7.38, lz - oz * sgn * 1.55, '#e8e4d4', yaw);
+        }
+        // Station-area blocks dressed to station standard: window grid on every
+        // face, shopfront + fascia signage + awning to the corridor, balconies,
+        // parapet roof with stair room / tank / AC. No bare beige cubes.
         if (i % 2 === 0) for (const sgn of [-1, 1]) {
           const bx = mx + ox * sgn * (42 + rnd() * 36), bz = mz + oz * sgn * (42 + rnd() * 36);
-          const bh = 8 + rnd() * 20;
-          b.box(16 + rnd() * 14, bh, 14 + rnd() * 12, bx, heightAt(bx, bz) + bh / 2 - 0.4, bz,
-            ['#cbb79a', '#b8a88e', '#d4c4a8', '#a89a84'][(rnd() * 4) | 0], yaw + (rnd() - 0.5) * 0.4);
+          const bw = 16 + rnd() * 14, bd = 14 + rnd() * 12, bh = 9 + rnd() * 19;
+          const ry = yaw + (rnd() - 0.5) * 0.24, cy = Math.cos(ry), sy = Math.sin(ry);
+          const base = heightAt(bx, bz) - 1.1, top = base + bh;
+          const wall = ['#d8c6a4', '#c9b18c', '#b7c0b2', '#c4a58e', '#aebac2', '#d3b8a0', '#bf9d7d', '#cbc2ae'][(rnd() * 8) | 0];
+          const accent = ['#b3312c', '#1f5f7a', '#2e6b4f', '#c4673f', '#7a3b5e', '#24508a'][(rnd() * 6) | 0];
+          const at = (lx, lz) => [bx + lx * cy + lz * sy, bz - lx * sy + lz * cy];
+          const lbox = (w, h, d, lx, y, lz, hex, rz = 0) => { const [wx, wz] = at(lx, lz); b.box(w, h, d, wx, y, wz, hex, ry, rz); };
+          lbox(bw, bh, bd, 0, base + bh / 2, 0, wall);
+          lbox(bw + 0.5, 1.3, bd + 0.5, 0, base + 0.65, 0, '#8a7f6e'); // plinth, buried into the slope
+          lbox(bw + 0.35, 0.55, bd + 0.35, 0, base + 3.75, 0, accent); // ground-floor fascia band
+          const floors = Math.max(2, Math.floor(bh / 3.4));
+          for (let fl = 1; fl < floors; fl++) {
+            const wy = base + fl * 3.4 + 1.75;
+            if (wy + 0.85 > top - 0.4) break;
+            for (const fx of [-1, 1]) { // faces across the corridor (lx = +-bw/2)
+              const n = Math.max(2, Math.floor(bd / 3.4));
+              for (let k = 0; k < n; k++) {
+                const lz = -bd / 2 + (k + 0.5) * (bd / n);
+                lbox(0.14, 1.55, 1.45, fx * (bw / 2 + 0.03), wy, lz, rnd() < 0.16 ? '#c9b98d' : GLASS);
+                lbox(0.22, 0.1, 1.65, fx * (bw / 2 + 0.08), wy - 0.85, lz, '#e6dfd0'); // sill
+                if (fx === -sgn) lbox(0.55, 0.09, 1.8, fx * (bw / 2 + 0.3), wy + 0.92, lz, '#d8d0be'); // chajja
+              }
+              if (fx === -sgn && fl > 1 && rnd() < 0.75) { // balcony on the corridor face
+                const lz = (rnd() - 0.5) * bd * 0.45;
+                lbox(1.25, 0.16, 3.4, fx * (bw / 2 + 0.62), wy - 1.05, lz, '#ddd5c4');
+                lbox(0.07, 0.85, 3.4, fx * (bw / 2 + 1.22), wy - 0.55, lz, STEEL);
+                for (const dz of [-1.68, 1.68]) lbox(1.25, 0.85, 0.07, fx * (bw / 2 + 0.62), wy - 0.55, lz + dz, STEEL);
+              }
+            }
+            for (const fz of [-1, 1]) { // end faces (lz = +-bd/2)
+              const n = Math.max(2, Math.floor(bw / 3.4));
+              for (let k = 0; k < n; k++) {
+                const lx = -bw / 2 + (k + 0.5) * (bw / n);
+                lbox(1.45, 1.55, 0.14, lx, wy, fz * (bd / 2 + 0.03), rnd() < 0.16 ? '#c9b98d' : GLASS);
+                lbox(1.65, 0.1, 0.22, lx, wy - 0.85, fz * (bd / 2 + 0.08), '#e6dfd0');
+              }
+            }
+          }
+          // Shopfront glazing + entrance + sloped awning on the corridor face.
+          const fx = -sgn;
+          lbox(0.16, 2.7, bd * 0.78, fx * (bw / 2 + 0.05), base + 1.95, 0, '#2c3a46');
+          for (let k = -2; k <= 2; k++) lbox(0.2, 2.7, 0.14, fx * (bw / 2 + 0.08), base + 1.95, k * bd * 0.17, '#c8ccd0');
+          lbox(0.18, 2.5, 1.7, fx * (bw / 2 + 0.1), base + 1.85, bd * 0.3, '#1d262e'); // entrance
+          lbox(1.9, 0.1, bd * 0.82, fx * (bw / 2 + 0.95), base + 3.42, 0, accent, -fx * 0.32); // awning, outer edge low
+          // Signage board on the fascia, readable from the station / road.
+          {
+            const names = [['HOTEL', 'ROOMS · FOOD'], ['PHARMACY', 'OPEN 24 HOURS'], ['CAFE', 'TEA · SNACKS'], ['OFFICES', 'TO LET'], ['APARTMENTS', '2 · 3 BHK'], ['SUPERMARKET', 'DAILY NEEDS'], ['CLINIC', 'GENERAL · DENTAL'], ['BAKERY', 'FRESH DAILY']];
+            const [nm, sub] = names[(rnd() * names.length) | 0];
+            const [sx2, sz2] = at(fx * (bw / 2 + 0.32), 0);
+            const board = plane(wideBoard([nm, sub], accent), Math.min(11, bd * 0.72), 1.05, sx2, base + 4.02, sz2,
+              Math.atan2(-sgn * ox, -sgn * oz));
+            group.add(board);
+          }
+          // Roof: slab, parapet, stair room, water tank, AC units, solar panel.
+          lbox(bw + 0.4, 0.32, bd + 0.4, 0, top + 0.1, 0, '#9a9184');
+          for (const fx2 of [-1, 1]) lbox(0.28, 0.95, bd + 0.3, fx2 * (bw / 2 + 0.05), top + 0.62, 0, wall);
+          for (const fz of [-1, 1]) lbox(bw + 0.3, 0.95, 0.28, 0, top + 0.62, fz * (bd / 2 + 0.05), wall);
+          const srx = (rnd() - 0.5) * bw * 0.45, srz = (rnd() - 0.5) * bd * 0.45;
+          lbox(3.6, 2.6, 4.0, srx, top + 1.55, srz, wall);
+          lbox(4.0, 0.24, 4.4, srx, top + 2.95, srz, '#8a7f6e');
+          { const [tx2, tz2] = at(-srx, -srz); b.cyl(0.85, 0.85, 1.25, tx2, top + 0.9, tz2, '#262626', 10); }
+          for (let k = 0; k < 3; k++) lbox(1.15, 0.75, 0.85, (rnd() - 0.5) * bw * 0.6, top + 0.62, (rnd() - 0.5) * bd * 0.6, '#b9bec4');
+          lbox(3.4, 0.09, 2.1, bw * 0.22, top + 0.85, -bd * 0.22, '#26344a', 0.3);
+          // Forecourt: paved apron, hedge and a lamp between block and road.
+          lbox(5.5, 0.22, bd * 0.9, fx * (bw / 2 + 2.8), base + 1.02, 0, '#b3aa9c');
+          lbox(0.7, 0.75, bd * 0.8, fx * (bw / 2 + 5.4), base + 1.45, 0, '#4f7038');
+          phys?.push([[at(-bw / 2, -bd / 2), at(bw / 2, -bd / 2), at(bw / 2, bd / 2), at(-bw / 2, bd / 2)], base, top]);
         }
         for (let k = 0; k < 3; k++) {
           const sgn = rnd() < 0.5 ? -1 : 1, t = rnd();
@@ -431,6 +522,20 @@ export function buildMetro(world, heightAt, phys) {
     g.position.set(st.cx, st.baseY, st.cz); g.rotation.y = st.rotY;
     const b = new Batch(), lit = new Batch(), bounce = new Batch(), glaze = new Batch();
     const PLAT = 16.05, CONC = 8.05, LEN = 140;
+    // Ground elements must land on verges/medians, never in a carriageway:
+    // Beratena south columns/lift/stairs sat in Hosur Road trunk. Search
+    // outward across the station axis until the footprint clears every road.
+    const footClear = (x, z, hw, hd) => {
+      for (const dx of [-hw, 0, hw]) for (const dz of [-hd, 0, hd]) {
+        const [wx, wz] = st.toWorld(x + dx, z + dz);
+        if (roadClearance(world, wx, wz).clearance < 0.35) return false;
+      }
+      return true;
+    };
+    const clearZ = (sgn, zAbs, hw, hd, x = 0) => {
+      for (let z = zAbs; z <= zAbs + 16; z += 1) if (footClear(x, sgn * z, hw, hd)) return sgn * z;
+      return null;
+    };
     // Side platforms: structure, floor, yellow safety line, tactile strip, edge coping.
     for (const sgn of [-1, 1]) {
       const zc = sgn * 5.95;
@@ -470,13 +575,136 @@ export function buildMetro(world, heightAt, phys) {
           b.box(0.12, 1.45, 0.14, x, PLAT + 0.72, sgn * 3.95, STEEL);
         }
       }
-      // Skywalk: enclosed bridge leaving the concourse east side on piers.
+      // Skywalk: enclosed bridge leaving the concourse on paired piers, landing
+      // properly at the Infosys campus gate — landing tower with stairs and a
+      // lift down to a paved plaza, gate pavilion, office block behind it and a
+      // service path back toward the station. It used to end mid-air over a field.
+      const landY = (() => { const [wx, wz] = st.toWorld(0, 230); return heightAt(wx, wz) - st.baseY; })();
       for (let i = 0; i < 11; i++) {
         const z = 12 + i * 20;
-        b.box(4.2, 3.0, 20.4, 0, CONC + 1.6, z, '#ddd8cc');
-        glaze.box(4.3, 1.2, 20.4, 0, CONC + 2.0, z, GLASS);
-        b.box(4.6, 0.3, 20.4, 0, CONC + 3.25, z, YELLOW_D);
-        b.cyl(0.5, 0.6, CONC, 0, CONC / 2, z, CONC, 8);
+        b.box(4.2, 1.05, 20.4, 0, CONC + 0.62, z, '#ddd8cc');          // lower wall panel
+        glaze.box(4.24, 1.25, 20.4, 0, CONC + 1.78, z, GLASS);        // glazing band
+        b.box(4.2, 0.55, 20.4, 0, CONC + 2.68, z, '#e8e2d4');          // upper panel
+        b.box(4.7, 0.3, 20.4, 0, CONC + 3.1, z, YELLOW_D);             // roof slab + fascia
+        b.box(4.45, 0.42, 20.4, 0, CONC - 0.12, z, CONC_D);            // floor beam / underside
+        for (let mz = z - 10; mz <= z + 10; mz += 5)                   // mullions + underside ribs
+          for (const sx of [-1, 1]) b.box(0.14, 2.85, 0.14, sx * 2.14, CONC + 1.55, mz, STEEL);
+        for (let mz = z - 5; mz <= z + 10; mz += 10) b.box(4.5, 0.34, 0.3, 0, CONC - 0.42, mz, '#8f897d');
+      }
+      for (let z = 22; z <= 222; z += 20) {                            // paired piers, crossheads, footings
+        const [pwx, pwz] = st.toWorld(0, z), gy = heightAt(pwx, pwz) - st.baseY - 0.3;
+        for (const sx of [-1, 1]) {
+          b.cyl(0.42, 0.52, CONC - 0.3 - gy, sx * 1.55, (CONC - 0.3 + gy) / 2, z, CONC, 9);
+          b.box(1.7, 0.5, 1.7, sx * 1.55, gy + 0.2, z, '#a89f92');
+          solid(st, sx * 1.55 - 0.55, sx * 1.55 + 0.55, z - 0.55, z + 0.55, st.baseY + gy, st.baseY + CONC - 0.3);
+        }
+        b.box(4.4, 0.65, 1.1, 0, CONC - 0.62, z, CONC_D);
+      }
+      solid(st, -2.2, 2.2, 2, 222, st.baseY + CONC - 0.35, st.baseY + CONC + 3.1);
+      // Landing tower: platform, canopy, glazed end wall, lift shaft.
+      b.box(13, 0.55, 15, 0, CONC - 0.28, 228, CONC);
+      b.box(13, 0.14, 15, 0, CONC + 0.05, 228, FLOOR);
+      solid(st, -6.5, 6.5, 220.5, 235.5, st.baseY + CONC - 0.55, st.baseY + CONC + 0.12);
+      for (const sx of [-1, 1]) for (const zz of [222, 234])
+        b.cyl(0.34, 0.4, CONC - landY, sx * 5.9, (CONC + landY) / 2, zz, CONC, 9);
+      for (const sx of [-1, 1]) {
+        b.box(0.16, 1.05, 14.6, sx * 6.42, CONC + 0.55, 228, STEEL);   // platform railings
+        b.box(0.1, 0.09, 14.6, sx * 6.42, CONC + 1.1, 228, '#c8ccd0');
+        for (let zz = 221.5; zz <= 234.5; zz += 2.6) b.box(0.09, 1.1, 0.09, sx * 6.42, CONC + 0.55, zz, STEEL);
+      }
+      glaze.box(11.5, 2.6, 0.24, 0, CONC + 1.55, 235.2, GLASS);        // end wall facing the campus
+      b.box(12.2, 0.7, 0.3, 0, CONC + 3.05, 235.2, YELLOW_D);
+      b.box(14.2, 0.32, 16.4, 0, CONC + 3.55, 228, YELLOW_D);          // canopy roof
+      b.box(13.4, 0.2, 15.6, 0, CONC + 3.32, 228, '#f4eedd');
+      for (const sx of [-1, 1]) for (const zz of [221.5, 234.5])
+        b.cyl(0.13, 0.13, 3.4, sx * 6.2, CONC + 1.7, zz, STEEL, 7);
+      glaze.box(2.7, CONC + 2.8 - landY, 2.7, 8.6, (CONC + 2.8 + landY) / 2, 228, GLASS); // lift shaft
+      b.box(3.1, 0.45, 3.1, 8.6, CONC + 3.0, 228, YELLOW_D);
+      solid(st, 7.2, 10, 226.6, 229.4, st.baseY + landY, st.baseY + CONC + 2.8);
+      g.add(plane(wideBoard(['INFOSYS', 'SKYWALK · CAMPUS GATE'], '#17283f'), 6.4, 1.0, 0, CONC + 2.98, 235.42, 0));
+      b.box(12.2, 0.7, 0.3, 0, CONC + 3.05, 220.55, YELLOW_D);
+      g.add(plane(wideBoard(['INFOSYS FOUNDATION', 'METRO SKYWALK'], '#17283f'), 6.4, 1.0, 0, CONC + 2.98, 220.35, Math.PI));
+      // Stairs down both sides of the landing to the plaza, with railings.
+      for (const sx of [-1, 1]) {
+        const steps = 26, run = 16.5, drop = CONC - landY;
+        for (let i = 0; i < steps; i++) {
+          const x = sx * (6.5 + (i / steps) * run), y = CONC - drop * ((i + 0.5) / steps);
+          b.box(run / steps + 0.08, 0.34, 3.4, x, y - 0.17, 228, '#a8a29a');
+          solid(st, Math.min(x - 0.35, x + 0.35), Math.max(x - 0.35, x + 0.35), 226.3, 229.7, st.baseY + y - 0.6, st.baseY + y);
+        }
+        for (const dz of [-1.72, 1.72]) {
+          const ang = Math.atan2(drop, run);
+          b.box(run + 1.4, 0.09, 0.09, sx * (6.5 + run / 2), (CONC + landY) / 2 + 1.02, 228 + dz, '#c8ccd0', 0, -sx * ang);
+          b.box(run + 1.4, 0.06, 0.06, sx * (6.5 + run / 2), (CONC + landY) / 2 + 0.55, 228 + dz, STEEL, 0, -sx * ang);
+          for (let i = 0; i <= 6; i++) {
+            const x = sx * (6.8 + (i / 6) * run), y = CONC - drop * (i / 6);
+            b.box(0.08, 1.05, 0.08, x, y + 0.5, 228 + dz, STEEL);
+          }
+        }
+        b.box(2.2, 0.24, 4.4, sx * 24.2, landY + 0.12, 228, '#b3aa9c'); // stair foot apron
+      }
+      // Plaza: paving, planters, benches, lamps, bollards, turning circle.
+      b.box(52, 0.9, 34, 0, landY - 0.28, 238, '#a89f92');
+      b.box(52, 0.16, 34, 0, landY + 0.22, 238, '#c2bba9');
+      for (let x = -24; x <= 24; x += 6) b.box(0.22, 0.18, 33, x, landY + 0.24, 238, '#9a9184');
+      for (let z = 223; z <= 253; z += 6) b.box(51, 0.18, 0.22, 0, landY + 0.24, z, '#9a9184');
+      b.cyl(7.5, 7.5, 0.2, 16, landY + 0.26, 244, '#8f8a80', 20);
+      for (const [px, pz] of [[-19, 228], [19, 238], [-19, 246], [-11, 252], [21, 252]]) {
+        b.box(3.4, 0.75, 1.5, px, landY + 0.62, pz, '#8a7f6e');
+        b.add(new THREE.SphereGeometry(1.25, 7, 5).translate(px, landY + 1.75, pz), '#4f7a33');
+        b.cyl(0.09, 0.12, 1.1, px, landY + 1.1, pz, '#5a4632', 6);
+      }
+      for (const [px, pz] of [[-14, 234], [14, 234], [-14, 244], [8, 250]]) {
+        b.box(2.4, 0.1, 0.6, px, landY + 0.72, pz, '#aeb4ba');
+        for (const dx of [-1, 1]) b.box(0.09, 0.45, 0.55, px + dx, landY + 0.45, pz, STEEL);
+      }
+      for (const [px, pz] of [[-23, 224], [23, 224], [-23, 252], [23, 252], [0, 224]]) {
+        b.cyl(0.07, 0.1, 6.2, px, landY + 3.1, pz, STEEL, 6);
+        b.box(0.7, 0.16, 0.34, px, landY + 6.25, pz, '#e8e4d4');
+      }
+      for (let x = -20; x <= 20; x += 4) if (Math.abs(x) > 3) b.cyl(0.11, 0.11, 0.85, x, landY + 0.65, 254.5, '#3c4043', 7);
+      // Service path back toward the station, kerbed and lamp-lit.
+      b.box(5.2, 0.5, 205, 11.5, landY - 0.12, 128, '#9d968a');
+      b.box(4.4, 0.14, 205, 11.5, landY + 0.16, 128, '#b8b1a2');
+      for (let z = 40; z <= 220; z += 36) {
+        b.cyl(0.07, 0.1, 5.6, 14.6, landY + 2.8, z, STEEL, 6);
+        b.box(0.62, 0.14, 0.3, 14.1, landY + 5.65, z, '#e8e4d4');
+        b.add(new THREE.SphereGeometry(1.7, 7, 5).translate(7.6, landY + 3.6, z + 14), '#5f8a3a');
+        b.cyl(0.13, 0.17, 2.8, 7.6, landY + 1.4, z + 14, '#5a4632', 6);
+      }
+      // Campus gate pavilion + office block the skywalk actually serves.
+      for (const sx of [-1, 1]) {
+        b.box(9, 4.6, 6, sx * 10.5, landY + 2.3, 258, '#e4ded0');
+        glaze.box(8.6, 1.7, 0.2, sx * 10.5, landY + 2.7, 254.9, GLASS);
+        b.box(9.6, 0.4, 6.6, sx * 10.5, landY + 4.8, 258, '#3f5a6b');
+        solid(st, sx * 10.5 - 4.5, sx * 10.5 + 4.5, 255, 261, st.baseY + landY, st.baseY + landY + 4.6);
+      }
+      b.box(30, 0.45, 7.5, 0, landY + 5.6, 258, '#3f5a6b');            // gate canopy
+      b.box(30, 0.95, 0.28, 0, landY + 4.95, 254.4, '#17283f');
+      g.add(plane(wideBoard(['INFOSYS', 'KONAPPANA AGRAHARA CAMPUS'], '#17283f'), 10.5, 1.05, 0, landY + 4.95, 254.2, Math.PI));
+      for (const sx of [-1, 1]) b.cyl(0.14, 0.14, 5.4, sx * 5.2, landY + 2.7, 255.2, STEEL, 7);
+      {
+        const oy = landY, ow = 52, od = 24, oh = 19, oz = 282;
+        b.box(ow, oh, od, 0, oy + oh / 2 - 0.6, oz, '#cfd4d6');
+        b.box(ow + 0.6, 1.4, od + 0.6, 0, oy + 0.1, oz, '#8a9296');
+        for (let fl = 0; fl < 5; fl++) {
+          const wy = oy + 2.6 + fl * 3.55;
+          glaze.box(ow - 3, 1.9, 0.18, 0, wy, oz - od / 2 - 0.05, GLASS);
+          glaze.box(ow - 3, 1.9, 0.18, 0, wy, oz + od / 2 + 0.05, GLASS);
+          for (const sx of [-1, 1]) glaze.box(0.18, 1.9, od - 3, sx * (ow / 2 + 0.05), wy, oz, GLASS);
+          b.box(ow + 0.3, 0.42, od + 0.3, 0, wy - 1.18, oz, '#f2c230'); // Yellow-Line accent spandrel
+          for (let x = -ow / 2 + 3; x < ow / 2; x += 4.4) b.box(0.24, 2.1, 0.24, x, wy, oz - od / 2 - 0.08, '#e8ecec');
+        }
+        b.box(ow + 0.8, 0.5, od + 0.8, 0, oy + oh - 0.35, oz, '#5a6a72');
+        for (const sx of [-1, 1]) b.box(0.3, 1.0, od + 0.6, sx * (ow / 2 + 0.2), oy + oh + 0.35, oz, '#cfd4d6');
+        for (const sz of [-1, 1]) b.box(ow + 0.6, 1.0, 0.3, 0, oy + oh + 0.35, oz + sz * (od / 2 + 0.2), '#cfd4d6');
+        b.box(7, 2.8, 6, -14, oy + oh + 1.2, oz, '#b8bfc2');
+        b.cyl(1.0, 1.0, 1.4, 12, oy + oh + 0.55, oz - 4, '#262626', 10);
+        for (let x = -6; x <= 18; x += 8) b.box(2.2, 0.9, 1.4, x, oy + oh + 0.3, oz + 5, '#9aa2a6');
+        b.box(16, 0.35, 5.5, 0, oy + 4.35, oz - od / 2 - 2.6, '#3f5a6b'); // entrance canopy
+        glaze.box(13, 3.6, 0.2, 0, oy + 2.1, oz - od / 2 - 0.12, '#33424f');
+        solid(st, -ow / 2, ow / 2, oz - od / 2, oz + od / 2, st.baseY + oy - 0.6, st.baseY + oy + oh);
+        g.add(plane(wideBoard(['INFOSYS'], '#24508a'), 8.5, 0.95, 0, oy + oh + 0.35, oz - od / 2 - 0.42, Math.PI));
       }
     }
     // Concourse: floor over the road, fare gates, ticket machines, agent cabin, security arch.
@@ -508,9 +736,12 @@ export function buildMetro(world, heightAt, phys) {
     b.box(2.6, 0.85, 0.9, -6, CONC + 0.43, 2.6, '#39424c');
     // Columns: concourse to platform, platform to canopy.
     for (let x = -63; x <= 63; x += 14) for (const sgn of [-1, 1]) {
-      b.cyl(0.42, 0.48, CONC, x, CONC / 2, sgn * 7.6, CONC, 10);
       b.cyl(0.3, 0.34, 5.6, x, PLAT + 2.8, sgn * 7.9, '#79828c', 8);
-      solid(st, x - 0.45, x + 0.45, sgn * 7.6 - 0.45, sgn * 7.6 + 0.45, st.baseY, st.baseY + CONC);
+      let gx = null;
+      for (const dx of [0, 3.5, -3.5, 7, -7]) if (footClear(x + dx, sgn * 7.6, 0.48, 0.48)) { gx = x + dx; break; }
+      if (gx === null) continue; // no median/verge here: concourse cantilevers, no column in traffic
+      b.cyl(0.42, 0.48, CONC, gx, CONC / 2, sgn * 7.6, CONC, 10);
+      solid(st, gx - 0.45, gx + 0.45, sgn * 7.6 - 0.45, sgn * 7.6 + 0.45, st.baseY, st.baseY + CONC);
     }
     // Stairs + escalators concourse <-> each platform (two banks), lift shafts at centre.
     const stairs = (x0, zc, y0, y1, dir) => {
@@ -528,15 +759,19 @@ export function buildMetro(world, heightAt, phys) {
       // Escalator beside the west bank: inclined band with balustrades.
       b.box(14.5, 0.5, 1.1, -23.5, (CONC + PLAT) / 2, sgn * 4.6, '#6a7078', 0, Math.atan2(PLAT - CONC, 13));
       for (const dz of [-0.62, 0.62]) b.box(14.5, 0.95, 0.08, -23.5, (CONC + PLAT) / 2 + 0.55, sgn * 4.6 + dz, GLASS, 0, Math.atan2(PLAT - CONC, 13));
-      // Lift shaft, glazed, street to platform.
-      b.box(2.6, PLAT + 2.6, 2.6, 0, (PLAT + 2.6) / 2, sgn * 10.6, GLASS);
-      b.box(2.9, 0.5, 2.9, 0, PLAT + 2.85, sgn * 10.6, YELLOW_D);
-      b.box(2.2, 2.4, 2.2, 0, CONC + 1.2, sgn * 10.6, '#39424c');
-      solid(st, -1.4, 1.4, sgn * 10.6 - 1.4, sgn * 10.6 + 1.4, st.baseY, st.baseY + PLAT + 2.6);
+      // Lift shaft, glazed, street to platform — on the footpath, not in the trunk road.
+      const liftZ = clearZ(sgn, 10.6, 1.45, 1.45);
+      if (liftZ !== null) {
+        b.box(2.6, PLAT + 2.6, 2.6, 0, (PLAT + 2.6) / 2, liftZ, GLASS);
+        b.box(2.9, 0.5, 2.9, 0, PLAT + 2.85, liftZ, YELLOW_D);
+        b.box(2.2, 2.4, 2.2, 0, CONC + 1.2, liftZ, '#39424c');
+        solid(st, -1.4, 1.4, liftZ - 1.4, liftZ + 1.4, st.baseY, st.baseY + PLAT + 2.6);
+      }
     }
     // Street entrances: stair towers at both ends, both sides, with entry totems.
     for (const ex of [-42, 42]) for (const sgn of [-1, 1]) {
-      const zc = sgn * 11.5;
+      const zc = clearZ(sgn, 11.5, 8.5, 1.8, ex);
+      if (zc === null) continue;
       b.box(16, 0.4, 3.4, ex, CONC - 0.2, zc, CONC);
       const steps = 24, run = 15;
       for (let i = 0; i < steps; i++) {

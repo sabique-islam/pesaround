@@ -751,8 +751,17 @@ export function makeProps(c, world, heightAt, campusPts) {
     if (roadOverlap(p[0], p[1], world.roads, 0)) continue;
     P.prims.push(['bench', r2(p[0]), r2(heightAt(p[0], p[1])), r2(p[1]), r2(rot)]);
   }
-  // Signs (texture drawn client-side).
-  for (const s of c.signs ?? []) P.signs.push({ ...s, ground: r2(heightAt(s.x, s.z)) });
+  // Signs (texture drawn client-side). Freestanding boards are pushed off the
+  // carriageway at bake time too (runtime clear() is the second line of defence):
+  // PIXEL PARK / KIMS / gate boards were authored in service roads.
+  for (const s of c.signs ?? []) {
+    let { x, z } = s;
+    if (!s.wall && !s.letters) {
+      const off = pushOffRoad(x, z, world.roads, Math.min(2.2, (s.w ?? 3) / 2) + 0.35);
+      if (off) [x, z] = off;
+    }
+    P.signs.push({ ...s, x: r2(x), z: r2(z), ground: r2(heightAt(x, z)) });
+  }
   // Compound walls. Authored fences follow the built campus; the OSM estate line is only the fallback.
   const gateMid = (c.gates ?? []).map(g => [(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2, Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) / 2 + 2]);
   const fences = c.fences?.length ? c.fences : [{ pts: campusPts }];
@@ -767,7 +776,16 @@ export function makeProps(c, world, heightAt, campusPts) {
       for (let k = 0; k < n; k++) {
         const p = lerp2(a, b, (k + 0.5) / n);
         if (gaps.some(([gx, gz, gr]) => Math.hypot(p[0] - gx, p[1] - gz) < gr)) continue;
-        if (cutRoads && world.roads.some(r => !/footway|path/.test(r.kind) && r.pts.some((q, qi) => qi && segDist(p, r.pts[qi - 1], q) < r.w / 2 + 1.2))) continue;
+        // Sample the whole piece, not just its centre: a 6 m wall piece crossing a
+        // road at a shallow angle used to slip through with its centre clear.
+        const pieceClear = () => {
+          for (let s = 0; s <= 6; s++) {
+            const q = lerp2(a, b, (k + s / 6) / n);
+            if (world.roads.some(r => !/footway|path/.test(r.kind) && r.pts.some((rp, qi) => qi && segDist(q, r.pts[qi - 1], rp) < r.w / 2 + 0.45))) return false;
+          }
+          return true;
+        };
+        if (cutRoads && !pieceClear()) continue;
         const y = heightAt(...p), sl = len / n, h = fence.h ?? 2.3;
         box(p[0], y - 0.3, p[1], sl + 0.05, h, 0.25, fence.color ?? '#d6cdbd', Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2);
         box(p[0], y + h - 0.3, p[1], sl + 0.1, 0.12, 0.34, '#b9ab98', Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2);
@@ -776,14 +794,17 @@ export function makeProps(c, world, heightAt, campusPts) {
       }
     }
   }
-  // Main gate: pillars, sliding gate (open), security booth, boom barrier.
+  // Main gate pillars only. The security cabin is built in props.js (detailed,
+  // clear()-placed on the verge); the old baked booth at gates[].booth sat dead
+  // centre in the exit carriageway (-208,302, clearance -3.13 m) and was never
+  // registered in any placement audit. No boom barrier either (user: purposeless).
   for (const g of c.gates ?? []) {
-    for (const p of [g.a, g.b]) { const y = heightAt(...p); box(p[0], y - 0.2, p[1], 1.0, 3.4, 1.0, '#c4673f'); box(p[0], y + 3.2, p[1], 1.2, 0.25, 1.2, '#e4dccc'); P.walls.push([p[0] - 0.5, p[1] - 0.5, p[0] + 0.5, p[1] + 0.5, y + 3, y]); }
-    const [bx, bz] = g.booth, by = heightAt(bx, bz);
-    box(bx, by - 0.2, bz, 2.4, 2.8, 2.4, '#e8e0cf'); box(bx, by + 2.6, bz, 3.0, 0.2, 3.0, '#c4673f');
-    P.walls.push([bx - 1.2, bz - 1.2, bx + 1.2, bz - 1.2, by + 2.5, by], [bx + 1.2, bz - 1.2, bx + 1.2, bz + 1.2, by + 2.5, by], [bx + 1.2, bz + 1.2, bx - 1.2, bz + 1.2, by + 2.5, by], [bx - 1.2, bz + 1.2, bx - 1.2, bz - 1.2, by + 2.5, by]);
-    // Boom barrier is animated in props.js (lifts on approach); a baked static
-    // boom here was solid and blocked the gate.
+    for (const p of [g.a, g.b]) {
+      const off = pushOffRoad(p[0], p[1], world.roads, 0.85) ?? p;
+      const y = heightAt(...off);
+      box(off[0], y - 0.2, off[1], 1.0, 3.4, 1.0, '#c4673f'); box(off[0], y + 3.2, off[1], 1.2, 0.25, 1.2, '#e4dccc');
+      P.walls.push([off[0] - 0.5, off[1] - 0.5, off[0] + 0.5, off[1] + 0.5, y + 3, y]);
+    }
   }
   // Canteen in the main block courtyard: a white tensile roof on steel columns over long tables and benches,
   // with a row of food counters along the side that faces the arc building (Google satellite z19 and the

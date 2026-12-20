@@ -390,9 +390,46 @@ export function buildTrees(world, heightAt, phys) {
   const palmExtras = palmExtrasGeometry();
   const palmTrunk = palmTrunkGeometry();
 
+  // Exclusion zones: baked canopy positions that grew through the petrol
+  // forecourts/canopies, the pool, flyover decks, the entrance arch and the
+  // Boys Hostel sign are dropped. Crown radius scales with t[2], so margins do.
+  const segDist = (px, pz, a, b) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / l2));
+    return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t);
+  };
+  const polyDist = (px, pz, pts) => {
+    let inside = false, d = Infinity;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / (zj - zi) + xi) inside = !inside;
+      d = Math.min(d, segDist(px, pz, pts[j], pts[i]));
+    }
+    return inside ? 0 : d;
+  };
+  const petrolBoxes = (world.canopies ?? []).filter(c => c.id === 'hp-beratena' || c.id === 'iocl-ec')
+    .map(c => { const xs = c.pts.map(p => p[0]), zs = c.pts.map(p => p[1]);
+      return [Math.min(...xs) - 7, Math.max(...xs) + 7, Math.min(...zs) - 7, Math.max(...zs) + 7]; });
+  const excluded = t => {
+    const [x, z, r] = t;
+    if (petrolBoxes.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1)) return true;
+    for (const w of world.features?.water ?? []) if (polyDist(x, z, w.pts) < Math.max(1.5, r * 0.6)) return true;
+    for (const c of world.canopies ?? []) if (polyDist(x, z, c.pts) < 1.2) return true;
+    for (const d of world.decks ?? []) {
+      if ((d.y ?? 9) > 2.2 * r + 2) continue; // crown passes under this deck
+      for (let i = 1; i < d.pts.length; i++)
+        if (segDist(x, z, d.pts[i - 1], d.pts[i]) < (d.w ?? 7) / 2 + r * 0.5) return true;
+    }
+    if ((world.places ?? []).some(p => p.name === 'Plaza')) { // Electronic City only
+      if (Math.hypot(x + 216, z - 303) < 14) return true; // entrance arch / sign sightline
+      if (Math.hypot(x - 108, z + 258.5) < 6) return true; // Boys Hostel sign
+    }
+    return false;
+  };
   // Bucket by chunk and type. A chunk is meshed only once the player (or the title camera) is near it.
   const pending = new Map();
   for (const t of world.trees) {
+    if (excluded(t)) continue;
     const k = `${Math.floor(t[0] / 200)},${Math.floor(t[1] / 200)},${t[3]}`;
     if (!pending.has(k)) pending.set(k, []);
     pending.get(k).push(t);

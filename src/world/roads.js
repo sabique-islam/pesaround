@@ -223,11 +223,21 @@ export function buildRoads(world, heightAt, noise) {
   const all = world.roads.filter(r => r.pts.length > 1 && !/motorway/.test(r.kind));
   const cars = all.filter(r => !/footway|path|steps|cycleway/.test(r.kind) && !r.unpaved && r.kind !== 'track');
   const near = roadGrid(cars), wall = buildingGrid(world.buildings);
+  // Orphan fragments: short (<16 m) roads whose both ends stop >4 m short of every other
+  // carriageway/footway edge are OSM leftovers (EC: 8 m residential bits at (204,-678) and
+  // (197,-648) inside buildings, service stubs at (101,-289)/(64,-429); RR: 4 m residential
+  // at (-201,-403)) -- drawn, they are road stubs to nowhere. Cul-de-sacs and driveways have
+  // one connected end and are kept.
+  const nearAll = roadGrid(all);
+  const roadLen = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const orphan = new Set(all.filter((r, i) => roadLen(r) < 16
+    && nearAll(r.pts[0][0], r.pts[0][1], i) > 4
+    && nearAll(r.pts[r.pts.length - 1][0], r.pts[r.pts.length - 1][1], i) > 4));
   const surf = new Out(), raised = new Out();
   const RANK = { footway: 0, path: 0, cycleway: 0, service: 2, living_street: 2, residential: 3, unclassified: 3 };
   const parts = [];                     // [name, x, y, z, rx, rz, tx, tz, scaleX]
   all.forEach(r => {
-    if (r.unpaved || r.kind === 'track' || r.kind === 'steps') return;
+    if (r.unpaved || r.kind === 'track' || r.kind === 'steps' || orphan.has(r)) return;
     const ri = cars.indexOf(r), foot = ri < 0;
     const kind = foot ? KIND.footway : r.campus ? KIND.campus : MAJOR.test(r.kind) ? KIND.major : KIND.minor;
     const col = new THREE.Color(foot ? PAL.footway : r.campus ? PAL.campusRoad : PAL.asphalt);
@@ -240,7 +250,14 @@ export function buildRoads(world, heightAt, noise) {
     // per-vertex distance to the nearest edge (affine in s, so 2 m sections still place it exactly).
     const juncs = [];
     const dn = ri >= 0 ? S.map(p => near(p.x, p.z, ri)) : null;
-    if (dn && kind <= KIND.major && total > 30 && hw >= 2.6) {
+    // Zebra-worthy junctions only where the crossing will read straight: the shader paints the
+    // band at a fixed distance-to-junction-edge along this road, so on a curve the band and
+    // stripes fan/warp with the ribbon, on a wide dual carriageway they stretch across the
+    // median, at a shallow merge they skew, and near a road end they hang off the stub. Those
+    // were the warped zebras. Require a near-square crossing of a comparably big road, a
+    // straight approach (tangent turn < ~23 degrees across the junction), room for the full
+    // crossing + stop line before either road end, and a single-carriageway width.
+    if (dn && kind <= KIND.major && total > 30 && hw >= 2.6 && hw <= 6.2) {
       for (let i = 0; i < S.length;) {
         if (dn[i] >= 0.6) { i++; continue; }
         let j = i; while (j + 1 < S.length && dn[j + 1] < 0.6) j++;
@@ -248,7 +265,9 @@ export function buildRoads(world, heightAt, noise) {
         const s1 = j === S.length - 1 ? total + 2 : S[j].s + (0.6 - dn[j]) / Math.max(1e-6, dn[j + 1] - dn[j]) * (S[j + 1].s - S[j].s);
         const mid = S[(i + j) >> 1], info = near.info(mid.x, mid.z, ri, mid.tx, mid.tz);
         const len = s1 - s0;
-        if (info && len >= 2.5 && len <= 24 && info.sin > 0.3
+        const straight = S[i].tx * S[j].tx + S[i].tz * S[j].tz > 0.92;
+        if (info && len >= 3.5 && len <= 19 && info.sin > 0.5 && straight
+          && s0 > 9 && s1 < total - 9
           && (kind === KIND.major ? info.major || info.w >= 6 : info.major)) juncs.push([s0, s1]);
         i = j + 1;
       }

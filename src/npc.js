@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LOOKS, hang, limbPose, metricsOf, normalizeLook, partGeometry } from './character.js';
 import { detailMaterial } from './surface.js';
+import { pushOffRoad, roadClearance } from './world/placement.js';
 
 // Campus crowd. Body parts are InstancedMeshes, posed with the same knees and elbows as the player.
 // Walkers follow the baked path graph. A fast vehicle puts one student into the ragdoll; everyone else stays a capsule.
@@ -162,7 +163,7 @@ export class Crowd {
     this.hour = 9.5; this.followTarget = undefined; // undefined = track update() player, null = wait
     this.follower = null; this.engagedP = null;
     this.avoid = null; this.playerSpeed = 0; this.lines = LINES; this.vendors = []; this.cast = []; this.queues = []; this.smokers = [];
-    this.spawn = world.spawn ?? { x: 0, z: 0 };
+    this.spawn = world.spawn ?? { x: 0, z: 0 }; this.world = world;
     this.canopies = world.canopies ?? [];
     this.places = (world.places ?? []).map(p => {
       let cx = 0, cz = 0; for (const q of p.pts ?? []) { cx += q[0]; cz += q[1]; }
@@ -174,7 +175,10 @@ export class Crowd {
     this.list = [];
     const walkers = Math.min(110, Math.floor(nav.nodes.length / 3));
     for (let i = 0; i < walkers; i++) this.#spawnWalker(i);
-    for (const s of world.spots ?? []) this.list.push(this.#npc({ mode: s.k === 'sit' ? 'sit' : 'stand', x: s.x, z: s.z, y: s.y, facing: s.f ?? rnd() * 6.28 }));
+    for (const s of world.spots ?? []) {
+      if (roadClearance(world, s.x, s.z).clearance < 0.3) continue; // never stand/sit in a carriageway
+      this.list.push(this.#npc({ mode: s.k === 'sit' ? 'sit' : 'stand', x: s.x, z: s.z, y: s.y, facing: s.f ?? rnd() * 6.28 }));
+    }
     this.#spawnVendors();
     this.list.forEach((p, i) => this.#identify(p, i));
     this._ready = true;
@@ -373,7 +377,13 @@ export class Crowd {
       ?? (this.canopies.some(c => c.id === 'iocl-ec')
         ? { name: 'Roshni Pan and Tea Stall', x: -22, z: 672 } : null);
     if (galli) {
-      const groups = [[-4.5, -7.5], [3.5, 8.5]];
+      // Stall geometry is clear()-placed in props.js from the same raw coords;
+      // smokers must stand at the cleared stall, not the raw in-road point.
+      if (galli.name.startsWith('Roshni')) [galli.x, galli.z] = pushOffRoad(this.world, galli.x, galli.z, 0.65, 2.2, 1.6, 0.35);
+      const groups = [[-4.5, -7.5], [3.5, 8.5]].map(([gx, gz]) => {
+        const [x, z] = pushOffRoad(this.world, galli.x + gx, galli.z + gz, 0, 1.5, 1.5, 0.4);
+        return [x - galli.x, z - galli.z];
+      });
       groups.forEach(([gx, gz], gi) => {
         const n = gi ? 3 : 4;
         for (let k = 0; k < n; k++) {

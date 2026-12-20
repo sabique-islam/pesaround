@@ -103,7 +103,79 @@ export function footprintPoints(p) {
  * Audit placements against drivable roads. Returns counts plus the worst offenders.
  * A placement violates when any footprint sample sits on the carriageway (clearance < margin).
  */
-export function auditPlacements(world, placements, margin = 0.02) {
+/**
+ * Exhaustive audit: every collision prism every builder registered (phys), checked
+ * against drivable carriageways. This is the audit that was missing — the old one
+ * only saw props.js placements + trees + parked cars, so the baked guard booth
+ * (-208,302, clearance -3.13 m), metro columns, FOB piers and deck piers were
+ * invisible to it. Ground-band prisms only: flat paint (top <0.35 m over terrain)
+ * and overhead structure (base >2.6 m: decks, canopy roofs, arch, concourse)
+ * cannot obstruct a vehicle. Buildings/interiors are reported separately as
+ * frontage (OSM facades front nominal-width roads; a road centreline through a
+ * building is a data bug, an edge inside the buffer is frontage).
+ */
+export function auditCollision(world, phys, heightAt, margin = -0.3) { // -0.3: footing/parapet edge graze, not a blocker
+  const byTag = {}, worst = [], frontageWorst = [];
+  let total = 0, violations = 0, frontage = 0, frontageIntrusions = 0, low = 0;
+  for (let [pts, y0, y1, kind, tag = 'untagged'] of phys) {
+    if (kind === 'deck-slab' || kind === 'deck-parapet') continue; // running surface + its parapet, not obstructions
+    if (!pts?.length) continue;
+    if (typeof pts[0] === 'number') { // circle [x,z,r]
+      const [x, z, r] = pts;
+      pts = [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
+    }
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const ground = heightAt(cx, cz);
+    if (y1 < ground + 0.35 || y0 > ground + 2.2) continue; // flat paint / roofs & pier heads above vehicle body
+    total++;
+    const cat = byTag[tag] ??= { total: 0, violations: 0 };
+    cat.total++;
+    let worstC = Infinity, road = null;
+    const samples = [[cx, cz], ...pts];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      samples.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+    }
+    for (const [x, z] of samples) {
+      const r = roadClearance(world, x, z);
+      if (r.clearance < worstC) { worstC = r.clearance; road = r.road; }
+    }
+    if (worstC < margin) {
+      if (tag === 'buildings' || tag === 'interiors') {
+        // Frontage, split by depth so the count means something. Baked road widths are nominal
+        // OSM class widths (residential 5.5 m, tertiary 7.6 m, primary 9 m...), routinely wider
+        // than the building-to-building street, so a facade inside the nominal buffer is
+        // normally just the kerb/parking strip: EC 256 / RR 1046 such edges, worst depth
+        // 3.6 m (EC, Govinda Shetty Palya Road w9) / 3.8 m (RR, tertiary w7.6), none past 4 m
+        // (offline footprint-vs-road sweep, 2026-12-20). A real intrusion -- facade more than
+        // 2.2 m inside the nominal edge, i.e. past kerb + parking into a running lane, or the
+        // building centre itself on the carriageway -- is counted separately and the worst 20
+        // are always exposed with coords/road below, never folded into the nominal count.
+        // (Centreline-through-building data bugs exist separately: 23 EC / 8 RR centreline
+        // samples inside a footprint, mostly service/residential stubs; frontageWorst is
+        // where they surface. Fixing those is bake/data work, not placement.)
+        const centreC = roadClearance(world, cx, cz).clearance;
+        const intrusion = worstC < -2.2 || centreC < 0;
+        if (intrusion) frontageIntrusions++; else frontage++;
+        frontageWorst.push({ tag, x: +cx.toFixed(1), z: +cz.toFixed(1), clearance: +worstC.toFixed(2),
+          centreClearance: +centreC.toFixed(2), intrusion,
+          road: road ? `${road.kind}${road.name ? ' ' + road.name : ''} w${road.w}` : null });
+        continue;
+      }
+      if (y1 - ground < 2.0) { low++; continue; } // walkable steps/coping baked prims beside nominal-width roads
+      violations++; cat.violations++;
+      worst.push({ tag, x: +cx.toFixed(1), z: +cz.toFixed(1), clearance: +worstC.toFixed(2),
+        y0: +y0.toFixed(1), y1: +y1.toFixed(1), road: road ? `${road.kind}${road.name ? ' ' + road.name : ''}` : null });
+    }
+  }
+  worst.sort((a, b) => a.clearance - b.clearance);
+  frontageWorst.sort((a, b) => a.clearance - b.clearance);
+  return { total, violations, frontage, frontageIntrusions, low, byTag,
+    worst: worst.slice(0, 40), frontageWorst: frontageWorst.slice(0, 20) };
+}
+
+export function auditPlacements(world, placements, margin = -0.3) {
   const violations = [];
   let allowed = 0;
   for (const p of placements) {

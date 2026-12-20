@@ -22,10 +22,10 @@ export function buildDecks(world, heightAt, phys) {
     push(a, n, hex, aa); push(cc, n, hex, ac); push(d, n, hex, ad);
   };
   // A pier box: sides, cap and underside. The only boxes that collide.
-  const box = (x, z, hw, hd, ya, yb, hex, ang, ground) => {
+  const box = (x, z, hw, hd, ya, yb, hex, ang, ground, tag = 'deck-pier') => {
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const P = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [x + u * ca - v * sa, z + u * sa + v * ca]);
-    phys?.push([P, ya, yb]);
+    phys?.push([P, ya, yb, tag, tag]);
     const A = y => [y - ground, yb - y, 4, 0];
     for (let i = 0; i < 4; i++) {
       const p = P[i], q = P[(i + 1) % 4], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz);
@@ -57,7 +57,19 @@ export function buildDecks(world, heightAt, phys) {
   // nothing) are not drawn: they floated as disconnected elevated slabs.
   const deckLen = d => d.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - d.pts[i - 1][0], q[1] - d.pts[i - 1][1]) : 0, 0);
   const longDecks = world.decks.filter(d => deckLen(d) > 200);
-  const nearLongDeck = (x, z) => longDecks.some(d => d.pts.some(q => Math.hypot(q[0] - x, q[1] - z) < 14));
+  // A ramp end stays at full height only where it actually joins a long deck of the same kind
+  // (segment distance, not vertex distance). Counting the metro viaduct here held both ends of
+  // the EC Hosur Road flyover ramps 9 m up in mid-air beside the tracks; they land on the
+  // motorway_link carriageways at both ends and bridge Hosur Road in between.
+  const nearLongDeck = (x, z, kind) => longDecks.some(d => {
+    if (d.kind !== kind) return false;
+    for (let i = 1; i < d.pts.length; i++) {
+      const a = d.pts[i - 1], b = d.pts[i], dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1;
+      const u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l));
+      if (Math.hypot(x - a[0] - dx * u, z - a[1] - dz * u) < 9) return true;
+    }
+    return false;
+  });
   for (const d of world.decks) {
     if (d.pts.length < 2) continue;
     if (d.kind === 'rail' && deckLen(d) < 90) continue;
@@ -75,18 +87,47 @@ export function buildDecks(world, heightAt, phys) {
     // Short road decks are ramps/bridges: they must land on the ground at their
     // ends (unless that end joins a long elevated deck), not float at full height.
     const totalLen = deckLen(d);
-    const isRamp = !rail && totalLen < 220 && d.w <= 11;
-    const startUp = isRamp && nearLongDeck(pts[0][0], pts[0][1]);
-    const endUp = isRamp && nearLongDeck(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    // Short road decks are bridges/ramps and land at both ends (w <= 15 covers the RR NICE
+    // Expressway bridge segment, w 14.2 x 39 m, which floated at full height); the w >= 16
+    // metro station slabs keep their full height and abrupt station ends.
+    const isRamp = !rail && totalLen < 220 && d.w <= 15;
+    const startUp = isRamp && nearLongDeck(pts[0][0], pts[0][1], d.kind);
+    const endUp = isRamp && nearLongDeck(pts[pts.length - 1][0], pts[pts.length - 1][1], d.kind);
+    // Where a ramp bridges a drivable road crossing under it, the soffit must clear vehicles
+    // (5.6 m) for the whole crossing, not just at mid-span: the plain end-taper put the RR
+    // Outer Ring Road decks' parapets/slabs at ground level across the NICE Expressway
+    // carriageways (the 4 audit violations at (-210..-221, -564..-582) -- low parapet prisms
+    // over the motorway, not median piers; piers already slide/omit off carriageways below).
+    // Parallel roads (the deck's own ground continuation, sin < 0.35) impose nothing.
+    const crossReq = pts.map(([x, z], i) => {
+      if (!isRamp) return 0;
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      let tx = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      for (const r of world.roads) {
+        if (/footway|path|steps|cycleway|pedestrian/.test(r.kind)) continue;
+        for (let k = 1; k < r.pts.length; k++) {
+          const p = r.pts[k - 1], q = r.pts[k], dx = q[0] - p[0], dz = q[1] - p[1], l = dx * dx + dz * dz || 1;
+          if (Math.abs(tx * dz - tz * dx) / Math.sqrt(l) < 0.35) continue;
+          const u = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / l));
+          if (Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u) < hw + r.w / 2) return depth + 5.6;
+        }
+      }
+      return 0;
+    });
     let sRun = 0;
+    const sOf = pts.map(([x, z], i) => { if (i) sRun += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]); return sRun; });
     const ys = pts.map(([x, z], i) => {
-      if (i) sRun += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+      const s = sOf[i];
       let lift = d.y;
       if (isRamp) {
         const smooth = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
-        const up = startUp ? 1 : smooth(sRun / Math.max(30, totalLen * 0.42));
-        const down = endUp ? 1 : smooth((totalLen - sRun) / Math.max(30, totalLen * 0.42));
+        const up = startUp ? 1 : smooth(s / Math.max(30, totalLen * 0.42));
+        const down = endUp ? 1 : smooth((totalLen - s) / Math.max(30, totalLen * 0.42));
         lift = 0.25 + (d.y - 0.25) * Math.min(up, down);
+        // Tent up to full crossing clearance with a 30 m runout either side of the crossing.
+        let req = 0;
+        for (let j = 0; j < pts.length; j++) if (crossReq[j]) req = Math.max(req, crossReq[j] * Math.max(0, 1 - Math.abs(s - sOf[j]) / 30));
+        lift = Math.max(lift, Math.min(d.y, req));
       }
       return heightAt(x, z) + lift;
     });
@@ -119,7 +160,7 @@ export function buildDecks(world, heightAt, phys) {
       quad(L0, R0, R1, L1, [0, 1, 0], top,
         [a.s, hw, topKind, laneW], [a.s, -hw, topKind, laneW], [b.s, -hw, topKind, laneW], [b.s, hw, topKind, laneW]);
       // Deck segment: slab under the running surface (top at the lower end so it never pokes through).
-      phys?.push([[[L0[0], L0[2]], [R0[0], R0[2]], [R1[0], R1[2]], [L1[0], L1[2]]], Math.min(a.y, b.y) - depth, Math.min(a.y, b.y)]);
+      phys?.push([[[L0[0], L0[2]], [R0[0], R0[2]], [R1[0], R1[2]], [L1[0], L1[2]]], Math.min(a.y, b.y) - depth, Math.min(a.y, b.y), 'deck-slab', 'deck-slab']);
       quad(R0, lo(R0, a.y), lo(R1, b.y), R1, rv, side,
         [a.s, -hw, 2, 0], [a.s, -hw, 2, -depth], [b.s, -hw, 2, -depth], [b.s, -hw, 2, 0]);
       quad(L0, L1, lo(L1, b.y), lo(L0, a.y), lv, side,
@@ -145,8 +186,8 @@ export function buildDecks(world, heightAt, phys) {
       if (phys) {
         const ym = Math.min(a.y, b.y), yM = Math.max(a.y, b.y) + ph;
         phys.push(
-          [[[R0[0], R0[2]], [R1[0], R1[2]], [inner[-1][1][0], inner[-1][1][2]], [inner[-1][0][0], inner[-1][0][2]]], ym, yM],
-          [[[L0[0], L0[2]], [L1[0], L1[2]], [inner[1][1][0], inner[1][1][2]], [inner[1][0][0], inner[1][0][2]]], ym, yM]);
+          [[[R0[0], R0[2]], [R1[0], R1[2]], [inner[-1][1][0], inner[-1][1][2]], [inner[-1][0][0], inner[-1][0][2]]], ym, yM, 'deck-parapet', 'deck-parapet'],
+          [[[L0[0], L0[2]], [L1[0], L1[2]], [inner[1][1][0], inner[1][1][2]], [inner[1][0][0], inner[1][0][2]]], ym, yM, 'deck-parapet', 'deck-parapet']);
       }
     }
 
@@ -199,30 +240,50 @@ export function buildDecks(world, heightAt, phys) {
           const [hx, , hz] = off(p, o - sideSign * 2.15);
           vbox(hx, hz, 0.38, 0.17, topY - 0.3, topY - 0.16, '#3a3d40', ang, kindAt(9));
         }
-        // Blank green direction-sign gantries now and then (no invented text).
+        // Green direction-sign gantries now and then (no invented text). Posts stand on the
+        // parapet coping, the beam spans post to post, and the board hangs from the beam on
+        // two hangers, centred over the carriageway: the old board sat off-centre with one
+        // edge past its post and read as floating.
         if (total > 600) for (let s = 380; s < total - 60; s += 760) {
           const p = at(s), ang = Math.atan2(p.tz, p.tx);
           for (const sgn of [1, -1]) {
-            const [x, , z] = off(p, sgn * (hw - 0.45));
-            vbox(x, z, 0.14, 0.14, p.y, p.y + 7.4, '#7e858a', ang, kindAt(5), false);
+            const [x, , z] = off(p, sgn * (hw - 0.125));
+            vbox(x, z, 0.16, 0.16, p.y + ph, p.y + 7.6, '#7e858a', ang, kindAt(5), false);
+            vbox(x, z, 0.3, 0.3, p.y + ph, p.y + ph + 0.35, '#6d7377', ang, kindAt(5), false);   // base plate on the coping
           }
-          vbox(p.x, p.z, 0.18, hw - 0.3, p.y + 7.0, p.y + 7.45, '#7e858a', ang, kindAt(5));
-          const [bx, , bz] = off(p, -hw * 0.3), bw = Math.min(2.4, hw * 0.58);
-          vbox(bx, bz, 0.06, bw, p.y + 5.1, p.y + 7.35, '#0e5c34', ang,
-            (u, v, y) => [v / bw, ((y - p.y - 5.1) / 2.25) * 2 - 1, 6, 0]);
+          vbox(p.x, p.z, 0.16, hw - 0.125, p.y + 7.15, p.y + 7.6, '#7e858a', ang, kindAt(5));
+          const bw = Math.min(2.6, hw * 0.68);
+          vbox(p.x, p.z, 0.06, bw, p.y + 5.15, p.y + 7.15, '#0e5c34', ang,
+            (u, v, y) => [v / bw, ((y - p.y - 5.15) / 2.0) * 2 - 1, 6, 0]);
+          for (const sgn of [1, -1]) {
+            const [hx, , hz] = off(p, sgn * bw * 0.72);
+            vbox(hx, hz, 0.05, 0.05, p.y + 7.15, p.y + 7.6, '#7e858a', ang, kindAt(5), false);
+          }
         }
       }
     }
 
+    // Abutment walls closing any ramp end the crossing-clearance profile holds above ground
+    // (e.g. the RR Outer Ring Road decks, whose OSM bridge ends already overhang the NICE
+    // Expressway): a concrete end wall from soffit to ground, so no slab edge floats mid-air.
+    if (isRamp) for (const end of [0, 1]) {
+      const p = end ? st[st.length - 1] : st[0];
+      const g = heightAt(p.x, p.z);
+      if (p.y - depth - g < 1.4) continue;
+      const ang = Math.atan2(p.tz, p.tx);
+      vbox(p.x, p.z, 0.45, hw, g - 0.5, p.y - depth + 0.02, '#b3aa9c', ang,
+        (u, v, yy) => [yy - g, p.y - yy, 4, 0]);
+    }
+
     // Piers every ~32 m along the line. A pier that would stand in a ground road or a building
     // slides along the deck, then sideways; if nowhere is clear, that pier is left out.
-    const pierBlocked = (x, z) => {
+    const pierBlocked = (x, z, radius = 0.7) => {
       for (const r of world.roads) {
         if (/footway|path|steps|cycleway/.test(r.kind)) continue;
         for (let k = 1; k < r.pts.length; k++) {
           const p = r.pts[k - 1], q = r.pts[k], dx = q[0] - p[0], dz = q[1] - p[1], l = dx * dx + dz * dz || 1;
           let u = ((x - p[0]) * dx + (z - p[1]) * dz) / l; u = u < 0 ? 0 : u > 1 ? 1 : u;
-          if (Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u) < r.w / 2 + 0.7) return true;
+          if (Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u) < r.w / 2 + radius) return true;
         }
       }
       for (const b of world.buildings) {
@@ -241,20 +302,24 @@ export function buildDecks(world, heightAt, phys) {
       const ux = (b[0] - a[0]) / (seg || 1), uz = (b[1] - a[1]) / (seg || 1);
       while (acc < seg) {
         let x = a[0] + (b[0] - a[0]) * (acc / seg), z = a[1] + (b[1] - a[1]) * (acc / seg);
-        if (pierBlocked(x, z)) {
+        const pierR = Math.hypot((rail ? 0.9 : 0.8) + 0.35, (rail ? 0.9 : Math.min(hw * 0.45, 3)) + 0.35) + 0.1;
+        if (pierBlocked(x, z, pierR)) {
           let found = null;
           along: for (const dir of [1, -1]) for (const s of [5, 10, 15]) {
             const xx = x + ux * dir * s, zz = z + uz * dir * s;
-            if (!pierBlocked(xx, zz)) { found = [xx, zz]; break along; }
+            if (!pierBlocked(xx, zz, pierR)) { found = [xx, zz]; break along; }
           }
-          if (!found) side: for (const side of [1, -1]) for (const s of [2.5, 4.5, 7]) {
+          // Sideways only while the pier still stands under the deck (a 7 m slide put piers
+          // beside the slab, supporting nothing); otherwise the pier is left out.
+          if (!found) side: for (const side of [1, -1]) for (const s of [2.5, 4.5, 7].filter(v => v <= hw - 0.9)) {
             const xx = x + uz * side * s, zz = z - ux * side * s;
-            if (!pierBlocked(xx, zz)) { found = [xx, zz]; break side; }
+            if (!pierBlocked(xx, zz, pierR)) { found = [xx, zz]; break side; }
           }
           if (!found) { acc += 32; continue; }
           x = found[0]; z = found[1];
         }
         const g = heightAt(x, z) - 0.5, y = sm[i] + (sm[i + 1] - sm[i]) * (acc / seg) - depth;
+        if (y - g < 2.4) { acc += 32; continue; }   // ramp still on its approach: no stub pier
         const shaft = rail ? [0.9, 0.9, y - 1.2] : [0.8, Math.min(hw * 0.45, 3), y];
         if (rail) { box(x, z, 0.9, 0.9, g, y - 1.2, '#c4bdb1', ang, g); box(x, z, 1.0, hw * 0.75, y - 1.2, y, '#b9b2a6', ang, g); }
         else { box(x, z, 0.8, Math.min(hw * 0.45, 3), g, y, '#c4bdb1', ang, g); box(x, z, 1.0, hw * 0.85, y - 1.0, y, '#b9b2a6', ang, g); }
@@ -264,7 +329,7 @@ export function buildDecks(world, heightAt, phys) {
           const o = sgn * hw * 0.45;
           vbox(x - Math.sin(ang) * o, z + Math.cos(ang) * o, 1.12, 0.55, y - 0.38, y + 0.01, '#a89f92', ang, pierAt(y), false);
         }
-        vbox(x, z, shaft[0] + 0.35, shaft[1] + 0.35, g, g + 0.95, '#b3aa9c', ang, pierAt(g + 0.95));
+        box(x, z, shaft[0] + 0.35, shaft[1] + 0.35, g, g + 0.95, '#b3aa9c', ang, g);
         acc += 32;
       }
       acc -= seg;

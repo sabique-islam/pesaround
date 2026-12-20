@@ -3,6 +3,7 @@
 // iPadOS desktop-UA case still boots and a small phone still gets the gate. Frames are stepped on demand
 // (?step) so slow software GL is fine; held touches go through CDP Input.dispatchTouchEvent.
 //   node tools/tablet-check.mjs [--shots]     --shots also saves screenshots to ../../shots-tablet/
+//   TABLET_PORT=5313 node tools/tablet-check.mjs   dev port (default 5199)
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -21,7 +22,7 @@ const UA = {
 const EXPECTED_TC = ['jump', 'sprint', 'crouch', 'interact', 'ride', 'phone', 'map', 'aim', 'eat',
   'throttle', 'brake', 'steer-left', 'steer-right', 'handbrake', 'horn', 'lights', 'camera', 'radio', 'exit'];
 
-const server = await createServer({ logLevel: 'error', server: { port: 5199, strictPort: true } });
+const server = await createServer({ logLevel: 'error', server: { port: Number(process.env.TABLET_PORT || 5199), strictPort: true } });
 await server.listen();
 const base = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -307,13 +308,27 @@ try {
 
   // 7. Ride by touch, hold throttle to drive, steer while holding, release with nothing stuck.
   await section('vehicle', async () => {
-    await page.evaluate(() => window.pes.tp(47.5, -58.5, 2.4));
+    // Stand beside a vehicle that is actually parked there now: the Duke baked at (47,-60)
+    // is routinely taken by student traffic before this section runs, so the old fixed
+    // teleport landed 1.6 m from an empty bay -- ride button dim, tap correctly did nothing,
+    // and the section failed as "button visible but ineffective".
+    const beside = await page.evaluate(() => {
+      const parked = window.pes.garage.parked.filter(r => !r.taken);
+      parked.sort((a, b) => Math.hypot(a.x - 47.5, a.z + 58.5) - Math.hypot(b.x - 47.5, b.z + 58.5));
+      const v = parked[0];
+      window.pes.tp(v.x + 1.1, v.z, 2.4);
+      return { key: v.key, x: v.x, z: v.z };
+    });
+    console.log(`     vehicle section: standing beside parked ${beside.key} at (${beside.x}, ${beside.z})`);
     await sim(page, 0.2); await frames(page, 3, true);
     const mounted = () => page.evaluate(() => !!window.pes.player.vehicle);
     let sawRide = false, via = null;
     for (let i = 0; i < 4 && !await mounted(); i++) {
       const b = await box(page, '[data-tc="ride"]');
-      if (b) {
+      // The ride button is always rendered, dimmed when nothing is in reach: only a lit
+      // button counts as "visible" for the mount assertion.
+      const lit = await page.evaluate(() => !document.querySelector('[data-tc="ride"]')?.classList.contains('dim'));
+      if (b && lit) {
         sawRide = true;
         await page.touchscreen.tap(...centre(b));
         via = 'touch ride button';

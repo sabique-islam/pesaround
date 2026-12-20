@@ -103,6 +103,34 @@ function entrance(batch, phys, cx, cz, ux, uz, nx, nz, doorW, y0) {
   const rot = Math.atan2(-uz, ux), stone = new THREE.Color('#c9c0ae'), dark = new THREE.Color('#4a4d50');
   const W = doorW + 0.9;
   const at = (u, v) => [cx + ux * u + nx * v, cz + uz * u + nz * v];
+  // Paved apron in front of the door, flush with the graded ground (y0 + 0.3):
+  // steps and the side ramp land on paving, never straight onto grass.
+  { const [x, z] = at(0.4, 2.6);
+    batchBox(batch, x, y0 - 0.02, z, W + 3.4, 0.31, 5.4, rot, new THREE.Color('#b7ae9c'), null);
+    const [kx, kz] = at(0.4, 5.32);
+    batchBox(batch, kx, y0 - 0.02, kz, W + 3.4, 0.36, 0.16, rot, new THREE.Color('#8f897d'), null); }
+  // Glazed sidelights + transom in a dark frame inside the opening, centre left
+  // open to walk through: the doorway reads as a real entrance, not a glowing
+  // portal into the lit hall. The transom is over head height.
+  if (doorW >= 2.2) {
+    const glass = new THREE.Color('#2c424e'), frame = new THREE.Color('#33373b');
+    const sideW = Math.min(0.85, doorW * 0.24), openW = doorW - sideW * 2;
+    for (const side of [-1, 1]) {
+      const u = side * (openW / 2 + sideW / 2);
+      const [x, z] = at(u, -0.06);
+      batchBox(batch, x, y0 + 0.72, z, sideW, 2.42, 0.07, rot, glass, null); // no phys: sidelight collision blocked off-centre door paths (library probe)
+      const [px, pz] = at(u, -0.02);
+      batchBox(batch, px, y0 + 0.72, pz, sideW + 0.08, 0.1, 0.1, rot, frame, null); // sill
+      batchBox(batch, px, y0 + 0.72, pz, 0.07, 2.42, 0.1, rot, frame, null); // centre mullion
+      const [hx, hz] = at(side * (openW / 2 + 0.09), 0.1);
+      batchBox(batch, hx, y0 + 1.55, hz, 0.05, 0.62, 0.05, rot, new THREE.Color('#c9cdd0'), null); // pull handle
+    }
+    const [tx, tz] = at(0, -0.06);
+    batchBox(batch, tx, y0 + 3.14, tz, doorW, 0.21, 0.07, rot, glass, null); // transom glass
+    const [fx, fz] = at(0, -0.02);
+    batchBox(batch, fx, y0 + 3.08, fz, doorW + 0.1, 0.09, 0.11, rot, frame, null); // transom rail
+    for (const side of [-1, 1]) { const [x, z] = at(side * (doorW / 2 - 0.04), -0.02); batchBox(batch, x, y0 + 0.72, z, 0.09, 2.63, 0.11, rot, frame, null); }
+  }
   // Landing against the wall, then three treads out.
   const treads = [[0.28, 0.56, 0.75], [0.73, 0.34, 0.60], [1.07, 0.34, 0.45], [1.41, 0.34, 0.30]];
   for (const [v, d, top] of treads) { const [x, z] = at(0, v); batchBox(batch, x, y0, z, W, top, d, rot, stone, phys); }
@@ -119,10 +147,28 @@ function entrance(batch, phys, cx, cz, ux, uz, nx, nz, doorW, y0) {
     for (const [v, top] of [[0.3, 0.75], [1.45, 0.30]]) { const [x, z] = at(side * (W / 2 - 0.06), v); batchBox(batch, x, y0 + top, z, 0.05, 0.85, 0.05, rot, dark, null); }
     for (let k = 0; k < 3; k++) { const [x, z] = at(side * (W / 2 - 0.06), 0.55 + k * 0.42); batchBox(batch, x, y0 + 1.52 - k * 0.17, z, 0.05, 0.05, 0.46, rot, dark, null); }
   }
-  // Canopy slab over the door on two brackets (no collision: well over head height).
-  const [ax, az] = at(0, 0.72);
-  batchBox(batch, ax, y0 + 3.52, az, doorW + 1.3, 0.13, 1.5, rot, new THREE.Color(PAL.pesTrim), null);
-  for (const side of [-1, 1]) { const [x, z] = at(side * (doorW / 2 + 0.35), 0.35); batchBox(batch, x, y0 + 3.05, z, 0.07, 0.47, 0.7, rot, dark, null); }
+  // Canopy over the door: a slab with a dark fascia edge, held by tie rods back
+  // to wall plates (the old end brackets read as two floating speaker boxes).
+  const [ax, az] = at(0, 0.78);
+  batchBox(batch, ax, y0 + 3.52, az, doorW + 1.5, 0.14, 1.62, rot, new THREE.Color(PAL.pesTrim), null);
+  { const [x, z] = at(0, 1.56); batchBox(batch, x, y0 + 3.44, z, doorW + 1.5, 0.3, 0.07, rot, dark, null); } // fascia
+  for (const side of [-1, 1]) {
+    const u = side * (doorW / 2 + 0.55);
+    // Stepped tie rod from the canopy front corner up to a plate on the wall.
+    for (let k = 0; k < 5; k++) {
+      const [x, z] = at(u, 1.45 - k * 0.3);
+      batchBox(batch, x, y0 + 3.62 + k * 0.22, z, 0.045, 0.05, 0.34, rot, dark, null);
+    }
+    const [px, pz] = at(u, 0.05);
+    batchBox(batch, px, y0 + 4.55, pz, 0.22, 0.34, 0.08, rot, dark, null); // wall plate
+    // PA speaker mounted flush under the canopy against the wall, grille out.
+    const [sx, sz] = at(u, 0.2);
+    batchBox(batch, sx, y0 + 2.78, sz, 0.36, 0.52, 0.3, rot, new THREE.Color('#24262a'), null);
+    const [gx, gz] = at(u, 0.37);
+    batchBox(batch, gx, y0 + 2.86, gz, 0.28, 0.36, 0.04, rot, new THREE.Color('#4c5157'), null);
+    const [bx, bz] = at(u, 0.06);
+    batchBox(batch, bx, y0 + 3.3, bz, 0.08, 0.24, 0.14, rot, dark, null); // wall bracket
+  }
 }
 /** Roof clutter for campus blocks (the town kit dresses only non-campus roofs): AC outdoor units along
  *  the parapet strip the solar rows keep clear, and black water tanks at the corners, seeded by the
@@ -207,6 +253,38 @@ function addBuilding(batch, b, phys, courts = []) {
     }
     piece(u, L, y0, y1);
     wallSolid(u, L, y0, b.open + 0.2);
+  }
+  // Campus kiosks (the Food Truck by Boys Hostel, Food Point, security) are plain
+  // painted boxes in the bake: dress each face with a glazed serving band, a
+  // counter sill, an awning and a roof fascia so none reads as a blank white slab.
+  if (b.campus && b.style === 'kiosk') {
+    const glass = new THREE.Color('#26363f'), frame = new THREE.Color('#3b3330');
+    const awning = new THREE.Color('#c4673f'), sill = new THREE.Color('#8a5a36');
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); if (L < 3) continue;
+      const ux = dx / L, uz = dz / L, nx = dz / L, nz = -dx / L, rot = Math.atan2(-uz, ux);
+      const at = (u, v) => [(p[0] + q[0]) / 2 + ux * u + nx * v, (p[1] + q[1]) / 2 + uz * u + nz * v];
+      const bandW = Math.min(L - 1.2, 7.5);
+      let [x, z] = at(0, 0.07);
+      batchBox(batch, x, y0 + 1.15, z, bandW, 1.35, 0.09, rot, glass, null); // serving glazing
+      for (let k = -2; k <= 2; k++) { const [mx, mz] = at(k * bandW / 5, 0.12); batchBox(batch, mx, y0 + 1.15, mz, 0.07, 1.35, 0.05, rot, frame, null); }
+      [x, z] = at(0, 0.3);
+      batchBox(batch, x, y0 + 1.02, z, bandW + 0.3, 0.09, 0.55, rot, sill, null); // counter
+      [x, z] = at(0, 0.55);
+      batchBox(batch, x, y0 + 2.72, z, bandW + 0.8, 0.09, 1.15, rot, awning, null); // awning
+      [x, z] = at(0, 1.1);
+      batchBox(batch, x, y0 + 2.5, z, bandW + 0.8, 0.24, 0.05, rot, frame, null); // awning valance
+      [x, z] = at(0, 0.09);
+      batchBox(batch, x, y1 - 0.55, z, L - 0.2, 0.5, 0.12, rot, awning, null); // roof fascia band
+      // A door leaf with a porthole at one end of each long face.
+      if (L > 6) {
+        const [dx2, dz2] = at(L / 2 - 1.1, 0.07);
+        batchBox(batch, dx2, y0 + 0.05, dz2, 0.95, 2.15, 0.09, rot, frame, null);
+        const [gx, gz] = at(L / 2 - 1.1, 0.13);
+        batchBox(batch, gx, y0 + 1.45, gz, 0.5, 0.55, 0.04, rot, glass, null);
+      }
+    }
   }
   // Feature strip (Pixel Park's entrance bay): stacked blue curtain glass and yellow balconies, standing 0.12 m proud.
   for (let sp of b.strips ?? []) {
@@ -779,7 +857,23 @@ function postInRoad(roads, x, z) {
 export function buildCanopies(world, material, phys, heightAt = null) {
   const batch = new Batch();
   const post = new THREE.Color('#d8cfc2');
+  // The dressed petrol canopies (props.js fascia, pumps, office) replace the raw
+  // OSM roof polygons over the same forecourts: those duplicates rendered as a
+  // blank grey slab beside HP and a second dark slab behind the IOCL canopy.
+  const petrol = (world.canopies ?? []).filter(c => c.id === 'hp-beratena' || c.id === 'iocl-ec')
+    .map(c => { const xs = c.pts.map(p => p[0]), zs = c.pts.map(p => p[1]);
+      return [Math.min(...xs) - 4, Math.max(...xs) + 4, Math.min(...zs) - 4, Math.max(...zs) + 4]; });
+  const overlapsPetrol = c => petrol.some(([x0, x1, z0, z1]) => {
+    const xs = c.pts.map(p => p[0]), zs = c.pts.map(p => p[1]);
+    return Math.min(...xs) < x1 && Math.max(...xs) > x0 && Math.min(...zs) < z1 && Math.max(...zs) > z0;
+  });
+  // Named duplicates: the long diagonal grey roof north of HP (osm1419654780),
+  // the pale roof over HP's own forecourt (osm1349913898) and the dark roof
+  // behind IOCL's orange canopy (osm1422502699).
+  const petrolDuplicates = new Set(['osm1419654780', 'osm1349913898', 'osm1422502699']);
   for (const c of world.canopies) {
+    if (petrolDuplicates.has(c.id)) continue;
+    if (c.id !== 'hp-beratena' && c.id !== 'iocl-ec' && overlapsPetrol(c)) continue;
     const pts = orient(c.pts), y0 = c.base, h = c.h ?? 4, color = new THREE.Color(c.color ?? '#b7b0a6');
     const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
@@ -789,7 +883,7 @@ export function buildCanopies(world, material, phys, heightAt = null) {
       for (let i = 0; i < 4; i++) { const p = P[i], q = P[(i + 1) % 4]; const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); batch.quad([p[0], ya, p[1]], [p[0], yb, p[1]], [q[0], yb, q[1]], [q[0], ya, q[1]], [dz / L, 0, -dx / L], cl); }
     };
     if (c.ridge === 'hip') {
-      for (const [x, z] of pts) { const px = x + Math.sign((x0 + x1) / 2 - x) * 0.6, pz = z + Math.sign((z0 + z1) / 2 - z) * 0.6; box(px, pz, 0.3, 0.3, Math.min(y0, (heightAt?.(px, pz) ?? y0) - 0.3), y0 + h, post); }
+      for (const [x, z] of pts) { const px = x + Math.sign((x0 + x1) / 2 - x) * 0.6, pz = z + Math.sign((z0 + z1) / 2 - z) * 0.6; if (!postInRoad(world.roads, px, pz)) box(px, pz, 0.3, 0.3, Math.min(y0, (heightAt?.(px, pz) ?? y0) - 0.3), y0 + h, post); }
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, apex = [cx, y0 + h + 1.3, cz];
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i], q = pts[(i + 1) % pts.length];

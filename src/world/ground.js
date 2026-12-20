@@ -375,10 +375,15 @@ function cricketPitch(g, pts, P, sx) {
     g.restore();
   }
   g.save(); g.translate(px, pz);
-  // Boundary rope (with its shadow) and the 30-yard circle.
-  g.strokeStyle = 'rgba(30,40,20,0.22)'; g.lineWidth = 0.3 * sx; g.beginPath(); g.ellipse(0.35 * sx, 0.35 * sx, 60 * sx, 60 * sx, 0, 0, 7); g.stroke();
-  g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 0.25 * sx; g.setLineDash([2.2 * sx, 0.35 * sx]);
-  g.beginPath(); g.ellipse(0, 0, 60 * sx, 60 * sx, 0, 0, 7); g.stroke(); g.setLineDash([]);
+  // Boundary rope shadow + worn line painted exactly under the 3D rope ring
+  // (the ground polygon scaled 0.94, as props/life draw it) — the old r=60 m
+  // circle sat metres inside the real rope and put the sightscreens on it.
+  const ring = pts.map(([x, z]) => [(x - cx) * 0.94 * sx, (z - cz) * 0.94 * sx]);
+  const ringPath = (ox, oz) => { g.beginPath(); ring.forEach(([x, y], i) => i ? g.lineTo(x + ox, y + oz) : g.moveTo(x + ox, y + oz)); g.closePath(); };
+  g.strokeStyle = 'rgba(30,40,20,0.3)'; g.lineWidth = 0.42 * sx; ringPath(0.32 * sx, 0.32 * sx); g.stroke();
+  g.strokeStyle = 'rgba(226,214,178,0.5)'; g.lineWidth = 0.55 * sx; ringPath(0, 0); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 0.22 * sx; g.setLineDash([2.2 * sx, 0.35 * sx]);
+  ringPath(0, 0); g.stroke(); g.setLineDash([]);
   // 30-yard circle, faint.
   g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 0.15 * sx; g.beginPath(); g.ellipse(0, 0, 27 * sx, 30 * sx, 0, 0, 7); g.stroke();
   g.restore();

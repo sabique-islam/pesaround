@@ -47,7 +47,24 @@ export function buildInteriors(world, facade, phys) {
     let x = 0, z = 0; for (const p of fl.pts) { x += p[0]; z += p[1]; } const n = fl.pts.length || 1;
     bucket(x / n, z / n).floors.push(fl);
   }
-  for (const r of I.furn) bucket(r[1], r[2]).furn.push(r);
+  // Door fronts stay clear: loose furniture baked within 2.3 m of a door centre
+  // (the table cluster right inside the Pixel Park entrance, food-court tables
+  // in the doorway) is dropped. Counters/stalls stay — they face the queue.
+  const doorPts = [];
+  for (const b of world.buildings ?? []) for (const d of b.doors ?? []) {
+    const p = b.pts[d[0]], q = b.pts[(d[0] + 1) % b.pts.length];
+    const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, t = (d[1] + d[2]) / 2 / L;
+    doorPts.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+  }
+  const BLOCKS_DOOR = new Set(['table', 'seat', 'sofa', 'desk', 'tdesk', 'bench2', 'plant']);
+  const furn = I.furn.filter(r => !(BLOCKS_DOOR.has(r[0]) && r[4] < 1 &&
+    doorPts.some(([x, z]) => (r[1] - x) ** 2 + (r[2] - z) ** 2 < 2.3 ** 2)));
+  // Extra cafe tables in the Pixel food-court hall aisles, so chair clusters
+  // there always have a table (ctable = table only, chairs already baked).
+  if (doorPts.some(([x, z]) => Math.abs(x - 43) < 3 && Math.abs(z + 127) < 3))
+    for (const [x, z] of [[42.6, -119.6], [46.2, -116.2], [39, -112.8], [45.8, -131.5]])
+      furn.push(['ctable', x, z, 1.29, -0.14]);
+  for (const r of furn) bucket(r[1], r[2]).furn.push(r);
   // Menu boards over every food counter/stall, derived from the counter's own placement (behind it,
   // facing the queue): the bake has no separate menu rows, and this keeps both campuses in step.
   for (const r of I.furn) if (r[0] === 'counter') { // stalls already carry their own board
@@ -267,6 +284,11 @@ const FURN = {
       }
     }
     return merged(p); },
+  // Cafe table only (no chairs): fills chair clusters in food-court aisles.
+  ctable: () => merged([[1.1, 0.04, 1.1, 0, 0.74, 0, '#e8e1d2'], [0.08, 0.74, 0.08, 0, 0, 0, STEEL],
+    [0.6, 0.04, 0.6, 0, 0, 0, STEEL], [0.36, 0.025, 0.28, -0.2, 0.78, 0.16, '#2b5f8a'],
+    [0.2, 0.03, 0.2, -0.2, 0.805, 0.16, '#f4f2ee'], [0.07, 0.14, 0.07, 0.3, 0.78, -0.24, '#d8521e'],
+    [0.3, 0.04, 0.22, 0.26, 0.78, 0.26, '#8a2b2b']]),
   seat: () => merged([[0.52, 0.08, 0.46, 0, 0.42, 0, '#7a1f2a'], [0.52, 0.55, 0.08, 0, 0.45, -0.24, '#7a1f2a'], [0.05, 0.62, 0.46, -0.27, 0, 0, DARK], [0.05, 0.62, 0.46, 0.27, 0, 0, DARK]]),
   screen: () => merged([[8, 4.5, 0.05, 0, 1.4, 0, '#f4f4f1'], [8.2, 0.1, 0.1, 0, 5.9, 0, DARK]]),
   notice: () => { const p = [[1.5, 1.0, 0.03, 0, 1.2, 0, '#9b6b42'], [1.4, 0.9, 0.01, 0, 1.25, 0.02, '#e7dfc9']];

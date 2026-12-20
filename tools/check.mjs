@@ -1,13 +1,18 @@
 // Headless boot check: start the game, fail on any console error, then walk, collide, enter a building, ride a bike
 // and drive a car, asserting the basics hold. Frames are stepped on demand (?step) so slow software GL is fine.
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
+//   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
+//                                            second-page reload etc. -- can hang under SwiftShader)
+//   CHECK_PORT=5312 node tools/check.mjs     dev/preview port (default 5198)
 import { createServer, preview } from 'vite';
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 
 const useDist = process.argv.includes('--dist');
 const gpu = process.argv.includes('--gpu');
-const server = useDist ? await preview({ preview: { port: 5198 }, logLevel: 'error' }) : await createServer({ logLevel: 'error', server: { port: 5198 } });
+const port = Number(process.env.CHECK_PORT || 5198);
+const only = process.env.CHECK_ONLY || '';
+const server = useDist ? await preview({ preview: { port, strictPort: true }, logLevel: 'error' }) : await createServer({ logLevel: 'error', server: { port, strictPort: true } });
 if (!useDist) await server.listen();
 const base = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: gpu ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -31,6 +36,32 @@ check(clockOk, 'time of day follows the local clock');
 await page.click('[data-act=play]');
 await page.evaluate(() => window.pes.frames(2, true));
 check(await page.locator('#hud').isVisible(), 'HUD shows after "Walk the campus"');
+
+// Sutta galli (EC: Roshni Pan & Tea Stall): smokers present, phase advances, smoke alive.
+const suttaProbe = pg => pg.evaluate(() => {
+  const pes = window.pes;
+  pes.tp(-16, 664, 0); pes.sim(6);
+  const smokers = pes.crowd.smokers ?? [];
+  const t0 = smokers[0]?.smokeT ?? -1;
+  pes.sim(3);
+  return { n: smokers.length, phaseMoved: Math.abs((smokers[0]?.smokeT ?? -1) - t0) > 0.5,
+    alive: pes.crowd.smokeAlive ?? 0,
+    nearStall: smokers.every(p => Math.hypot(p.x + 22, p.z - 672) < 16) };
+});
+const checkSutta = async pg => {
+  const sutta = await suttaProbe(pg);
+  check(sutta.n >= 6 && sutta.phaseMoved && sutta.nearStall,
+    `sutta galli smokers at the stall (${sutta.n} smokers, phase advances, smoke particles alive ${sutta.alive})`);
+};
+if (only) {
+  if (only === 'sutta') await checkSutta(page);
+  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta)`);
+  const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
+  check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
+  await browser.close();
+  await (useDist ? server.httpServer.close() : server.close());
+  process.exit(fails.length ? 1 : 0);
+}
 
 const pos = () => page.evaluate(() => { const p = window.pes.player.pos; return { x: p.x, y: p.y, z: p.z }; });
 const hold = async (keys, secs) => page.evaluate(([k, t]) => { const P = window.pes.player; k.forEach(c => P.keys.add(c)); window.pes.sim(t); P.keys.clear(); window.pes.sim(0.3); }, [keys, secs]);
@@ -128,11 +159,11 @@ check(kmh > 20, `the bike accelerates (${kmh} km/h)`);
 await hold(['Space'], 2);
 await page.evaluate(() => window.pes.player.dismount());
 check(await page.evaluate(() => !window.pes.player.vehicle), 'gets off the bike');
-await page.evaluate(() => window.pes.tp(66, 7, 3.14));
+await page.evaluate(() => window.pes.tp(71, 10, 3.14)); // beside west-lane hatchback (73.6,10)
 const car = await page.evaluate(() => { window.pes.ride(); return window.pes.player.vehicle?.m.name; });
 check(car === 'Hatchback', `drives the hatchback (${car})`);
 await hold(['KeyW'], 3);
-const cv = await page.evaluate(() => { const v = window.pes.player.vehicle; return { kmh: Math.round(v.v * 3.6), inside: window.pes.spatial.solidAt(v.x, v.z, v.y + 0.5) }; });
+const cv = await page.evaluate(() => { const v = window.pes.player.vehicle; return v ? { kmh: Math.round(v.v * 3.6), inside: window.pes.spatial.solidAt(v.x, v.z, v.y + 0.5) } : { kmh: 0, inside: 0 }; });
 check(cv.kmh > 15 && cv.inside < 0, `the car moves and stays out of buildings (${cv.kmh} km/h)`);
 
 // Parking: thinned from the baked list, and no two parked vehicles share a spot.
@@ -143,11 +174,40 @@ const park = await page.evaluate(() => {
 });
 check(park.n < park.baked * 0.7 && park.close === 0, `parked vehicles are thinned and never stacked (${park.n} of ${park.baked}, ${park.close} stacked)`);
 
-// Placement: no prop, tree, sign, lamp, bench or parked vehicle sits on a drivable road
-// (mapped parking areas are the explicit allowlist). This is the bench-in-the-ring-road probe.
+// Placement, exhaustive: registered placements AND every ground-band collision
+// prism from every builder (baked prims, metro, decks, canopy, props) vs drivable
+// roads, plus spawn clearance. The guard booth (-208,302) regression must flag:
+// if the audit ever loses a category again, this probe fails on the self-test.
 const placement = await page.evaluate(() => window.pes.placementAudit());
-check(placement.violations === 0,
-  `no placed object intersects a drivable road (${placement.total} audited, ${placement.violations} violations, ${placement.allowed} in parking areas${placement.worst.length ? `, worst ${JSON.stringify(placement.worst.slice(0, 6))}` : ''})`);
+check(placement.violations === 0 && placement.guardRegression === 1,
+  `no object intersects a drivable road (${placement.total} placed + ${placement.collision.total} collision prisms audited by ${JSON.stringify(placement.collision.byTag)}, ${placement.violations} violations, ${placement.allowed} parking-allowed, frontage ${placement.collision.frontage} nominal + ${placement.collision.frontageIntrusions} intrusions (worst ${JSON.stringify(placement.collision.frontageWorst?.slice(0, 3))}), spawn clearance ${placement.spawnClear} m, NPC spots in road ${placement.spotsInRoad}/${placement.spots} filtered, guard-booth regression flags ${placement.guardRegression}${placement.collision.worst.length ? `, worst ${JSON.stringify(placement.collision.worst.slice(0, 6))}` : ''}${placement.worst.length ? `, placed worst ${JSON.stringify(placement.worst.slice(0, 4))}` : ''})`);
+// Corridor clearance: sample solidAt along entrance entry AND exit lanes (the
+// booth blocked exit; entry-only probing missed it), campus loop and Hosur Rd.
+const corridor = await page.evaluate(() => {
+  const pes = window.pes, routes = {
+    entry: [[-224, 303], [-190, 278], [-150, 248], [-110, 222]],
+    exit: [[-110, 222], [-150, 248], [-190, 278], [-219, 310]],
+    exitLane: [[-79, 205], [-140, 255], [-208, 302], [-219, 310]],
+    hosur: [[-608, -170], [-400, 60], [-236, 312], [-178, 388]],
+  };
+  const out = {};
+  for (const [name, route] of Object.entries(routes)) {
+    let blocked = 0, n = 0; const at = [];
+    for (let i = 1; i < route.length; i++) {
+      const [ax, az] = route[i - 1], [bx, bz] = route[i];
+      const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 2);
+      for (let k = 0; k <= steps; k++) {
+        const x = ax + (bx - ax) * k / steps, z = az + (bz - az) * k / steps;
+        n++;
+        if (pes.spatial.solidAt(x, z, pes.spatial.heightAt(x, z) + 0.6) >= 0) { blocked++; if (at.length < 4) at.push([Math.round(x), Math.round(z)]); }
+      }
+    }
+    out[name] = { blocked, n, at };
+  }
+  return out;
+});
+check(Object.values(corridor).every(r => r.blocked === 0),
+  `driving corridors clear of solids ${JSON.stringify(corridor)}`);
 
 const deckAudit = await page.evaluate(() => window.pes.deckAudit());
 check(deckAudit.orphans.length === 0, `elevated decks connected, no orphan ends (${deckAudit.decks} decks, orphans ${JSON.stringify(deckAudit.orphans)})`);
@@ -776,22 +836,11 @@ await page2.keyboard.press('Escape');
 await page2.evaluate(() => window.pes.frames(1, true));
 const gl = await page2.evaluate(() => window.pes.renderer.getContext().getError());
 check(gl === 0, `no WebGL error (${gl})`);
-check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
+check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
 console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
 
-// Sutta galli (EC: Roshni Pan & Tea Stall): smokers present, phase advances, smoke alive.
-const sutta = await page2.evaluate(() => {
-  const pes = window.pes;
-  pes.tp(-16, 664, 0); pes.sim(6);
-  const smokers = pes.crowd.smokers ?? [];
-  const t0 = smokers[0]?.smokeT ?? -1;
-  pes.sim(3);
-  return { n: smokers.length, phaseMoved: Math.abs((smokers[0]?.smokeT ?? -1) - t0) > 0.5,
-    alive: pes.crowd.smokeAlive ?? 0,
-    nearStall: smokers.every(p => Math.hypot(p.x + 22, p.z - 672) < 16) };
-});
-check(sutta.n >= 6 && sutta.phaseMoved && sutta.nearStall,
-  `sutta galli smokers at the stall (${sutta.n} smokers, phase advances, smoke particles alive ${sutta.alive})`);
+await checkSutta(page2);
 
 await browser.close();
 await (useDist ? server.httpServer.close() : server.close());
