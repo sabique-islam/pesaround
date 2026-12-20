@@ -203,7 +203,7 @@ export class Player {
   }
   /** Gesture over idle/walk/sit: 'eat'|'drink'|'talk'|'phone'|'selfie'|'give'|'cheer'. Implied prop shows if hand empty. */
   act(kind, seconds = 2.4) {
-    if (!['eat', 'drink', 'talk', 'phone', 'selfie', 'give', 'cheer'].includes(kind)) return false;
+    if (!['eat', 'drink', 'talk', 'phone', 'selfie', 'give', 'cheer', 'smoke'].includes(kind)) return false;
     this._act = { kind, t: 0, dur: Math.max(0.4, seconds || 2.4) };
     return true;
   }
@@ -215,7 +215,7 @@ export class Player {
   #heldKind() {
     if (this.held) return this.held;
     const k = this._act?.kind;
-    return k === 'drink' ? 'cup' : k === 'eat' ? 'plate' : k === 'phone' || k === 'selfie' ? 'phone' : null;
+    return k === 'drink' ? 'cup' : k === 'eat' ? 'plate' : k === 'phone' || k === 'selfie' ? 'phone' : k === 'smoke' ? 'cig' : null;
   }
   /** Pose opts shared by every state: gestures, held prop, big head, head look. */
   #poseOpts(extra = {}) {

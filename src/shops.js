@@ -21,6 +21,7 @@ export const ITEMS = {
   soda:      { name: 'Jeera soda',         price: 30,  kind: 'drink', hunger: 0,  thirst: 38, energy: 6,  held: 'cup', boost: [20, 0.06], desc: 'Fizzy reset' },
   energy:    { name: 'Energy drink',       price: 99,  kind: 'drink', hunger: -4, thirst: 30, energy: 34, held: 'cup', boost: [60, 0.3], desc: 'Internals fuel' },
   water:     { name: 'Water bottle 1L',    price: 20,  kind: 'drink', hunger: 0,  thirst: 70, energy: 2,  held: 'cup', desc: 'Hydrate or diedrate' },
+  cigarette: { name: 'Cigarette (single)', price: 15, kind: 'smoke', hunger: -2, thirst: -5, energy: 7, held: 'cig', desc: 'Sutta break' },
   chocolate: { name: 'Chocolate bar',      price: 40,  kind: 'food',  hunger: 14, thirst: -2, energy: 18, held: 'plate', boost: [25, 0.1], desc: 'Mood repair' },
 };
 
@@ -32,13 +33,14 @@ const SHOP_DEFS = {
     { place: 'Mini Canteen', vendor: 'Mini canteen aunty', greet: 'Maggi or bun nippat, maga?', r: 16, menu: ['maggi', 'bun', 'puff', 'tea', 'soda', 'chocolate'] },
     { place: 'PES FOOD POINT', vendor: 'Food point anna', greet: 'Match break? Quick bite, quick!', r: 9, menu: ['bun', 'puff', 'soda', 'juice', 'water'] },
     { place: 'Food Truck', vendor: 'Truck chef', greet: 'Today special is selling out, boss.', r: 10, menu: ['sandwich', 'maggi', 'energy', 'soda', 'chocolate'] },
+    { place: 'Roshni Pan and Tea Stall', vendor: 'Roshni stall anna', greet: 'Chai, pan, sutta break?', r: 14, at: { x: -22, z: 672, name: 'Roshni Pan and Tea Stall' }, menu: ['tea', 'bun', 'puff', 'soda', 'cigarette'] },
     { place: 'MRD Student Center', vendor: 'MRD counter', greet: 'Gym first or coffee first?', r: 20, menu: ['coffee', 'energy', 'juice', 'sandwich', 'water'] },
   ],
   rr: [
     { place: 'PES Food Court', vendor: 'Food court anna', greet: 'Dosa, meals, juice — full set!', r: 18, menu: ['dosa', 'thali', 'idli', 'juice', 'coffee', 'lassi'] },
     { place: 'South Thindies', vendor: 'Thindies master', greet: 'Hot idli, fresh chutney!', r: 14, menu: ['idli', 'dosa', 'coffee', 'tea', 'bun'] },
     { place: 'Student Lounge', vendor: 'Lounge counter', greet: 'Coffee and a corner seat?', r: 14, menu: ['coffee', 'tea', 'sandwich', 'chocolate', 'energy'] },
-    { place: 'Sutta Galli Road', vendor: 'Galli stall anna', greet: 'Tea, bun, full adda scene.', r: 16, menu: ['tea', 'bun', 'puff', 'maggi', 'soda'] },
+    { place: 'Sutta Galli Road', vendor: 'Galli stall anna', greet: 'Tea, bun, full adda scene.', r: 16, menu: ['tea', 'bun', 'puff', 'maggi', 'soda', 'cigarette'] },
   ],
 };
 
@@ -46,7 +48,7 @@ export function createShops(deps) {
   const { api, state, save, spend, say, dialogue, openPanel, closePanel, place, player, sound, campus } = deps;
   const esc = api.esc, inr = api.inr;
   const shops = (SHOP_DEFS[campus?.id ?? api.campus] ?? SHOP_DEFS.ec)
-    .map(def => ({ ...def, at: place(def.place) }))
+    .map(def => ({ ...def, at: def.at ?? place(def.place) }))
     .filter(s => s.at)
     .map(s => {
       // Match the physical vendor NPC the crowd spawned at this food place, if any:
@@ -82,9 +84,9 @@ export function createShops(deps) {
     state.meals = (state.meals || 0) + 1;
     player.held = it.held;
     heldT = 6;
-    player.act?.(it.kind === 'drink' ? 'drink' : 'eat', 2.6);
+    player.act?.(it.kind === 'smoke' ? 'smoke' : it.kind === 'drink' ? 'drink' : 'eat', it.kind === 'smoke' ? 8 : 2.6);
     sound?.blip?.(it.kind === 'drink' ? 'drink' : 'eat');
-    if (!quiet) say(`${it.name} · ${it.kind === 'drink' ? 'thirst' : 'hunger'} restored${it.boost ? ' · boost!' : ''}`);
+    if (!quiet) say(it.kind === 'smoke' ? 'Sutta break. Chai next?' : `${it.name} · ${it.kind === 'drink' ? 'thirst' : 'hunger'} restored${it.boost ? ' · boost!' : ''}`);
     save(); api.refreshHud(true);
     return true;
   }

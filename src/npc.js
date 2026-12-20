@@ -161,7 +161,7 @@ export class Crowd {
     // Coordinator-set state: hour (0..24), followTarget {x,z,inVehicle?}|null, avoid {x,z,r}|null, playerSpeed.
     this.hour = 9.5; this.followTarget = undefined; // undefined = track update() player, null = wait
     this.follower = null; this.engagedP = null;
-    this.avoid = null; this.playerSpeed = 0; this.lines = LINES; this.vendors = []; this.cast = []; this.queues = [];
+    this.avoid = null; this.playerSpeed = 0; this.lines = LINES; this.vendors = []; this.cast = []; this.queues = []; this.smokers = [];
     this.spawn = world.spawn ?? { x: 0, z: 0 };
     this.canopies = world.canopies ?? [];
     this.places = (world.places ?? []).map(p => {
@@ -217,6 +217,23 @@ export class Crowd {
     this._s = new THREE.Vector3(); this._s2 = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion();
     this._e = new THREE.Euler(); this._r = new THREE.Matrix4(); this._t = new THREE.Matrix4();
     this.frame = 0; this.time = 0;
+    // Cigarette + ember per smoker, and a pooled exhale-smoke Points cloud.
+    const NS = Math.max(1, this.smokers.length);
+    this.cigMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.085, 5).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: '#f2ede2' }), NS);
+    this.emberMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.014, 6, 5),
+      new THREE.MeshBasicMaterial({ color: '#ff7a26' }), NS);
+    this.cigMesh.frustumCulled = this.emberMesh.frustumCulled = false;
+    scene.add(this.cigMesh, this.emberMesh);
+    const NP = 260;
+    this.smokeP = { n: NP, pos: new Float32Array(NP * 3), vel: new Float32Array(NP * 3),
+      life: new Float32Array(NP), head: 0 };
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(this.smokeP.pos, 3));
+    this.smokePts = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#cfd4d8', size: 0.16,
+      transparent: true, opacity: 0.4, depthWrite: false, sizeAttenuation: true }));
+    this.smokePts.frustumCulled = false; scene.add(this.smokePts);
+    for (let i = 0; i < NP; i++) this.smokeP.pos[i * 3 + 1] = -50;
   }
   /** Colour student i (list index) into slot j of a set. */
   #paint(im, j, p, i) {
@@ -349,6 +366,25 @@ export class Crowd {
       const cz = c.pts.reduce((a, q) => a + q[1], 0) / c.pts.length;
       this.addVendor({ x: cx + 3.4, z: cz + 1.2, facing: Math.PI, place: c.name, name: 'Pump attendant', archetype: 'vendor' });
       this.addVendor({ x: cx - 3.4, z: cz - 1.2, facing: 0, place: c.name, name: 'Pump attendant', archetype: 'vendor' });
+    }
+    // Sutta galli adda: two small groups standing at the stall lane, chai in one
+    // hand, cigarette in the other. Only here — smoking is a place, not a crowd trait.
+    const galli = this.places.find(pl => /sutta galli/i.test(pl.name))
+      ?? (this.canopies.some(c => c.id === 'iocl-ec')
+        ? { name: 'Roshni Pan and Tea Stall', x: -22, z: 672 } : null);
+    if (galli) {
+      const groups = [[-4.5, -7.5], [3.5, 8.5]];
+      groups.forEach(([gx, gz], gi) => {
+        const n = gi ? 3 : 4;
+        for (let k = 0; k < n; k++) {
+          const ang = (k / n) * Math.PI * 2 + gi * 0.7;
+          const x = galli.x + gx + Math.sin(ang) * 1.15, z = galli.z + gz + Math.cos(ang) * 1.15;
+          const facing = Math.atan2(galli.x + gx - x, galli.z + gz - z);
+          const p = this.#npc({ mode: 'stand', x, z, facing, home: { x, z, facing }, homeMode: 'stand' });
+          p.smoke = true; p.smokeT = this.rnd() * 8; p.chai = k % 2 === 0;
+          this.smokers.push(p); this.list.push(p);
+        }
+      });
     }
     const cricket = this.places.find(pl => /cricket/i.test(pl.name));
     if (cricket) {
@@ -778,6 +814,7 @@ export class Crowd {
     const pos = cam.position ?? cam;
     const cx = pos.x, cz = pos.z, cy = pos.y ?? 2;
     this.#queuesStep(dt, cx, cz, player);
+    this.#smokeStep(dt, cx, cz);
     if (cam.position) { cam.getWorldDirection(this._fwd); this._fx = this._fwd.x; this._fz = this._fwd.z; }
     // Simulation range is unchanged. Drawing is a smaller bubble: upper floors stay unposed from the street,
     // and students behind the camera are only drawn when they are close enough that a turn would reveal them.
@@ -844,6 +881,53 @@ export class Crowd {
     }
     this.#flush(this.im, j, imColor);
     if (this.hi) this.#flush(this.hi, top + 1, hiColor);
+  }
+  /** Sutta galli smoking: phase advance, exhale puffs, cigarette/ember placement. Distance-gated. */
+  #smokeStep(dt, cx, cz) {
+    const SP = this.smokeP;
+    for (const p of this.smokers) {
+      const d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
+      if (d2 > 130 * 130) continue;
+      p.smokeT = (p.smokeT + dt) % 8;
+      const u = p.smokeT;
+      // Exhale window: a soft stream of puffs drifting forward and up.
+      if (u > 3.3 && u < 4.9 && this.rnd() < dt * 22) {
+        const i = SP.head; SP.head = (SP.head + 1) % SP.n;
+        const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
+        SP.pos.set([p.x + fx * 0.2, p.y + 1.56, p.z + fz * 0.2], i * 3);
+        SP.vel.set([fx * (0.35 + this.rnd() * 0.2) + (this.rnd() - 0.5) * 0.08,
+          0.22 + this.rnd() * 0.15, fz * (0.35 + this.rnd() * 0.2) + (this.rnd() - 0.5) * 0.08], i * 3);
+        SP.life[i] = 2.6 + this.rnd() * 1.4;
+      }
+    }
+    let alive = 0;
+    for (let i = 0; i < SP.n; i++) {
+      if (SP.life[i] <= 0) continue;
+      SP.life[i] -= dt; alive++;
+      if (SP.life[i] <= 0) { SP.pos[i * 3 + 1] = -50; continue; }
+      SP.vel[i * 3 + 1] += dt * 0.05; // buoyancy
+      SP.vel[i * 3] += dt * 0.06; // light breeze
+      SP.pos[i * 3] += SP.vel[i * 3] * dt;
+      SP.pos[i * 3 + 1] += SP.vel[i * 3 + 1] * dt;
+      SP.pos[i * 3 + 2] += SP.vel[i * 3 + 2] * dt;
+    }
+    this.smokeAlive = alive;
+    this.smokePts.geometry.attributes.position.needsUpdate = true;
+    // Cigarettes follow the right hand; ember brightens on the drag.
+    this.smokers.forEach((p, i) => {
+      const h = p.handR;
+      if (!h) { this.cigMesh.setMatrixAt(i, this._hide); this.emberMesh.setMatrixAt(i, this._hide); return; }
+      const u = p.smokeT, drag = u > 1.1 && u < 2.3 ? 1 : 0.35;
+      this._t.compose(this._v2.set(h.x, h.y, h.z),
+        this._q2.setFromEuler(this._e.set(-0.5, p.facing, 0, 'YXZ')), this._s2.setScalar(1));
+      this.cigMesh.setMatrixAt(i, this._t);
+      const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
+      this._t.compose(this._v2.set(h.x + fx * 0.05, h.y + 0.012, h.z + fz * 0.05),
+        this._q2.identity(), this._s2.setScalar(drag));
+      this.emberMesh.setMatrixAt(i, this._t);
+    });
+    this.cigMesh.instanceMatrix.needsUpdate = true;
+    this.emberMesh.instanceMatrix.needsUpdate = true;
   }
   /** Draw only the first n students of a set, and upload only their matrices (and colours when they changed). */
   #flush(set, n, colors) {
@@ -1130,6 +1214,21 @@ export class Crowd {
         headPitch = 0.06 * chat * w2;
       }
     }
+    if (p.smoke && p.mode === 'stand' && !p.engaged) {
+      // 8 s loop: raise to lips, drag hold, lower, exhale (head back), ash flick, chat.
+      const u = p.smokeT ?? 0;
+      const env = (a, b, c, d) => { const t = Math.max(0, Math.min(1, (u - a) / (b - a), (d - u) / (d - c))); return t * t * (3 - 2 * t); };
+      const drag = env(0.2, 1.2, 2.2, 3.2), exhale = env(3.2, 3.8, 4.4, 5.1), flick = env(5.4, 5.65, 5.8, 6.1);
+      const mixS = (key, target, e) => { P[key] += (target - P[key]) * e; };
+      // Right hand to mouth: upper arm forward-down, elbow folded so fingers meet lips, not face.
+      mixS('armR', -0.52, drag); mixS('elbowR', -2.42, drag); armZR = -0.18 * drag;
+      // Resting cigarette hand at waist height between drags, wrist flick for ash.
+      if (!drag) { mixS('armR', -0.38, 0.8); mixS('elbowR', -1.15 - flick * 0.55, 0.8); }
+      if (p.chai) { mixS('armL', -0.5, 0.85); mixS('elbowL', -1.35, 0.85); } // chai cup in left hand
+      headPitch += -0.17 * exhale + 0.1 * drag;
+      P.torsoX += -0.03 * exhale + 0.02 * drag;
+      headYaw = Math.sin(this.time * 0.5 + p.phase * 4) * 0.16 * (1 - drag);
+    }
     // Reaction / conversation / stumble poses override the idle cycle with the same envelope idea.
     const mixTo = (key, target, e) => { P[key] += (target - P[key]) * e; };
     if (p.reactT > 0 && p.reactKind) {
@@ -1208,6 +1307,12 @@ export class Crowd {
       const armZ = k ? armZR : armZL;
       at(im.sleeve, i * 2 + k, m.shoulderX * s, hipY + m.shoulderY, 0, arm, 0, 1, 1, 1, armZ * 0.7);
       at(im.fore, i * 2 + k, m.shoulderX * s, hipY + m.shoulderY + e.y, e.z, arm + elbow, 0, 1, 1, 1, armZ * 1.8);
+      if (k === 1 && p.smoke) {
+        const fe = hang(arm + elbow, m.fore ?? 0.27);
+        const lx = m.shoulderX, ly = hipY + m.shoulderY + e.y + fe.y, lz = e.z + fe.z;
+        const cf = Math.cos(p.facing), sf = Math.sin(p.facing);
+        p.handR = { x: p.x + lx * cf + lz * sf, y: p.y + ly, z: p.z - lx * sf + lz * cf };
+      }
       at(im.thigh, i * 2 + k, m.hipX * s, hipY, 0, thigh, 0, fit, 1, fit);
       at(im.shin, i * 2 + k, m.hipX * s, hipY + kn.y, kn.z, thigh + knee, 0, shinF, 1, shinF);
       at(im.foot, i * 2 + k, m.hipX * s, hipY + kn.y + an.y, kn.z + an.z, thigh + knee + foot);

@@ -6,6 +6,7 @@ import { boxPts, circlePts } from '../physics/collide.js';
 import { basketballLines } from './ground.js';
 import { detailMaterial } from '../surface.js';
 import { ENV } from '../env.js';
+import { pushOffRoad, roadClearance } from './placement.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 let PHYS = null; // collision collector for the current build
@@ -63,20 +64,28 @@ export function buildProps(world, material, heightAt, phys) {
   PHYS = phys ?? null;
   const F = world.features; const g = new THREE.Group(); g.name = 'props';
   if (!F) return g;
-  const batch = new Batch(), benchBatch = new Batch(), benches = [], kits = {};
+  const batch = new Batch(), benchBatch = new Batch(), benches = [], kits = {}, placements = [];
+  const record = (kind, x, z, rot = 0, hw = 0.3, hd = 0.3, allow) => placements.push({ kind, x, z, rot, hw, hd, allow });
+  // Every ground prop stands clear of the carriageway: hand-authored coordinates that
+  // landed on a service road are nudged onto the verge, keeping facing and context.
+  const clear = (kind, x, z, rot = 0, hw = 0.3, hd = 0.3, margin = 0.35) => {
+    const [cx, cz] = pushOffRoad(world, x, z, rot, hw, hd, margin);
+    record(kind, cx, cz, rot, hw, hd);
+    return [cx, cz];
+  };
   for (const p of F.prims) {
     if (p[0] === 'b') box(batch, p[1], p[2], p[3], p[4], p[5], p[6], p[8], p[7]);
     else if (p[0] === 'p') prism(batch, p[1], p[2], p[3], p[4]);
     else if (p[0] === 'c') cyl(batch, p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
-    else if (p[0] === 'bench') { bench(benchBatch, p[1], p[2], p[3], p[4]); benches.push(p.slice(1, 5)); }
+    else if (p[0] === 'bench') { const [bx, bz] = clear('bench-baked', p[1], p[3], p[4], 0.95, 0.35); bench(benchBatch, bx, p[2], bz, p[4]); benches.push([bx, p[2], bz, p[4]]); }
     else if (p[0] === 'kit') ((kits[p[1]] ??= {})[p[2]] ??= []).push(p.slice(3));
   }
-  const extra = campusFurniture(world, batch, benchBatch, benches, phys, heightAt);
+  const extra = campusFurniture(world, batch, benchBatch, benches, phys, heightAt, record, clear);
   const mesh = new THREE.Mesh(batch.geometry(), material); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh);
   // Simple benches stand in until the Blender bench (public/models/bench.glb) has loaded.
   const benchStandIn = new THREE.Mesh(benchBatch.geometry(), material); benchStandIn.castShadow = benchStandIn.receiveShadow = true; g.add(benchStandIn);
   // A green/blue twin waste bin beside every third bench (dry and wet waste, as on campus).
-  const bins = benches.filter((_, i) => i % 3 === 1).map(([x, y, z, rot]) => [x + Math.cos(rot) * 1.4, y, z - Math.sin(rot) * 1.4, rot]);
+  const bins = benches.filter((_, i) => i % 3 === 1).map(([x, y, z, rot]) => { const [bx, bz] = clear('twin-bin', x + Math.cos(rot) * 1.4, z - Math.sin(rot) * 1.4, rot, 0.62, 0.3); return [bx, y, bz, rot]; });
   for (const [x, y, z, rot] of bins) phys?.push([boxPts(x, z, 1.1, 0.5, rot), y, y + 0.95]);
 
   // Painted courts: a sharp decal draped on the terrain (the ground texture is far too coarse for 8 cm lines).
@@ -92,7 +101,29 @@ export function buildProps(world, material, heightAt, phys) {
   }
 
   // Street lights: instanced poles + heads; heads and a soft ground pool of light glow at night.
-  const L = F.lamps ?? [];
+  // Baked lamps cover campus roads; generate the same real spacing along outside
+  // roads (Hosur Road, service roads, metro approaches, entrance) so night
+  // routes are never pitch black. Alternating sides, verge offset, capped.
+  const L = [...(F.lamps ?? []), ...(extra.lamps ?? [])];
+  {
+    let side = 1;
+    for (const r of world.roads ?? []) {
+      if (r.campus || !/^(trunk|tertiary|secondary|residential|primary)$/.test(r.kind)) continue;
+      let acc = 14;
+      for (let i = 1; i < r.pts.length && L.length < 620; i++) {
+        const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
+        const seg = Math.hypot(bx - ax, bz - az); if (!seg) continue;
+        while (acc < seg && L.length < 620) {
+          const t = acc / seg, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+          const nx = (bz - az) / seg, nz = -(bx - ax) / seg;
+          const px = x + nx * side * (r.w / 2 + 1.3), pz = z + nz * side * (r.w / 2 + 1.3);
+          L.push([px, heightAt(px, pz), pz, Math.atan2(-nx * side, -nz * side)]);
+          acc += 32; side = -side;
+        }
+        acc -= seg;
+      }
+    }
+  }
   const pole = new THREE.CylinderGeometry(0.07, 0.1, 8, 6).translate(0, 4, 0);
   const arm = new THREE.BoxGeometry(0.08, 0.08, 1.6).translate(0, 7.9, 0.75);
   const head = new THREE.BoxGeometry(0.34, 0.12, 0.7).translate(0, 7.82, 1.5);
@@ -107,9 +138,11 @@ export function buildProps(world, material, heightAt, phys) {
   const lensMat = new THREE.MeshBasicMaterial({ color: '#cfd4d2' });
   const lenses = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.03, 0.55).translate(0, 7.755, 1.5), lensMat, L.length);
   const glowMat = new THREE.MeshBasicMaterial({ color: '#ffcf8a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, map: radialTexture() });
-  const glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), glowMat, L.length);
+  const glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), glowMat, L.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
-  L.forEach(([x, y, z, rot], i) => {
+  L.forEach((entry, i) => {
+    const [x, z] = clear('lamp', entry[0], entry[2], entry[3], 0.14, 0.14, 1.4); // poles clear of junction mouths too
+    const y = entry[1], rot = entry[3];
     e.set(0, rot, 0); q.setFromEuler(e); m4.compose(p.set(x, y, z), q, one);
     phys?.push([circlePts(x, z, 0.1, 6), y - 0.2, y + 8]);
     poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4); lenses.setMatrixAt(i, m4);
@@ -118,6 +151,42 @@ export function buildProps(world, material, heightAt, phys) {
   });
   for (const im of [poles, heads, lenses, glows]) im.computeBoundingSphere();
   poles.castShadow = true; g.add(poles, heads, lenses, glows);
+  // Halo at each head + a small pool of real point lights that follow the
+  // nearest lamps to the camera, so nearby surfaces actually light up.
+  const lampPts = [];
+  L.forEach(entry => { lampPts.push(entry); });
+  const haloGeo = new THREE.BufferGeometry();
+  const haloPos = new Float32Array(L.length * 3);
+  L.forEach((entry, i) => {
+    haloPos[i * 3] = entry[0] + Math.sin(entry[3]) * 1.5;
+    haloPos[i * 3 + 1] = entry[1] + 7.8;
+    haloPos[i * 3 + 2] = entry[2] + Math.cos(entry[3]) * 1.5;
+  });
+  haloGeo.setAttribute('position', new THREE.BufferAttribute(haloPos, 3));
+  const haloMat = new THREE.PointsMaterial({ color: '#ffd9a0', size: 2.6, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, map: radialTexture(), sizeAttenuation: true });
+  const halos = new THREE.Points(haloGeo, haloMat); halos.frustumCulled = false; g.add(halos);
+  const poolLights = [];
+  for (let i = 0; i < 6; i++) {
+    const pl = new THREE.PointLight('#ffc98a', 0, 34, 1.6);
+    g.add(pl); poolLights.push(pl);
+  }
+  g.userData.lamps = lampPts;
+  let nightAmt = 0, poolT = 0;
+  g.userData.updateNightLights = (camPos, dt) => {
+    poolT -= dt;
+    if (poolT > 0) return; poolT = 0.4;
+    if (nightAmt < 0.25 || !camPos) { for (const pl of poolLights) pl.intensity = 0; return; }
+    const near = lampPts
+      .map(e => [(e[0] - camPos.x) ** 2 + (e[2] - camPos.z) ** 2, e])
+      .sort((a, b) => a[0] - b[0]).slice(0, poolLights.length);
+    poolLights.forEach((pl, i) => {
+      const e = near[i]?.[1];
+      if (!e) { pl.intensity = 0; return; }
+      pl.position.set(e[0] + Math.sin(e[3]) * 1.5, e[1] + 7.6, e[2] + Math.cos(e[3]) * 1.5);
+      pl.intensity = 55 * nightAmt;
+    });
+  };
   // Fest string lights: one instanced bulb mesh + one line mesh for every catenary, glowing at night.
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#8a7a5c' });
   if (extra.bulbs.length) {
@@ -141,9 +210,11 @@ export function buildProps(world, material, heightAt, phys) {
     }
   }
   g.userData.setNight = n => {
+    nightAmt = n;
     headMat.color.setRGB(0.23 + n * 0.77, 0.23 + n * 0.62, 0.21 + n * 0.35);
-    lensMat.color.setRGB(0.81 + n * 0.85, 0.83 + n * 0.45, 0.82 - n * 0.3);
-    glowMat.opacity = Math.max(0, (n - 0.3) / 0.7) * 0.55;
+    lensMat.color.setRGB(0.81 + n * 1.1, 0.83 + n * 0.65, 0.82 - n * 0.3);
+    glowMat.opacity = Math.max(0, (n - 0.25) / 0.75) * 0.8;
+    haloMat.opacity = Math.max(0, (n - 0.25) / 0.75) * 0.85;
     bulbMat.color.setRGB(0.54 + n * 0.9, 0.48 + n * 0.62, 0.36 + n * 0.18);
     forecourtGlowMat.opacity = Math.max(0, (n - 0.25) / 0.75) * 0.5;
     canopyLightMat.color.setRGB(0.54 + n * 0.9, 0.55 + n * 0.72, 0.53 + n * 0.3);
@@ -170,7 +241,16 @@ export function buildProps(world, material, heightAt, phys) {
   if (bins.length) loadModel('bins').then(s => g.add(instanced(s, at(bins)))).catch(() => {});
 
   // Signboards.
-  for (const s of [...(F.signs ?? []), ...(world.interior?.signs ?? []), ...extra.signs]) g.add(signboard(s, phys));
+  for (const raw of [...(F.signs ?? []), ...(world.interior?.signs ?? []), ...extra.signs]) {
+    let s = raw;
+    if (!raw.wall && !raw.noFrame && !raw.letters) {
+      const [sx, sz] = clear('signboard', raw.x, raw.z, raw.rot ?? 0, Math.min(2.2, (raw.w ?? 3) / 2), 0.16);
+      s = { ...raw, x: sx, z: sz };
+    }
+    g.add(signboard(s, phys));
+  }
+  g.userData.placements = placements;
+  g.userData.benches = benches;
   PHYS = null;
   return g;
 }
@@ -304,15 +384,16 @@ export function signboard(s, phys) {
 // the signboards. Placements key off place names in the baked world, so each campus only gets its own;
 // coordinates sit on the doors, plaza, pool and food spots those places describe. Solid bodies register
 // collision prisms; small detail (papers, cups, lines, rope) is non-solid.
-function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
-  const signs = [], bulbs = [], wires = [], glow = [];
+function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, record = () => {}, clear = (k, x, z) => [x, z]) {
+  const signs = [], bulbs = [], wires = [], glow = [], extraLamps = [];
   let flag = null;
   const has = name => (world.places ?? []).some(p => p.name === name);
   const place = name => (world.places ?? []).find(p => p.name === name);
   const solid = on => { PHYS = on ? phys : null; };
-  const addBench = (x, z, rot) => { const y = heightAt(x, z); bench(benchBatch, x, y, z, rot); benches.push([x, y, z, rot]); };
+  const addBench = (x, z, rot) => { [x, z] = clear('bench', x, z, rot, 0.95, 0.35); const y = heightAt(x, z); bench(benchBatch, x, y, z, rot); benches.push([x, y, z, rot]); };
   // Frame and posts merge into the props batch; only the two printed faces are meshes per sign.
   const sign = (text, x, z, rot, w = 3.8, sub) => {
+    [x, z] = clear('sign', x, z, rot, w / 2, 0.16);
     const h = w > 4.4 ? 1.15 : 1.0, ground = heightAt(x, z), f = frame(x, z, rot);
     f.box(0, 0, 0.55 + h / 2 - (h + 0.12) / 2, w + 0.12, h + 0.12, 0.1, '#3b3330');
     for (const u of [-w * 0.35, w * 0.35]) f.box(u, -0.06, 0, 0.14, 0.55 + h / 2, 0.14, '#4a4440');
@@ -324,22 +405,22 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
     return { y, at: (u, v) => [x + u * c + v * s, z - u * s + v * c],
       box(u, v, dy, w, h, d, col, isSolid = false) { const [px, pz] = this.at(u, v); solid(isSolid); box(batch, px, y + dy, pz, w, h, d, col, rot); solid(true); } };
   };
-  const bollard = (x, z) => { const y = heightAt(x, z); solid(true); cyl(batch, x, y, z, 0.09, 0.78, '#3c4043', 8); solid(false); cyl(batch, x, y + 0.52, z, 0.098, 0.14, '#e8c33a', 8); solid(true); };
-  const twinBin = (x, z, rot) => { const f = frame(x, z, rot);
+  const bollard = (x, z) => { [x, z] = clear('bollard', x, z, 0, 0.12, 0.12); const y = heightAt(x, z); solid(true); cyl(batch, x, y, z, 0.09, 0.78, '#3c4043', 8); solid(false); cyl(batch, x, y + 0.52, z, 0.098, 0.14, '#e8c33a', 8); solid(true); };
+  const twinBin = (x, z, rot) => { [x, z] = clear('twinBin', x, z, rot, 0.65, 0.3); const f = frame(x, z, rot);
     f.box(-0.32, 0, 0, 0.58, 0.92, 0.5, '#2f6b3a', true); f.box(0.32, 0, 0, 0.58, 0.92, 0.5, '#2b5f8a', true);
     f.box(-0.32, 0, 0.92, 0.62, 0.07, 0.54, '#24512c'); f.box(0.32, 0, 0.92, 0.62, 0.07, 0.54, '#1f4768');
     f.box(-0.32, 0.27, 0.62, 0.4, 0.22, 0.03, '#e8e4d8'); f.box(0.32, 0.27, 0.62, 0.4, 0.22, 0.03, '#e8e4d8'); };
-  const notice = (x, z, rot) => { const f = frame(x, z, rot);
+  const notice = (x, z, rot) => { [x, z] = clear('notice', x, z, rot, 0.95, 0.16); const f = frame(x, z, rot);
     f.box(-0.75, 0, 0, 0.07, 2.1, 0.07, '#4a4440', true); f.box(0.75, 0, 0, 0.07, 2.1, 0.07, '#4a4440', true);
     f.box(0, 0, 0.95, 1.7, 1.15, 0.06, '#6b4a2a', true); f.box(0, 0.045, 1.02, 1.54, 1.0, 0.02, '#e7dfc9');
     const papers = ['#f3f0e8', '#d8e6f3', '#f6e3c8', '#e3f0dc', '#f3f0e8', '#f0d8d8'];
     papers.forEach((col, i) => f.box(-0.52 + (i % 3) * 0.52, 0.065, 1.62 - Math.floor(i / 3) * 0.48, 0.36, 0.4, 0.012, col));
     f.box(0, 0.1, 2.14, 1.84, 0.06, 0.3, '#c4673f'); };
-  const cycleStand = (x, z, rot) => { const f = frame(x, z, rot);
+  const cycleStand = (x, z, rot) => { [x, z] = clear('cycleStand', x, z, rot, 1.85, 0.5); const f = frame(x, z, rot);
     for (let i = 0; i < 5; i++) { const u = -1.6 + i * 0.8;
       f.box(u, -0.35, 0, 0.05, 0.75, 0.05, '#7c8086'); f.box(u, 0.35, 0, 0.05, 0.75, 0.05, '#7c8086'); f.box(u, 0, 0.72, 0.05, 0.05, 0.75, '#7c8086'); }
     f.box(0, 0, 0, 3.6, 0.06, 0.9, '#9a948a', true); };
-  const vending = (x, z, rot, col = '#b3312c') => { const f = frame(x, z, rot);
+  const vending = (x, z, rot, col = '#b3312c') => { [x, z] = clear('vending', x, z, rot, 0.62, 0.45); const f = frame(x, z, rot);
     f.box(0, 0, 0, 1.15, 1.92, 0.78, col, true);
     f.box(-0.14, 0.4, 0.42, 0.78, 1.28, 0.03, '#1d262e');
     const drinks = ['#d8521e', '#2b7a4a', '#e8c33a', '#2b5f8a', '#c23a6e', '#e8e4d8'];
@@ -347,7 +428,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
       for (let k = 0; k < 6; k++) f.box(-0.43 + k * 0.115, 0.42, 0.56 + r * 0.32, 0.075, 0.2, 0.02, drinks[(r * 2 + k) % drinks.length]); }
     f.box(0.42, 0.4, 1.25, 0.2, 0.42, 0.03, '#26282a'); f.box(0.42, 0.42, 1.45, 0.13, 0.1, 0.02, '#7fd4c9');
     f.box(-0.14, 0.4, 0.08, 0.78, 0.26, 0.03, '#26282a'); f.box(0, 0.4, 1.78, 1.0, 0.12, 0.02, '#f4f2ee'); };
-  const coffeeKiosk = (x, z, rot) => { const f = frame(x, z, rot);
+  const coffeeKiosk = (x, z, rot) => { [x, z] = clear('coffeeKiosk', x, z, rot, 1.6, 1.45); const f = frame(x, z, rot);
     f.box(0, 0.35, 0, 2.7, 1.04, 0.8, '#8a5a36', true); f.box(0, 0.35, 1.04, 2.85, 0.06, 0.95, '#e9e2d4');
     f.box(0, -0.55, 0, 2.7, 0.9, 0.45, '#6b4a2a', true);
     for (const u of [-1.3, 1.3]) { f.box(u, 0.72, 0, 0.07, 2.55, 0.07, '#4a4440', true); f.box(u, -0.72, 0, 0.07, 2.55, 0.07, '#4a4440', true); }
@@ -357,13 +438,13 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
     for (let k = 0; k < 3; k++) f.box(0.55, -0.69, 1.78 + k * 0.16, 0.85 - k * 0.15, 0.05, 0.02, '#e8e4d8');
     solid(false); for (const u of [0.25, 0.5, 0.75]) { const [px, pz] = f.at(u, 0.45); cyl(batch, px, f.y + 1.1, pz, 0.045, 0.16, '#f4f2ee', 6); }
     for (const u of [-0.8, 0, 0.8]) { const [px, pz] = f.at(u, 1.25); cyl(batch, px, f.y, pz, 0.19, 0.62, '#c4673f', 8); } solid(true); };
-  const atm = (x, z, rot) => { const f = frame(x, z, rot);
+  const atm = (x, z, rot) => { [x, z] = clear('atm', x, z, rot, 0.8, 0.6); const f = frame(x, z, rot);
     f.box(0, 0, 0, 1.5, 2.45, 1.05, '#d8d2c4', true);
     f.box(0, 0.54, 2.08, 1.5, 0.34, 0.04, '#1f4f8a'); f.box(0, 0.57, 2.2, 0.9, 0.12, 0.02, '#f4f2ee');
     f.box(-0.22, 0.54, 1.05, 0.62, 0.5, 0.04, '#1d262e'); f.box(-0.22, 0.57, 1.13, 0.5, 0.34, 0.02, '#7fd4c9');
     f.box(0.38, 0.54, 0.95, 0.3, 0.45, 0.04, '#3a3d40'); f.box(-0.22, 0.54, 0.72, 0.62, 0.09, 0.04, '#26282a');
     f.box(0, 0.75, 2.45, 1.7, 0.08, 0.7, '#c4673f'); };
-  const shelter = (x, z, rot) => { const f = frame(x, z, rot);
+  const shelter = (x, z, rot) => { [x, z] = clear('shelter', x, z, rot, 2.7, 1.05); const f = frame(x, z, rot);
     for (const u of [-2.3, 2.3]) { f.box(u, 0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); f.box(u, -0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); }
     f.box(0, 0, 2.55, 5.3, 0.1, 2.0, '#5c7a8a'); f.box(0, 0.98, 2.32, 5.3, 0.26, 0.05, '#3b5566');
     f.box(0, -0.78, 0.45, 4.7, 1.75, 0.04, '#9fc4d4', true);
@@ -371,7 +452,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
     const [bx, bz] = f.at(0, -0.35); addBench(bx, bz, rot);
     const [sx, sz] = f.at(2.9, 0.9); sign('BUS STOP', sx, sz, rot, 1.7); };
   const festRect = (corners, diagonals = false) => {
-    const tops = corners.map(([x, z]) => { const y = heightAt(x, z);
+    const tops = corners.map(([ox, oz]) => { const [x, z] = clear('fest-pole', ox, oz, 0, 0.12, 0.12); const y = heightAt(x, z);
       solid(true); cyl(batch, x, y, z, 0.06, 5.2, '#4a4440', 6); solid(false); cyl(batch, x, y + 5.2, z, 0.11, 0.16, '#e8c33a', 6); solid(true);
       return [x, y + 5.15, z]; });
     const pairs = [[0, 1], [1, 2], [2, 3], [3, 0], ...(diagonals ? [[0, 2], [1, 3]] : [])];
@@ -391,10 +472,78 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
       }
     }
   };
-  const flagPole = (x, z, rot) => { const y = heightAt(x, z);
+  const flagPole = (x, z, rot) => { [x, z] = clear('flag-pole', x, z, rot, 0.45, 0.45); const y = heightAt(x, z);
     solid(true); cyl(batch, x, y, z, 0.07, 8.0, '#c9cdd0', 8); cyl(batch, x, y, z, 0.38, 0.5, '#9a948a', 10);
     solid(false); cyl(batch, x, y + 8.0, z, 0.12, 0.18, '#e8c33a', 8); solid(true);
     flag = [x, y + 7.95, z, rot]; };
+  // Foot overbridge: deck, stairs both ends, railings, piers clear of the carriageway.
+  const footOverbridge = (x, z, rot, span = 34) => {
+    const f = frame(x, z, rot), H = 5.6;
+    solid(true);
+    f.box(0, 0, H - 0.25, span, 0.5, 3.2, '#b8b2a6', true); // deck
+    f.box(0, 0, H + 0.02, span, 0.08, 2.8, '#8f897d');
+    for (const sgn of [-1, 1]) {
+      f.box(0, sgn * 1.55, H + 1.05, span, 0.08, 0.08, '#5a6068'); // handrail
+      f.box(0, sgn * 1.55, H + 0.55, span, 0.05, 0.05, '#5a6068');
+      for (let u = -span / 2 + 1; u < span / 2; u += 2.2) f.box(u, sgn * 1.55, H, 0.06, 1.1, 0.06, '#79828c');
+      f.box(sgn * (span / 2 - 1.2), 0, 0, 1.1, H - 0.4, 2.6, '#c4bdb1', true); // end pier
+      // Stair down beyond the pier, switchback-free straight flight.
+      const steps = 18, run = 11;
+      for (let i = 0; i < steps; i++) {
+        const u = sgn * (span / 2 + (i / steps) * run), y = H - (H / steps) * (i + 0.5);
+        f.box(u, 0, y - 0.18, run / steps + 0.08, 0.36, 2.6, '#a8a29a', true);
+      }
+      for (const dz of [-1.35, 1.35])
+        f.box(sgn * (span / 2 + run / 2), dz, H / 2 + 0.9, run + 1, 0.07, 0.07, '#5a6068');
+    }
+    solid(true);
+    record('foot-overbridge', x, z, rot, span / 2, 1.7, 'deck spans the carriageway, piers on verges');
+  };
+  // Main entrance dressing: arch + bilingual board over the gate, security cabin
+  // detail, entry/exit lane markings, zebra, speed breaker, visitor bays.
+  const entrance = () => {
+    if (!has('Plaza')) return;
+    // Real gate pin 12.858872,77.662546 -> (-216,303); arch centred between the
+    // entry/exit carriageways. Frame u runs along the drive (NE), v across it,
+    // so pillars/beam span v — the old build spanned u and ran along the road.
+    const gx = -218, gz = 305, rot = 0.65, f = frame(gx, gz, rot);
+    for (const v of [-8.2, 8.2]) {
+      const [px, pz] = clear('gate-pillar', ...f.at(0, v), rot, 0.65, 0.65);
+      const pf = frame(px, pz, rot);
+      pf.box(0, 0, 0, 1.2, 6.6, 1.2, '#c4673f', true); // gate pillars on the verges
+      pf.box(0, 0, 6.6, 1.6, 0.35, 1.6, '#e4dccc');
+    }
+    f.box(0, 0, 5.7, 0.55, 1.25, 17.6, '#3b3330'); // arch beam across both carriageways
+    for (const v of [-8.2, 8.2]) { const [lx, lz] = f.at(-2.5, v); extraLamps.push([lx, heightAt(lx, lz), lz, rot + Math.PI / 2]); }
+    signs.push({ text: 'PES UNIVERSITY', sub: 'ELECTRONIC CITY CAMPUS',
+      x: gx - Math.cos(rot) * 0.34, z: gz + Math.sin(rot) * 0.34,
+      rot: rot + Math.PI / 2, w: 13, h: 1.1, y: 5.72, ground: f.y, bg: '#17283f', fg: '#ffffff', double: true, noFrame: true });
+    // Security cabin beside the entry lane (booth at -208,302 in the bake).
+    const [cabX, cabZ] = clear('security-cabin', -205.5, 299.5, rot, 1.8, 1.6);
+    const cf = frame(cabX, cabZ, rot);
+    cf.box(0, 0, 0, 3.4, 2.9, 3.0, '#e8e0cf', true);
+    cf.box(0, 1.52, 1.15, 3.0, 1.1, 0.06, '#24343f'); // glazing
+    cf.box(0, 0, 2.9, 3.9, 0.28, 3.5, '#c4673f'); // terracotta roof
+    signs.push({ text: 'SECURITY', x: cabX + Math.sin(rot) * 1.75, z: cabZ + Math.cos(rot) * 1.75, rot,
+      w: 2.6, h: 0.55, y: 2.35, ground: cf.y, bg: '#17283f', fg: '#ffffff', double: false, noFrame: true, small: true });
+    solid(false);
+    // Entry/exit lane arrows + centre line on the entrance drive, zebra + speed
+    // breaker just inside the gate, visitor parking bays to the side.
+    for (let u = -26; u <= 30; u += 4) f.box(u, 0, 0.06, 2.2, 0.02, 0.16, '#e8e4d8');
+    for (const [u, v, dir] of [[-14, -2.2, 1], [16, 2.2, -1]]) {
+      f.box(u, v, 0.06, 3.0, 0.02, 0.34, '#e8e4d8');
+      f.box(u + dir * 1.9, v, 0.06, 0.4, 0.02, 1.3, '#e8e4d8');
+    }
+    for (let v = -3.6; v <= 3.6; v += 1.2) f.box(7.5, v, 0.06, 2.6, 0.02, 0.65, '#f4f2ee'); // zebra
+    f.box(11.5, 0, 0.02, 0.55, 0.14, 7.6, '#2c2c2c'); // speed breaker
+    for (let v = -3.4; v <= 3.4; v += 1.7) f.box(11.5, v, 0.16, 0.57, 0.03, 0.85, '#e8c33a');
+    for (let i = 0; i < 5; i++) { // visitor bays beside the drive
+      const u = -8 + i * 5.4, v = 11.5;
+      f.box(u, v, 0.04, 0.14, 0.02, 4.6, '#e8e4d8');
+      f.box(u + 2.7, v + 2.3, 0.04, 5.4, 0.02, 0.14, '#e8e4d8');
+    }
+    solid(true);
+  };
   const cricket = () => {
     const p = place('PES Cricket Ground') ?? place('PES University Cricket Ground'); if (!p) return;
     const cx = p.pts.reduce((a, q) => a + q[0], 0) / p.pts.length, cz = p.pts.reduce((a, q) => a + q[1], 0) / p.pts.length;
@@ -476,16 +625,27 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
     const xs = c.pts.map(q => q[0]), zs = c.pts.map(q => q[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
     const w = Math.max(...xs) - Math.min(...xs), d = Math.max(...zs) - Math.min(...zs);
-    const base = c.base ?? heightAt(cx, cz);
+    const base = heightAt(cx, cz);
     const f = frame(cx, cz, 0); f.y = base;
     solid(false);
-    f.box(0, 0, 0.0, w + 12, 0.09, d + 12, '#b3aa9c'); // concrete forecourt apron
-    for (let k = -2; k <= 2; k++) f.box(k * (w / 5), 0, 0.095, 0.14, 0.012, d + 11, '#9d968a'); // expansion joints
-    for (const s of [-1, 1]) { // drive-through arrows + lane lines
-      f.box(s * w / 4, d / 2 + 3.4, 0.1, 0.32, 0.014, 2.6, '#e8e4d8');
-      f.box(s * w / 4, d / 2 + 4.9, 0.1, 1.15, 0.014, 0.32, '#e8e4d8');
-      f.box(s * w / 4 - 2.6, 0, 0.1, 0.14, 0.014, d + 8, '#d8b93a');
-      f.box(s * w / 4 + 2.6, 0, 0.1, 0.14, 0.014, d + 8, '#d8b93a');
+    // Forecourt apron draped on the terrain and clipped at the carriageway edge.
+    // (The old single flat slab at canopy-base height floated up to 2 m over the
+    // falling ground on one corner, buried itself on the other, and ran out into
+    // Hosur Road / Hewlett Packard Avenue — the "weird elevated" pump.)
+    record('petrol-apron', cx, cz, 0, (w + 10) / 2, (d + 10) / 2, 'draped apron clipped at road edge');
+    const cell = 2.5;
+    for (let gx = cx - (w + 10) / 2; gx < cx + (w + 10) / 2; gx += cell)
+      for (let gz = cz - (d + 10) / 2; gz < cz + (d + 10) / 2; gz += cell) {
+        const px = gx + cell / 2, pz = gz + cell / 2;
+        if (roadClearance(world, px, pz).clearance < 0.05) continue; // kerb line: apron stops at the road
+        const gy = heightAt(px, pz);
+        box(batch, px, gy - 0.16, pz, cell + 0.04, 0.24, cell + 0.04,
+          ((Math.round(gx / cell) + Math.round(gz / cell)) % 2) ? '#b3aa9c' : '#aca294', 0);
+      }
+    for (const s of [-1, 1]) { // lane lines beside the islands, on the local grade
+      for (const lx of [s * w / 4 - 2.6, s * w / 4 + 2.6])
+        for (let lz = -d / 2; lz < d / 2; lz += 3)
+          box(batch, cx + lx, heightAt(cx + lx, cz + lz + 1.5) + 0.09, cz + lz + 1.5, 0.14, 0.014, 3, '#d8b93a', 0);
     }
     // Canopy fascia: brand band + accent stripe on all four edges, name boards front and back.
     const fy = (c.h ?? 5.4) - 0.85;
@@ -500,7 +660,8 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
     glow.push([cx, base + 0.12, cz, w + 6, d + 6]);
     // Two pump islands, two dispensers each: body, brand panel, display, hose loop, nozzle, labels.
     const dispenser = (u, v, face) => {
-      const g = frame(cx + u, cz + v, face > 0 ? 0 : Math.PI); g.y = base;
+      record('petrol-dispenser', cx + u, cz + v, face > 0 ? 0 : Math.PI, 0.55, 0.35, 'forecourt pump island');
+      const g = frame(cx + u, cz + v, face > 0 ? 0 : Math.PI); g.y = heightAt(cx + u, cz + v) + 0.18;
       g.box(0, 0, 0.16, 0.95, 1.5, 0.52, '#e9e7e2', true);
       g.box(0, 0.28, 1.18, 0.95, 0.48, 0.04, brand);
       g.box(0, 0.29, 1.66, 0.95, 0.14, 0.04, accent);
@@ -517,45 +678,50 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
       }
     };
     for (const s of [-1, 1]) {
-      const u = s * w / 4;
-      f.box(u, 0, 0.09, 1.7, 0.18, 7.6, '#c9c2b2', true); // island plinth
-      f.box(u, 0, 0.27, 1.74, 0.05, 7.64, accent);
+      const u = s * w / 4, iy = heightAt(cx + u, cz);
+      solid(true); box(batch, cx + u, iy - 0.05, cz, 1.7, 0.24, 7.6, '#c9c2b2', 0); solid(false); // island plinth
+      box(batch, cx + u, iy + 0.19, cz, 1.74, 0.05, 7.64, accent, 0);
       dispenser(u, -1.9, 1); dispenser(u, 1.9, -1);
-      for (const v of [-3.9, 3.9]) { const [px, pz] = f.at(u, v); solid(true); cyl(batch, px, base, pz, 0.09, 0.85, '#e8c33a', 8); solid(false); cyl(batch, px, base + 0.55, pz, 0.098, 0.16, '#1c1c1e', 8); }
+      for (const v of [-3.9, 3.9]) { const [px, pz] = f.at(u, v), py = heightAt(px, pz); solid(true); cyl(batch, px, py, pz, 0.09, 0.85, '#e8c33a', 8); solid(false); cyl(batch, px, py + 0.55, pz, 0.098, 0.16, '#1c1c1e', 8); }
     }
     // Office / kiosk at the back edge, glazed front, brand roof band.
-    { const g = frame(cx - w / 2 + 4.2, cz - d / 2 + 2.2, 0); g.y = base;
+    { const [ox, oz] = clear('petrol-office', cx - w / 2 + 4.2, cz - d / 2 + 2.2, 0, 3.9, 2.1);
+      const g = frame(ox, oz, 0); g.y = heightAt(ox, oz);
       g.box(0, 0, 0, 7.6, 3.3, 4.0, '#e6e1d4', true);
       g.box(0, 2.02, 0.7, 6.8, 1.7, 0.06, '#24343f');
       for (let k = -2; k <= 2; k++) g.box(k * 1.35, 2.06, 0.7, 0.07, 1.7, 0.05, '#8a8d88');
       g.box(2.6, 2.04, 0, 0.95, 2.2, 0.07, '#3a3d40', true);
       g.box(0, 0, 3.3, 8.0, 0.5, 4.4, brand);
       g.box(0, 2.24, 3.42, 8.0, 0.16, 0.05, accent);
-      signs.push({ text: hp ? 'CLUB HP' : 'INDIAN OIL', sub: 'PETROL · DIESEL', x: cx - w / 2 + 4.2, z: cz - d / 2 + 4.45, rot: 0,
-        w: 5.6, h: 0.72, y: 2.62, ground: base, bg: brand, fg: '#ffffff', double: false, noFrame: true, small: true });
+      signs.push({ text: hp ? 'CLUB HP' : 'INDIAN OIL', sub: 'PETROL · DIESEL', x: ox, z: oz + 2.25, rot: 0,
+        w: 5.6, h: 0.72, y: 2.62, ground: g.y, bg: brand, fg: '#ffffff', double: false, noFrame: true, small: true });
     }
     // Price totem by the entry, air/water tower, extinguisher, cones, no-smoking board.
-    { const tx = cx + w / 2 + 3.4, tz = cz + d / 2 + 2.6, g = frame(tx, tz, 0.5); g.y = base;
+    { const [tx, tz] = clear('petrol-totem', cx + w / 2 + 3.4, cz + d / 2 + 2.6, 0.5, 1.2, 0.25);
+      const g = frame(tx, tz, 0.5); g.y = heightAt(tx, tz);
       g.box(0, 0, 0, 0.34, 5.6, 0.34, '#3c4043', true);
       g.box(0, 0, 3.1, 2.3, 2.5, 0.22, brand, true);
       signs.push({ text: 'PETROL 111.68', sub: 'DIESEL 99.56', x: tx + Math.sin(0.5) * 0.14, z: tz + Math.cos(0.5) * 0.14, rot: 0.5,
-        w: 2.2, h: 1.15, y: 4.25, ground: base, bg: '#f4f2ee', fg: brand, double: true, noFrame: true, small: true });
+        w: 2.2, h: 1.15, y: 4.25, ground: g.y, bg: '#f4f2ee', fg: brand, double: true, noFrame: true, small: true });
       signs.push({ text: name, x: tx + Math.sin(0.5) * 0.14, z: tz + Math.cos(0.5) * 0.14, rot: 0.5,
-        w: 2.2, h: 0.62, y: 3.3, ground: base, bg: brand, fg: '#ffffff', double: true, noFrame: true, small: true });
+        w: 2.2, h: 0.62, y: 3.3, ground: g.y, bg: brand, fg: '#ffffff', double: true, noFrame: true, small: true });
     }
-    { const g = frame(cx + w / 2 - 1.6, cz - d / 2 + 1.8, 0); g.y = base;
+    { const [ax, az] = clear('petrol-air', cx + w / 2 - 1.6, cz - d / 2 + 1.8, 0, 0.45, 0.35);
+      const g = frame(ax, az, 0); g.y = heightAt(ax, az);
       g.box(0, 0, 0, 0.72, 1.55, 0.55, brand, true); // air / water tower
       g.box(0, 0.29, 1.05, 0.5, 0.34, 0.03, '#f4f2ee');
       g.box(0, 0.305, 1.16, 0.36, 0.1, 0.015, accent);
       g.box(0.44, 0.1, 0.5, 0.05, 0.8, 0.05, '#1c1c1e');
-      const [ex, ez] = g.at(-1.1, 0.3); cyl(batch, ex, base, ez, 0.11, 0.52, '#c2261e', 8); // extinguisher
-      signs.push({ text: 'AIR · WATER', x: cx + w / 2 - 1.6, z: cz - d / 2 + 2.12, rot: 0, w: 1.5, h: 0.42, y: 1.62, ground: base,
+      const [ex, ez] = g.at(-1.1, 0.3); cyl(batch, ex, g.y, ez, 0.11, 0.52, '#c2261e', 8); // extinguisher
+      signs.push({ text: 'AIR · WATER', x: ax, z: az + 0.32, rot: 0, w: 1.5, h: 0.42, y: 1.62, ground: g.y,
         bg: brand, fg: '#ffffff', double: false, noFrame: true, small: true });
     }
     for (const [u, v] of [[-w / 2 + 1, d / 2 + 2], [0, d / 2 + 3], [w / 2 - 2, -d / 2 - 2]]) {
-      const [px, pz] = f.at(u, v);
-      cyl(batch, px, base + 0.09, pz, 0.2, 0.55, '#d8521e', 8);
-      cyl(batch, px, base + 0.34, pz, 0.14, 0.12, '#f4f2ee', 8);
+      const [ox, oz] = f.at(u, v);
+      const [px, pz] = clear('petrol-cone', ox, oz, 0, 0.22, 0.22);
+      const py = heightAt(px, pz);
+      cyl(batch, px, py + 0.08, pz, 0.2, 0.55, '#d8521e', 8);
+      cyl(batch, px, py + 0.33, pz, 0.14, 0.12, '#f4f2ee', 8);
     }
     signs.push({ text: 'NO SMOKING', sub: 'SWITCH OFF ENGINE', x: cx + 2.2, z: cz - d / 2 + 0.4, rot: 0, w: 2.4, h: 0.66, y: 1.5, ground: base,
       bg: '#f4f2ee', fg: '#c2261e', double: true, noFrame: false, small: true });
@@ -604,12 +770,29 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
     festRect([[36, -120.5], [52, -120.5], [52, -128.5], [36, -128.5]]);
     addBench(38, -120, 0); addBench(50, -120, 0); cycleStand(58, -66, 0);
     vending(63, 84, -Math.PI / 2, '#2b5f8a'); twinBin(63, 98, -Math.PI / 2); cycleStand(64, 106, Math.PI / 2);
-    addBench(52, 120, -Math.PI / 2); addBench(52, 155, -Math.PI / 2); twinBin(55, 128, -Math.PI / 2);
+    // East verge by the Food Point, facing the ground — not in the ring road (was 52,120, on the carriageway).
+    addBench(57.6, 111.5, -Math.PI / 2); addBench(52, 155, -Math.PI / 2); twinBin(55, 128, -Math.PI / 2);
     coffeeKiosk(55, 126, -Math.PI / 2);
     vending(116, -259.5, 0, '#2b7a4a'); notice(110, -257.5, 0); twinBin(120, -259.5, 0); cycleStand(126, -257, 0);
     vending(169, -219, 2.84); notice(173, -215.5, 2.84); twinBin(165.5, -221.5, 2.84); cycleStand(160, -216, 2.84);
     notice(34, -64, Math.PI); notice(-71, 6, -Math.PI / 2); addBench(-74, -10, Math.PI / 2);
     // Bus bay shelter on the north drive + one at the campus entrance, gate leaves swung open.
+    entrance();
+    // Only verified in-bounds FOB: Beratena Agrahara metro pedestrian overbridge
+    // pin (-598,-163). No FOB at the PES gate or EC station in sources — none built.
+    footOverbridge(-598, -163, 0.66, 40);
+    // Roshni Pan and Tea Stall, Konappana Agrahara signal (-22,672): the real EC
+    // sutta spot — pan/tea stall outside campus where students stand and smoke.
+    {
+      const [sx, sz] = clear('sutta-stall', -22, 672, 0.65, 2.2, 1.6);
+      const sf = frame(sx, sz, 0.65);
+      sf.box(0, 0, 0, 4.2, 2.5, 2.6, '#e8ddc8', true);
+      sf.box(0, 1.5, 0.95, 4.0, 0.08, 1.1, '#b3312c'); // striped awning read
+      sf.box(0, 1.35, 0, 3.8, 1.0, 0.5, '#7a5a3a'); // counter
+      signs.push({ text: 'ROSHNI PAN & TEA', sub: 'KONAPPANA AGRAHARA SIGNAL',
+        x: sx + Math.sin(0.65) * 1.45, z: sz + Math.cos(0.65) * 1.45, rot: 0.65,
+        w: 4.0, h: 0.8, y: 2.55, ground: sf.y, bg: '#7a1f1f', fg: '#ffffff', noFrame: true, small: true });
+    }
     shelter(8, -63.5, Math.PI); shelter(-198, 292, 0.6); twinBin(-204, 300, 0.6); addBench(-200, 306, 0.6);
     for (const [x, z, rot] of [[-228.5, 297.5, 2.36], [-213.5, 315.5, -0.79]]) { const f = frame(x, z, rot);
       for (const dy of [0.35, 1.15, 1.95]) f.box(0, 0, dy, 5.2, 0.07, 0.07, '#4a4440', true);
@@ -634,7 +817,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt) {
     for (const [x, z] of [[104, -56], [132, -56], [104, -76], [132, -76]]) bollard(x, z);
   }
   PHYS = phys;
-  return { signs, bulbs, wires, flag, glow };
+  return { signs, bulbs, wires, flag, glow, lamps: extraLamps };
 }
 
 /** The PES flag: terracotta cloth with the name in white, waving in the vertex shader off ENV time. */

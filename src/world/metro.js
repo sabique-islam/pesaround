@@ -17,10 +17,22 @@ const STATION_INFO = {
   'Beratena Agrahara Metro': { name: 'Beratena Agrahara', kn: 'ಬೆರಟೇನ ಅಗ್ರಹಾರ', code: 'BEAG' },
   'Electronic City Metro': { name: 'Electronic City', kn: 'ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ', code: 'ELCT' },
 };
+// Real neighbouring stations just outside the baked bounds, at their real coordinates
+// (origin 12.86161, 77.66454; x = dlon*108530, z = -dlat*110700). Hosa Road is
+// 12.87078, 77.65248; Infosys Foundation Konappana Agrahara is 12.84649, 77.67112.
+// The viaduct and a low-detail Hosur Road corridor are extended procedurally to
+// reach them; the remaining 12 stations stay destination-board/route-map real
+// (Singasandra is 3 km away, Bommasandra 5.3 km — faking them nearby would break
+// the pixel-perfect standard). Infosys Foundation uniquely has half-height
+// platform screen doors and a skywalk into the Infosys campus.
+const EXT_STATIONS = [
+  { name: 'Hosa Road', kn: 'ಹೊಸ ರಸ್ತೆ', code: 'HSRD', x: -1309, z: -1015 },
+  { name: 'Infosys Foundation Konappana Agrahara', kn: 'ಇನ್ಫೋಸಿಸ್ ಫೌಂಡೇಷನ್ ಕೋನಪ್ಪನ ಅಗ್ರಹಾರ', code: 'IFKA', x: 714, z: 1674, psd: true, skywalk: true },
+];
 const LINE = ['Rashtreeya Vidyalaya Road', 'Ragigudda', 'Jayadeva Hospital', 'BTM Layout',
   'Central Silk Board', 'Bommanahalli', 'Hongasandra', 'Kudlu Gate', 'Singasandra',
   'Hosa Road', 'Beratena Agrahara', 'Electronic City', 'Infosys Foundation Konappana Agrahara',
-  'Huskur Road', 'Hebbagodi', 'Delta Electronics Bommasandra'];
+  'Huskur Road', 'Biocon Hebbagodi', 'Delta Electronics Bommasandra'];
 
 // Merged vertex-coloured geometry batch: boxes and cylinders in a local frame, one draw call.
 class Batch {
@@ -107,7 +119,7 @@ function routeMapTex(here) {
       x.textAlign = 'left'; x.fillText(s, 0, 0); x.restore();
     });
     x.fillStyle = '#c0392b'; x.font = `800 ${H * 0.07}px 'JetBrains Mono', monospace`;
-    x.fillText('YOU ARE HERE · ನೀವು ಇಲ್ಲಿದ್ದೀರಿ', 36, H * 0.9);
+    x.fillText('YOU ARE HERE · ನೀವು ಇಲ್ಲಿದ್ದೀರಿ · ₹10 one stop · RV Road–Bommasandra ₹70', 36, H * 0.9);
   }, 1600, 520);
 }
 function smallBoard(lines, bg = '#17283f', fg = '#fff') {
@@ -204,8 +216,47 @@ export function buildMetro(world, heightAt, phys) {
     return { group, stations: [], update() {}, prompt: () => '', interact: () => false, riding: null };
   }
 
+  // Extend both tracks beyond the baked decks to the real neighbouring stations
+  // (Hosa Road NW, Infosys Foundation SE) and on into the distance toward
+  // Singasandra / Huskur Road, so trains arrive from and depart to somewhere real
+  // instead of stopping dead at the world edge.
+  const extDecks = railDecks.slice(0, 2).map((d, ti) => {
+    const pts = d.pts.map(q => [...q]);
+    const seBound = pts[pts.length - 1][1] > pts[0][1]; // track 0 runs NW -> SE
+    const off = ti === 0 ? 2.8 : -2.8;
+    const bez = (a, c, b, n) => {
+      const out = [];
+      for (let i = 1; i <= n; i++) {
+        const t = i / n, u = 1 - t;
+        out.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0],
+                  u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+      }
+      return out;
+    };
+    // Centreline targets with this track's lateral offset.
+    const target = (st, beyond) => {
+      const dx = beyond[0] - st.x, dz = beyond[1] - st.z, l = Math.hypot(dx, dz) || 1;
+      const px = dz / l, pz = -dx / l;
+      return {
+        station: [st.x + px * off, st.z + pz * off],
+        beyond: [st.x + dx * 0.42 + px * off, st.z + dz * 0.42 + pz * off],
+      };
+    };
+    const nw = target(EXT_STATIONS[0], [-2123, -2112]); // toward Singasandra
+    const se = target(EXT_STATIONS[1], [1411, 2502]);   // toward Huskur Road
+    const nwEnd = seBound ? pts[0] : pts[pts.length - 1];
+    const seEnd = seBound ? pts[pts.length - 1] : pts[0];
+    const nwExt = [...bez(nwEnd, nw.station, nw.station, 6), ...bez(nw.station, nw.beyond, nw.beyond, 5).slice(1)];
+    const seExt = [...bez(seEnd, se.station, se.station, 10), ...bez(se.station, se.beyond, se.beyond, 5).slice(1)];
+    const full = seBound
+      ? [...nwExt.reverse(), ...pts, ...seExt]
+      : [...seExt.reverse(), ...pts, ...nwExt];
+    return { ...d, pts: full, extFrom: seBound ? nwExt.length : seExt.length,
+      extTo: full.length - (seBound ? seExt.length : nwExt.length) };
+  });
+
   // Track paths: cumulative length + smoothed deck level, as the decks builder draws them.
-  const tracks = railDecks.slice(0, 2).map(d => {
+  const tracks = extDecks.map(d => {
     const pts = d.pts, cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const raw = pts.map(([x, z]) => heightAt(x, z) + d.y);
@@ -213,7 +264,16 @@ export function buildMetro(world, heightAt, phys) {
     return { pts, cum, ys, len: cum[cum.length - 1] };
   });
   const atS = (tr, s) => {
-    s = Math.max(0, Math.min(tr.len, s));
+    // Extrapolate past the ends along the end segment, so a train leaving the
+    // modelled line stretches into the distance instead of stacking at a point.
+    if (s < 0 || s > tr.len) {
+      const a = s < 0 ? tr.pts[1] : tr.pts[tr.pts.length - 2];
+      const b = s < 0 ? tr.pts[0] : tr.pts[tr.pts.length - 1];
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+      const over = s < 0 ? -s : s - tr.len;
+      return { x: b[0] + dx / l * over, z: b[1] + dz / l * over,
+        y: s < 0 ? tr.ys[0] : tr.ys[tr.ys.length - 1], yaw: Math.atan2(dx, dz) };
+    }
     let lo = 0, hi = tr.cum.length - 1;
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (tr.cum[mid] <= s) lo = mid; else hi = mid; }
     const seg = tr.cum[hi] - tr.cum[lo] || 1, t = (s - tr.cum[lo]) / seg;
@@ -260,6 +320,106 @@ export function buildMetro(world, heightAt, phys) {
     return st;
   }).sort((a, b) => a.stops[0] - b.stops[0]);
 
+  // Synthetic extension stations at their real coordinates, axis along the line.
+  for (const info of EXT_STATIONS) {
+    const near = stations.reduce((best, st) =>
+      Math.hypot(st.cx - info.x, st.cz - info.z) < Math.hypot(best.cx - info.x, best.cz - info.z) ? st : best, stations[0]);
+    let ax = info.x - near.cx, az = info.z - near.cz;
+    const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
+    const baseY = heightAt(info.x, info.z);
+    const st = { info, cx: info.x, cz: info.z, ax, az, baseY, rotY: Math.atan2(-az, ax),
+      platY: baseY + 16.05, concY: baseY + 8.05, stops: tracks.map(tr => projectS(tr, info.x, info.z)),
+      psd: !!info.psd, skywalk: !!info.skywalk, extension: true };
+    st.toWorld = (x, z) => [info.x + x * ax - z * az, info.z + x * az + z * ax];
+    st.toLocal = (x, z) => [(x - info.x) * ax + (z - info.z) * az, -(x - info.x) * az + (z - info.z) * ax];
+    stations.push(st);
+    // Map/phone/minimap read world.places: register the real station there too.
+    if (!(world.places ?? []).some(q => q.name === `${info.name} Metro`)) {
+      world.places?.push({ name: `${info.name} Metro`, rank: 1,
+        pts: [[info.x - 40, info.z - 40], [info.x + 40, info.z - 40], [info.x + 40, info.z + 40], [info.x - 40, info.z + 40]] });
+    }
+  }
+  stations.sort((a, b) => a.stops[0] - b.stops[0]);
+
+  // Extension viaduct + Hosur Road corridor beyond the baked decks: slab, parapets,
+  // running rails, covered third rail (750 V DC, no overhead wires), piers, the
+  // road and service road alongside, and low-detail blocks/trees so the new
+  // stations sit in a real corridor rather than floating over the outer plane.
+  {
+    const b = new Batch();
+    let seed = 991; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    extDecks.forEach((d, ti) => {
+      const tr = tracks[ti];
+      for (let i = 1; i < d.pts.length; i++) {
+        if (i > d.extFrom && i < d.extTo) continue; // baked deck already drawn there
+        const a = d.pts[i - 1], c = d.pts[i];
+        const dx = c[0] - a[0], dz = c[1] - a[1], len = Math.hypot(dx, dz) || 1;
+        const yaw = Math.atan2(dx, dz), mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
+        const y = (tr.ys[i - 1] + tr.ys[i]) / 2;
+        b.box(9, 2.2, len + 0.3, mx, y - 1.1, mz, CONC, yaw); // viaduct slab
+        for (const sgn of [-1, 1]) {
+          const px = dz / len * sgn * 4.35, pz = -dx / len * sgn * 4.35;
+          b.box(0.3, 1.4, len + 0.3, mx + px, y + 0.7, mz + pz, CONC_D, yaw); // parapet
+          const rx = dz / len * sgn * 0.72, rz = -dx / len * sgn * 0.72;
+          b.box(0.09, 0.17, len + 0.3, mx + rx, y + 0.26, mz + rz, '#c9ced2', yaw); // running rail
+          b.box(0.55, 0.18, len + 0.3, mx + rx, y + 0.09, mz + rz, '#a49d92', yaw); // plinth
+        }
+        const tx = dz / len * -1.55, tz = -dx / len * -1.55;
+        b.box(0.3, 0.12, len + 0.3, mx + tx, y + 0.36, mz + tz, '#b3922e', yaw); // covered third rail
+        // Pier every ~32 m down to the corridor ground.
+        const steps = Math.max(1, Math.round(len / 32));
+        for (let k = 0; k < steps; k++) {
+          const t = (k + 0.5) / steps, px = a[0] + dx * t, pz = a[1] + dz * t;
+          const gy = heightAt(px, pz) - 0.4, top = y - 2.2;
+          if (top - gy < 2) continue;
+          b.box(1.8, top - gy, 1.8, px, (top + gy) / 2, pz, CONC, yaw);
+          b.box(7.5, 1.2, 2.2, px, top + 0.4, pz, CONC_D, yaw); // crosshead
+          phys?.push([[[px - 1, pz - 1], [px + 1, pz - 1], [px + 1, pz + 1], [px - 1, pz + 1]], gy, top]);
+        }
+      }
+    });
+    // Corridor ground, Hosur Road and blocks along both extension centrelines.
+    const corridors = [
+      { from: [-1075, -711], via: [EXT_STATIONS[0].x, EXT_STATIONS[0].z], to: [-1690, -1510] },
+      { from: [158, 887], via: [EXT_STATIONS[1].x, EXT_STATIONS[1].z], to: [1010, 2030] },
+    ];
+    for (const cor of corridors) {
+      const pts = [];
+      for (let i = 0; i <= 24; i++) {
+        const t = i / 24, u = 1 - t;
+        pts.push([u * u * cor.from[0] + 2 * u * t * cor.via[0] + t * t * cor.to[0],
+                  u * u * cor.from[1] + 2 * u * t * cor.via[1] + t * t * cor.to[1]]);
+      }
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], c = pts[i], dx = c[0] - a[0], dz = c[1] - a[1], len = Math.hypot(dx, dz) || 1;
+        const yaw = Math.atan2(dx, dz), mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
+        const gy = heightAt(mx, mz);
+        b.box(64, 0.24, len + 1, mx, gy - 0.1, mz, '#8a7a5c', yaw); // red-earth corridor
+        const ox = dz / len, oz = -dx / len;
+        b.box(14, 0.3, len + 1, mx + ox * 15, gy - 0.02, mz + oz * 15, '#4c4c4e', yaw); // Hosur Road
+        b.box(6, 0.3, len + 1, mx - ox * 11, gy - 0.02, mz - oz * 11, '#5a5a5c', yaw); // service road
+        for (const lane of [-3.5, 3.5])
+          b.box(0.16, 0.34, len * 0.55, mx + ox * (15 + lane), gy + 0.02, mz + oz * (15 + lane), '#e8e4d8', yaw);
+        // Low-detail blocks and trees back from the corridor.
+        if (i % 2 === 0) for (const sgn of [-1, 1]) {
+          const bx = mx + ox * sgn * (42 + rnd() * 36), bz = mz + oz * sgn * (42 + rnd() * 36);
+          const bh = 8 + rnd() * 20;
+          b.box(16 + rnd() * 14, bh, 14 + rnd() * 12, bx, heightAt(bx, bz) + bh / 2 - 0.4, bz,
+            ['#cbb79a', '#b8a88e', '#d4c4a8', '#a89a84'][(rnd() * 4) | 0], yaw + (rnd() - 0.5) * 0.4);
+        }
+        for (let k = 0; k < 3; k++) {
+          const sgn = rnd() < 0.5 ? -1 : 1, t = rnd();
+          const tx = a[0] + dx * t + ox * sgn * (24 + rnd() * 14), tz = a[1] + dz * t + oz * sgn * (24 + rnd() * 14);
+          const gy2 = heightAt(tx, tz);
+          b.cyl(0.16, 0.22, 3.2, tx, gy2 + 1.6, tz, '#5a4632', 6);
+          b.add(new THREE.SphereGeometry(2.2 + rnd() * 1.4, 7, 5).translate(tx, gy2 + 4.6, tz),
+            ['#4f7a33', '#5f8a3a', '#3f6b2e'][(rnd() * 3) | 0]);
+        }
+      }
+    }
+    const mesh = b.mesh(mat); mesh.name = 'metro-extension'; group.add(mesh);
+  }
+
   const solid = (st, x0, x1, z0, z1, y0, y1) => {
     if (!phys) return;
     phys.push([[st.toWorld(x0, z0), st.toWorld(x1, z0), st.toWorld(x1, z1), st.toWorld(x0, z1)], y0, y1]);
@@ -297,6 +457,27 @@ export function buildMetro(world, heightAt, phys) {
       }
       // Linear LEDs flush under the canopy arc over each platform.
       for (let x = -60; x <= 60; x += 15) lit.box(7, 0.09, 0.42, x, PLAT + 6.45, sgn * 6.2, '#fff8e6');
+    }
+    if (st.psd) {
+      // Infosys Foundation only: half-height platform screen doors, gaps at the
+      // six-car door positions, plus the skywalk toward the Infosys campus.
+      for (const sgn of [-1, 1]) {
+        for (let x = -66; x < 66; x += 3) {
+          const doorGap = [-52, -39, -26, -13, 0, 13, 26, 39, 52].some(dx => Math.abs(x + 1.5 - dx) < 2.2);
+          if (doorGap) continue;
+          glaze.box(2.9, 1.25, 0.08, x + 1.5, PLAT + 0.72, sgn * 3.95, GLASS);
+          b.box(2.9, 0.12, 0.14, x + 1.5, PLAT + 1.4, sgn * 3.95, STEEL);
+          b.box(0.12, 1.45, 0.14, x, PLAT + 0.72, sgn * 3.95, STEEL);
+        }
+      }
+      // Skywalk: enclosed bridge leaving the concourse east side on piers.
+      for (let i = 0; i < 11; i++) {
+        const z = 12 + i * 20;
+        b.box(4.2, 3.0, 20.4, 0, CONC + 1.6, z, '#ddd8cc');
+        glaze.box(4.3, 1.2, 20.4, 0, CONC + 2.0, z, GLASS);
+        b.box(4.6, 0.3, 20.4, 0, CONC + 3.25, z, YELLOW_D);
+        b.cyl(0.5, 0.6, CONC, 0, CONC / 2, z, CONC, 8);
+      }
     }
     // Concourse: floor over the road, fare gates, ticket machines, agent cabin, security arch.
     b.box(96, 0.5, 17.5, 0, CONC - 0.25, 0, CONC);
@@ -421,7 +602,7 @@ export function buildMetro(world, heightAt, phys) {
       g.add(map);
       const exit = plane(smallBoard(['EXIT · ನಿರ್ಗಮನ'], '#1d6b3c'), 3.4, 1.05, 30, PLAT + 3.4, sgn * 6.0, Math.PI / 2);
       g.add(exit);
-      const pid = plane(smallBoard([`Next train · ${d.n === 1 ? 'RV Road' : 'Bommasandra'}`, 'ಮುಂದಿನ ರೈಲು · 2 min'], '#10161c', '#ffd94d'),
+      const pid = plane(smallBoard([`Next train · ${d.n === 1 ? 'RV Road' : 'Bommasandra'}`, 'ಮುಂದಿನ ರೈಲು · every ~7 min peak'], '#10161c', '#ffd94d'),
         5.6, 1.5, 12, PLAT + 3.7, sgn * 5.2, Math.PI / 2);
       g.add(pid);
       const entry = plane(smallBoard(['ENTRY · ಪ್ರವೇಶ', st.info.name], '#17283f'), 4.6, 1.6, -42, CONC + 2.2, sgn * 13.4, sgn > 0 ? 0 : Math.PI);
@@ -476,7 +657,22 @@ export function buildMetro(world, heightAt, phys) {
     t.cabs.instanceMatrix.needsUpdate = true;
     t.mids.instanceMatrix.needsUpdate = true;
     t.doors.instanceMatrix.needsUpdate = true;
+    const board = typeof destBoards !== 'undefined' ? destBoards[t.ti] : null;
+    if (board) {
+      const p = atS(t.tr, t.s - CAR_PITCH / 2);
+      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+      board.position.set(p.x + fx * 10.72, p.y + 0.28 + 3.42, p.z + fz * 10.72);
+      board.rotation.y = p.yaw;
+    }
   }
+  const destBoards = trains.map((t, ti) => {
+    const tex = smallBoard([ti === 0 ? 'Delta Electronics Bommasandra' : 'Rashtreeya Vidyalaya Road',
+      ti === 0 ? 'ಡೆಲ್ಟಾ ಎಲೆಕ್ಟ್ರಾನಿಕ್ಸ್ ಬೊಮ್ಮಸಂದ್ರ' : 'ರಾಷ್ಟ್ರೀಯ ವಿದ್ಯಾಲಯ ರಸ್ತೆ'], '#0d0d0d', '#ffd94d');
+    const m = plane(tex, 1.7, 0.34, 0, 0, 0);
+    m.name = `metro-destination-${ti}`;
+    group.add(m);
+    return m;
+  });
   trains.forEach(placeTrain);
 
   // --- Passengers: waiting, boarding, alighting figures on each platform ---
@@ -538,7 +734,7 @@ export function buildMetro(world, heightAt, phys) {
     const target = stop ? stop.s + TRAIN_LEN / 2 : t.tr.len + 400;
     const dist = target - t.s;
     const brake = Math.sqrt(Math.max(0, 2 * 0.85 * Math.max(0, dist - 2)));
-    const want = Math.min(19, Math.max(0, brake));
+    const want = Math.min(22.2, Math.max(dist < 4 ? Math.max(0, dist) * 0.45 : 0, brake)); // 80 km/h; creep the last metres onto the mark
     t.v += Math.max(-1.1 * dt, Math.min(0.95 * dt, want - t.v));
     t.s += t.v * dt;
     if (stop && dist < 260 && !t.announced) {

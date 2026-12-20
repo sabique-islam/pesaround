@@ -782,8 +782,8 @@ export function makeProps(c, world, heightAt, campusPts) {
     const [bx, bz] = g.booth, by = heightAt(bx, bz);
     box(bx, by - 0.2, bz, 2.4, 2.8, 2.4, '#e8e0cf'); box(bx, by + 2.6, bz, 3.0, 0.2, 3.0, '#c4673f');
     P.walls.push([bx - 1.2, bz - 1.2, bx + 1.2, bz - 1.2, by + 2.5, by], [bx + 1.2, bz - 1.2, bx + 1.2, bz + 1.2, by + 2.5, by], [bx + 1.2, bz + 1.2, bx - 1.2, bz + 1.2, by + 2.5, by], [bx - 1.2, bz + 1.2, bx - 1.2, bz - 1.2, by + 2.5, by]);
-    const ang = Math.atan2(g.b[0] - g.a[0], g.b[1] - g.a[1]);
-    box((g.a[0] + g.b[0]) / 2, heightAt(...g.a) + 0.95, (g.a[1] + g.b[1]) / 2, 0.08, 0.08, Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) * 0.45, '#d9312b', ang);
+    // Boom barrier is animated in props.js (lifts on approach); a baked static
+    // boom here was solid and blocked the gate.
   }
   // Canteen in the main block courtyard: a white tensile roof on steel columns over long tables and benches,
   // with a row of food counters along the side that faces the arc building (Google satellite z19 and the

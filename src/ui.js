@@ -257,6 +257,33 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
         bctx.fillStyle = '#fff'; bctx.fillText(glyph, bx, bz);
       }
     }
+    // Yellow Line strip: all 16 real stations, built ones filled, the rest hollow.
+    {
+      const line = ['Rashtreeya Vidyalaya Road', 'Ragigudda', 'Jayadeva Hospital', 'BTM Layout',
+        'Central Silk Board', 'Bommanahalli', 'Hongasandra', 'Kudlu Gate', 'Singasandra',
+        'Hosa Road', 'Beratena Agrahara', 'Electronic City', 'Infosys Foundation Konappana Agrahara',
+        'Huskur Road', 'Biocon Hebbagodi', 'Delta Electronics Bommasandra'];
+      const built = new Set(world.places.filter(q => / Metro$/.test(q.name)).map(q => q.name.replace(/ Metro$/, '')));
+      const y = big.height - 34 * devicePixelRatio, x0 = 28 * devicePixelRatio, x1 = big.width - 28 * devicePixelRatio;
+      bctx.globalAlpha = 0.92; bctx.fillStyle = '#000';
+      bctx.fillRect(10 * devicePixelRatio, y - 24 * devicePixelRatio, big.width - 20 * devicePixelRatio, 46 * devicePixelRatio);
+      bctx.globalAlpha = 1; bctx.strokeStyle = '#f2c230'; bctx.lineWidth = 3 * devicePixelRatio;
+      bctx.beginPath(); bctx.moveTo(x0, y); bctx.lineTo(x1, y); bctx.stroke();
+      bctx.font = `700 ${10 * devicePixelRatio}px 'JetBrains Mono', ui-monospace, monospace`;
+      bctx.fillStyle = '#f2c230'; bctx.textAlign = 'left';
+      bctx.fillText('YELLOW LINE', x0, y - 12 * devicePixelRatio);
+      line.forEach((name, i) => {
+        const x = x0 + (x1 - x0) * i / (line.length - 1);
+        bctx.beginPath(); bctx.arc(x, y, 4.5 * devicePixelRatio, 0, 7);
+        if (built.has(name)) { bctx.fillStyle = '#f2c230'; bctx.fill(); }
+        else { bctx.strokeStyle = '#fff'; bctx.lineWidth = 1.6 * devicePixelRatio; bctx.stroke(); }
+        if (built.has(name)) {
+          bctx.fillStyle = '#fff'; bctx.textAlign = 'center';
+          bctx.font = `400 ${8.5 * devicePixelRatio}px 'JetBrains Mono', ui-monospace, monospace`;
+          bctx.fillText(name.replace('Infosys Foundation ', 'Infosys Fdn '), x, y + 15 * devicePixelRatio);
+        }
+      });
+    }
     const px = (player.pos.x - crop.x0) * k, pz = (player.pos.z - crop.z0) * k;
     bctx.fillStyle = '#fff'; bctx.beginPath(); bctx.arc(px, pz, 6 * devicePixelRatio, 0, 7); bctx.fill();
     bctx.strokeStyle = '#000'; bctx.lineWidth = 3 * devicePixelRatio; bctx.stroke();

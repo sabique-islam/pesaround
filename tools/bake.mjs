@@ -227,7 +227,7 @@ for (const w of ways) {
     for (const pts of clipPolylineRect(line(w.geometry), limX0 - PAD, limZ0 - PAD, limX1 + PAD, limZ1 + PAD)) {
       if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name, ...(t.oneway === 'yes' ? { oneway: true } : {}) });
       else if (!t.tunnel) {
-        const road = { kind: t.highway, w: r1(width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
+        const road = { kind: t.highway, w: r1(t.highway === 'service' && pts.some(inCampus) ? (pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0, 0) > 140 ? 6.5 : 5.5) : width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
         // OSM maps some campus drives as one-way pairs where the ground has one carriageway; the authored cuts
         // drop the copy that runs over lawns and parking.
         const cut = (campus.roadCuts ?? []).filter(c => c.way === w.id).map(c => c.pts);
@@ -241,6 +241,13 @@ for (const w of ways) {
   }
 }
 for (const d of campus.decksAdd ?? []) decks.push({ kind: d.kind ?? 'road', w: d.w, y: d.y, pts: d.pts, name: d.name });
+// Drop orphan rail fragments: short elevated stubs that connect to no other deck
+// (OSM siding/crossover pieces) would float as disconnected slabs in game.
+for (let i = decks.length - 1; i >= 0; i--) {
+  const d = decks[i];
+  const len = d.pts.reduce((a, q, k) => k ? a + Math.hypot(q[0] - d.pts[k - 1][0], q[1] - d.pts[k - 1][1]) : 0, 0);
+  if (d.kind === 'rail' && len < 90) decks.splice(i, 1);
+}
 
 // A road stops at a wall. Drop every span whose centreline runs through a building so the carriageway
 // is not painted, pathed or planted through the footprint.

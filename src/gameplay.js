@@ -265,11 +265,19 @@ export function createGameplay(ctx) {
   };
   const deps = { ...ctx, api, state, save, spend, say, dialogue, banner, openPanel, closePanel, place: api.place };
   // ---------- petrol pumps / refuelling ----------
-  const stations = (world.canopies ?? []).filter(c => c.id === 'hp-beratena' || c.id === 'iocl-ec').map(c => ({
-    id: c.id, name: c.name,
-    x: c.pts.reduce((a, q) => a + q[0], 0) / c.pts.length,
-    z: c.pts.reduce((a, q) => a + q[1], 0) / c.pts.length,
-  }));
+  const stations = (world.canopies ?? []).filter(c => c.id === 'hp-beratena' || c.id === 'iocl-ec').map(c => {
+    const xs = c.pts.map(q => q[0]), zs = c.pts.map(q => q[1]);
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2, z = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const w = Math.max(...xs) - Math.min(...xs);
+    return { id: c.id, name: c.name, x, z,
+      dispensers: [-w / 4, w / 4].flatMap(u => [[x + u, z - 1.9], [x + u, z + 1.9]]) };
+  });
+  // The attendant's hose: a sagging line from the nearest dispenser to the tank while filling.
+  const hoseGeo = new THREE.BufferGeometry();
+  hoseGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 3));
+  const hose = new THREE.Line(hoseGeo, new THREE.LineBasicMaterial({ color: '#1c1c1e' }));
+  hose.visible = false; hose.frustumCulled = false; hose.name = 'fuel-hose';
+  scene.add(hose);
   let lowFuelWarned = false;
   const fuel = {
     stations, PRICE: { petrol: 111.68, diesel: 99.56 },
@@ -279,7 +287,7 @@ export function createGameplay(ctx) {
       let best = null;
       for (const st of stations) {
         const d = Math.hypot(st.x - v.x, st.z - v.z);
-        if (d < 24 && (!best || d < best.d)) best = { ...st, d };
+        if (d < 36 && (!best || d < best.d)) best = { ...st, d }; // generous: anywhere on the forecourt or its entry
       }
       return best;
     },
@@ -303,22 +311,55 @@ export function createGameplay(ctx) {
       };
       return true;
     },
+    filling: null,
     refuel(rupees) {
       const v = player.vehicle;
-      if (!v || !v.tank || !fuel.nearest()) return 0;
+      if (!v || !v.tank || !fuel.nearest() || fuel.filling) return 0;
       const price = fuel.price(v);
       const litres = Math.min((1 - v.fuel) * v.tank, rupees / price, state.cash / price);
-      if (litres <= 0.01) { say(state.cash < 10 ? 'Not enough cash to refuel' : 'Tank is already full'); return 0; }
+      if (litres <= 0.01) { say(state.cash < 10 ? 'Not enough cash to refuel — earn some cash first' : 'Tank is already full'); return 0; }
       const cost = Math.round(litres * price);
       if (!spend(cost)) { say('Not enough cash to refuel'); return 0; }
-      v.fuel = Math.min(1, v.fuel + litres / v.tank);
+      // Timed fill: the attendant hooks the hose up and the gauge climbs (~2.4 L/s),
+      // instead of the old instant fill. Cash is taken up front, as at a real pump.
+      fuel.filling = { v, litres, cost, from: v.fuel, to: Math.min(1, v.fuel + litres / v.tank),
+        t: 0, dur: Math.max(1.2, litres / 2.4) };
       lowFuelWarned = false;
-      dialogue('Pump attendant', `${litres.toFixed(1)} litres, ${inr(cost)}. Tank at ${Math.round(v.fuel * 100)}%. Drive safe!`, 4);
+      dialogue('Pump attendant', `Filling ${litres.toFixed(1)} litres… stay seated.`, 3);
       sound?.blip?.('cash');
       refreshHud(true);
       return litres;
     },
-    update() {
+    update(dt = 0) {
+      if (fuel.filling) {
+        const f = fuel.filling;
+        f.t += dt;
+        const st = fuel.nearest();
+        if (st) {
+          let best = null, bd = 1e9;
+          for (const [dx, dz] of st.dispensers) { const d = Math.hypot(dx - f.v.x, dz - f.v.z); if (d < bd) { bd = d; best = [dx, dz]; } }
+          const pos = hoseGeo.attributes.position;
+          const gy = spatial?.groundAt ? spatial.groundAt(best[0], best[1]) : f.v.y;
+          for (let i = 0; i < 16; i++) {
+            const t = i / 15;
+            pos.setXYZ(i,
+              best[0] + (f.v.x - best[0]) * t,
+              gy + 1.25 + (f.v.y + 0.85 - gy - 1.25) * t - Math.sin(Math.PI * t) * 0.45,
+              best[1] + (f.v.z - best[1]) * t);
+          }
+          pos.needsUpdate = true;
+          hose.visible = true;
+        }
+        const k = Math.min(1, f.t / f.dur);
+        f.v.fuel = f.from + (f.to - f.from) * k;
+        refreshHud(true);
+        if (k >= 1) {
+          fuel.filling = null;
+          hose.visible = false;
+          dialogue('Pump attendant', `${f.litres.toFixed(1)} litres, ${inr(f.cost)}. Tank at ${Math.round(f.v.fuel * 100)}%. Drive safe!`, 4);
+          sound?.blip?.('cash');
+        }
+      }
       const v = player.vehicle;
       if (v?.tank && v.fuel < 0.15 && !lowFuelWarned) {
         lowFuelWarned = true;

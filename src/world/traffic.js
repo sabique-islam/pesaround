@@ -183,3 +183,192 @@ export class Traffic {
     for (const im of Object.values(this.meshes)) im.instanceMatrix.needsUpdate = true;
   }
 }
+
+// ---------- student traffic: a handful of students riding/driving, minimal ----------
+// Ivy asked for other students on bikes and in cars, inside and outside college,
+// "not much tho, minimal": seven pooled agents on real road centrelines, left-hand
+// lane offset, campus-slow inside, a bit quicker on Hosur Road / HP Avenue outside.
+// Riders wear helmets with hands on the grips (pillion sometimes), indicators blink
+// for U-turns and pulling over, and everyone brakes gently for the player and for
+// students crossing ahead. Distance-gated: far agents cost a matrix write at most.
+function studentRiderGeometry(bikeKey, pillion) {
+  return boxesGeometry(add => {
+    const shirt = pillion ? '#7a2433' : '#2e5f8a';
+    // Rider: hips on the seat, torso leaning to the bars, arms down to the grips.
+    add(0.36, 0.52, 0.3, 0, 1.28, -0.18, shirt, 0.18);
+    add(0.34, 0.22, 0.52, 0, 0.9, -0.02, '#2a2a33');
+    add(0.3, 0.44, 0.16, 0, 0.56, 0.22, '#2a2a33');
+    add(0.27, 0.28, 0.29, 0, 1.68, -0.1, '#e8e8e8'); // helmet
+    add(0.28, 0.09, 0.3, 0, 1.7, -0.09, '#1c2733'); // visor
+    add(0.3, 0.38, 0.14, 0, 1.3, -0.42, '#23262b'); // backpack
+    for (const x of [-0.21, 0.21]) {
+      add(0.08, 0.08, 0.5, x, 1.32, 0.16, shirt, -0.25); // arm to the grip
+      add(0.09, 0.07, 0.13, x * 1.25, 1.24, 0.42, '#1b1b1b'); // glove on the grip
+      add(0.11, 0.06, 0.25, x * 0.75, 0.32, 0.3, '#2a2624'); // shoe on the peg
+    }
+    if (pillion) {
+      add(0.34, 0.5, 0.28, 0, 1.36, -0.78, '#c4673f', 0.1);
+      add(0.32, 0.2, 0.44, 0, 0.98, -0.62, '#3a3f4a');
+      add(0.28, 0.42, 0.15, 0, 0.62, -0.42, '#3a3f4a');
+      add(0.26, 0.27, 0.28, 0, 1.74, -0.72, '#c23a2e'); // pillion helmet
+      add(0.27, 0.09, 0.29, 0, 1.76, -0.71, '#1c2733');
+      for (const x of [-0.2, 0.2]) add(0.07, 0.07, 0.42, x, 1.34, -0.52, '#c4673f', -0.4); // arms to grab rail
+    }
+  }, lowGeometry(bikeKey).toNonIndexed());
+}
+function studentCarGeometry(key) {
+  return boxesGeometry(add => {
+    // Driver silhouette behind the wheel (right-hand drive).
+    add(0.38, 0.5, 0.26, 0.36, 1.02, 0.05, '#3b4a6b');
+    add(0.21, 0.24, 0.22, 0.36, 1.42, 0.05, '#8d5a3b');
+    add(0.23, 0.08, 0.24, 0.36, 1.56, 0.04, '#1a1412');
+  }, lowGeometry(key).toNonIndexed());
+}
+
+export class StudentTraffic {
+  constructor(scene, world, heightAt) {
+    this.world = world; this.heightAt = heightAt; this.agents = []; this.time = 0;
+    const roads = (world.roads ?? []).map(r => {
+      let len = 0;
+      for (let i = 1; i < r.pts.length; i++) len += Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]);
+      return { ...r, len };
+    });
+    const campus = roads.filter(r => r.campus && r.kind === 'service' && r.len > 150)
+      .sort((a, b) => b.len - a.len).slice(0, 4);
+    const outside = roads.filter(r => !r.campus && /^(trunk|tertiary|residential|secondary)$/.test(r.kind) && r.len > 320
+      && r.pts.some(p => Math.hypot(p[0], p[1]) < 750))
+      .sort((a, b) => b.len - a.len).slice(0, 4);
+    const routes = [...campus.map(r => ({ r, inside: true })), ...outside.map(r => ({ r, inside: false }))];
+    const bikes = ['duke', 'guerrilla', 'scooter', 'mt15'];
+    const cars = ['hatch', 'sedan', 'suv'];
+    let seed = 4242; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    detailMaterial(mat, { key: 'student-traffic', mode: 'paint', grain: 0.06, scale: 0.9, bump: 0.25, env: 0.15 });
+    const plan = [
+      { key: bikes[0], inside: true, pillion: true }, { key: bikes[1], inside: true },
+      { key: cars[0], inside: true, park: true }, { key: bikes[2], inside: false, pillion: true },
+      { key: cars[1], inside: false }, { key: bikes[3], inside: false }, { key: cars[2], inside: true },
+    ];
+    plan.forEach((p, ai) => {
+      const pool = routes.filter(q => q.inside === p.inside);
+      if (!pool.length) return;
+      const { r } = pool[ai % pool.length];
+      const isCar = cars.includes(p.key);
+      const geo = isCar ? studentCarGeometry(p.key) : studentRiderGeometry(p.key, !!p.pillion);
+      const im = new THREE.InstancedMesh(geo, mat, 1);
+      im.name = `student:${p.key}`; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+      const colors = MODELS[p.key].colors ?? ['#ffffff'];
+      im.setColorAt(0, new THREE.Color(colors[(ai * 3) % colors.length]));
+      scene.add(im);
+      const cum = [0];
+      for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]));
+      this.agents.push({
+        key: p.key, isCar, inside: p.inside, pillion: !!p.pillion, im,
+        road: r, cum, len: r.len, dir: ai % 2 ? -1 : 1,
+        s: r.len * (0.15 + 0.7 * rnd()), v: 0,
+        cruise: p.inside ? (isCar ? 4.2 : 5.0) : (isCar ? 10.5 : 9.5),
+        lane: Math.min(1.7, r.w / 4), lateral: 0, state: 'run', stateT: 0,
+        park: !!p.park, parkS: r.len * 0.55, parkedOnce: false,
+        x: 0, z: 0, y: 0, heading: 0, indicator: 0, braking: false, lean: 0,
+      });
+    });
+    // Indicator / brake lamps: one instanced box per corner per agent.
+    this.lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.1, 0.06),
+      new THREE.MeshBasicMaterial({ color: '#ffffff' }), Math.max(1, this.agents.length * 4));
+    this.lamps.name = 'student:lamps'; this.lamps.frustumCulled = false;
+    scene.add(this.lamps);
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
+    this._p = new THREE.Vector3(); this._one = new THREE.Vector3(1, 1, 1); this._zero = new THREE.Vector3(0, 0, 0);
+    this.update(0, null, null);
+  }
+  at(a, s) {
+    const ss = Math.max(0, Math.min(a.len, s));
+    let lo = 0, hi = a.cum.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (a.cum[mid] <= ss) lo = mid; else hi = mid; }
+    const p = a.road.pts[lo], q = a.road.pts[hi], seg = a.cum[hi] - a.cum[lo] || 1, t = (ss - a.cum[lo]) / seg;
+    let dx = (q[0] - p[0]) / seg, dz = (q[1] - p[1]) / seg;
+    if (a.dir < 0) { dx = -dx; dz = -dz; }
+    // Left-hand traffic: lane centre is left of the direction of travel.
+    const lx = dz, lz = -dx, off = a.lane + a.lateral;
+    return { x: p[0] + (q[0] - p[0]) * t + lx * off, z: p[1] + (q[1] - p[1]) * t + lz * off, dx, dz };
+  }
+  update(dt, player, crowd) {
+    this.time += dt;
+    const blink = (this.time * 1.6) % 1 < 0.55;
+    this.agents.forEach((a, ai) => {
+      // --- behaviour ---
+      let want = a.cruise;
+      a.indicator = 0; a.braking = false;
+      if (a.state === 'turn') {
+        a.stateT -= dt; want = 0; a.indicator = 1;
+        if (a.stateT <= 0) { a.dir *= -1; a.state = 'run'; }
+      } else if (a.state === 'parked') {
+        a.stateT -= dt; want = 0;
+        if (a.stateT <= 0) { a.state = 'run'; a.parkedOnce = true; }
+      } else {
+        // Slow for curvature ahead.
+        const here = this.at(a, a.s), ahead = this.at(a, a.s + a.dir * 18);
+        const bend = Math.abs(Math.atan2(here.dx * ahead.dz - here.dz * ahead.dx, here.dx * ahead.dx + here.dz * ahead.dz));
+        want = Math.min(want, Math.max(2.2, a.cruise * (1 - bend * 1.1)));
+        // Pull over and park for a while, once, on the campus car.
+        if (a.park && !a.parkedOnce && Math.abs(a.s - a.parkS) < 14) {
+          a.indicator = -1; want = Math.min(want, 2.0);
+          a.lateral = Math.min(2.1, a.lateral + dt * 0.9);
+          if (Math.abs(a.s - a.parkS) < 2.5 && a.lateral > 1.9) { a.state = 'parked'; a.stateT = 18; }
+        } else if (a.lateral > 0) {
+          a.indicator = 1;
+          a.lateral = Math.max(0, a.lateral - dt * 0.9);
+        }
+        // Gentle braking for the player / a student ahead in the lane.
+        const pos = this.at(a, a.s);
+        const threats = [];
+        if (player?.pos) threats.push([player.pos.x, player.pos.z]);
+        if (crowd?.list) for (const n of crowd.list) {
+          if (Math.abs(n.x - pos.x) < 16 && Math.abs(n.z - pos.z) < 16) threats.push([n.x, n.z]);
+        }
+        for (const [tx, tz] of threats) {
+          const rx = tx - pos.x, rz = tz - pos.z;
+          const fwd = rx * pos.dx + rz * pos.dz, side = Math.abs(rx * pos.dz - rz * pos.dx);
+          if (fwd > 1.5 && fwd < 15 && side < 1.7) {
+            want = Math.min(want, Math.max(0, (fwd - 5.5) * 0.55));
+            if (want < a.v - 0.4) a.braking = true;
+          }
+        }
+        const endDist = a.dir > 0 ? a.len - a.s : a.s;
+        if (endDist < 16) { want = Math.min(want, Math.max(0, endDist * 0.35)); a.indicator = 1; }
+        if (endDist < 1.2 && a.v < 0.6) { a.state = 'turn'; a.stateT = 2.2; }
+      }
+      const accel = want > a.v ? 1.6 : 3.2;
+      a.v += Math.max(-accel * dt, Math.min(accel * dt, want - a.v));
+      if (a.state === 'run') a.s = Math.max(0, Math.min(a.len, a.s + a.dir * a.v * dt));
+      const pos = this.at(a, a.s);
+      a.x = pos.x; a.z = pos.z;
+      a.y = this.heightAt(pos.x, pos.z);
+      const targetHeading = Math.atan2(pos.dx, pos.dz);
+      let dh = targetHeading - a.heading;
+      dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      a.heading += dh * Math.min(1, dt * 3.5 + (dt === 0 ? 1 : 0));
+      a.lean = a.isCar ? 0 : Math.max(-0.32, Math.min(0.32, dh * Math.min(1, a.v / 6) * 0.8));
+      // --- draw (distance-gated) ---
+      const far = player?.pos && Math.hypot(player.pos.x - a.x, player.pos.z - a.z) > 340;
+      this._e.set(0, a.heading, a.lean, 'YXZ'); this._q.setFromEuler(this._e);
+      this._m.compose(this._p.set(a.x, a.y, a.z), this._q, far ? this._zero : this._one);
+      a.im.setMatrixAt(0, this._m); a.im.instanceMatrix.needsUpdate = true;
+      const M = MODELS[a.key], hl = (M.len ?? 4) / 2, hw = (M.width ?? 1.8) / 2;
+      const fx = Math.sin(a.heading), fz = Math.cos(a.heading), rx = fz, rz = -fx;
+      const lampCols = ['#ff9a1f', '#ff9a1f', '#ff2a1a', '#ff2a1a'];
+      [[-hw, hl], [hw, hl], [-hw, -hl], [hw, -hl]].forEach(([ox, oz], li) => {
+        const side = ox < 0 ? -1 : 1;
+        const on = !far && ((li < 2 || true) && ((a.indicator === side && blink) || (li >= 2 && a.braking)));
+        const scale = on ? 1 : 0.001;
+        this._m.compose(
+          this._p.set(a.x + rx * ox + fx * oz, a.y + (a.isCar ? 0.72 : 0.95), a.z + rz * ox + fz * oz),
+          this._q, new THREE.Vector3(scale, scale, scale));
+        this.lamps.setMatrixAt(ai * 4 + li, this._m);
+        this.lamps.setColorAt(ai * 4 + li, new THREE.Color(li >= 2 && a.braking && a.indicator !== side ? lampCols[li] : '#ff9a1f'));
+      });
+    });
+    this.lamps.instanceMatrix.needsUpdate = true;
+    if (this.lamps.instanceColor) this.lamps.instanceColor.needsUpdate = true;
+  }
+}

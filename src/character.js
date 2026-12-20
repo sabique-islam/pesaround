@@ -218,6 +218,16 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
       const c = cyc(1.7);
       armR = mix(armR, mix(-0.62, -1.28, c), k); elbowR = mix(elbowR, mix(-1.05, -2.38, c), k);
       headX -= 0.26 * c * k;
+    } else if (o.act === 'smoke') {
+      // Slow drag cycle: raise, hold at lips, lower, exhale head-back. 4 s period.
+      const u = (at % 4) / 4;
+      const env = (a, b, c, d) => { const t = Math.max(0, Math.min(1, (u - a) / (b - a), (d - u) / (d - c))); return t * t * (3 - 2 * t); };
+      const drag = env(0.02, 0.22, 0.42, 0.62), exhale = env(0.62, 0.74, 0.86, 1.0);
+      armR = mix(armR, mix(-0.38, -0.52, drag), k);
+      elbowR = mix(elbowR, mix(-1.15, -2.42, drag), k);
+      armZR = mix(armZR, -0.18 * drag, k);
+      headX += (-0.17 * exhale + 0.1 * drag) * k;
+      torsoX += (-0.03 * exhale + 0.02 * drag) * k;
     } else if (o.act === 'talk') {
       const w1 = Math.sin(at * 5.1), w2 = Math.sin(at * 3.7 + 1.3);
       armR = mix(armR, -0.78 + w1 * 0.26, k); elbowR = mix(elbowR, -1.0 + w2 * 0.34, k);
@@ -703,19 +713,42 @@ export function makeStudent(look) {
     arm.quaternion.premultiply(_gP.clone().invert().multiply(_gQ).multiply(_gP));
   }
   function solveArms(left, right) {
+    // Analytic two-bone IK: elbow target is computed on the shoulder->grip axis
+    // circle, in the direction of a WORLD-down pole (plus a little out/back).
+    // The old CCD+pole alternation let the reach passes undo the pole, and the
+    // pole was in leaned character space: steering at speed (bike banked) put
+    // elbows 0.28 m behind and above the shoulder — the ninja-run hands.
     const pairs = [[armL, foreL, palmL, left, -1], [armR, foreR, palmR, right, 1]];
-    for (let i = 0; i < 8; i++) for (const [arm, fore, palm, target] of pairs) {
-      root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(fore, _gEff, target);
-      root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(arm, _gEff, target);
-    }
-    // Alternate pole + reach so the final pose keeps both: palms on the grips AND elbows hanging
-    // naturally below the shoulder line instead of flaring out like a ninja run.
-    for (let round = 0; round < 4; round++) {
-      for (const [arm, fore, palm, , side] of pairs) pole(arm, fore, palm, side);
-      for (let i = 0; i < 4; i++) for (const [arm, fore, palm, target] of pairs) {
-        root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(fore, _gEff, target);
-        root.updateMatrixWorld(true); palm.getWorldPosition(_gEff); ccd(arm, _gEff, target);
-      }
+    root.updateMatrixWorld(true);
+    root.getWorldQuaternion(_gP);
+    const rightV = new THREE.Vector3(1, 0, 0).applyQuaternion(_gP);
+    const fwdV = new THREE.Vector3(0, 0, 1).applyQuaternion(_gP);
+    for (const [arm, fore, palm, target, side] of pairs) {
+      arm.getWorldPosition(_gS); fore.getWorldPosition(_gE); palm.getWorldPosition(_gH);
+      const L1 = _gS.distanceTo(_gE), L2 = _gE.distanceTo(_gH);
+      const axis = target.clone().sub(_gS);
+      let d = axis.length(); if (d < 1e-6) continue; axis.normalize();
+      d = Math.min(d, (L1 + L2) * 0.999);
+      const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+      const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+      const poleDir = new THREE.Vector3(0, -1, 0)
+        .addScaledVector(rightV, side * 0.3).addScaledVector(fwdV, 0.08);
+      poleDir.addScaledVector(axis, -poleDir.dot(axis));
+      if (poleDir.lengthSq() < 1e-6) poleDir.set(0, -1, 0).addScaledVector(axis, axis.y);
+      poleDir.normalize();
+      const elbowT = _gS.clone().addScaledVector(axis, a).addScaledVector(poleDir, h);
+      const aimBone = (bone, to) => {
+        root.updateMatrixWorld(true);
+        bone.getWorldPosition(_gO);
+        _gA.copy(to).sub(_gO); if (_gA.lengthSq() < 1e-8) return; _gA.normalize();
+        _gQ.setFromUnitVectors(new THREE.Vector3(0, -1, 0), _gA);
+        bone.parent.getWorldQuaternion(_gP);
+        bone.quaternion.copy(_gP.invert().multiply(_gQ));
+      };
+      aimBone(arm, elbowT);
+      aimBone(fore, target);
+      aimBone(arm, elbowT);
+      aimBone(fore, target);
     }
     root.updateMatrixWorld(true);
     let err = 0;

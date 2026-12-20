@@ -6,6 +6,7 @@ import { buildInteriors } from './world/interiors.js';
 import { buildProps } from './world/props.js';
 import { buildDecks } from './world/decks.js';
 import { buildMetro } from './world/metro.js';
+import { auditPlacements } from './world/placement.js';
 import { buildRoads } from './world/roads.js';
 import { buildCover } from './world/cover.js';
 import { buildTrees } from './world/trees.js';
@@ -16,7 +17,7 @@ import { ENV } from './env.js';
 import { buildWater } from './world/water.js';
 import { Player, DEFAULT_LOOK } from './player.js';
 import { Garage, MODELS } from './vehicles.js';
-import { Traffic } from './world/traffic.js';
+import { Traffic, StudentTraffic } from './world/traffic.js';
 import { specFor } from './physics/handling.js';
 import { Crowd } from './npc.js';
 import { preloadModels } from './models.js';
@@ -156,7 +157,7 @@ async function boot() {
   const buildings = buildBuildings(world, facade, phys); scene.add(buildings);
   const facadeIn = facadeMaterial(noise, 0.5);
   const interiors = buildInteriors(world, facadeIn, phys); scene.add(interiors);
-  scene.add(buildCanopies(world, detailMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'canopy', mode: 'generic', grain: 0.12, scale: 1.1, bump: 0.4, env: 0.1 }), phys));
+  scene.add(buildCanopies(world, detailMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'canopy', mode: 'generic', grain: 0.12, scale: 1.1, bump: 0.4, env: 0.1 }), phys, heightAt));
   scene.add(buildSails(world));
   // Signboards are drawn into canvases: make sure the mono font is ready first (or give up after 3 s).
   await Promise.race([document.fonts?.load("800 40px 'JetBrains Mono'"), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
@@ -189,6 +190,7 @@ async function boot() {
   await modelsReady; await tick();
   const garage = new Garage(scene, world, spatial);
   const traffic = world.traffic ? new Traffic(scene, world, heightAt) : null;
+  const studentTraffic = new StudentTraffic(scene, world, heightAt);
   const crowd = settings.npcs ? new Crowd(scene, world, spatial) : null;
   garage.crowd = crowd;
   await tick();
@@ -220,10 +222,19 @@ async function boot() {
   const rag = new Ragdoll(scene, spatial);
   player.rag = rag; if (crowd) crowd.rag = rag;
   player.garage = garage; player.crowd = crowd;
-  player.benches = (world.features?.prims ?? []).filter(p => p[0] === 'bench').map(p => p.slice(1, 5));
+  player.benches = props.userData.benches ?? (world.features?.prims ?? []).filter(p => p[0] === 'bench').map(p => p.slice(1, 5));
   // Headlights: one spot light that is always in the scene (intensity 0 when off), so switching them on
   // never recompiles a shader. On by themselves after dark; L switches them by hand.
-  const headlight = new THREE.SpotLight('#fff1d8', 0, 70, 0.42, 0.55, 1.3);
+  const headlight = new THREE.SpotLight('#fff1d8', 0, 110, 0.52, 0.45, 1.05);
+  // Road pool + visible beam cone so the lit patch reads at speed, not just a spot.
+  const beamTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,233,191,1)'); gr.addColorStop(1, 'rgba(255,233,191,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+  const beamPool = new THREE.Mesh(new THREE.PlaneGeometry(10, 32).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#ffe9bf', transparent: true, opacity: 0, map: beamTex,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+  beamPool.renderOrder = 3; scene.add(beamPool);
   headlight.castShadow = false; scene.add(headlight, headlight.target);
   player.sens = settings.sens; player.invertY = settings.invertY;
   player.place(world.spawn.x, world.spawn.z, world.spawn.yaw ?? 0);
@@ -380,7 +391,12 @@ async function boot() {
   // F: the sandbox interact (shop / mission giver / student). E stays ride/sit/lift.
   function interactGameplay() {
     if (mode !== 'play' || player.flying) return;
-    if (player.vehicle) { if (gameplay.fuel?.nearest()) gameplay.fuel.open(); return; }
+    if (player.vehicle) {
+      const st = gameplay.fuel?.nearest();
+      if (st && Math.abs(player.vehicle.v) >= 3) { ui.say?.(`Stop beside a dispenser at ${st.name}, then press F to refuel`); return; }
+      if (st) gameplay.fuel.open();
+      return;
+    }
     if (metro?.interact(player)) return;
     if (gameplay.panelOpen) { gameplay.closePanel(); return; }
     const shop = gameplay.shops.nearest();
@@ -395,7 +411,9 @@ async function boot() {
     if (mode !== 'play' || player.flying) return '';
     if (player.vehicle) {
       const st = gameplay.fuel?.nearest();
-      return st && Math.abs(player.vehicle.v) < 3 ? `<kbd>F</kbd>Refuel at ${st.name}` : '';
+      if (!st) return '';
+      if (gameplay.fuel.filling) return `Fuelling at ${st.name}…`;
+      return Math.abs(player.vehicle.v) < 3 ? `<kbd>F</kbd>Refuel at ${st.name}` : `Stop at ${st.name} to refuel`;
     }
     const mp = metro?.prompt(player); if (mp) return mp;
     if (gameplay.panelOpen) return '<kbd>Esc</kbd>Close';
@@ -409,7 +427,7 @@ async function boot() {
   }
   function gameplayInteractLabel() {
     if (mode !== 'play' || player.flying || gameplay.panelOpen) return '';
-    if (player.vehicle) return gameplay.fuel?.nearest() && Math.abs(player.vehicle.v) < 3 ? 'Refuel' : '';
+    if (player.vehicle) return gameplay.fuel?.nearest() && Math.abs(player.vehicle.v) < 3 && !gameplay.fuel.filling ? 'Refuel' : '';
     if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
@@ -429,7 +447,7 @@ async function boot() {
     if (nearHit) { const v = garage.take(nearHit); player.mount(v); nearHit = null; return; }
     player.sit(player.benchNear(seatTaken));
   }
-  addEventListener('keydown', e => { if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) interact(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat) interact(); }); // E only: F is the gameplay interact (fuel/shop/talk) — binding F here too dismounted the rider the instant the fuel panel opened, so fuelling silently did nothing
   const rideBtn = document.createElement('button'); rideBtn.className = 'ride-btn'; rideBtn.textContent = 'Ride';
   document.getElementById('hud').append(rideBtn); rideBtn.addEventListener('click', interact);
   function hudVehicle() {
@@ -480,7 +498,7 @@ async function boot() {
 
   // ---------- debug / automation handles ----------
   const api = window.pes = {
-    ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight, gameplay,
+    ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight, gameplay, metro, traffic, studentTraffic, props,
     cheat: code => gameplay.phone.cheatByCode(code),
     touch,
     tp(x, z, yaw) { if (player.vehicle) player.dismount(); player.place(x, z, yaw ?? player.yaw); },
@@ -497,7 +515,7 @@ async function boot() {
     ride() { const hit = garage.nearest(player.pos.x, player.pos.z, 6); if (hit) player.mount(garage.take(hit)); return !!hit; },
     frames(n = 1, withUI = false) { for (let i = 0; i < n; i++) frame(1 / 60, !withUI); },
     /** Advance the simulation by `seconds` in fixed 1/60 s steps without rendering (deterministic tests). */
-    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); metro?.update(1 / 60, player); gameplay.update(1 / 60, mode); } },
+    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); metro?.update(1 / 60, player); studentTraffic.update(1 / 60, player, crowd); gameplay.update(1 / 60, mode); } },
     stats() { const i = renderer.info; return { ms: +frameMs.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, dpr: renderer.getPixelRatio() }; },
     bench(n = 60) {
       const gl = renderer.getContext(), pix = new Uint8Array(4);
@@ -509,6 +527,32 @@ async function boot() {
       return { msPerFrame: +((performance.now() - t0) / n).toFixed(2), ...api.stats() };
     },
     boot: () => window.__boot ?? [],
+    deckAudit() {
+      const len = d => d.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - d.pts[i - 1][0], q[1] - d.pts[i - 1][1]) : 0, 0);
+      const orphans = [];
+      world.decks.forEach((d, i) => {
+        if (d.kind === 'rail' && len(d) < 90) { orphans.push(`rail fragment ${i}`); return; }
+        for (const p of [d.pts[0], d.pts[d.pts.length - 1]]) {
+          const edge = Math.min(p[0] - world.bounds[0], world.bounds[2] - p[0], p[1] - world.bounds[1], world.bounds[3] - p[1]);
+          const nearOther = world.decks.some((o, j) => j !== i && o.pts.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 16));
+          const rampLanding = d.kind === 'road' && len(d) < 220 && d.w <= 11;
+          const stationSlab = d.w > 11;
+          if (edge > 60 && !nearOther && !rampLanding && !stationSlab) orphans.push(`deck ${i} ${d.kind} end ${p}`);
+        }
+      });
+      return { decks: world.decks.length, orphans };
+    },
+    placementAudit() {
+      const list = [...(props.userData.placements ?? [])];
+      for (const t of world.trees ?? []) list.push({ kind: 'tree', x: t[0], z: t[1], rot: 0, hw: 0.28, hd: 0.28 });
+      for (const r of garage.parked) {
+        const m = MODELS[r.key];
+        const inParking = (world.areas ?? []).some(a => a.kind === 'parking' && inPoly(r.x, r.z, a.pts));
+        list.push({ kind: `parked-${r.key}`, x: r.x, z: r.z, rot: r.h, hw: (m.width ?? 1.8) / 2, hd: (m.len ?? 4) / 2,
+          allow: inParking ? 'mapped parking area' : undefined });
+      }
+      return auditPlacements(world, list);
+    },
     /** Triangles actually queued, by mesh name, so a profile can see what the frame is made of. */
     triangles() {
       const groups = {};
@@ -614,22 +658,28 @@ async function boot() {
     }
     facade.userData.uniforms.uNight.value = st.night; facadeIn.userData.uniforms.uNight.value = st.night;
     props.userData.setNight(st.night);
+    props.userData.updateNightLights?.(camera.position, dt);
     {
       const v = mode === 'title' ? null : player.vehicle, on = !!v && !!v.lightsOn;
-      const want = on ? (v.m.kind === 'car' ? (v.m.bus ? 70 : 55) : 30) : 0;
+      const want = on ? (v.m.kind === 'car' ? (v.m.bus ? 160 : 130) : 95) : 0;
       headlight.intensity += (want - headlight.intensity) * Math.min(1, dt * 12);
       if (headlight.intensity < 0.05 && !on) headlight.intensity = 0;
       if (v) {
         const fx = Math.sin(v.heading), fz = Math.cos(v.heading), front = (v.m.len ?? 4) * 0.5;
-        headlight.position.set(v.x + fx * front, v.y + (v.m.bus ? 1.0 : 0.75), v.z + fz * front);
-        headlight.target.position.set(v.x + fx * (front + 22), v.y - 0.6, v.z + fz * (front + 22));
+        headlight.position.set(v.x + fx * front, v.y + (v.m.bus ? 1.0 : 0.8), v.z + fz * front);
+        headlight.target.position.set(v.x + fx * (front + 36), v.y - 1.4, v.z + fz * (front + 36));
         headlight.target.updateMatrixWorld();
+        beamPool.position.set(v.x + fx * (front + 13), v.y + 0.07, v.z + fz * (front + 13));
+        beamPool.rotation.y = v.heading;
       }
+      beamPool.material.opacity += ((on ? 0.34 : 0) - beamPool.material.opacity) * Math.min(1, dt * 10);
+      if (!v) beamPool.material.opacity = 0;
     }
     trees.userData.updateLOD(camera.position);
     cover.userData.update(camera.position);
     garage.lod(camera.position, dt);
     traffic?.update(dt);
+    studentTraffic.update(dt, mode === 'play' ? player : null, crowd);
     interiors.userData.update(dt, camera.position);
     if (mode !== 'title') lifts.update(dt, mode === 'play' ? player : null);
     renderer.info.reset();

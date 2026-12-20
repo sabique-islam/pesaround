@@ -3,6 +3,7 @@ import { boxPts } from './physics/collide.js';
 import { modelParts } from './models.js';
 import { rideBike, airBike, driveCar, specFor, indicatorStep, setIndicator } from './physics/handling.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
+import { pushOffRoad } from './world/placement.js';
 
 // Low-poly vehicles built from parts. Paint parts are white in the vertex colours so one per-instance colour tints
 // them; every other part is coloured and only slightly tinted by it. Parked vehicles are instanced per model;
@@ -1260,7 +1261,23 @@ export class Garage {
     this.tyreSmoke = new Puffs(scene, 160, 0.55, 0.3);
     this.engineSmoke = new Puffs(scene, 140, 1.05, 0.26);
     const byModel = {};
-    tidyParking(world.vehicles ?? []).forEach(v => { (byModel[v.m] ??= []).push(v); });
+    // Parked vehicles stand in bays, not in the carriageway: anything baked onto a road
+    // (outside a mapped parking area) is nudged to the verge before tidying.
+    const inParking = (x, z) => (world.areas ?? []).some(a => a.kind === 'parking' && (() => {
+      let c = false; const pts = a.pts;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, zi] = pts[i], [xj, zj] = pts[j];
+        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+      }
+      return c;
+    })());
+    const placedVehicles = (world.vehicles ?? []).map(v => {
+      const M = MODELS[v.m];
+      if (!M || inParking(v.x, v.z)) return v;
+      const [x, z] = pushOffRoad(world, v.x, v.z, v.h ?? 0, (M.width ?? 1.8) / 2, (M.len ?? 4) / 2, 0.12);
+      return { ...v, x, z };
+    });
+    tidyParking(placedVehicles).forEach(v => { (byModel[v.m] ??= []).push(v); });
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
     for (const [key, list] of Object.entries(byModel)) {
       const M = MODELS[key]; if (!M) continue;

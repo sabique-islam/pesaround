@@ -53,13 +53,43 @@ export function buildDecks(world, heightAt, phys) {
   };
   const kindAt = kind => () => [0, 0, kind, 0];
 
+  // Orphan rail fragments (short OSM siding/crossover stubs that connect to
+  // nothing) are not drawn: they floated as disconnected elevated slabs.
+  const deckLen = d => d.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - d.pts[i - 1][0], q[1] - d.pts[i - 1][1]) : 0, 0);
+  const longDecks = world.decks.filter(d => deckLen(d) > 200);
+  const nearLongDeck = (x, z) => longDecks.some(d => d.pts.some(q => Math.hypot(q[0] - x, q[1] - z) < 14));
   for (const d of world.decks) {
-    const pts = d.pts; if (pts.length < 2) continue;
+    if (d.pts.length < 2) continue;
+    if (d.kind === 'rail' && deckLen(d) < 90) continue;
     const rail = d.kind === 'rail', hw = d.w / 2, depth = rail ? 2.2 : 1.7, ph = rail ? 1.4 : 0.9, t = 0.25;
     const top = rail ? '#8e8b86' : '#575656', side = '#bdb6aa', under = '#8f897f';
     const lanes = Math.max(1, Math.round(d.w / 3.7)), laneW = d.w / lanes;
+    // Subdivide so gradients (ramps) and curves are smooth, not two-point slabs.
+    const pts = [];
+    for (let i = 1; i < d.pts.length; i++) {
+      const a = d.pts[i - 1], b = d.pts[i], seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = Math.max(1, Math.ceil(seg / 7));
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    }
     // Smooth deck level: terrain under the line plus the deck height, low-passed so the deck doesn't ripple.
-    const ys = pts.map(([x, z]) => heightAt(x, z) + d.y);
+    // Short road decks are ramps/bridges: they must land on the ground at their
+    // ends (unless that end joins a long elevated deck), not float at full height.
+    const totalLen = deckLen(d);
+    const isRamp = !rail && totalLen < 220 && d.w <= 11;
+    const startUp = isRamp && nearLongDeck(pts[0][0], pts[0][1]);
+    const endUp = isRamp && nearLongDeck(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    let sRun = 0;
+    const ys = pts.map(([x, z], i) => {
+      if (i) sRun += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+      let lift = d.y;
+      if (isRamp) {
+        const smooth = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+        const up = startUp ? 1 : smooth(sRun / Math.max(30, totalLen * 0.42));
+        const down = endUp ? 1 : smooth((totalLen - sRun) / Math.max(30, totalLen * 0.42));
+        lift = 0.25 + (d.y - 0.25) * Math.min(up, down);
+      }
+      return heightAt(x, z) + lift;
+    });
     const sm = ys.map((_, i) => (ys[Math.max(0, i - 1)] + ys[i] * 2 + ys[Math.min(ys.length - 1, i + 1)]) / 4);
     // Stations along the deck: position, smoothed level, tangent, distance from the start.
     const st = []; let sAcc = 0;

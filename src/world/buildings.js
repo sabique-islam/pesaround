@@ -776,7 +776,7 @@ function postInRoad(roads, x, z) {
 }
 
 /** Roofs on columns: the parking sheds, the main block's porch, OSM building=roof. */
-export function buildCanopies(world, material, phys) {
+export function buildCanopies(world, material, phys, heightAt = null) {
   const batch = new Batch();
   const post = new THREE.Color('#d8cfc2');
   for (const c of world.canopies) {
@@ -789,7 +789,7 @@ export function buildCanopies(world, material, phys) {
       for (let i = 0; i < 4; i++) { const p = P[i], q = P[(i + 1) % 4]; const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); batch.quad([p[0], ya, p[1]], [p[0], yb, p[1]], [q[0], yb, q[1]], [q[0], ya, q[1]], [dz / L, 0, -dx / L], cl); }
     };
     if (c.ridge === 'hip') {
-      for (const [x, z] of pts) box(x + Math.sign((x0 + x1) / 2 - x) * 0.6, z + Math.sign((z0 + z1) / 2 - z) * 0.6, 0.3, 0.3, y0, y0 + h, post);
+      for (const [x, z] of pts) { const px = x + Math.sign((x0 + x1) / 2 - x) * 0.6, pz = z + Math.sign((z0 + z1) / 2 - z) * 0.6; box(px, pz, 0.3, 0.3, Math.min(y0, (heightAt?.(px, pz) ?? y0) - 0.3), y0 + h, post); }
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, apex = [cx, y0 + h + 1.3, cz];
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i], q = pts[(i + 1) % pts.length];
@@ -817,8 +817,8 @@ export function buildCanopies(world, material, phys) {
         const t = (0.5 + ((len - 1) * i) / nPost) / len;
         const ax = eA.a[0] + eA.dx * t + ix * 0.5, az = eA.a[1] + eA.dz * t + iz * 0.5;
         const bx = b0[0] + (b1[0] - b0[0]) * t - ix * 0.5, bz = b0[1] + (b1[1] - b0[1]) * t - iz * 0.5;
-        if (!postInRoad(world.roads, ax, az)) box(ax, az, 0.18, 0.18, y0, y0 + h, post);
-        if (!postInRoad(world.roads, bx, bz)) box(bx, bz, 0.18, 0.18, y0, y0 + h, post);
+        if (!postInRoad(world.roads, ax, az)) box(ax, az, 0.18, 0.18, Math.min(y0, (heightAt?.(ax, az) ?? y0) - 0.3), y0 + h, post);
+        if (!postInRoad(world.roads, bx, bz)) box(bx, bz, 0.18, 0.18, Math.min(y0, (heightAt?.(bx, bz) ?? y0) - 0.3), y0 + h, post);
       }
       const rise = Math.min(1.6, span * 0.12), side = 0.6, ext = 0.3, top = y0 + h;
       const A0 = [eA.a[0] - ux * ext - ix * side, eA.a[1] - uz * ext - iz * side];
@@ -846,7 +846,7 @@ export function buildCanopies(world, material, phys) {
       const t = (alongZ ? z0 : x0) + 0.5 + ((len - 1) * i) / nPost;
       for (const s of [0.5, span - 0.5]) {
         const a = (alongZ ? x0 : z0) + s, x = alongZ ? a : t, z = alongZ ? t : a;
-        if (!postInRoad(world.roads, x, z)) box(x, z, 0.18, 0.18, y0, y0 + h, post);
+        if (!postInRoad(world.roads, x, z)) box(x, z, 0.18, 0.18, Math.min(y0, (heightAt?.(x, z) ?? y0) - 0.3), y0 + h, post);
       }
     }
     const rise = c.ridge === 'flat' ? 0 : Math.min(1.6, span * 0.12);

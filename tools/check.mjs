@@ -143,6 +143,66 @@ const park = await page.evaluate(() => {
 });
 check(park.n < park.baked * 0.7 && park.close === 0, `parked vehicles are thinned and never stacked (${park.n} of ${park.baked}, ${park.close} stacked)`);
 
+// Placement: no prop, tree, sign, lamp, bench or parked vehicle sits on a drivable road
+// (mapped parking areas are the explicit allowlist). This is the bench-in-the-ring-road probe.
+const placement = await page.evaluate(() => window.pes.placementAudit());
+check(placement.violations === 0,
+  `no placed object intersects a drivable road (${placement.total} audited, ${placement.violations} violations, ${placement.allowed} in parking areas${placement.worst.length ? `, worst ${JSON.stringify(placement.worst.slice(0, 6))}` : ''})`);
+
+const deckAudit = await page.evaluate(() => window.pes.deckAudit());
+check(deckAudit.orphans.length === 0, `elevated decks connected, no orphan ends (${deckAudit.decks} decks, orphans ${JSON.stringify(deckAudit.orphans)})`);
+
+const entrance = await page.evaluate(() => {
+  const pes = window.pes, P = pes.player;
+  // Drive the entrance route: Hosur Road -> gate -> entrance drive -> south road.
+  const v = pes.garage.spawn('hatch', -238, 322, 2.5);
+  P.mount(pes.garage.take({ live: v }));
+  pes.sim(0.8);
+  const route = [[-224, 303], [-190, 278], [-150, 248], [-110, 222], [-88, 202], [-87, 190], [-92, 172], [-97, 158], [-99, 132], [-93, 104], [-74, 76], [-56, 44], [-5, 50], [30, 60]];
+  let maxStep = 0, prevY = v.y;
+  let stuckT = 0, reverseT = 0;
+  for (const [tx, tz] of route.slice(0, 4)) { // drive Hosur Road -> gate -> entrance drive
+    for (let t = 0; t < 16 && Math.hypot(v.x - tx, v.z - tz) > 8; t += 0.1) {
+      const want = Math.atan2(tx - v.x, tz - v.z);
+      let dh = want - v.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      P.keys.clear();
+      if (reverseT > 0) { reverseT -= 0.1; P.keys.add('KeyS'); if (dh > 0) P.keys.add('KeyD'); else P.keys.add('KeyA'); }
+      else {
+        if (Math.abs(v.v) < 5.5) P.keys.add('KeyW'); else if (v.v > 7) P.keys.add('KeyS');
+        if (dh > 0.1) P.keys.add('KeyA'); else if (dh < -0.1) P.keys.add('KeyD');
+        stuckT = Math.abs(v.v) < 0.4 ? stuckT + 0.1 : 0;
+        if (stuckT > 1.2) { reverseT = 0.9; stuckT = 0; }
+      }
+      pes.sim(0.1);
+      maxStep = Math.max(maxStep, Math.abs(v.y - prevY)); prevY = v.y;
+    }
+  }
+  P.keys.clear(); pes.sim(0.5);
+  const endDist = Math.hypot(v.x + 110, v.z - 222);
+  // Rest of the route to Pixel Park: sample ground height along the road
+  // centrelines and assert continuity (no falls, no blocked level jumps).
+  let routeStep = 0, prevG = null, routeStepAt = null;
+  for (let i = 1; i < route.length; i++) {
+    const [ax, az] = route[i - 1], [bx, bz] = route[i];
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 3);
+    for (let k = 0; k <= n; k++) {
+      const gx = ax + (bx - ax) * k / n, gz = az + (bz - az) * k / n;
+      const g = pes.spatial.groundAt(gx, gz, pes.spatial.heightAt(gx, gz) + 1.0);
+      if (prevG != null && Math.abs(g - prevG) > routeStep) { routeStep = Math.abs(g - prevG); routeStepAt = [Math.round(gx), Math.round(gz)]; }
+      prevG = g;
+    }
+  }
+  const lift = pes.props.userData.barrierLift ? 1 : 0; // no purposeless boom barrier at the gate
+  const hv = pes.garage.spawn('hatch', 66, 7, 3.14);
+  P.mount(pes.garage.take({ live: hv })); pes.sim(0.5); // hand back seated in a hatchback
+  const fobY = pes.spatial.groundAt(-598, -163, 999);
+  const gateY = pes.spatial.groundAt(-221, 306, 999);
+  return { endDist: Math.round(endDist), maxStep: +Math.max(maxStep, routeStep).toFixed(2), lift: +lift.toFixed(2),
+    fobY: +fobY.toFixed(1), gateY: +gateY.toFixed(1), routeStepAt };
+});
+check(entrance.endDist < 25 && entrance.maxStep < 1.2 && entrance.lift === 0 && entrance.fobY > entrance.gateY + 3,
+  `entrance drive continuous to campus (end ${entrance.endDist} m from target, max ground step ${entrance.maxStep} m, barrier present ${entrance.lift}, FOB deck y ${entrance.fobY}, step at ${entrance.routeStepAt})`);
+
 // Parked life: a capped few instanced cars are alarmed (hazard overlay lamps flash in episodes)
 // and a handful run hot (bonnet smoke). Force both episodes near a fake camera and assert the
 // blink toggles both ways, the lamp instances actually scale up, smoke particles spawn, and the
@@ -206,6 +266,39 @@ const crowd = await page.evaluate(() => {
   return { n: c.list.length, moved: near.filter((n, i) => Math.hypot(n.x - a[i][0], n.z - a[i][1]) > 2).length, walkers: near.length };
 });
 check(crowd.n > 100 && crowd.walkers > 8 && crowd.moved > crowd.walkers * 0.8, `nearby students walk (${crowd.moved}/${crowd.walkers}, ${crowd.n} total)`);
+
+// Student traffic: a minimal handful riding/driving inside and outside, staying on
+// their roads, moving, and braking for the player standing in the lane.
+const studentTraffic = await page.evaluate(() => {
+  const pes = window.pes, ST = pes.studentTraffic;
+  const before = ST.agents.map(a => [a.x, a.z]);
+  pes.sim(12);
+  const moved = ST.agents.filter((a, i) => Math.hypot(a.x - before[i][0], a.z - before[i][1]) > 8).length;
+  // On-road: centre within the carriageway of its own route road.
+  const offRoad = ST.agents.filter(a => {
+    let best = 1e9;
+    for (let i = 1; i < a.road.pts.length; i++) {
+      const p = a.road.pts[i - 1], q = a.road.pts[i], dx = q[0] - p[0], dz = q[1] - p[1];
+      const t = Math.max(0, Math.min(1, ((a.x - p[0]) * dx + (a.z - p[1]) * dz) / (dx * dx + dz * dz || 1)));
+      best = Math.min(best, Math.hypot(a.x - p[0] - dx * t, a.z - p[1] - dz * t));
+    }
+    return best > a.road.w / 2 + 0.4;
+  }).length;
+  // Brake test: stand in a campus rider's lane ahead of them.
+  const a = ST.agents.find(q => q.inside && !q.isCar) ?? ST.agents[0];
+  a.state = 'run'; a.v = a.cruise;
+  const pos = ST.at(a, a.s + a.dir * 11);
+  pes.tp(pos.x, pos.z, 0);
+  pes.sim(3.5);
+  return { n: ST.agents.length, inside: ST.agents.filter(q => q.inside).length,
+    bikes: ST.agents.filter(q => !q.isCar).length, cars: ST.agents.filter(q => q.isCar).length,
+    pillion: ST.agents.filter(q => q.pillion).length, moved, offRoad,
+    brakeV: +a.v.toFixed(2), gap: +Math.hypot(a.x - pes.player.pos.x, a.z - pes.player.pos.z).toFixed(1) };
+});
+check(studentTraffic.n >= 5 && studentTraffic.n <= 8 && studentTraffic.inside >= 2 && studentTraffic.bikes >= 3 &&
+  studentTraffic.cars >= 2 && studentTraffic.moved >= 3 && studentTraffic.offRoad === 0 &&
+  studentTraffic.brakeV < 1.2 && studentTraffic.gap > 3.5,
+  `student traffic minimal and on-road (${studentTraffic.n} agents, ${studentTraffic.inside} inside, ${studentTraffic.bikes} bikes/${studentTraffic.cars} cars, ${studentTraffic.pillion} pillion, ${studentTraffic.moved} moved, ${studentTraffic.offRoad} off-road, brakes to ${studentTraffic.brakeV} m/s at ${studentTraffic.gap} m)`);
 
 // Vendor queues shuffle forward: force one queue to advance, step it through, and assert the front
 // student rotated to the back, everyone landed on their new slot, and nobody clipped each other
@@ -454,20 +547,135 @@ const pillion = await page.evaluate(() => {
 check(pillion.seated && pillion.d0 < 1.4 && pillion.moved > 5 && pillion.stillSeated && pillion.off,
   `hangout follower rides pillion and gets off (${pillion.name}, seat ${pillion.d0} m from bike, moved ${pillion.moved} m)`);
 
-// Fuel: gauge drains, refuelling at HP Beratena Agrahara fills for rupees.
+// Fuel, end to end as a player does it: ride/drive in, stop, press F (the real key
+// path — F used to also dismount, so the panel opened on a riderless bike and
+// fuelling silently did nothing), pick ₹300 in the panel, gauge climbs, cash drops.
 const fuel = await page.evaluate(() => {
   const pes = window.pes, P = pes.player, G = pes.gameplay;
-  const st = G.fuel.stations[0];
-  const v = pes.garage.spawn('duke', st.x + 6, st.z + 4, 0);
-  P.mount(pes.garage.take({ live: v }));
-  v.fuel = 0.2; G.state.cash = 2000;
-  const cash0 = G.state.cash;
-  const litres = G.fuel.refuel(300);
-  const after = { litres: +litres.toFixed(2), fuel: +v.fuel.toFixed(2), spent: cash0 - G.state.cash, station: st.name };
-  P.dismount();
-  return after;
+  const out = {};
+  for (const [key, st] of [['duke', G.fuel.stations[0]], ['sedan', G.fuel.stations[1] ?? G.fuel.stations[0]]]) {
+    const v = pes.garage.spawn(key, st.x + 5, st.z + 3, 0);
+    P.mount(pes.garage.take({ live: v }));
+    pes.sim(0.8);
+    v.v = 0; v.vx = 0; v.vz = 0; v.fuel = 0.2; G.state.cash = 2000;
+    const cash0 = G.state.cash, fuel0 = v.fuel;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+    const stillMounted = !!P.vehicle;
+    const btn = document.querySelector('.gp-panel [data-fuel="300"]');
+    const panelOpen = !!btn && !document.querySelector('.gp-panel').hidden;
+    btn?.click();
+    pes.sim(4); // timed fill
+    out[key] = { station: st.name, stillMounted, panelOpen,
+      fuel: +v.fuel.toFixed(2), gained: +(v.fuel - fuel0).toFixed(2), spent: cash0 - G.state.cash };
+    P.dismount(); pes.sim(0.3);
+  }
+  return out;
 });
-check(fuel.litres > 2 && fuel.fuel > 0.35 && fuel.spent > 250, `refuel at ${fuel.station} (+${fuel.litres} L, tank ${fuel.fuel}, spent ₹${fuel.spent})`);
+
+// Ninja-hands regression: palms stay on grips AND elbows stay down/forward
+// through a speed sweep with steering pulses both ways (the old CCD+pole
+// alternation flared elbows back/above shoulder when banked at speed).
+const gripSpeed = await page.evaluate(() => {
+  const pes = window.pes, P = pes.player;
+  const v = pes.garage.spawn('duke', -288, 290, -0.65);
+  P.mount(pes.garage.take({ live: v })); pes.sim(1.2);
+  let maxErr = 0, maxBack = -9, minBelow = 9, maxKmh = 0;
+  const phases = [[['KeyW', 'ShiftLeft'], 6], [['KeyW', 'KeyA'], 0.5], [['KeyW'], 1.5],
+    [['KeyW', 'KeyD'], 0.5], [['KeyW', 'ShiftLeft'], 3]];
+  for (const [keys, secs] of phases) {
+    for (let i = 0; i < secs * 20; i++) {
+      P.keys.clear(); keys.forEach(k => P.keys.add(k));
+      pes.sim(0.05);
+      if (!P.vehicle) break;
+      maxErr = Math.max(maxErr, P.gripError ?? 9);
+      maxKmh = Math.max(maxKmh, Math.abs(v.v) * 3.6);
+      const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+      for (const side of ['L', 'R']) {
+        const sh = P.student.joint('shoulder' + side), el = P.student.joint('elbow' + side);
+        maxBack = Math.max(maxBack, -((el.x - sh.x) * fx + (el.z - sh.z) * fz));
+        minBelow = Math.min(minBelow, sh.y - el.y);
+      }
+    }
+  }
+  P.keys.clear();
+  const mounted = !!P.vehicle;
+  if (mounted) P.dismount();
+  pes.sim(0.3);
+  return { maxErr: +maxErr.toFixed(3), maxBack: +maxBack.toFixed(2), minBelow: +minBelow.toFixed(2),
+    kmh: Math.round(maxKmh), mounted };
+});
+check(gripSpeed.mounted && gripSpeed.kmh > 45 && gripSpeed.maxErr < 0.05 && gripSpeed.maxBack < 0.18 && gripSpeed.minBelow > 0.03,
+  `ninja hands stay fixed at speed (${gripSpeed.kmh} km/h, palm-grip err ${gripSpeed.maxErr} m, elbow back ${gripSpeed.maxBack} m, elbow below shoulder ${gripSpeed.minBelow} m)`);
+
+// Night: streetlight coverage along the entrance route + headlight strength.
+const nightLight = await page.evaluate(() => {
+  const pes = window.pes;
+  const lamps = pes.props.userData.lamps ?? [];
+  const route = [[-238, 322], [-190, 278], [-110, 222], [-88, 202], [-97, 158], [-56, 44], [30, 60]];
+  let maxGap = 0, run = 0;
+  for (let i = 1; i < route.length; i++) {
+    const [ax, az] = route[i - 1], [bx, bz] = route[i];
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 4);
+    for (let k = 0; k <= n; k++) {
+      const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
+      const lit = lamps.some(e => Math.hypot(e[0] - x, e[2] - z) < 24);
+      run = lit ? 0 : run + 4;
+      maxGap = Math.max(maxGap, run);
+    }
+  }
+  pes.time(21.5);
+  const v = pes.garage.spawn('duke', -200, 270, 2.4);
+  pes.player.mount(pes.garage.take({ live: v }));
+  v.lightsOn = true;
+  pes.frames(30);
+  const beam = pes.headlight.intensity, dist = pes.headlight.distance;
+  pes.player.dismount(); pes.time(12); pes.frames(5);
+  return { lamps: lamps.length, maxGap, beam: Math.round(beam), dist };
+});
+check(nightLight.lamps > 300 && nightLight.maxGap <= 24 && nightLight.beam > 60 && nightLight.dist >= 90,
+  `night lighting navigable (${nightLight.lamps} street lights, max unlit gap ${nightLight.maxGap} m on entrance route, bike beam ${nightLight.beam} over ${nightLight.dist} m)`);
+
+check(fuel.duke.stillMounted && fuel.duke.panelOpen && fuel.duke.gained > 0.15 && fuel.duke.spent > 250 &&
+  fuel.sedan.stillMounted && fuel.sedan.panelOpen && fuel.sedan.gained > 0.04 && fuel.sedan.spent > 250,
+  `F refuels bike at ${fuel.duke.station} (tank ${fuel.duke.fuel}, spent ₹${fuel.duke.spent}) and car at ${fuel.sedan.station} (tank ${fuel.sedan.fuel}, spent ₹${fuel.sedan.spent}), rider stays mounted`);
+
+// Metro expansion: four real stations built (Hosa Road -> Infosys Foundation),
+// trains stop at all of them in order, and the player can ride the full built
+// stretch and alight at the far end. The other 12 Yellow Line stations are
+// destination-board/route-map real only (too far to fake honestly).
+const metro = await page.evaluate(() => {
+  const pes = window.pes, M = pes.metro, P = pes.player;
+  const names = M.stations.map(st => st.info.name);
+  const stops0 = M.trains[0].stops.map(q => q.st.info.name);
+  const stops1 = M.trains[1].stops.map(q => q.st.info.name);
+  // Board at Hosa Road: put a dwelling train there and stand on its platform.
+  const hosa = M.stations[0], infosys = M.stations[M.stations.length - 1];
+  const t = M.trains[0];
+  t.s = t.stops[0].s + 64; t.v = 0; t.state = 'dwell'; t.dwell = 30; t.doorOpen = 1; t.nextStop = 0;
+  const [wx, wz] = hosa.toWorld(0, -5.6);
+  // Platform side must match the train's track side; try both.
+  pes.teleport(wx, wz, hosa.platY + 0.6); pes.sim(0.2);
+  let boarded = M.interact(P);
+  if (!boarded) {
+    const [ax, az] = hosa.toWorld(0, 5.6);
+    pes.teleport(ax, az, hosa.platY + 0.6); pes.sim(0.2);
+    boarded = M.interact(P);
+  }
+  // Fast-forward the same train to the Infosys approach, then ride in for real.
+  t.state = 'run'; t.dwell = 0; t.doorOpen = 0; t.nextStop = t.stops.length - 1;
+  t.s = t.stops[t.nextStop].s - 130; t.v = 14;
+  for (let i = 0; i < 45 && !(t.state === 'dwell' && t.doorOpen > 0.6); i++) pes.sim(1);
+  const arrived = t.state === 'dwell';
+  const alighted = M.interact(P);
+  return { names, stops0, stops1, boarded, arrived, alighted,
+    psd: !!infosys.psd, skywalk: !!infosys.skywalk,
+    distToInfosys: Math.round(Math.hypot(P.pos.x - infosys.cx, P.pos.z - infosys.cz)),
+    trackKm: +(M.trains[0].tr.len / 1000).toFixed(2), door: +t.doorOpen.toFixed(2), state: t.state, riding: !!M.riding, ts: Math.round(t.s), tv: +t.v.toFixed(2), stopS: Math.round(t.stops[t.nextStop]?.s ?? -1), nextStop: t.nextStop };
+});
+check(metro.names.join('|') === 'Hosa Road|Beratena Agrahara|Electronic City|Infosys Foundation Konappana Agrahara' &&
+  metro.stops0.length === 4 && metro.stops1.length === 4 && metro.boarded && metro.arrived && metro.alighted &&
+  metro.psd && metro.skywalk && metro.distToInfosys < 80 && !metro.riding,
+  `Yellow Line built Hosa Road -> Infosys Foundation (${metro.names.length} of 16 stations, ${metro.trackKm} km track, PSD+skywalk at Infosys, boarded ${metro.boarded} arrived ${metro.arrived} alighted ${metro.alighted} door ${metro.door} state ${metro.state} riding ${metro.riding} s ${metro.ts}/${metro.stopS} v ${metro.tv} next ${metro.nextStop}, ${metro.distToInfosys} m from station centre)`);
 
 // Per-panel damage: scripted impacts into each face dent only that panel, the steering pull follows
 // the bent side, repeat hits deepen, repair clears every panel, and saves round-trip the dents while
@@ -571,6 +779,21 @@ check(gl === 0, `no WebGL error (${gl})`);
 check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
 
+// Sutta galli (EC: Roshni Pan & Tea Stall): smokers present, phase advances, smoke alive.
+const sutta = await page2.evaluate(() => {
+  const pes = window.pes;
+  pes.tp(-16, 664, 0); pes.sim(6);
+  const smokers = pes.crowd.smokers ?? [];
+  const t0 = smokers[0]?.smokeT ?? -1;
+  pes.sim(3);
+  return { n: smokers.length, phaseMoved: Math.abs((smokers[0]?.smokeT ?? -1) - t0) > 0.5,
+    alive: pes.crowd.smokeAlive ?? 0,
+    nearStall: smokers.every(p => Math.hypot(p.x + 22, p.z - 672) < 16) };
+});
+check(sutta.n >= 6 && sutta.phaseMoved && sutta.nearStall,
+  `sutta galli smokers at the stall (${sutta.n} smokers, phase advances, smoke particles alive ${sutta.alive})`);
+
 await browser.close();
 await (useDist ? server.httpServer.close() : server.close());
 process.exit(fails.length ? 1 : 0);
+
