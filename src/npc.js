@@ -783,6 +783,7 @@ export class Crowd {
   unfollow(p = this.follower) {
     if (!p) return;
     p.following = false; p.speed = 0; p.poseKind = null; p.rideState = null; p.rideVeh = null; p.benchSit = false;
+    p.rideSide = null; p.rideStuckT = 0; p.rideStage = 0; p.ridePrevD = null; p.rideTargetVeh = null;
     if (this.follower === p) this.follower = null;
     if (p.homeMode && p.homeMode !== 'walk' && p.home && Math.hypot(p.home.x - p.x, p.home.z - p.z) < 25) {
       p.goto = { x: p.home.x, z: p.home.z, facing: p.home.facing, speed: 2.2, hold: 0 };
@@ -989,9 +990,9 @@ export class Crowd {
     v.tilt.updateMatrixWorld(true);
     return v.tilt.localToWorld(new THREE.Vector3(seat[0], seat[1], seat[2]));
   }
-  #mountPoint(v, seat) {
+  #mountPoint(v, seat, side = 1) {
     const m = v.m;
-    const lx = m.bus ? 1.95 : m.kind === 'car' ? m.width / 2 + 0.62 : 0.88;
+    const lx = (m.bus ? 1.95 : m.kind === 'car' ? m.width / 2 + 0.62 : 0.88) * side;
     const c = Math.cos(v.heading), sn = Math.sin(v.heading);
     return { x: v.x + lx * c + seat[2] * sn, z: v.z - lx * sn + seat[2] * c };
   }
@@ -1019,7 +1020,7 @@ export class Crowd {
     // Getting off: player left the vehicle (or it went down) while the companion was seated.
     if ((p.rideState === 'on' || p.rideState === 'blend') && (!v || v !== p.rideVeh || v.down)) {
       const seat = this.#passengerSeat(p.rideVeh) ?? [0, 0.6, 0, 'passenger'];
-      const mp = this.#mountPoint(p.rideVeh, seat);
+      const mp = this.#mountPoint(p.rideVeh, seat, p.rideSide ?? 1); // get off the side they got on
       p.rideState = 'off'; p.rideT = 0;
       p.rideFrom = { x: p.x, y: p.y, z: p.z };
       p.rideTo = { x: mp.x, y: this.groundAt(mp.x, mp.z, p.y + 1), z: mp.z };
@@ -1033,7 +1034,8 @@ export class Crowd {
       p.y = p.rideFrom.y + (p.rideTo.y - p.rideFrom.y) * e + Math.sin(k * Math.PI) * 0.14;
       p.facing += wrapAngle((p.rideVeh?.heading ?? p.facing) - p.facing) * Math.min(1, dt * 6);
       p.speed = 0;
-      if (k >= 1) { p.rideState = null; p.rideVeh = null; p.poseKind = null; p.rideLean = 0; p.ridePitch = 0; p.y = p.rideTo.y; }
+      if (k >= 1) { p.rideState = null; p.rideVeh = null; p.poseKind = null; p.rideLean = 0; p.ridePitch = 0; p.y = p.rideTo.y;
+        p.rideSide = null; p.rideStuckT = 0; p.rideStage = 0; p.ridePrevD = null; p.rideTargetVeh = null; }
       return;
     }
     if (v) {
@@ -1070,11 +1072,38 @@ export class Crowd {
         return;
       }
       // Walk (or jog) to the passenger side; far behind a moving vehicle, catch up GTA-style.
+      // Two-wheelers can be mounted from either side: take the side the companion is already
+      // on (latched, so crossing the centreline doesn't flip the target). The featured bikes
+      // at spawn park ~1.7 m apart, so the far-side mount point is often unreachable -- the
+      // straight-line walk jams on the neighbouring bikes' solids and, without the stuck
+      // recovery below, the companion never gets on at all.
       p.poseKind = null; p.rideLean = 0; p.ridePitch = 0;
-      const mp = this.#mountPoint(v, seat);
+      if (p.rideTargetVeh !== v) {
+        p.rideTargetVeh = v; p.rideStuckT = 0; p.rideStage = 0; p.ridePrevD = null;
+        const lat = (p.x - v.x) * Math.cos(v.heading) - (p.z - v.z) * Math.sin(v.heading);
+        p.rideSide = v.two && lat < 0 ? -1 : 1;
+      }
+      const mp = this.#mountPoint(v, seat, p.rideSide ?? 1);
       const d = Math.hypot(mp.x - p.x, mp.z - p.z);
-      if (d > 38) { p.x = mp.x; p.z = mp.z; p.y = this.groundAt(mp.x, mp.z, v.y + 1); }
-      else if (d > 0.55) { this.#moveToward(p, mp.x, mp.z, dt, d > 8 ? 5.4 : 3.4); return; }
+      if (d > 38) { p.x = mp.x; p.z = mp.z; p.y = this.groundAt(mp.x, mp.z, v.y + 1); p.ridePrevD = null; }
+      else if (d > 0.55) {
+        const nd = this.#moveToward(p, mp.x, mp.z, dt, d > 8 ? 5.4 : 3.4);
+        // Stuck: barely closing on the mount point (jammed on a solid). First try the other
+        // side of a two-wheeler; if that jams too, climb on from where they stand when close
+        // and slow, else catch up to the mount point like the far-behind case above.
+        p.rideStuckT = p.ridePrevD != null && (p.ridePrevD - nd) < dt * 0.15 ? p.rideStuckT + dt : 0;
+        p.ridePrevD = nd;
+        if (p.rideStuckT > 1.4) {
+          p.rideStuckT = 0; p.ridePrevD = null;
+          if (v.two && p.rideStage === 0) { p.rideStage = 1; p.rideSide = -(p.rideSide ?? 1); }
+          else if (v.two && Math.abs(v.v ?? 0) < 4.5 && Math.hypot(sw.x - p.x, sw.z - p.z) < 3.5) {
+            p.rideState = 'blend'; p.rideVeh = v; p.rideT = 0;
+            p.rideFrom = { x: p.x, y: p.y, z: p.z };
+          } else { p.x = mp.x; p.z = mp.z; p.y = this.groundAt(mp.x, mp.z, v.y + 1); }
+        }
+        return;
+      }
+      p.rideStuckT = 0; p.ridePrevD = null;
       if (Math.abs(v.v ?? 0) < 4.5) {
         p.rideState = 'blend'; p.rideVeh = v; p.rideT = 0;
         p.rideFrom = { x: p.x, y: p.y, z: p.z };

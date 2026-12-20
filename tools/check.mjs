@@ -3,6 +3,10 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
+//   CHECK_ONLY=pillion|qwave|tail|audit           boot + that one probe only (tail = save slot +
+//                                            second-page reload + GL/console + sutta). The full
+//                                            suite can exceed sandbox time under SwiftShader;
+//                                            these subsets prove each piece without it.
 //   CHECK_PORT=5312 node tools/check.mjs     dev/preview port (default 5198)
 import { createServer, preview } from 'vite';
 import { chromium } from 'playwright';
@@ -53,9 +57,127 @@ const checkSutta = async pg => {
   check(sutta.n >= 6 && sutta.phaseMoved && sutta.nearStall,
     `sutta galli smokers at the stall (${sutta.n} smokers, phase advances, smoke particles alive ${sutta.alive})`);
 };
+// Hangout follower rides pillion, moves with the bike, gets off and resumes following.
+// Full suite hands over already mounted (jitter probe); the subset mounts first, same spot.
+const pillionProbe = (pg, mountFirst) => pg.evaluate(mountFirst => {
+  const pes = window.pes, P = pes.player, G = pes.gameplay;
+  if (mountFirst) { pes.tp(47.5, -58.5, 2.4); pes.ride(); pes.sim(0.5); }
+  const mate = pes.crowd.cast[0];
+  const bike0 = P.vehicle ? { key: P.vehicle.key, x: +P.vehicle.x.toFixed(1), z: +P.vehicle.z.toFixed(1), heading: +P.vehicle.heading.toFixed(2) } : null;
+  const parkedNear = pes.garage.parked.filter(r => !r.taken && P.vehicle && Math.hypot(r.x - P.vehicle.x, r.z - P.vehicle.z) < 3)
+    .map(r => `${r.key}@${Math.hypot(r.x - P.vehicle.x, r.z - P.vehicle.z).toFixed(1)}`);
+  const trafficNear = Math.min(...pes.studentTraffic.agents.map(a => Math.hypot(a.x - P.pos.x, a.z - P.pos.z)));
+  mate.x = P.pos.x + 2; mate.z = P.pos.z + 1; mate.y = pes.crowd.groundAt(mate.x, mate.z, P.pos.y + 1);
+  const mate0 = { mode: mate.mode, down: !!mate.down, x: +mate.x.toFixed(1), z: +mate.z.toFixed(1) };
+  G.social.setFollower(mate);
+  const trace = [];
+  // Wait for the seated state, not a fixed sleep: a legitimate walk around parked
+  // vehicles takes longer than the old fixed 7 s, a jam never arrives at all.
+  for (let t = 0; t < 10 && mate.rideState !== 'on'; t += 0.5) {
+    pes.sim(0.5);
+    trace.push(`${(t + 0.5).toFixed(1)}s:${mate.rideState ?? '-'} d=${P.vehicle ? Math.hypot(mate.x - P.vehicle.x, mate.z - P.vehicle.z).toFixed(2) : '?'}`);
+  }
+  const seated = mate.poseKind === 'pillion';
+  const d0 = Math.hypot(mate.x - P.vehicle.x, mate.z - P.vehicle.z);
+  const start = { x: mate.x, z: mate.z };
+  P.keys.add('KeyW'); pes.sim(2.2); P.keys.clear();
+  const moved = Math.hypot(mate.x - start.x, mate.z - start.z);
+  const stillSeated = mate.poseKind === 'pillion';
+  P.keys.add('Space'); pes.sim(2.5); P.keys.clear();
+  P.dismount(); pes.sim(2.5);
+  const off = !mate.poseKind && !mate.rideState;
+  G.social.setFollower(null);
+  return { seated, d0: +d0.toFixed(2), moved: +moved.toFixed(1), stillSeated, off, name: mate.name,
+    bike: bike0, parkedNear, trafficNear: +trafficNear.toFixed(1), mate0, trace,
+    rideState: mate.rideState ?? null, hour: +pes.hourNow().toFixed(2) };
+}, mountFirst);
+const checkPillion = async (pg, mountFirst) => {
+  const pillion = await pillionProbe(pg, mountFirst);
+  if (only) console.log('pillion diag', JSON.stringify(pillion));
+  check(pillion.seated && pillion.d0 < 1.4 && pillion.moved > 5 && pillion.stillSeated && pillion.off,
+    `hangout follower rides pillion and gets off (${pillion.name} on ${pillion.bike?.key}, seat ${pillion.d0} m from bike, moved ${pillion.moved} m, rideState ${pillion.rideState})`);
+};
+
+// Q wave: students in front wave back. Staged deterministically: who happens to stand
+// within greet()'s 12 m front cone at spawn depends on the hour's routines (at some
+// hours nobody does and the unstaged probe fails with the game behaving correctly).
+// Eight staged students also swamp greet()'s 25% per-student skip.
+const qwaveProbe = pg => pg.evaluate(() => {
+  const pes = window.pes, P = pes.player;
+  const s = pes.world.spawn; pes.tp(s.x, s.z, s.yaw ?? 0); pes.sim(0.2);
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw); // greet() faces yaw + PI
+  const staged = pes.crowd.list.filter(n => !n.down && !n.vendor && !n.queue).slice(0, 8);
+  staged.forEach((n, i) => {
+    const ahead = 3 + (i % 4) * 1.6, side = (i < 4 ? -1 : 1) * (0.8 + (i % 4) * 0.5);
+    n.x = P.pos.x + fx * ahead - fz * side; n.z = P.pos.z + fz * ahead + fx * side;
+    n.y = pes.crowd.groundAt(n.x, n.z, P.pos.y + 1);
+    n.asleep = false; n.wait = Math.max(n.wait || 0, 2); n.waveT = 0;
+    n.facing = Math.atan2(P.pos.x - n.x, P.pos.z - n.z);
+  });
+  pes.sim(0.3);
+  const key = c => { window.dispatchEvent(new KeyboardEvent('keydown', { code: c })); window.dispatchEvent(new KeyboardEvent('keyup', { code: c })); };
+  key('KeyQ'); pes.sim(0.2);
+  return { wave: P.waveT > 0, back: staged.filter(n => n.waveT > 0).length, staged: staged.length, hour: +pes.hourNow().toFixed(2) };
+});
+const checkQwave = async pg => {
+  const q = await qwaveProbe(pg);
+  if (only) console.log('qwave diag', JSON.stringify(q));
+  check(q.wave && q.back > 0, `Q waves and nearby students wave back (${q.back}, hour ${q.hour})`);
+};
+
+// Placement, exhaustive: registered placements AND every ground-band collision
+// prism from every builder (baked prims, metro, decks, canopy, props) vs drivable
+// roads, plus spawn clearance. The guard booth (-208,302) regression must flag:
+// if the audit ever loses a category again, this probe fails on the self-test.
+const checkPlacement = async pg => {
+  const placement = await pg.evaluate(() => window.pes.placementAudit());
+  check(placement.violations === 0 && placement.guardRegression === 1,
+    `no object intersects a drivable road (${placement.total} placed + ${placement.collision.total} collision prisms audited by ${JSON.stringify(placement.collision.byTag)}, ${placement.violations} violations, ${placement.allowed} parking-allowed, frontage ${placement.collision.frontage} nominal + ${placement.collision.frontageIntrusions} intrusions (worst ${JSON.stringify(placement.collision.frontageWorst?.slice(0, 3))}), spawn clearance ${placement.spawnClear} m, NPC spots in road ${placement.spotsInRoad}/${placement.spots} filtered, guard-booth regression flags ${placement.guardRegression}${placement.collision.worst.length ? `, worst ${JSON.stringify(placement.collision.worst.slice(0, 6))}` : ''}${placement.worst.length ? `, placed worst ${JSON.stringify(placement.worst.slice(0, 4))}` : ''})`);
+};
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
-  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta)`);
+  else if (only === 'audit') await checkPlacement(page);
+  else if (only === 'pillion') await checkPillion(page, true);
+  else if (only === 'qwave') await checkQwave(page);
+  else if (only === 'tail') {
+    // Save slot + second-page reload + GL/console + sutta: the suite tail, standalone.
+    const saved = await page.evaluate(() => {
+      const pes = window.pes, G = pes.gameplay;
+      pes.tp(12, 34, 1.1); pes.sim(0.3);
+      G.state.cash = 4321;
+      if (!G.state.missionsDone.includes('probe-save')) G.state.missionsDone.push('probe-save');
+      G.saves.save('1', true);
+      pes.tp(-60, -60, 0); G.state.cash = 1;
+      G.saves.loadSlot('1');
+      return { x: +pes.player.pos.x.toFixed(1), z: +pes.player.pos.z.toFixed(1), cash: G.state.cash,
+        mission: G.state.missionsDone.includes('probe-save') };
+    });
+    check(Math.abs(saved.x - 12) < 1.5 && Math.abs(saved.z - 34) < 1.5 && saved.cash === 4321 && saved.mission,
+      `save slot restores position, cash and missions (${saved.x}, ${saved.z}, ₹${saved.cash})`);
+    await page.close(); // see the full-suite tail: free page 1 before page 2 boots
+    const page2 = await context.newPage();
+    page2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page2.on('pageerror', e => errors.push(e.message));
+    await page2.goto(`${base}?q=low&step`, { waitUntil: 'commit', timeout: 180000 });
+    await page2.waitForFunction(() => window.pes?.ready, null, { timeout: 600_000 });
+    await page2.click('[data-act=play]');
+    const reloaded = await page2.evaluate(() => {
+      const pes = window.pes, G = pes.gameplay;
+      G.saves.loadSlot('1'); pes.sim(0.3);
+      return { x: +pes.player.pos.x.toFixed(1), z: +pes.player.pos.z.toFixed(1), cash: G.state.cash,
+        mission: G.state.missionsDone.includes('probe-save'), cont: !!document.querySelector('[data-act=continue]') };
+    });
+    check(Math.abs(reloaded.x - 12) < 1.5 && reloaded.cash === 4321 && reloaded.mission && reloaded.cont,
+      `save survives reload and Continue is offered (${reloaded.x}, ${reloaded.z}, ₹${reloaded.cash})`);
+    await page2.keyboard.press('Escape');
+    await page2.evaluate(() => window.pes.frames(1, true));
+    const gl = await page2.evaluate(() => window.pes.renderer.getContext().getError());
+    check(gl === 0, `no WebGL error (${gl})`);
+    console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
+    await checkSutta(page2);
+  }
+  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta, pillion, qwave, tail, audit)`);
   const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
   check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
   await browser.close();
@@ -174,13 +296,7 @@ const park = await page.evaluate(() => {
 });
 check(park.n < park.baked * 0.7 && park.close === 0, `parked vehicles are thinned and never stacked (${park.n} of ${park.baked}, ${park.close} stacked)`);
 
-// Placement, exhaustive: registered placements AND every ground-band collision
-// prism from every builder (baked prims, metro, decks, canopy, props) vs drivable
-// roads, plus spawn clearance. The guard booth (-208,302) regression must flag:
-// if the audit ever loses a category again, this probe fails on the self-test.
-const placement = await page.evaluate(() => window.pes.placementAudit());
-check(placement.violations === 0 && placement.guardRegression === 1,
-  `no object intersects a drivable road (${placement.total} placed + ${placement.collision.total} collision prisms audited by ${JSON.stringify(placement.collision.byTag)}, ${placement.violations} violations, ${placement.allowed} parking-allowed, frontage ${placement.collision.frontage} nominal + ${placement.collision.frontageIntrusions} intrusions (worst ${JSON.stringify(placement.collision.frontageWorst?.slice(0, 3))}), spawn clearance ${placement.spawnClear} m, NPC spots in road ${placement.spotsInRoad}/${placement.spots} filtered, guard-booth regression flags ${placement.guardRegression}${placement.collision.worst.length ? `, worst ${JSON.stringify(placement.collision.worst.slice(0, 6))}` : ''}${placement.worst.length ? `, placed worst ${JSON.stringify(placement.worst.slice(0, 4))}` : ''})`);
+await checkPlacement(page);
 // Corridor clearance: sample solidAt along entrance entry AND exit lanes (the
 // booth blocked exit; entry-only probing missed it), campus loop and Hosur Rd.
 const corridor = await page.evaluate(() => {
@@ -453,8 +569,19 @@ const foot = await page.evaluate(() => {
   out.pad = +Math.hypot(P.pos.x - a.x, P.pos.z - a.z).toFixed(1);
   gp.axes[1] = 0; pes.frames(1); pes.sim(0.3);
   const s = pes.world.spawn; pes.tp(s.x, s.z, s.yaw ?? 0); pes.sim(0.2);
+  // Stage the wave-back audience (see qwaveProbe): spawn occupancy is hour-dependent.
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+  const staged = pes.crowd.list.filter(n => !n.down && !n.vendor && !n.queue).slice(0, 8);
+  staged.forEach((n, i) => {
+    const ahead = 3 + (i % 4) * 1.6, side = (i < 4 ? -1 : 1) * (0.8 + (i % 4) * 0.5);
+    n.x = P.pos.x + fx * ahead - fz * side; n.z = P.pos.z + fz * ahead + fx * side;
+    n.y = pes.crowd.groundAt(n.x, n.z, P.pos.y + 1);
+    n.asleep = false; n.wait = Math.max(n.wait || 0, 2); n.waveT = 0;
+    n.facing = Math.atan2(P.pos.x - n.x, P.pos.z - n.z);
+  });
+  pes.sim(0.3);
   key('KeyQ'); pes.sim(0.2); out.wave = P.waveT > 0;
-  out.back = pes.crowd.list.filter(n => n.waveT > 0).length;
+  out.back = staged.filter(n => n.waveT > 0).length;
   key('KeyC'); pes.frames(1);
   out.eye = +(pes.camera.position.y - P.pos.y).toFixed(2); out.hidden = !P.student.root.visible;
   key('KeyC'); pes.frames(1); out.third = P.student.root.visible;
@@ -586,26 +713,7 @@ check(jitter.jitter.sd < 0.08 && Math.abs(jitter.jitter.mean - jitter.const60.me
   `camera lag steady under frame-rate jitter (residual sd ${jitter.jitter.sd} m, mean shift ${Math.abs(jitter.jitter.mean - jitter.const60.mean).toFixed(3)} m)`);
 
 // Follower rides pillion, moves with the bike, gets off and resumes following.
-const pillion = await page.evaluate(() => {
-  const pes = window.pes, P = pes.player, G = pes.gameplay;
-  const mate = pes.crowd.cast[0];
-  mate.x = P.pos.x + 2; mate.z = P.pos.z + 1; mate.y = pes.crowd.groundAt(mate.x, mate.z, P.pos.y + 1);
-  G.social.setFollower(mate);
-  pes.sim(7);
-  const seated = mate.poseKind === 'pillion';
-  const d0 = Math.hypot(mate.x - P.vehicle.x, mate.z - P.vehicle.z);
-  const start = { x: mate.x, z: mate.z };
-  P.keys.add('KeyW'); pes.sim(2.2); P.keys.clear();
-  const moved = Math.hypot(mate.x - start.x, mate.z - start.z);
-  const stillSeated = mate.poseKind === 'pillion';
-  P.keys.add('Space'); pes.sim(2.5); P.keys.clear();
-  P.dismount(); pes.sim(2.5);
-  const off = !mate.poseKind && !mate.rideState;
-  G.social.setFollower(null);
-  return { seated, d0: +d0.toFixed(2), moved: +moved.toFixed(1), stillSeated, off, name: mate.name };
-});
-check(pillion.seated && pillion.d0 < 1.4 && pillion.moved > 5 && pillion.stillSeated && pillion.off,
-  `hangout follower rides pillion and gets off (${pillion.name}, seat ${pillion.d0} m from bike, moved ${pillion.moved} m)`);
+await checkPillion(page, false);
 
 // Fuel, end to end as a player does it: ride/drive in, stop, press F (the real key
 // path — F used to also dismount, so the panel opened on a riderless bike and
@@ -816,6 +924,10 @@ check(Math.abs(saved.x - 12) < 1.5 && Math.abs(saved.z - 34) < 1.5 && saved.cash
   `save slot restores position, cash and missions (${saved.x}, ${saved.z}, ₹${saved.cash})`);
 // Fresh page in the same browser context (shared localStorage): a full reload under software GL
 // can stall on navigation, a new page boots the same way a returning player would.
+// Close page 1 first: its idle WebGL context + scene starve page 2's boot under
+// SwiftShader (ready timed out at 600 s in the full suite; the tail subset, with a
+// light page 1, booted fine). localStorage lives on the context, so the save survives.
+await page.close();
 const page2 = await context.newPage();
 page2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 page2.on('pageerror', e => errors.push(e.message));
