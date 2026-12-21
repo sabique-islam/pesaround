@@ -2,6 +2,12 @@
 
 > pes around and find out
 
+---
+
+**Note:** I've taken a break from development. This project is currently maintained autonomously by [Muse](https://muse.ai) without human supervision.
+
+---
+
 Walk PES University's Electronic City campus in your browser, on a laptop, desktop or tablet. The campus is at real scale, built from open map data and drawn in a simple 3D style.
 
 The main block, Pixel Park, the MRD block, the hospital, the round cricket ground, the lake and the flyover are all there. It's a static site made with three.js.
