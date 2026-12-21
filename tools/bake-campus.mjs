@@ -156,7 +156,7 @@ function doorSign(I, spec, doors, floorY) {
 const CORE = { lane: 1.4, wall: 0.1, run: 0.3, start: 1.3, land: 3.4, end: 5.0, liftA0: 3.2, liftA1: 5.5, liftB0: 0.4, liftB1: 2.7, gap: 1.1 };
 
 /** Stairs and a lift through every storey, a plate per storey with a ceiling under it, and the rooms on each. */
-function buildStack(I, spec, b, ring, floorY0, node, edge) {
+function buildStack(I, spec, b, ring, floorY0, node, edge, exclude = []) {
   const storeys = Math.max(2, Math.min(spec.storeys, b.levels || spec.storeys));
   const f = frameFor(ring, spec.axis ?? (b.curved ? 'x' : undefined), spec.frame);
   const inner = insetRing(ring, 0.28);
@@ -211,10 +211,17 @@ function buildStack(I, spec, b, ring, floorY0, node, edge) {
     ys.push(floorY);
     wallC(la0, lb0, g0, lb0, floorY, ceilY); wallC(g1, lb0, la1, lb0, floorY, ceilY); wallC(g0, lb0, g1, lb0, floorY + 2.2, ceilY);
     // The plate: the whole inner outline, open above the flights and the shaft on every upper floor.
-    if (s === 0) I.floors.push({ pts: inner, y: floorY, kind: 'tile' });
-    else for (const t of plateTris(inner, [rectC(0, start, 2 * lane + CORE.wall, end), rectC(la0, lb0, la1, lb1)])) I.floors.push({ pts: t, y: floorY, ceil: r2(floorY - 0.12), kind: 'tile' });
+    // A contained building's footprint (KIMS tower inside the hospital podium) is a hole, not a
+    // second plate at the same height z-fighting the first.
+    const holes = exclude.map(r => clipToRing(r, inner)).filter(Boolean);
+    if (s === 0) {
+      if (holes.length) for (const t of plateTris(inner, holes)) I.floors.push({ pts: t, y: floorY, kind: 'tile' });
+      else I.floors.push({ pts: inner, y: floorY, kind: 'tile' });
+    }
+    else for (const t of plateTris(inner, [rectC(0, start, 2 * lane + CORE.wall, end), rectC(la0, lb0, la1, lb1), ...holes])) I.floors.push({ pts: t, y: floorY, ceil: r2(floorY - 0.12), kind: 'tile' });
     if (s === storeys - 1) {
-      I.floors.push({ pts: inner, y: ceilY, kind: 'ceil' });
+      if (holes.length) for (const t of plateTris(inner, holes)) I.floors.push({ pts: t, y: ceilY, kind: 'ceil' });
+      else I.floors.push({ pts: inner, y: ceilY, kind: 'ceil' });
       wallC(0, start, aMid, start, floorY, floorY + 1.1, 0.08); // guard over the last flight
     } else {
       for (let i = 0; i < 7; i++) { const b0 = start + i * run; I.floors.push({ pts: rectC(aA0, b0, aA1, b0 + run + 0.02), y: r2(floorY + (i + 1) * rise), kind: 'tread' }); }
@@ -256,10 +263,33 @@ export function makeInteriors(specs, buildings, pads) {
   const I = { floors: [], walls: [], furn: [], lights: [], fans: [], spots: [], nav: { nodes: [], edges: [] }, doorsOut: [], signs: [], lifts: [] };
   const node = (x, z) => { I.nav.nodes.push([r1(x), r1(z)]); return I.nav.nodes.length - 1; };
   const edge = (a, b, w = 2) => { if (a !== b) I.nav.edges.push([a, b, w]); };
-  for (const spec of specs) {
+  // A building with its own interior standing inside another's footprint (the
+  // KIMS tower on the hospital podium) owns that ground: the outer spec must
+  // not also furnish it. Unfiltered, both lobbies baked waiting-chair grids
+  // over the same hall, perpendicular and interpenetrating (149 furniture
+  // pairs within 0.35 m, crowd seated in both).
+  const specRings = specs.map(s => buildings.find(x => x.id === s.building)?.pts);
+  const exclusionsFor = (ring, self) => specRings.filter((r, i) => r && i !== self &&
+    Math.abs(area(r)) < Math.abs(area(ring)) && inside(centroid(r), ring));
+  for (const [si, spec] of specs.entries()) {
     const b = buildings.find(x => x.id === spec.building);
     if (!b) { console.warn(`interior: no building ${spec.building}`); continue; }
     const ring = b.pts; // oriented
+    const exclude = exclusionsFor(ring, si);
+    const mark = { furn: I.furn.length, lights: I.lights.length, fans: I.fans.length, spots: I.spots.length, walls: I.walls.length };
+    const dropContained = () => {
+      if (!exclude.length) return;
+      const inEx = p => exclude.some(r => inside(p, r));
+      for (const [k, xi] of [['furn', 1], ['lights', 0], ['fans', 0]]) {
+        const kept = I[k].slice(mark[k]).filter(it => !inEx([it[xi], it[xi + 1]]));
+        I[k].length = mark[k]; I[k].push(...kept);
+      }
+      const keptSpots = I.spots.slice(mark.spots).filter(s => !inEx([s.x, s.z]));
+      I.spots.length = mark.spots; I.spots.push(...keptSpots);
+      const keptWalls = I.walls.slice(mark.walls).filter(w =>
+        !inEx([(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2]));
+      I.walls.length = mark.walls; I.walls.push(...keptWalls);
+    };
     const floorY = r2((b.padY ?? b.base + 0.3) + PLINTH), ceilY = r2(floorY + LEVEL - 0.12);
     b.open = r2(ceilY); b.doors = [];
     // Doors on the outline: [edge, u0, u1, top]
@@ -299,11 +329,12 @@ export function makeInteriors(specs, buildings, pads) {
       // Rooms are laid out on the footprint's main rectangle, which overhangs a fanned or angled outline (Pixel
       // Park, the hostel hub): drop fittings that would hang outside the walls.
       const n0 = { furn: I.furn.length, lights: I.lights.length, fans: I.fans.length }, keep = insetRing(ring, 0.3);
-      buildStack(I, spec, b, ring, floorY, node, edge);
+      buildStack(I, spec, b, ring, floorY, node, edge, exclude);
       for (const k of ['furn', 'lights', 'fans']) {
         const xi = k === 'furn' ? 1 : 0, kept = I[k].slice(n0[k]).filter(it => inside([it[xi], it[xi + 1]], keep));
         I[k].length = n0[k]; I[k].push(...kept);
       }
+      dropContained();
       continue;
     }
     // Floor + ceiling.
@@ -325,6 +356,7 @@ export function makeInteriors(specs, buildings, pads) {
     else hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge);
     I.ring = null;
     if (spec.sign) doorSign(I, spec, doors, floorY);
+    dropContained();
   }
   return I;
 }
@@ -486,8 +518,11 @@ function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
     const far = side < 0 ? v0 : v1, near = side < 0 ? v1 : v0, inw = side < 0 ? 1 : -1;
     for (const u of [u0 + 0.75, u1 - 0.75]) {
       put(I, f, 'bed', u, far + inw * 1.25, side < 0 ? -Math.PI / 2 : Math.PI / 2, floorY, undefined);
-      put(I, f, 'desk', u === u0 + 0.75 ? u0 + 0.9 : u1 - 0.9, far + inw * 3.3, u === u0 + 0.75 ? Math.PI / 2 : -Math.PI / 2, floorY);
-      put(I, f, 'almirah', u === u0 + 0.75 ? u0 + 0.55 : u1 - 0.55, near - inw * 1.4, u === u0 + 0.75 ? Math.PI / 2 : -Math.PI / 2, floorY);
+      // Desk and almirah measured from opposite walls with a floor under the
+      // gap: in the hostel's shallow end rooms the fixed offsets put their
+      // centres 0.35 m apart, interpenetrating.
+      put(I, f, 'desk', u === u0 + 0.75 ? u0 + 0.9 : u1 - 0.9, far + inw * Math.min(3.3, D - 1.6), u === u0 + 0.75 ? Math.PI / 2 : -Math.PI / 2, floorY);
+      put(I, f, 'almirah', u === u0 + 0.75 ? u0 + 0.55 : u1 - 0.55, near - inw * 0.45, u === u0 + 0.75 ? Math.PI / 2 : -Math.PI / 2, floorY);
     }
     I.lights.push([...f.w(cu, cv), r2(ceilY - 0.05), 0]);
     I.fans.push([...f.w(cu, cv), r2(ceilY - 0.35)]);
@@ -548,14 +583,20 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
       I.furn.push(['counter', r2(mx - nx * 6), r2(mz - nz * 6), r2(Math.atan2(nx, nz)), floorY]);
       I.spots.push({ x: r2(mx - nx * 6.9), z: r2(mz - nz * 6.9), y: floorY, f: r2(Math.atan2(nx, nz)), k: 'stand' });
     } else put(I, f, 'counter', cu, cv, 0, floorY);
+    // Waiting chairs cluster around reception, they do not carpet the whole
+    // plate: unbounded, the hospital podium (190 m long) baked 6,498 chairs
+    // and BE Block's lobby a similar sea (2026-12-21 placement tour).
     for (let u = iu0 + 3; u < iu1 - 3; u += 2.2) for (let v = iv0 + 3; v < iv1 - 3; v += 3.2) {
-      if (Math.hypot(u - ru, v - rv) < 7) continue;
+      const d = Math.hypot(u - ru, v - rv);
+      if (d < 7 || d > 17) continue;
       for (const du of [-0.6, 0, 0.6]) if (!put(I, f, 'seat', u + du, v, 0, floorY)) break;
       if (hash(u * 13 + v * 7) % 100 < 22) { const [x, z] = f.w(u, v + 0.05); I.spots.push({ x, z, y: floorY, f: r2(f.rot(0)), k: 'sit' }); }
     }
-    for (let u = iu0 + 1.4; u < iu1 - 1; u += 9) for (const v of [iv0 + 1.2, iv1 - 1.2]) put(I, f, 'plant', u, v, 0, floorY);
-    lightsGrid(5);
-    for (let u = iu0 + 5; u < iu1; u += 8) for (let v = iv0 + 5; v < iv1; v += 8) I.fans.push([...f.w(u, v), r2(ceilY - 0.4)]);
+    for (let u = iu0 + 1.4; u < iu1 - 1; u += 9) for (const v of [iv0 + 1.2, iv1 - 1.2])
+      if (Math.hypot(u - ru, v - rv) < 26) put(I, f, 'plant', u, v, 0, floorY);
+    lightsGrid(Math.max(5, Math.sqrt(Math.abs(area(ring)) / 220)));
+    for (let u = iu0 + 5; u < iu1; u += 8) for (let v = iv0 + 5; v < iv1; v += 8)
+      if (Math.hypot(u - ru, v - rv) < 26) I.fans.push([...f.w(u, v), r2(ceilY - 0.4)]);
   } else if (spec.use === 'lobby') {
     // The curved foyer: reception desk facing the main door, sofas, planters, notice screens.
     const main = doors[0];

@@ -117,13 +117,20 @@ export function buildProps(world, material, heightAt, phys) {
           const t = acc / seg, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
           const nx = (bz - az) / seg, nz = -(bx - ax) / seg;
           const px = x + nx * side * (r.w / 2 + 1.3), pz = z + nz * side * (r.w / 2 + 1.3);
-          L.push([px, heightAt(px, pz), pz, Math.atan2(-nx * side, -nz * side)]);
+          // Two roads meeting (or a baked lamp at the same verge) generated
+          // twin poles 0.2 m apart; one lamp per spot.
+          if (!L.some(e => Math.hypot(e[0] - px, e[2] - pz) < 3))
+            L.push([px, heightAt(px, pz), pz, Math.atan2(-nx * side, -nz * side)]);
           acc += 32; side = -side;
         }
         acc -= seg;
       }
     }
   }
+  // Baked + extra lists can also carry the same verge twice (EC twin poles
+  // 0.23 m apart at 120.9,-232.3); keep the first of any close pair.
+  for (let i = L.length - 1; i > 0; i--)
+    if (L.slice(0, i).some(e => Math.hypot(e[0] - L[i][0], e[2] - L[i][2]) < 3)) L.splice(i, 1);
   const pole = new THREE.CylinderGeometry(0.07, 0.1, 8, 6).translate(0, 4, 0);
   const arm = new THREE.BoxGeometry(0.08, 0.08, 1.6).translate(0, 7.9, 0.75);
   const head = new THREE.BoxGeometry(0.34, 0.12, 0.7).translate(0, 7.82, 1.5);
@@ -904,7 +911,8 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     notice(24, -64, -Math.PI / 2); notice(44, -27, Math.PI); cycleStand(48, -29, 0);
     addBench(112, -60, Math.PI); addBench(124, -60, Math.PI); twinBin(118, -58, Math.PI);
     shelter(150, -44, Math.PI);
-    for (const [x, z] of [[104, -56], [132, -56], [104, -76], [132, -76]]) bollard(x, z);
+    // Lawn-corner bollards, nudged out: (104,-56) is a baked bench's exact spot.
+    for (const [x, z] of [[102.8, -54.8], [133.2, -54.8], [102.8, -77.2], [133.2, -77.2]]) bollard(x, z);
   }
   PHYS = phys;
   return { signs, bulbs, wires, flag, glow, lamps: extraLamps };

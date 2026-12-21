@@ -137,6 +137,40 @@ const checkQwave = async pg => {
 // if the audit ever loses a category again, this probe fails on the self-test.
 const checkPlacement = async pg => {
   const placement = await pg.evaluate(() => window.pes.placementAudit());
+  // Duplicate interiors: two specs furnishing the same hall (KIMS tower inside
+  // the hospital podium) baked perpendicular chair grids over each other, and
+  // lobby chairs carpeted whole plates (6,498 in the podium). Furniture pairs
+  // sharing a spot, same-kind duplicate placements (twin lamp poles), and a
+  // ground-floor seat census catch both classes.
+  const dup = await pg.evaluate(() => {
+    const pes = window.pes, F = pes.world.interior.furn ?? [], grid = new Map();
+    let furnPairs = 0; const ex = [];
+    F.forEach((f, i) => {
+      for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++)
+        for (const j of grid.get(`${Math.floor(f[1]) + gx},${Math.floor(f[2]) + gz},${f[4]}`) ?? []) {
+          const g = F[j];
+          if (Math.hypot(f[1] - g[1], f[2] - g[2]) < 0.35) { furnPairs++; if (ex.length < 3) ex.push(`${g[0]}/${f[0]}@${f[1]},${f[2]}`); }
+        }
+      const k = `${Math.floor(f[1])},${Math.floor(f[2])},${f[4]}`;
+      if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i);
+    });
+    const byY = {};
+    for (const f of F) if (f[0] === 'seat') byY[f[4]] = (byY[f[4]] ?? 0) + 1;
+    const maxSeats = Math.max(0, ...Object.values(byY));
+    const P = pes.props.userData.placements ?? [], pg2 = new Map(); let dupProps = 0; const dupEx = [];
+    P.forEach((p, i) => {
+      for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++)
+        for (const j of pg2.get(`${Math.floor(p.x / 2) + gx},${Math.floor(p.z / 2) + gz}`) ?? []) {
+          const q = P[j];
+          if (q.kind === p.kind && Math.hypot(p.x - q.x, p.z - q.z) < 0.4) { dupProps++; dupEx.push(`${p.kind}@${p.x.toFixed(1)},${p.z.toFixed(1)}`); }
+        }
+      const k = `${Math.floor(p.x / 2)},${Math.floor(p.z / 2)}`;
+      if (!pg2.has(k)) pg2.set(k, []); pg2.get(k).push(i);
+    });
+    return { furnPairs, ex, maxSeats, dupProps, dupEx, furn: F.length };
+  });
+  check(dup.furnPairs === 0 && dup.maxSeats < 900 && dup.dupProps === 0,
+    `no duplicate interiors or twin props (${dup.furn} furniture, ${dup.furnPairs} overlapping pairs ${dup.ex.join(' ')}, max seats on one floor ${dup.maxSeats}, same-kind duplicate placements ${dup.dupProps} ${dup.dupEx.join(' ')})`);
   check(placement.violations === 0 && placement.guardRegression === 1,
     `no object intersects a drivable road (${placement.total} placed + ${placement.collision.total} collision prisms audited by ${JSON.stringify(placement.collision.byTag)}, ${placement.violations} violations, ${placement.allowed} parking-allowed, frontage ${placement.collision.frontage} nominal + ${placement.collision.frontageIntrusions} intrusions (worst ${JSON.stringify(placement.collision.frontageWorst?.slice(0, 3))}), spawn clearance ${placement.spawnClear} m, NPC spots in road ${placement.spotsInRoad}/${placement.spots} filtered, guard-booth regression flags ${placement.guardRegression}${placement.collision.worst.length ? `, worst ${JSON.stringify(placement.collision.worst.slice(0, 6))}` : ''}${placement.worst.length ? `, placed worst ${JSON.stringify(placement.worst.slice(0, 4))}` : ''})`);
 };
