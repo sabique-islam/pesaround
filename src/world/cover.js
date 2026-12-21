@@ -82,15 +82,16 @@ const inside = (x, z, pts) => { let c = false; for (let i = 0, j = pts.length - 
 
 /** Polygons bucketed into 25 m cells, so a point test only looks at the few that can contain it. */
 function polyIndex(polys) {
-  const cells = new Map();
+  const cells = new Map(), boxes = [];
   polys.forEach((p, i) => {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of p.pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    boxes.push([x0, z0, x1, z1]); // kept for an O(1) reject before the full point-in-polygon walk
     for (let gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++) for (let gz = Math.floor(z0 / CELL); gz <= Math.floor(z1 / CELL); gz++) {
       const k = gx * 100003 + gz; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i);
     }
   });
-  return { cells, polys };
+  return { cells, polys, boxes };
 }
 
 /** Road segments in 25 m cells; near(x, z) is true on a road or its shoulder. */
@@ -100,11 +101,14 @@ function roadIndex(roads) {
     const a = r.pts[i - 1], b = r.pts[i], pad = r.w / 2 + 2;
     for (let gx = Math.floor((Math.min(a[0], b[0]) - pad) / CELL); gx <= Math.floor((Math.max(a[0], b[0]) + pad) / CELL); gx++)
       for (let gz = Math.floor((Math.min(a[1], b[1]) - pad) / CELL); gz <= Math.floor((Math.max(a[1], b[1]) + pad) / CELL); gz++) {
-        const k = gx * 100003 + gz; if (!cells.has(k)) cells.set(k, []); cells.get(k).push([a, b, r.w / 2 + (r.kind === 'footway' || r.kind === 'path' ? 0.4 : 1.2)]);
+        const k = gx * 100003 + gz; if (!cells.has(k)) cells.set(k, []);
+        cells.get(k).push([a, b, r.w / 2 + (r.kind === 'footway' || r.kind === 'path' ? 0.4 : 1.2),
+          Math.min(a[0], b[0]) - pad, Math.min(a[1], b[1]) - pad, Math.max(a[0], b[0]) + pad, Math.max(a[1], b[1]) + pad]);
       }
   }
   return (x, z) => {
-    for (const [a, b, hw] of cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []) {
+    for (const [a, b, hw, x0, z0, x1, z1] of cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []) {
+      if (x < x0 || x > x1 || z < z0 || z > z1) continue;
       const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
       const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
       if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < hw) return true;
@@ -169,14 +173,15 @@ export function buildCover(world, heightAt) {
   const B = polyIndex(world.buildings);
   const P = polyIndex((world.features?.prims ?? []).filter(p => p[0] === 'p').map(p => ({ pts: p[1] })));
   const onRoad = roadIndex((world.roads ?? []).filter(r => r.kind !== 'motorway'));
-  const hit = (I, x, z) => (I.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []).find(i => inside(x, z, I.polys[i].pts));
+  const hit = (I, x, z) => (I.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? [])
+    .find(i => { const b = I.boxes[i]; return x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && inside(x, z, I.polys[i].pts); });
   const [bx0, bz0, bx1, bz1] = world.bounds;
 
   const cache = new Map();
   /** Instances in one cell: per part, a flat list of [x, y, z, yaw, scale, tint]. */
   function cell(gx, gz) {
     const key = gx * 100003 + gz;
-    if (cache.has(key)) return cache.get(key);
+    if (cache.has(key)) return cache.get(key).out;
     const out = {}; for (const n of PARTS) out[n] = [];
     let s = (key * 2654435761) >>> 0 || 1; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < CELL; i++) for (let j = 0; j < CELL; j++) {
@@ -193,8 +198,16 @@ export function buildCover(world, heightAt) {
       if (!part || onRoad(x, z) || hit(B, x, z) !== undefined || hit(P, x, z) !== undefined) continue;
       out[part].push(x, heightAt(x, z), z, rnd() * Math.PI * 2, 0.7 + rnd() * 0.6, 0.85 + rnd() * 0.3);
     }
-    cache.set(key, out);
+    cache.set(key, { gx, gz, out });
     return out;
+  }
+  // The sampled-cell cache grew for the whole session (a full tour is ~4,600
+  // cells of instance lists). Keep a generous ring around the camera and drop
+  // the rest; returning regenerates deterministically from the same seed.
+  function trimCache(cx, cz) {
+    if (cache.size <= 700) return;
+    for (const [key, c] of cache)
+      if (Math.hypot((c.gx + 0.5) * CELL - cx, (c.gz + 0.5) * CELL - cz) > 320) cache.delete(key);
   }
 
   let meshes = null, lastKey = null;
@@ -234,7 +247,14 @@ export function buildCover(world, heightAt) {
         }
       }
     }
-    const flush = (mesh, n) => { if (!mesh) return; mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; };
+    // Ranged upload: capacities total 25,800 instances but a refill places
+    // ~3,000, so a full-buffer needsUpdate shipped ~2 MB to the GPU per cell
+    // crossing for ~0.2 MB of live matrices.
+    const flush = (mesh, n) => {
+      if (!mesh) return; mesh.count = n;
+      const m = mesh.instanceMatrix; m.clearUpdateRanges(); m.addUpdateRange(0, n * 16); m.needsUpdate = true;
+      if (mesh.instanceColor) { const c = mesh.instanceColor; c.clearUpdateRanges(); c.addUpdateRange(0, n * 3); c.needsUpdate = true; }
+    };
     for (const n of PARTS) { flush(meshes[n], count[n]); flush(farMeshes[n], farCount[n]); }
   }
 
@@ -279,7 +299,8 @@ export function buildCover(world, heightAt) {
     if (!meshes) return;
     const key = `${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`;
     if (key === lastKey) return;
-    lastKey = key; refill(p.x, p.z);
+    lastKey = key; refill(p.x, p.z); trimCache(p.x, p.z);
   };
+  group.userData.cacheSize = () => cache.size;
   return group;
 }

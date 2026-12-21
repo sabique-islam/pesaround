@@ -117,13 +117,14 @@ export class Traffic {
       cx /= n; cz /= n;
       let reach = 0;
       for (const [px, pz] of pts) reach = Math.max(reach, Math.hypot(px - cx, pz - cz));
-      const lane = { pts, cum, ys, len: cum[n - 1], v: l.v, cx, cz, reach };
+      const lane = { pts, cum, ys, len: cum[n - 1], v: l.v, cx, cz, reach, cars: [] };
       this.lanes.push(lane);
       const count = Math.max(1, Math.floor(lane.len / l.every)), mix = MIX[l.kind] ?? MIX.other, off = rnd() * l.every;
       for (let k = 0; k < count; k++) {
         let r = rnd(), m = 'hatch';
         for (const [key, p] of mix) { if (r < p) { m = key; break; } r -= p; }
-        this.cars.push({ lane, s: (off + k * l.every + (rnd() - 0.5) * l.every * 0.3) % lane.len, m, i: 0 });
+        const car = { lane, s: (off + k * l.every + (rnd() - 0.5) * l.every * 0.3) % lane.len, m, i: 0, v: l.v, x: 0, y: 0, z: 0, heading: 0 };
+        this.cars.push(car); lane.cars.push(car);
       }
     }
     const byModel = {};
@@ -173,21 +174,59 @@ export class Traffic {
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._p = new THREE.Vector3(); this._one = new THREE.Vector3(1, 1, 1);
     this.update(0);
   }
-  update(dt, cam) {
+  // obstacles: [{x, z, y}] the player (on foot or in a vehicle). Cars brake
+  // for someone in their lane and queue behind a braking leader instead of
+  // driving through both; far lanes just advance and recover to lane speed.
+  update(dt, cam, obstacles = []) {
     const { _m: m, _q: q, _e: e, _p: p, _one: one } = this;
     // RR runs ~277 traffic cars on lanes spanning kilometres; every one got a
     // matrix write and a full buffer upload every frame, wherever the camera
     // was. Cars on lanes wholly beyond 700 m only advance their arc length.
     const dirty = new Set();
     for (const c of this.cars) {
-      const L = c.lane; c.s = (c.s + L.v * dt) % L.len;
-      if (cam && Math.hypot(L.cx - cam.x, L.cz - cam.z) > 700 + L.reach) continue;
+      const L = c.lane;
+      const near = !cam || Math.hypot(L.cx - cam.x, L.cz - cam.z) <= 700 + L.reach;
+      let want = L.v, emergency = false;
+      if (near && dt > 0) {
+        // Position/direction at current arc length, for obstacle + following.
+        let lo = 0, hi = L.cum.length - 1;
+        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (L.cum[mid] <= c.s) lo = mid; else hi = mid; }
+        const a = L.pts[lo], b = L.pts[hi], seg = L.cum[hi] - L.cum[lo] || 1, t = (c.s - L.cum[lo]) / seg;
+        const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+        const y = L.ys[lo] + (L.ys[hi] - L.ys[lo]) * t;
+        const dx = (b[0] - a[0]) / seg, dz = (b[1] - a[1]) / seg;
+        c.x = x; c.y = y; c.z = z; c.heading = Math.atan2(dx, dz);
+        for (const o of obstacles) {
+          if (o.y != null && Math.abs(o.y - y) > 3.5) continue; // under/over the deck
+          const rx = o.x - x, rz = o.z - z;
+          const fwd = rx * dx + rz * dz, side = Math.abs(rx * dz - rz * dx);
+          if (fwd > 0.5 && fwd < 42 && side < 1.7) {
+            want = Math.min(want, Math.max(0, (fwd - 5.5) * 0.45));
+            if (fwd < c.v * 1.15 + 3) emergency = true;
+          }
+        }
+        // Queue behind the leader on the same lane (no wrap: lanes are open
+        // polylines, the car at the start is not ahead of the car at the end).
+        let gap = Infinity, leaderV = L.v;
+        for (const o of L.cars) { const g = o.s - c.s; if (g > 0.01 && g < gap) { gap = g; leaderV = o.v; } }
+        // Only when the leader is actually slowing: at lane speed the baked
+        // spacing is the flow, and following-braking it would slow every lane.
+        if (gap < 44 && leaderV < L.v - 0.5) {
+          want = Math.min(want, leaderV + Math.max(0, (gap - 9) * 0.42));
+          if (gap < c.v * 1.15 + 6) emergency = true;
+        }
+      }
+      const accel = want > c.v ? 2.0 : emergency ? 8 : 4.5;
+      c.v += Math.max(-accel * dt, Math.min(accel * dt, want - c.v));
+      c.s = (c.s + c.v * dt) % L.len;
+      if (!near) continue;
       // Binary search the segment holding s.
       let lo = 0, hi = L.cum.length - 1;
       while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (L.cum[mid] <= c.s) lo = mid; else hi = mid; }
       const a = L.pts[lo], b = L.pts[hi], seg = L.cum[hi] - L.cum[lo] || 1, t = (c.s - L.cum[lo]) / seg;
       const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, y = L.ys[lo] + (L.ys[hi] - L.ys[lo]) * t;
-      e.set(Math.atan2(L.ys[lo] - L.ys[hi], seg) * 0.6, Math.atan2(b[0] - a[0], b[1] - a[1]), 0, 'YXZ'); q.setFromEuler(e);
+      c.x = x; c.y = y; c.z = z; c.heading = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      e.set(Math.atan2(L.ys[lo] - L.ys[hi], seg) * 0.6, c.heading, 0, 'YXZ'); q.setFromEuler(e);
       m.compose(p.set(x, y, z), q, one); c.im.setMatrixAt(c.i, m); dirty.add(c.im);
     }
     for (const im of dirty) im.instanceMatrix.needsUpdate = true;
@@ -277,7 +316,7 @@ export class StudentTraffic {
         road: r, cum, len: r.len, dir: ai % 2 ? -1 : 1,
         s: r.len * (0.15 + 0.7 * rnd()), v: 0,
         cruise: p.inside ? (isCar ? 4.2 : 5.0) : (isCar ? 10.5 : 9.5),
-        lane: Math.min(1.7, r.w / 4), lateral: 0, state: 'run', stateT: 0,
+        lane: Math.min(1.7, r.w / 4), laneCur: Math.min(1.7, r.w / 4), lateral: 0, state: 'run', stateT: 0,
         park: !!p.park, parkS: r.len * 0.55, parkedOnce: false,
         x: 0, z: 0, y: 0, heading: 0, indicator: 0, braking: false, lean: 0,
       });
@@ -300,7 +339,7 @@ export class StudentTraffic {
     let dx = (q[0] - p[0]) / seg, dz = (q[1] - p[1]) / seg;
     if (a.dir < 0) { dx = -dx; dz = -dz; }
     // Left-hand traffic: lane centre is left of the direction of travel.
-    const lx = dz, lz = -dx, off = a.lane + a.lateral;
+    const lx = dz, lz = -dx, off = (a.laneCur ?? a.lane) + a.lateral;
     return { x: p[0] + (q[0] - p[0]) * t + lx * off, z: p[1] + (q[1] - p[1]) * t + lz * off, dx, dz };
   }
   update(dt, player, crowd) {
@@ -309,10 +348,14 @@ export class StudentTraffic {
     this.agents.forEach((a, ai) => {
       // --- behaviour ---
       let want = a.cruise;
-      a.indicator = 0; a.braking = false;
+      a.indicator = 0; a.braking = false; a.emergency = false;
       if (a.state === 'turn') {
         a.stateT -= dt; want = 0; a.indicator = 1;
-        if (a.stateT <= 0) { a.dir *= -1; a.state = 'run'; }
+        // Swing across to the other lane during the turn: flipping dir alone
+        // teleported the vehicle 2*lane (3.4 m) sideways in one frame, since
+        // the left-hand offset mirrors with the direction of travel.
+        a.laneCur = Math.max(-a.lane, (a.laneCur ?? a.lane) - dt * (2 * a.lane / 2.2));
+        if (a.stateT <= 0) { a.dir *= -1; a.laneCur = a.lane; a.state = 'run'; }
       } else if (a.state === 'parked') {
         a.stateT -= dt; want = 0;
         if (a.stateT <= 0) { a.state = 'run'; a.parkedOnce = true; }
@@ -330,32 +373,39 @@ export class StudentTraffic {
           a.indicator = 1;
           a.lateral = Math.max(0, a.lateral - dt * 0.9);
         }
-        // Gentle braking for the player / a student ahead in the lane.
+        // Braking for the player / a student ahead in the lane. Seated or
+        // downed students and anyone a floor above/below are not in the road.
         const pos = this.at(a, a.s);
+        const ay = this.heightAt(pos.x, pos.z);
         const threats = [];
-        if (player?.pos) threats.push([player.pos.x, player.pos.z]);
+        if (player?.pos) threats.push([player.pos.x, player.pos.z, player.pos.y ?? ay]);
         if (crowd?.list) for (const n of crowd.list) {
-          if (Math.abs(n.x - pos.x) < 16 && Math.abs(n.z - pos.z) < 16) threats.push([n.x, n.z]);
+          if (n.down || n.mode === 'sit') continue;
+          if (Math.abs(n.x - pos.x) < 16 && Math.abs(n.z - pos.z) < 16) threats.push([n.x, n.z, n.y ?? ay]);
         }
-        for (const [tx, tz] of threats) {
+        for (const [tx, tz, ty] of threats) {
+          if (Math.abs(ty - ay) > 3) continue;
           const rx = tx - pos.x, rz = tz - pos.z;
           const fwd = rx * pos.dx + rz * pos.dz, side = Math.abs(rx * pos.dz - rz * pos.dx);
-          if (fwd > 1.5 && fwd < 15 && side < 1.7) {
+          if (fwd > 0.4 && fwd < 15 && side < 1.7) {
             want = Math.min(want, Math.max(0, (fwd - 5.5) * 0.55));
             if (want < a.v - 0.4) a.braking = true;
+            // Someone stepping in close: brake hard, not at the gentle rate
+            // (at campus cruise a 3 m step-in was driven straight through).
+            if (fwd < a.v * 1.1 + 2) a.emergency = true;
           }
         }
         const endDist = a.dir > 0 ? a.len - a.s : a.s;
         if (endDist < 16) { want = Math.min(want, Math.max(0, endDist * 0.35)); a.indicator = 1; }
         if (endDist < 1.2 && a.v < 0.6) { a.state = 'turn'; a.stateT = 2.2; }
       }
-      const accel = want > a.v ? 1.6 : 3.2;
+      const accel = want > a.v ? 1.6 : a.emergency ? 7.5 : 3.2;
       a.v += Math.max(-accel * dt, Math.min(accel * dt, want - a.v));
       if (a.state === 'run') a.s = Math.max(0, Math.min(a.len, a.s + a.dir * a.v * dt));
       const pos = this.at(a, a.s);
       a.x = pos.x; a.z = pos.z;
       a.y = this.heightAt(pos.x, pos.z);
-      const targetHeading = Math.atan2(pos.dx, pos.dz);
+      const targetHeading = Math.atan2(pos.dx, pos.dz) + (a.state === 'turn' ? Math.PI * Math.max(0, 1 - a.stateT / 2.2) : 0);
       let dh = targetHeading - a.heading;
       dh = Math.atan2(Math.sin(dh), Math.cos(dh));
       a.heading += dh * Math.min(1, dt * 3.5 + (dt === 0 ? 1 : 0));

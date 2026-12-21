@@ -613,13 +613,20 @@ export class Crowd {
         this.rag.start({
           owner: 'npc', look: p.look, x: p.x, y: p.y, z: p.z, yaw: p.facing,
           vx: v.vx * 0.9, vy: 1.2 + sp * 0.12, vz: v.vz * 0.9,
-          onDone: (x, y, z, yaw) => { p.x = x; p.z = z; p.y = this.groundAt(x, z, y + 1); p.facing = yaw; p.down = false; p.wait = 0.7; p.speed = 0; p.path = null; },
+          onDone: (x, y, z, yaw) => { p.x = x; p.z = z; p.y = this.groundAt(x, z, y + 1); p.facing = yaw; p.down = false; p.wait = 0.7; p.speed = 0; p.path = null; p.node = this.#nearestNode(x, z); if (p.mode === 'stand' && p.home) p.holdT = Math.max(p.holdT, 1.2); },
         });
         v.vx *= loss; v.vz *= loss;
         return;
       }
       const nlx = lx >= 0 ? hw : -hw, wx = v.x + nlx * c + lz * s, wz = v.z - nlx * s + lz * c;
-      p.x = wx; p.z = wz; p.y = this.groundAt(p.x, p.z, p.y); p.wait = 1.5 + this.rnd(); p.speed = 0;
+      p.x = wx; p.z = wz;
+      // The shove is a teleport: clamp it out of walls/props, and send
+      // standers (vendors, queues, smokers) back to their post afterwards -
+      // they used to stay wherever the vehicle left them, sometimes inside
+      // the counter or a wall, for the rest of the session.
+      this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+      p.y = this.groundAt(p.x, p.z, p.y); p.wait = 1.5 + this.rnd(); p.speed = 0;
+      if (p.mode === 'stand' && p.home && p !== this.follower) p.holdT = Math.max(p.holdT, 1.2);
       v.vx *= 0.97; v.vz *= 0.97;
     }
   }
@@ -693,18 +700,24 @@ export class Crowd {
       p.hurry = 2.5 + this.rnd(); p.wait = 0;
       const away = side >= 0 ? 1 : -1;
       p.facing = Math.atan2(fx * 0.4 + fz * away, fz * 0.4 - fx * away);
-      if (ahead < 8) { p.x += fz * away * 0.35; p.z -= fx * away * 0.35; }
+      if (ahead < 8) {
+        p.x += fz * away * 0.35; p.z -= fx * away * 0.35;
+        this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+        p.y = this.groundAt(p.x, p.z, p.y);
+      }
       p.side = away; p.path = null; n++;
     }
     return n;
   }
-  /** Nearest awake, upright student within maxD of (x,z): {p, dist} or null. opts: {standingOnly, includeSit, exclude}. */
+  /** Nearest awake, upright student within maxD of (x,z): {p, dist} or null.
+   *  opts: {standingOnly, includeSit, exclude, y} - with y, students more than
+   *  a floor away are not talk/near-miss targets through the ceiling. */
   nearest(x, z, maxD = 3, opts = {}) {
     // The HUD prompt and the touch label both ask this at the player's spot
     // every frame: a full scan of ~1,200 students each (~50 us headless).
     // Same spot/options within one crowd frame reuses the answer; anyone
     // who moved (teleport, vehicle check) misses the key and rescans.
-    const key = `${x}|${z}|${maxD}|${opts.standingOnly ? 1 : 0}${opts.includeSit ? 1 : 0}`;
+    const key = `${x}|${z}|${maxD}|${opts.standingOnly ? 1 : 0}${opts.includeSit ? 1 : 0}|${opts.y ?? ''}`;
     if (!opts.exclude && this._nearCache?.frame === this.frame && this._nearCache.key === key)
       return this._nearCache.hit;
     let best = null, bd = maxD * maxD;
@@ -713,6 +726,7 @@ export class Crowd {
       const dx = p.x - x; if (dx > maxD || dx < -maxD) continue;
       const dz = p.z - z; if (dz > maxD || dz < -maxD) continue;
       if (opts.standingOnly ? p.mode !== 'stand' : p.mode === 'sit' && !opts.includeSit) continue;
+      if (opts.y != null && Math.abs(p.y - opts.y) > 2.2) continue;
       const d = dx * dx + dz * dz;
       if (d < bd) { bd = d; best = p; }
     }
@@ -787,13 +801,13 @@ export class Crowd {
     if (this.follower && this.follower !== p) this.unfollow(this.follower);
     if (p.engaged) this.disengage(p);
     if (p.mode !== 'walk') { p.homeMode = p.mode; p.mode = 'walk'; }
-    p.following = true; p.goto = null; p.path = null; p.wait = 0;
+    p.following = true; p.goto = null; p.path = null; p.wait = 0; p.followPath = null; p.followRouteCd = 0;
     this.follower = p;
     return true;
   }
   unfollow(p = this.follower) {
     if (!p) return;
-    p.following = false; p.speed = 0; p.poseKind = null; p.rideState = null; p.rideVeh = null; p.benchSit = false;
+    p.following = false; p.speed = 0; p.poseKind = null; p.followPath = null; p.rideState = null; p.rideVeh = null; p.benchSit = false;
     p.rideSide = null; p.rideStuckT = 0; p.rideStage = 0; p.ridePrevD = null; p.rideTargetVeh = null;
     if (this.follower === p) this.follower = null;
     if (p.homeMode && p.homeMode !== 'walk' && p.home && Math.hypot(p.home.x - p.x, p.home.z - p.z) < 25) {
@@ -892,7 +906,8 @@ export class Crowd {
       }
       else if (p.mode === 'walk') this.#walk(p, dt, player);
       else p.sway += dt;
-      if (p.mode === 'walk' && d2 < 196) this._nearCur.push(p);
+      p._sep = d2 < 784; // within 28 m of the camera: separation applies
+      if (p._sep) this._nearCur.push(p);
       if (!show) continue;
       const near = this.hi && d2 < (p.slot >= 0 ? HI + 4 : HI) ** 2;
       if (near && !(p.slot >= 0) && this.free.length) { p.slot = this.free.pop(); this.#paint(this.hi, p.slot, p, i); hiColor = true; }
@@ -975,6 +990,7 @@ export class Crowd {
     p.facing += wrapAngle(Math.atan2(ex, ez) - p.facing) * Math.min(1, dt * 8);
     const ox = p.x, oz = p.z;
     p.x += Math.sin(p.facing) * p.speed * dt; p.z += Math.cos(p.facing) * p.speed * dt;
+    this.#separate(p, dt);
     this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
     const moved = Math.hypot(p.x - ox, p.z - oz);
     p.stuck = moved < p.speed * dt * 0.25 ? p.stuck + dt : 0;
@@ -1021,6 +1037,18 @@ export class Crowd {
     p.phase += (p.speed * dt / (p.speed > 2.6 ? 2.0 : 1.4)) * Math.PI;
     return Math.hypot(x - p.x, z - p.z);
   }
+  /** Nav route around whatever blocks the direct line to (tx, tz), as
+   *  waypoints, or null when the graph cannot help (same node / no path). */
+  #followRoute(p, tx, tz) {
+    if (!this.nodes.length) return null;
+    const from = this.#nearestNode(p.x, p.z), goal = this.#nearestNode(tx, tz);
+    if (from < 0 || goal < 0 || from === goal) return null;
+    const path = this.route(from, goal);
+    if (!path || path.length < 2) return null;
+    const pts = path.map(i => ({ x: this.nodes[i][0], z: this.nodes[i][1] }));
+    if (Math.hypot(pts[0].x - p.x, pts[0].z - p.z) < 2.5) pts.shift();
+    return pts.length ? pts : null;
+  }
   /** Companion movement: hold ~1.6 m, jog past 6 m, teleport past 45 m. When the player sits on a
    *  vehicle the companion walks to the passenger side, climbs on (pillion / passenger seat / bus
    *  seat), leans with the vehicle, and gets off beside it when the player does. Bench sitting too. */
@@ -1050,7 +1078,7 @@ export class Crowd {
       return;
     }
     if (v) {
-      p.benchSit = false;
+      p.benchSit = false; p.followPath = null;
       const seat = this.#passengerSeat(v);
       if (!seat) { // single-seater (formula / stock car): wait by the vehicle, catch up on foot
         p.poseKind = null; p.rideState = null;
@@ -1122,6 +1150,7 @@ export class Crowd {
       return;
     }
     if (t.bench) {
+      p.followPath = null;
       const b = t.bench, ax = Math.cos(b.yaw), az = -Math.sin(b.yaw);
       const side = ((p.x - b.x) * ax + (p.z - b.z) * az) >= 0 ? 1 : -1;
       const sx = b.x + ax * 0.55 * side, sz = b.z + az * 0.55 * side;
@@ -1140,9 +1169,25 @@ export class Crowd {
       p.x = t.x - (ex / l) * 2.0; p.z = t.z - (ez / l) * 2.0;
       p.y = this.groundAt(p.x, p.z, (t.y ?? p.y) + 1);
       this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
-      p.node = this.#nearestNode(p.x, p.z); p.path = null; p.speed = 0;
+      p.node = this.#nearestNode(p.x, p.z); p.path = null; p.speed = 0; p.followPath = null;
       return;
     }
+    if (p.followRouteCd > 0) p.followRouteCd -= dt;
+    if (p.followPath?.length && d > 2.6) {
+      // Routed around a building/wall: walk the nav waypoints, then resume
+      // the direct trail. Giving up (waypoint unreachable) falls back to the
+      // direct grind + sidestep for a while instead of re-routing in a loop.
+      const w = p.followPath[0];
+      const wd = this.#moveToward(p, w.x, w.z, dt, d > 10 ? 5.2 : 3.6);
+      this.#separate(p, dt);
+      p.followStuckT = p.followPrevD != null && (p.followPrevD - wd) < dt * 0.15 ? (p.followStuckT ?? 0) + dt : 0;
+      p.followPrevD = wd;
+      if (wd < 0.9) { p.followPath.shift(); p.followPrevD = null; p.followStuckT = 0; }
+      else if (p.followStuckT > 2.5) { p.followPath = null; p.followRouteCd = 5; p.followPrevD = null; p.followStuckT = 0; }
+      if (!p.followPath?.length) p.followPath = null;
+      return;
+    }
+    p.followPath = null;
     const want = d > 10 ? 5.2 : d > 6 ? 3.6 : d > 2.6 ? 2.3 : d > 1.6 ? 1.4 : 0;
     p.speed += (want - p.speed) * Math.min(1, dt * (want > p.speed ? 3.5 : 6));
     if (d > 1.2) p.facing += wrapAngle(Math.atan2(ex, ez) - p.facing) * Math.min(1, dt * 7);
@@ -1150,9 +1195,22 @@ export class Crowd {
     if (p.speed < 0.05) { p.speed = 0; return; }
     const ox = p.x, oz = p.z;
     p.x += Math.sin(p.facing) * p.speed * dt; p.z += Math.cos(p.facing) * p.speed * dt;
-    this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+    this.#separate(p, dt);
+    const pushed = this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+    p.followBlocked = pushed > 0.001 ? 1.5 : Math.max(0, (p.followBlocked ?? 0) - dt);
     const moved = Math.hypot(p.x - ox, p.z - oz);
     p.stuck = moved < p.speed * dt * 0.25 ? p.stuck + dt : 0;
+    // Not closing on the player (wall/building between, or sliding along
+    // one): route around via the nav graph instead of grinding forever.
+    p.followStuckT = want > 0 && d > 2.6 && p.followPrevD != null && (p.followPrevD - d) < dt * 0.2
+      ? (p.followStuckT ?? 0) + dt : 0;
+    p.followPrevD = d;
+    if (p.followStuckT > 1.1 && p.followBlocked > 0 && !(p.followRouteCd > 0)) {
+      p.followStuckT = 0; p.followPrevD = null;
+      p.followPath = this.#followRoute(p, t.x, t.z);
+      if (!p.followPath) p.followRouteCd = 5;
+      else return;
+    }
     if (p.stuck > 0.9) { // wall in the way: sidestep around it instead of grinding
       p.stuck = 0; p.side = -p.side;
       p.x = ox + Math.cos(p.facing) * p.side * 0.7; p.z = oz - Math.sin(p.facing) * p.side * 0.7;
@@ -1161,6 +1219,28 @@ export class Crowd {
     const gy = this.groundAt(p.x, p.z, p.y);
     if (gy < p.y - 0.9) { p.x = ox; p.z = oz; p.speed = 0; } else p.y = gy;
     p.phase += (p.speed * dt / (p.speed > 2.6 ? 2.0 : 1.4)) * Math.PI;
+  }
+  /** Separation steering against everyone near the camera (last frame's list):
+   *  standers, sitters, queues and vendors are obstacles too, not just walkers. */
+  #separate(p, dt) {
+    if (!p._sep) return;
+    for (const q of this._nearPrev) {
+      if (q === p || q.down || Math.abs(q.y - p.y) > 1.5) continue;
+      const sx = p.x - q.x, sz = p.z - q.z, sd2 = sx * sx + sz * sz;
+      if (sd2 < 0.56 && sd2 > 1e-6) {
+        const sd = Math.sqrt(sd2), push = (0.75 - sd) * Math.min(1, dt * 10);
+        p.x += (sx / sd) * push; p.z += (sz / sd) * push;
+        // Radial push alone deadlocks against someone dead ahead (it only
+        // shoves the walker backwards): sidestep around them as well.
+        const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
+        const rx = q.x - p.x, rz = q.z - p.z;
+        if (rx * fx + rz * fz > 0) {
+          const cross = fx * rz - fz * rx;
+          const lat = cross > 0.02 ? 1 : cross < -0.02 ? -1 : p.side;
+          p.x += fz * lat * push * 1.4; p.z -= fx * lat * push * 1.4;
+        }
+      }
+    }
   }
   #walk(p, dt, player) {
     // A fast vehicle (crowd.avoid) clears waiting walkers too, like a honk that keeps sounding.
@@ -1215,15 +1295,7 @@ export class Crowd {
     const ox = p.x, oz = p.z;
     p.x += (Math.sin(p.facing) * p.speed + avx) * dt;
     p.z += (Math.cos(p.facing) * p.speed + avz) * dt;
-    // Separation: only walkers near the camera (last frame's list), so the cost stays tiny.
-    for (const q of this._nearPrev) {
-      if (q === p || q.down) continue;
-      const sx = p.x - q.x, sz = p.z - q.z, sd2 = sx * sx + sz * sz;
-      if (sd2 < 0.56 && sd2 > 1e-6) {
-        const sd = Math.sqrt(sd2), push = (0.75 - sd) * 0.5 * Math.min(1, dt * 8);
-        p.x += (sx / sd) * push; p.z += (sz / sd) * push;
-      }
-    }
+    this.#separate(p, dt);
     const pushed = this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
     const moved = Math.hypot(p.x - ox, p.z - oz);
     p.stuck = pushed > 0.001 && moved < p.speed * dt * 0.3 ? p.stuck + dt : 0;

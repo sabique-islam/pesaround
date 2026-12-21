@@ -336,9 +336,19 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   // Whoever the camera follows: the student, or the spectator camera.
   const viewer = () => mode === 'spectate' ? { x: spectator.pos.x, z: spectator.pos.z, yaw: spectator.yaw, facing: spectator.yaw + Math.PI } : { x: player.pos.x, z: player.pos.z, yaw: player.yaw, facing: player.facing };
   const mapN = document.querySelector('.map-n');
-  let lastClock = '', lastSpec = '', lastTitlePlace = '';
+  let lastClock = '', lastSpec = '', lastTitlePlace = '', lastMiniKey = '';
   function drawMini() {
     const V = viewer();
+    // Standing still (or paused behind the big map / phone) the minimap used to
+    // redraw the whole 1600 px map canvas, blips and north marker every frame.
+    // The map shows ~230 m across ~150 px, so sub-quarter-metre moves and
+    // sub-milliradian turns are invisible: skip until something visible changes.
+    const blips = gameplay?.missions?.blips?.() ?? [];
+    const key = [Math.round(V.x * 4), Math.round(V.z * 4), Math.round(V.yaw * 500), Math.round(V.facing * 500),
+      mini.clientWidth, mini.clientHeight, devicePixelRatio,
+      blips.map(b => `${b.kind}${Math.round(b.x)},${Math.round(b.z)}`).join(';')].join('|');
+    if (key === lastMiniKey) return;
+    lastMiniKey = key;
     // Setting canvas width/height reallocates the backing store even at the same size; it was
     // done every frame. Resize only on a real size change and clear explicitly instead.
     const W = Math.round(mini.clientWidth * devicePixelRatio), H = Math.round(mini.clientHeight * devicePixelRatio);
@@ -354,11 +364,11 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(0, -a * 1.3); mctx.lineTo(a, a); mctx.lineTo(0, a * 0.45); mctx.lineTo(-a, a); mctx.closePath(); mctx.fill();
     mctx.restore();
     // Gameplay blips: mission !, objective ◆, shop $. Edge-clamped so off-map targets still point the way.
-    if (gameplay?.missions?.blips) {
+    if (blips.length) {
       const k = W / 230, cy = Math.cos(V.yaw), sy = Math.sin(V.yaw), R = W / 2 - 9 * devicePixelRatio;
       mctx.font = `700 ${10 * devicePixelRatio}px 'JetBrains Mono', ui-monospace, monospace`;
       mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
-      for (const b of gameplay.missions.blips()) {
+      for (const b of blips) {
         const dx = b.x - V.x, dz = b.z - V.z;
         let sx = (dx * cy - dz * sy) * k, sz = (dx * sy + dz * cy) * k;
         const d = Math.hypot(sx, sz);

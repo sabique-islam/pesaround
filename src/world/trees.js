@@ -494,15 +494,42 @@ export function buildTrees(world, heightAt, phys) {
   // detailed crown and a trunk. The rest are the 20-triangle blob, which does not cast.
   const NEAR = 80, FAR = 460;
   let lx = 1e9, lz = 1e9;
-  const flush = mesh => { mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; };
+  const flush = mesh => {
+    const m = mesh.instanceMatrix; m.clearUpdateRanges(); m.addUpdateRange(0, mesh.count * 16); m.needsUpdate = true;
+    if (mesh.instanceColor) { const c = mesh.instanceColor; c.clearUpdateRanges(); c.addUpdateRange(0, mesh.count * 3); c.needsUpdate = true; }
+  };
+  // Repacking every in-range chunk in one frame was a ~3.4 ms hitch every 6 m
+  // of travel (200 m chunks mostly straddle a band boundary, so the band skip
+  // alone cannot save them). Queue the chunks and spread the repack over
+  // frames: LOD settles a few frames later, no single frame pays for it all.
+  let queue = [], qi = 0;
   group.userData.updateLOD = cam => {
     const moved = (cam.x - lx) ** 2 + (cam.z - lz) ** 2 >= 36;
-    if (!moved && !group.userData._lodDirty) return;
-    group.userData._lodDirty = false;
-    lx = cam.x; lz = cam.z;
-    for (const c of lod) {
-      const rough = Math.hypot(cam.x - c.center.x, cam.z - c.center.z) - c.radius;
-      if (rough > FAR) {
+    // Rebuild only once the queue has drained (or the camera teleported far
+    // from its origin): rebuilding every 6 m would starve chunks late in the
+    // list for as long as the player keeps moving.
+    const far = (cam.x - lx) ** 2 + (cam.z - lz) ** 2 >= 3600;
+    if (group.userData._lodDirty && qi < queue.length && !far) {
+      group.userData._lodDirty = false;
+      queue.push(...lod.slice(queue.length)); // newly streamed chunks join the queue
+    } else if ((moved && qi >= queue.length) || far || group.userData._lodDirty) {
+      group.userData._lodDirty = false;
+      lx = cam.x; lz = cam.z;
+      queue = lod.slice(); qi = 0;
+    }
+    let budget = 64;
+    while (qi < queue.length) {
+      const c = queue[qi++];
+      const dist = Math.hypot(cam.x - c.center.x, cam.z - c.center.z);
+      const rough = dist - c.radius, farthest = dist + c.radius;
+      // A chunk wholly inside one band repacks to identical matrices: every
+      // 6 m of camera travel used to rewrite and re-upload ~338 meshes.
+      // Only band changes and boundary-straddling (mixed) chunks repack.
+      const band = rough > FAR ? 'out' : farthest < NEAR ? 'near' : rough >= NEAR && farthest < FAR ? 'far' : 'mixed';
+      if (band === c.band && band !== 'mixed') continue;
+      if (budget-- <= 0) { qi--; break; } // defer the rest to the next frames
+      c.band = band;
+      if (band === 'out') {
         if (c.near.count || c.far.count || c.trunk.count) { c.near.count = c.far.count = c.trunk.count = 0; c.near.visible = c.far.visible = c.trunk.visible = false; }
         continue;
       }

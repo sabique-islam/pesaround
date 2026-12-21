@@ -6,7 +6,8 @@ import { steerLockFor, indicatorStep } from '../src/physics/handling.js';
 import { makeAdaptive, stepAdaptive } from '../src/adaptive.js';
 import { loadAround } from '../src/world/stream.js';
 import { sunDirection } from '../src/sky.js';
-import { StudentTraffic } from '../src/world/traffic.js';
+import { StudentTraffic, Traffic } from '../src/world/traffic.js';
+import { Crowd } from '../src/npc.js';
 import { createSocial } from '../src/social.js';
 import { createMissions } from '../src/missions.js';
 import fs from 'node:fs';
@@ -375,7 +376,137 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     `dmg ${gentle.damage} imp ${gentle.maxImpact.toFixed(2)}`);
 }
 
-console.log(out.join('\n'));
+// Run 17 (NPC/traffic in motion): student U-turn teleport + close step-in,
+// ambient traffic through the player, walkers through standers, bumped
+// vendors left in walls, talk target through the ceiling, follower grinding
+// against a wall. Synthetic worlds, real Crowd/Traffic/StudentTraffic code.
+{
+  const world = { roads: [
+    { campus: true, kind: 'service', w: 7, pts: [[0, 0], [0, 300]] },
+    { campus: false, kind: 'tertiary', w: 9, pts: [[100, 0], [100, 500]] }] };
+  const st = new StudentTraffic(new THREE.Scene(), world, () => 0);
+  const a = st.agents[0];
+  a.dir = 1; a.s = a.len - 6; a.v = a.cruise; a.state = 'run'; a.park = false;
+  let px = null, pz = null, maxJump = 0;
+  for (let t = 0; t < 25; t += 1 / 60) {
+    st.update(1 / 60, null, null);
+    if (px != null) maxJump = Math.max(maxJump, Math.hypot(a.x - px, a.z - pz));
+    px = a.x; pz = a.z;
+  }
+  ok('student traffic U-turn does not teleport sideways', maxJump < 0.2,
+    `max per-frame move ${maxJump.toFixed(3)} m (was 3.4)`);
+  const b = st.agents.find(q => q.inside && !q.isCar) ?? st.agents[0];
+  b.state = 'run'; b.dir = 1; b.s = 100; b.v = b.cruise; b.lateral = 0; b.park = false;
+  const pos = st.at(b, b.s + 3);
+  let minD = 1e9;
+  for (let t = 0; t < 6; t += 1 / 60) {
+    st.update(1 / 60, { pos: { x: pos.x, y: 0, z: pos.z } }, null);
+    minD = Math.min(minD, Math.hypot(b.x - pos.x, b.z - pos.z));
+  }
+  ok('student traffic emergency-brakes for a close step-in', minD > 0.9 && b.v < 0.2,
+    `min distance ${minD.toFixed(2)} m, end v ${b.v.toFixed(2)} (was 0.01 m through)`);
+}
+{
+  const world = { traffic: { lanes: [{ pts: [[0, -200], [0, 200]], v: 16, every: 30, kind: 'trunk', y: 0 }] } };
+  const tr = new Traffic(new THREE.Scene(), world, () => 0);
+  let minD = 1e9, minGap = 1e9;
+  for (let t = 0; t < 30; t += 1 / 60) {
+    tr.update(1 / 60, { x: 0, z: 0 }, [{ x: 0, z: 0, y: 0 }]);
+    for (const c of tr.cars) if (c.z < 2) minD = Math.min(minD, Math.hypot(c.x, c.z));
+    const ss = tr.cars.map(c => c.s).sort((x, y) => x - y);
+    for (let i = 1; i < ss.length; i++) minGap = Math.min(minGap, ss[i] - ss[i - 1]);
+  }
+  const stopped = tr.cars.filter(c => c.v < 0.5).length;
+  for (let t = 0; t < 20; t += 1 / 60) tr.update(1 / 60, { x: 0, z: 0 }, [{ x: 50, z: 0, y: 0 }]);
+  const recovered = tr.cars.filter(c => c.v > 14.4).length;
+  ok('ambient traffic brakes for the player and queues without overlap',
+    minD > 2.5 && minGap > 6 && stopped > 0 && recovered === tr.cars.length,
+    `closest ${minD.toFixed(2)} m, min queue gap ${minGap.toFixed(1)} m, ${stopped} stopped, ${recovered}/${tr.cars.length} recovered (was through at 0.08 m)`);
+}
+{
+  const wall = { x0: -15, x1: 15, z0: 4, z1: 5 };
+  const collideWall = (w) => (pos, r) => {
+    const cx = Math.min(Math.max(pos.x, w.x0), w.x1), cz = Math.min(Math.max(pos.z, w.z0), w.z1);
+    const dx = pos.x - cx, dz = pos.z - cz, d = Math.hypot(dx, dz);
+    if (d >= r) return 0;
+    if (d < 1e-6) {
+      const faces = [[pos.x - w.x0, -1, 0], [w.x1 - pos.x, 1, 0], [pos.z - w.z0, 0, -1], [w.z1 - pos.z, 0, 1]]
+        .sort((f, g) => f[0] - g[0]);
+      pos.x += faces[0][1] * (faces[0][0] + r); pos.z += faces[0][2] * (faces[0][0] + r);
+      return faces[0][0] + r;
+    }
+    pos.x += dx / d * (r - d); pos.z += dz / d * (r - d); return r - d;
+  };
+  const mkCrowd = (nodes, edges, w) => new Crowd(new THREE.Scene(),
+    { nav: { nodes, edges }, spots: [], places: [], canopies: [], spawn: { x: 0, z: 0 }, roads: [] },
+    { groundAt: () => 0, collide: w ? collideWall(w) : () => 0 });
+  const isolate = (crowd, keep) => {
+    for (const q of crowd.list) if (!keep.includes(q)) { q.x = 5000; q.z = 5000; q.cast = false; q.vendor = false; q.queue = false; }
+  };
+  const line = Array.from({ length: 11 }, (_, i) => [0, i * 10 - 50]);
+  const lineEdges = line.slice(1).map((_, i) => [i, i + 1, 3]);
+  // Walker vs stander dead ahead on its lane.
+  {
+    const crowd = mkCrowd(line, lineEdges, null);
+    const [w, s] = crowd.list.filter(q => q.mode === 'walk');
+    Object.assign(w, { x: -0.9, z: -20, y: 0, node: 3, path: [3, 6], k: 1, side: 1, wait: 0, base: 1.3, speed: 0, cast: false, facing: 0 });
+    Object.assign(s, { mode: 'stand', x: -0.9, z: 0, y: 0, facing: 0, home: { x: -0.9, z: 0, facing: 0 }, homeMode: 'stand', speed: 0, path: null });
+    isolate(crowd, [w, s]);
+    let minD = 1e9;
+    for (let t = 0; t < 25; t += 1 / 60) {
+      crowd.update(1 / 60, { x: 0, y: 2, z: 0 }, { x: 30, y: 0, z: 30 });
+      minD = Math.min(minD, Math.hypot(w.x - s.x, w.z - s.z));
+    }
+    ok('walker slips around a stander instead of through them', minD > 0.5 && w.z > 3,
+      `min distance ${minD.toFixed(2)} m, walker reached z ${w.z.toFixed(1)} (was 0.002 m through)`);
+  }
+  // Slow bump: vendor shoved toward a wall returns to post, never inside it.
+  {
+    const crowd = mkCrowd(line, lineEdges, { x0: 0.8, x1: 3, z0: -5, z1: 5 });
+    const p = crowd.list.find(q => q.mode === 'walk');
+    Object.assign(p, { mode: 'stand', x: 0, z: 0, y: 0, facing: 0, vendor: true,
+      home: { x: 0, z: 0, facing: 0 }, homeMode: 'stand', speed: 0, path: null, goto: null, holdT: 0, wait: 0 });
+    isolate(crowd, [p]);
+    crowd.bump({ x: 0, z: 0, y: 0, heading: 0, vx: 0, vz: 2, mass: 1200, m: { hull: [[0, 0, 1.8, 4.2]] } });
+    const inWallAfter = p.x > 0.8 && p.x < 3;
+    for (let t = 0; t < 12; t += 1 / 60) crowd.update(1 / 60, { x: 0, y: 2, z: 0 }, { x: 20, y: 0, z: 20 });
+    ok('bumped vendor is clamped out of walls and returns to post',
+      !inWallAfter && Math.hypot(p.x, p.z) < 0.35,
+      `in wall after shove ${inWallAfter}, home distance ${Math.hypot(p.x, p.z).toFixed(2)} m (was 1.2 m inside wall)`);
+  }
+  // Talk target: same-floor student beats one a floor above.
+  {
+    const crowd = mkCrowd(line, lineEdges, null);
+    const [a, b] = crowd.list.filter(q => q.mode === 'walk');
+    Object.assign(a, { mode: 'stand', x: 0.5, z: 0, y: 7, asleep: false });
+    Object.assign(b, { mode: 'stand', x: 2.5, z: 0, y: 0, asleep: false });
+    isolate(crowd, [a, b]);
+    const hit = crowd.nearest(0, 0, 3.4, { y: 0 });
+    ok('nearest student is height-gated', hit?.p === b,
+      `picked y ${hit?.p.y} at ${hit?.dist.toFixed(2)} m (was y 7 through the ceiling)`);
+  }
+  // Follower routes around a wall via the nav graph.
+  {
+    const nodes = [[0, -10], [-20, -10], [-20, 15], [0, 15], [0, 0]];
+    const crowd = mkCrowd(nodes, [[0, 1, 3], [1, 2, 3], [2, 3, 3], [4, 0, 3]], wall);
+    const p = crowd.list.find(q => q.mode === 'walk');
+    Object.assign(p, { x: 0, z: 0, y: 0, speed: 0, cast: false });
+    isolate(crowd, [p]);
+    crowd.follow(p);
+    crowd.followTarget = { x: 0, y: 0, z: 12 };
+    let arrived = null, inWall = 0;
+    for (let t = 0; t < 60; t += 1 / 60) {
+      crowd.update(1 / 60, { x: 0, y: 2, z: 0 }, { x: 0, y: 0, z: 12 });
+      if (p.x > wall.x0 && p.x < wall.x1 && p.z > wall.z0 && p.z < wall.z1) inWall++;
+      if (arrived == null && Math.hypot(p.x, p.z - 12) < 2.6) arrived = t;
+    }
+    ok('follower routes around a wall instead of grinding it',
+      arrived != null && arrived < 40 && inWall === 0,
+      `arrived ${arrived?.toFixed(1)} s, in-wall frames ${inWall} (was stuck 8.3 m away at 30 s)`);
+  }
+}
+
+console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);
 process.exit(failed ? 1 : 0);

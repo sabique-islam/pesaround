@@ -297,6 +297,7 @@ async function boot() {
   // ---------- state ----------
   let mode = 'title', hour = settings.clock === 'real' ? localHour() : settings.hour, last = performance.now(), frameMs = 16, flyT = 0, saved = null;
   let timeScale = 1, fogMul = 1, radioStation = -1, camPreset = 0, pitchBeforeTop = null;
+  let pauseRenderT = 0, renderedKey = '';
   const focus = new THREE.Vector3();
   const shadowSnap = { x: 1e9, z: 0, h: -1 };
   function setMode(m) {
@@ -772,7 +773,7 @@ async function boot() {
     trees.userData.updateLOD(camera.position);
     cover.userData.update(camera.position);
     garage.lod(camera.position, dt);
-    traffic?.update(dt, camera.position);
+    traffic?.update(dt, camera.position, mode === 'play' ? [{ x: player.pos.x, z: player.pos.z, y: player.pos.y }] : []);
     studentTraffic.update(dt, mode === 'play' ? player : null, crowd);
     interiors.userData.update(dt, camera.position);
     if (mode !== 'title') lifts.update(dt, mode === 'play' ? player : null);
@@ -787,7 +788,16 @@ async function boot() {
       blob.material.opacity = 0.4 / (1 + air * 0.55) * (1 - st.night * 0.55);
     }
     life?.update(dt, camera, st.night);
-    post.render(st.night, Math.min(1, golden), ENV.uTime.value);
+    // Paused (pause panel, settings, big map) the full scene + post chain used
+    // to render at display rate behind a static panel. The world still
+    // simulates; only the draw throttles to twice a second, plus one draw
+    // whenever quality/resize cleared the canvas. Forced frames (checks,
+    // snapshots) always draw.
+    pauseRenderT += dt;
+    if (mode !== 'paused' || forced || pauseRenderT > 0.5 || qualityKey !== renderedKey) {
+      pauseRenderT = 0; renderedKey = qualityKey;
+      post.render(st.night, Math.min(1, golden), ENV.uTime.value);
+    }
     if (!forced) {
       ui.frame(dt, hour, mode); hudVehicle();
       touch.frame({
@@ -805,7 +815,7 @@ async function boot() {
     const t0 = performance.now();
     frame(dt);
     frameMs = frameMs * 0.95 + (performance.now() - t0) * 0.05;
-    if (settings.quality === 'auto' && mode !== 'title') {
+    if (settings.quality === 'auto' && mode !== 'title' && mode !== 'paused') {
       // See adaptive.js: sustained smoothed frame time, cooldown between changes, and a climb
       // threshold a 60 Hz panel can actually beat so a hitch cannot ratchet resolution down.
       if (stepAdaptive(adaptive, rawDt, { tablet: machine.tablet, maxDpr: Math.min(1.5, devicePixelRatio) })) {

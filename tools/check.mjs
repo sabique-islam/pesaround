@@ -443,6 +443,50 @@ const checkPerf = async pg => {
       if (hit?.live === bus) agree++;
     }
     R.nearestBus = { agree, tries };
+    // Run 18: minimap redraw skip, cover ranged uploads + bounded cell cache,
+    // tree LOD band skip, paused render throttle.
+    const mini = document.getElementById('minimap');
+    let draws = 0;
+    const origDraw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (...a) { if (this.canvas === mini) draws++; return origDraw.apply(this, a); };
+    pes.frames(3, true); draws = 0;
+    pes.frames(60, true);
+    R.miniDrawsStill = draws; draws = 0;
+    const yaw0 = P.yaw; P.yaw += 0.5; pes.frames(1, true);
+    R.miniDrawsYaw = draws; P.yaw = yaw0;
+    CanvasRenderingContext2D.prototype.drawImage = origDraw;
+    const cover = pes.scene.getObjectByName('cover');
+    const cam = pes.camera.position;
+    let t = performance.now();
+    cover.userData.update({ x: cam.x + 30, z: cam.z }); // cell crossing: full refill
+    R.coverRefillMs = +(performance.now() - t).toFixed(2);
+    R.coverUpload = 0; R.coverPlaced = 0; R.coverCap = 0;
+    cover.traverse(o => { if (o.isInstancedMesh) {
+      R.coverPlaced += o.count; R.coverCap += o.instanceMatrix.array.length / 16;
+      R.coverUpload += (o.instanceMatrix.updateRanges ?? []).reduce((a, u) => a + u.count / 16, 0);
+    } });
+    cover.userData.update({ x: cam.x, z: cam.z });
+    R.coverCache = cover.userData.cacheSize();
+    const trees = pes.scene.getObjectByName('trees');
+    const versions = () => { const v = []; trees.traverse(o => { if (o.isInstancedMesh) v.push(o.instanceMatrix.version); }); return v; };
+    for (let i = 0; i < 12; i++) trees.userData.updateLOD(cam); // drain any queued repack
+    const v0 = versions();
+    t = performance.now();
+    for (let i = 1; i <= 20; i++) trees.userData.updateLOD({ x: cam.x + i * 7, z: cam.z }); // riding: 7 m a frame
+    R.treeRepackMs = +((performance.now() - t) / 20).toFixed(2);
+    const v1 = versions();
+    R.treeBumps = v1.reduce((a, v, i) => a + (v - v0[i]), 0);
+    for (let i = 0; i < 12; i++) trees.userData.updateLOD(cam);
+    let renders = 0;
+    const post = pes.post(), origRender = post.render.bind(post);
+    post.render = (...a) => { renders++; return origRender(...a); };
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+    pes.frames(60, true);
+    R.pausedRenders = renders; renders = 0;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+    pes.frames(10, true);
+    R.playRenders = renders;
+    post.render = origRender;
     return R;
   });
   console.log('perf diag', JSON.stringify(r));
@@ -454,6 +498,14 @@ const checkPerf = async pg => {
   check(r.spawnedLive <= 12, `cheat spawns capped (spawned live ${r.spawnedLive} after 20 SPAWNCARs)`);
   check(r.nearestBus.tries > 0 && r.nearestBus.agree === r.nearestBus.tries,
     `garage.nearest finds the bus from flank/end probes (${r.nearestBus.agree}/${r.nearestBus.tries}, scan ${r.nearestUs} us, crowd ${r.crowdNearestUs} us)`);
+  check(r.miniDrawsStill <= 1 && r.miniDrawsYaw >= 1,
+    `minimap skips redraws standing still (${r.miniDrawsStill} draws/60 frames, ${r.miniDrawsYaw} after yaw)`);
+  check(r.coverUpload <= r.coverPlaced && r.coverPlaced > 0 && r.coverCache <= 760,
+    `cover refill uploads placed instances only (${r.coverUpload} of ${r.coverCap} capacity, placed ${r.coverPlaced}, refill ${r.coverRefillMs} ms, cache ${r.coverCache} cells)`);
+  check(r.treeBumps < 4000 && r.treeRepackMs < 2,
+    `tree LOD repack spread over frames (${r.treeBumps} mesh uploads/20 moves, ${r.treeRepackMs} ms a frame)`);
+  check(r.pausedRenders <= 5 && r.playRenders >= 8,
+    `paused renders throttled (${r.pausedRenders}/60 paused frames, ${r.playRenders}/10 playing)`);
 };
 
 // Systems depth (run 7): typed cheat codes must not fire their letters' game

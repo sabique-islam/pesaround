@@ -60,7 +60,7 @@ export function createSocial(deps) {
   }
   function nearestStudent(maxD = 3.4) {
     if (!crowd || player.vehicle || player.flying) return null;
-    const hit = crowd.nearest?.(player.pos.x, player.pos.z, maxD);
+    const hit = crowd.nearest?.(player.pos.x, player.pos.z, maxD, { y: player.pos.y });
     if (hit) {
       const p = hit.p ?? hit;
       // Vendors belong to the shop menu (F opens that first); never offer them as a chat.
@@ -281,7 +281,7 @@ export function createSocial(deps) {
         for (const ev of v.events?.splice(0) ?? []) if (ev.type !== 'nearMissReady') stunt(ev.type, ev.value);
         const speed = Math.abs(v.v ?? Math.hypot(v.vx, v.vz));
         if (speed > 11 && nearMissCd <= 0 && crowd) {
-          const hit = crowd.nearest?.(v.x, v.z, 3.2);
+          const hit = crowd.nearest?.(v.x, v.z, 3.2, { y: v.y });
           const p = hit?.p ?? hit;
           if (p && !p.down) { nearMissCd = 6; stunt('nearMiss'); crowd.react?.(p, 'surprised'); addAttention(0.34, 'near miss'); }
         }
@@ -292,7 +292,7 @@ export function createSocial(deps) {
         }
         if (speed > 16 && chaosCd <= 0) {
           // Fast driving through pedestrian areas draws eyes even without a crash.
-          const hit = crowd?.nearest?.(v.x, v.z, 10);
+          const hit = crowd?.nearest?.(v.x, v.z, 10, { y: v.y });
           if (hit) { chaosCd = 8; addAttention(0.22, 'speeding past students'); }
         }
       } else if (player.sprinting && crowd?.playerSpeed > 5) {
