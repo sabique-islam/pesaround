@@ -654,6 +654,56 @@ const checkSystems = async pg => {
     window.__exportedRun13 = exported;
     if (G.panelOpen) key('Escape', 'Escape');
     pes.tp(-60, 220, 0); pes.sim(0.3);
+    // Run 19: creative T swapped z/y (student ended up z=ground-height,
+    // y=old-z metres in the air); ride prompt/mount, bench-occupied and wave
+    // greet were XZ-only (mount from a 12 m hover, sitter a floor above
+    // blocked the bench, greet waved through floors); refuelling was
+    // offered to a flying vehicle.
+    reset(); pes.tp(-20, 140, 0); pes.sim(0.5);
+    key('KeyG', 'g'); pes.sim(0.2);
+    P.yaw = Math.PI; P.pitch = 0.35; pes.frames(3, true); pes.sim(0.2);
+    const beforeT = [P.pos.x, P.pos.y, P.pos.z];
+    key('KeyT', 't'); pes.sim(0.5);
+    R.lookTp = { moved: +Math.hypot(P.pos.x - beforeT[0], P.pos.z - beforeT[2]).toFixed(1),
+      dy: +(P.pos.y - beforeT[1]).toFixed(1), z: +P.pos.z.toFixed(1) };
+    const sedan19 = pes.garage.spawn('sedan', -17.4, 140, 0); pes.sim(0.3);
+    P.teleport(sedan19.x + 1.5, sedan19.z, sedan19.y + 12); pes.sim(0.5); pes.frames(3, true);
+    R.hoverPrompt = document.getElementById('prompt').textContent;
+    key('KeyE', 'e'); pes.sim(0.5);
+    R.hoverMount = P.vehicle?.key ?? null;
+    P.teleport(sedan19.x + 1.5, sedan19.z, sedan19.y + 0.2); pes.sim(0.5); pes.frames(3, true);
+    key('KeyE', 'e'); pes.sim(0.5);
+    R.groundMount = P.vehicle?.key ?? null;
+    reset(); pes.tp(-20, 140, 0); pes.sim(0.5);
+    const sitter19 = pes.crowd.list.find(p => p.mode === 'sit' && !p.down);
+    if (sitter19) {
+      const sv = { x: sitter19.x, y: sitter19.y, z: sitter19.z };
+      sitter19.x = 5000; sitter19.z = 5000;
+      R.occupied = { same: pes.crowd.occupied(5000, 5000, sitter19.y), above: pes.crowd.occupied(5000, 5000, sitter19.y + 10) };
+      Object.assign(sitter19, sv);
+    }
+    const stander19 = pes.crowd.list.find(p => p.mode === 'stand' && !p.down && !p.asleep);
+    if (stander19) {
+      const sv = { x: stander19.x, y: stander19.y, z: stander19.z, waveT: stander19.waveT };
+      stander19.x = P.pos.x + Math.sin(P.yaw + Math.PI) * 5;
+      stander19.z = P.pos.z + Math.cos(P.yaw + Math.PI) * 5;
+      stander19.y = P.pos.y + 10; stander19.waveT = 0;
+      for (let i = 0; i < 6; i++) { key('KeyQ', 'q'); pes.sim(0.1); }
+      R.greetAbove = stander19.waveT > 0;
+      Object.assign(stander19, sv);
+    }
+    const st19 = G.fuel.stations[0];
+    if (st19) {
+      const car19 = pes.garage.spawn('sedan', st19.x + 3, st19.z, 0); car19.fuel = 0.5;
+      pes.tp(car19.x + 2, car19.z, 0); pes.sim(0.3); pes.frames(3, true);
+      key('KeyE', 'e'); pes.sim(0.5);
+      R.fuelGround = { vehicle: P.vehicle?.key ?? null, nearest: !!G.fuel.nearest() };
+      key('KeyG', 'g'); pes.sim(0.2);
+      key('Space', ' '); pes.sim(0.1); key('Space', ' '); pes.sim(0.3);
+      R.fuelFly = { flying: P.flying, nearest: !!G.fuel.nearest() };
+      reset();
+    }
+    pes.tp(-60, 220, 0); pes.sim(0.3);
     return R;
   });
   r.exportCash = await pg.evaluate(async () => JSON.parse(await window.__exportedRun13.text()).snap.state.cash);
@@ -689,6 +739,14 @@ const checkSystems = async pg => {
   check(r.exportCash === 999, `export writes the current game, not the stale slot (cash ${r.exportCash})`);
   check(r.mapCrop && r.mapCrop.x0 < 44 && r.mapCrop.x1 > 44 && (r.mapCrop.x1 - r.mapCrop.x0) < 1150,
     `big map crop derived from campus (${JSON.stringify(r.mapCrop)})`);
+  check(r.lookTp.moved > 3 && Math.abs(r.lookTp.dy) < 3 && r.lookTp.z > 100,
+    `creative T teleports to the look point, not swapped z/y (moved ${r.lookTp.moved} m, dy ${r.lookTp.dy}, z ${r.lookTp.z})`);
+  check(!/Drive/.test(r.hoverPrompt) && r.hoverMount === null && r.groundMount === 'sedan',
+    `no ride prompt/mount from a 12 m hover, ground mount still works (prompt "${r.hoverPrompt}", hover ${r.hoverMount}, ground ${r.groundMount})`);
+  check(r.occupied?.same && !r.occupied?.above && r.greetAbove === false,
+    `bench-occupied and wave greet are height-gated (${JSON.stringify(r.occupied)}, greetAbove ${r.greetAbove})`);
+  check(r.fuelGround?.nearest && r.fuelFly?.flying && !r.fuelFly?.nearest,
+    `refuelling offered on the forecourt, not while flying (${JSON.stringify(r.fuelGround)} -> ${JSON.stringify(r.fuelFly)})`);
 };
 
 if (only) {

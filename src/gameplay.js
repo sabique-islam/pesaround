@@ -295,9 +295,10 @@ export function createGameplay(ctx) {
     stations, PRICE: { petrol: 111.68, diesel: 99.56 },
     nearest() {
       const v = player.vehicle;
-      if (!v || !v.tank) return null;
+      if (!v || !v.tank || v.fly) return null; // no refuelling a hovering vehicle; toggling fly mid-fill cancels via this
       let best = null;
       for (const st of stations) {
+        if (Math.abs(v.y - spatial.heightAt(st.x, st.z)) > 4) continue; // nor from the flyover above the forecourt
         const d = Math.hypot(st.x - v.x, st.z - v.z);
         if (d < 36 && (!best || d < best.d)) best = { ...st, d }; // generous: anywhere on the forecourt or its entry
       }

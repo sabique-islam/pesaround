@@ -291,7 +291,7 @@ export class Player {
       for (const u of [-0.5, 0, 0.5]) {
         const sx = x + u * c + 0.04 * sn, sz = z - u * sn + 0.04 * c;
         const d = (sx - this.pos.x) ** 2 + (sz - this.pos.z) ** 2;
-        if (d < bd && !occupied?.(sx, sz)) { bd = d; best = { x: sx, y, z: sz, yaw: rot }; }
+        if (d < bd && !occupied?.(sx, sz, y)) { bd = d; best = { x: sx, y, z: sz, yaw: rot }; }
       }
     }
     return best;

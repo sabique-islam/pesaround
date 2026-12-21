@@ -345,7 +345,7 @@ async function boot() {
       const d = 80, tx = o.x + dir.x * d, tz = o.z + dir.z * d;
       hit = [tx, tz, Math.max(heightAt(tx, tz) + 1, o.y + dir.y * d)];
     }
-    player.teleport(hit[0], hit[2], hit[1]);
+    player.teleport(hit[0], hit[1], hit[2]); // teleport(x, z, y); hit is [x, z, y] — passing y as z threw the student to (x, ground-height, z-metres-up)
   }
   const ui = createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, setCreative, drop: () => drop() });
   let touchRef = null;
@@ -424,7 +424,7 @@ async function boot() {
     }
     else if (code === 'KeyH' && v) { sound.horn(v.m.kind); crowd?.honk(v.x, v.z, v.heading); crowd?.startle?.(v.x, v.z, 6); if (Math.abs(v.v) > 8) gameplay.social.addAttention(0.08, 'horn at speed'); }
     else if (code === 'KeyL' && v) { v.toggleLights?.(); ui.say?.(v.lightsOn ? 'Headlights on' : 'Headlights off'); }
-    else if (code === 'KeyQ' && !v && !flying && player.wave()) crowd?.greet(player.pos.x, player.pos.z, player.seat ? player.facing : player.yaw + Math.PI);
+    else if (code === 'KeyQ' && !v && !flying && player.wave()) crowd?.greet(player.pos.x, player.pos.z, player.seat ? player.facing : player.yaw + Math.PI, player.pos.y);
     else if (code === 'KeyF') interactGameplay();
     else if (code === 'Comma' && v) { v.setIndicator?.(-1); v.hazard = false; }
     else if (code === 'Period' && v) { v.setIndicator?.(1); v.hazard = false; }
@@ -501,7 +501,7 @@ async function boot() {
     const student = gameplay.social.nearestStudent(); if (student) return `Talk · ${student.p.name.split(' ')[0]}`;
     return '';
   }
-  const seatTaken = (x, z) => crowd?.occupied(x, z) ?? false;
+  const seatTaken = (x, z, y) => crowd?.occupied(x, z, y) ?? false;
 
   // Ride / get off with E (or the on-screen button).
   const prompt = document.getElementById('prompt'), speedo = document.getElementById('speedo');
@@ -553,7 +553,7 @@ async function boot() {
     if (player.seat && mode === 'play') { setPrompt('<kbd>E</kbd>Stand up', true); setRide('Stand', true, 'Stand'); nearHit = null; return; }
     const lift = mode === 'play' && !player.vehicle ? lifts.label(player.pos) : '';
     if (lift) { setPrompt(lift.includes('walk in') ? lift : `<kbd>E</kbd>${lift}`, true); setRide('Lift', true, 'Lift'); nearHit = null; return; }
-    nearHit = mode === 'play' ? garage.nearest(player.pos.x, player.pos.z) : null;
+    nearHit = mode === 'play' ? garage.nearest(player.pos.x, player.pos.z, 2.6, player.pos.y) : null;
     const m = nearHit ? MODELS[nearHit.live ? nearHit.live.key : nearHit.parked.key] : null;
     const bench = !m && mode === 'play' && !player.flying && player.benchNear(seatTaken);
     const gp = gameplayPrompt();
@@ -591,7 +591,7 @@ async function boot() {
     spectate(on = true) { const m = on ? 'spectate' : 'play'; setMode(m); ui.setMode?.(m); },
     drop() { drop(); },
     spectator,
-    ride() { const hit = garage.nearest(player.pos.x, player.pos.z, 6); if (hit) player.mount(garage.take(hit)); return !!hit; },
+    ride() { const hit = garage.nearest(player.pos.x, player.pos.z, 6, player.pos.y); if (hit) player.mount(garage.take(hit)); return !!hit; },
     frames(n = 1, withUI = false) { for (let i = 0; i < n; i++) frame(1 / 60, !withUI); },
     /** Advance the simulation by `seconds` in fixed 1/60 s steps without rendering (deterministic tests). */
     sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); metro?.update(1 / 60, player); studentTraffic.update(1 / 60, player, crowd); gameplay.update(1 / 60, mode); } },

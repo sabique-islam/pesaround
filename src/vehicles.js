@@ -1520,24 +1520,27 @@ export class Garage {
   }
   #solidify(id, M, x, y, z, h) { return hullPrisms(M, x, y, z, h).map(([pts, y0, y1]) => this.spatial.cw.add(pts, y0, y1, 'vehicle', { id })); }
   #unsolidify(list) { for (const s of list ?? []) this.spatial.cw.remove(s); }
-  nearest(x, z, reach = 2.6) {
+  nearest(x, z, reach = 2.6, y = null) {
     // Runs every frame for the ride prompt over ~400 parked + live vehicles.
     // Centre-distance reject first: the trig below only runs for the handful
     // whose centre is within reach + half length (was ~150 us/call headless).
+    // Height-gated when y is given: XZ alone offered "Drive the Sedan" to a
+    // student hovering 12 m over it (E then teleported the car up to them),
+    // and likewise through a floor above a parked vehicle.
     let best = null, bd = reach;
     const dist = (M, px, pz, s, c) => {
       const t = THREE.MathUtils.clamp((x - px) * s + (z - pz) * c, -M.len / 2, M.len / 2);
       return Math.hypot(px + s * t - x, pz + c * t - z) - M.hull[0][2] / 2;
     };
     for (const v of this.live) {
-      if (v.ridden) continue;
+      if (v.ridden || (y != null && Math.abs(v.y - y) > 2.6)) continue;
       const M = MODELS[v.key], lim = bd + M.len / 2 + M.hull[0][2] / 2, dx = x - v.x, dz = z - v.z;
       if (dx * dx + dz * dz > lim * lim) continue;
       const d = dist(M, v.x, v.z, Math.sin(v.heading), Math.cos(v.heading));
       if (d < bd) { bd = d; best = { live: v }; }
     }
     for (const p of this.parked) {
-      if (p.taken) continue;
+      if (p.taken || (y != null && Math.abs(p.y - y) > 2.6)) continue;
       const M = MODELS[p.key], lim = bd + M.len / 2 + M.hull[0][2] / 2, dx = x - p.x, dz = z - p.z;
       if (dx * dx + dz * dz > lim * lim) continue;
       p._s ??= Math.sin(p.h); p._c ??= Math.cos(p.h); // parked heading never changes

@@ -669,17 +669,18 @@ export class Crowd {
     }
     return { level: e, pan: e > 0.05 ? Math.max(-1, Math.min(1, side / e)) : 0 };
   }
-  /** Is a seated student already at (x, z)? */
-  occupied(x, z) {
-    for (const p of this.list) if (p.mode === 'sit' && !p.down && Math.abs(p.x - x) < 0.42 && Math.abs(p.z - z) < 0.42) return true;
+  /** Is a seated student already at (x, z)? Height-gated when y is given, so a
+   *  sitter indoors a floor above does not block the bench below. */
+  occupied(x, z, y = null) {
+    for (const p of this.list) if (p.mode === 'sit' && !p.down && Math.abs(p.x - x) < 0.42 && Math.abs(p.z - z) < 0.42 && (y == null || Math.abs(p.y - y) < 1.2)) return true;
     return false;
   }
   /** The player waved: students close by and in view turn to them and wave back, a few at a time. */
-  greet(x, z, yaw) {
+  greet(x, z, yaw, y = null) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     let n = 0;
     for (const p of this.list) {
-      if (p.down || p.asleep || n >= 4) continue;
+      if (p.down || p.asleep || n >= 4 || (y != null && Math.abs(p.y - y) > 2.5)) continue; // no waving back through a floor
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
       if (d > 12 || d < 0.3 || (dx * fx + dz * fz) / d < 0.35 || this.rnd() < 0.25) continue;
       const at = Math.atan2(-dx, -dz);
