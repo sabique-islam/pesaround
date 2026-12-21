@@ -3,6 +3,8 @@
 // Usage: node tools/handling-test.mjs   (exits 1 if any check fails)
 import { Garage, Vehicle, MODELS, MODEL_KEYS, tidyParking, footprintsOverlap, modelGeometry } from '../src/vehicles.js';
 import { steerLockFor, indicatorStep } from '../src/physics/handling.js';
+import { makeAdaptive, stepAdaptive } from '../src/adaptive.js';
+import { loadAround } from '../src/world/stream.js';
 import * as THREE from 'three';
 const wall = { x0: -50, x1: 50, z0: 120, z1: 121 };
 const spatial = {
@@ -130,6 +132,23 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
 { const v = make('duke', -400); v.noclip = true; go(v, 2.5, { thr: 0.7 }); let mx = 0;
   go(v, 5, { thr: 1, lean: -1, boost: true }, x => (mx = Math.max(mx, x.wh)));
   ok('creative wheelie does not loop', mx < 1.2, `max ${mx.toFixed(2)}`); }
+// 15 adaptive resolution: a 60 Hz panel (16.7 ms vsync) must be able to climb back after a
+// drop — the old 12.5 ms climb threshold ratcheted resolution down for the whole session.
+{ const run = (dpr, ms, secs, tablet = true) => { const st = makeAdaptive(dpr);
+    for (let t = 0; t < secs; t += ms / 1000) stepAdaptive(st, ms / 1000, { tablet, maxDpr: 1.5 });
+    return +st.dpr.toFixed(2); };
+  ok('adaptive climbs back at 60 Hz', run(1.0, 16.7, 30) > 1.0, `dpr ${run(1.0, 16.7, 30)}`);
+  ok('adaptive drops under sustained load', run(1.3, 33, 20) < 1.3, `dpr ${run(1.3, 33, 20)}`);
+  ok('adaptive holds at the floor', run(0.8, 50, 10) === 0.8, `dpr ${run(0.8, 50, 10)}`);
+  ok('adaptive single hitch does not drop', run(1.3, 16.7, 2) === 1.3, `dpr ${run(1.3, 16.7, 2)}`);
+}
+// 16 streaming radius vs cell size: interior cells are 120 m, loadAround tests the centre, so a
+// radius under the 85 m half-diagonal leaves corner rooms unbuilt. 90 m must mount the cell
+// from its own corner; 70 m (the old pull radius) must not.
+{ const corner = () => new Map([['1,-1', {}]]);
+  ok('stream 90 m mounts own cell from corner', loadAround(corner(), 120, 239, -1, 90, 1, () => {}) === 1, '');
+  ok('stream 70 m dead zone reproduced', loadAround(corner(), 120, 239, -1, 70, 1, () => {}) === 0, '');
+}
 console.log(out.join('\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

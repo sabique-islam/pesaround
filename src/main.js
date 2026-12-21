@@ -33,6 +33,7 @@ import { detailMaterial, contactShadowMaterial } from './surface.js';
 import { createLife } from './world/life.js';
 import { createGameplay } from './gameplay.js';
 import { readMachine } from './machine.js';
+import { makeAdaptive, stepAdaptive } from './adaptive.js';
 import { loadPack } from './pack.js';
 import { CAMPUS } from './campus.js';
 
@@ -69,7 +70,7 @@ const QUALITY = {
   high: { dpr: 1.5, shadow: 1, shadowSize: 2560, range: 120 },
 };
 let autoDpr = 1.5, autoTier = 'medium', sky = null, post = null, life = null, metro = null;
-let autoEma = 0, autoSlow = 0, autoFast = 0, autoCool = 0; // adaptive-resolution state (see loop)
+let groundMatRef = null, groundWorld = null, groundSizeCur = 0, qualityKey = '';
 const machine = readMachine();
 // Auto starts from the machine. A saved Low / Med / High still wins, and a weak machine never gets the big texture.
 if (settings.quality === 'auto') {
@@ -78,9 +79,22 @@ if (settings.quality === 'auto') {
   else if (machine.weak) { autoDpr = 1.2; autoTier = 'medium'; }
   else autoDpr = Math.min(1.5, Math.max(1.25, machine.dpr));
 }
+const adaptive = makeAdaptive(autoDpr);
+/** Ground texture size for the current preset, capped by the machine (tablets never get 4096). */
+function groundSizeFor() {
+  const asked = settings.quality === 'low' ? 1024 : settings.quality === 'medium' ? 2048 : settings.quality === 'high' ? 4096 : machine.ground;
+  return Math.min(asked, machine.ground);
+}
 function applyQuality() {
   const q = QUALITY[settings.quality] ?? QUALITY.medium;
   const dpr = settings.quality === 'auto' ? Math.min(devicePixelRatio, autoDpr) : Math.min(devicePixelRatio, q.dpr);
+  // Window resize, visualViewport resize and orientationchange all land here, often for the
+  // same size (Safari toolbars, split-view drags). Resizing the renderer + post chain
+  // reallocates every render target, so a no-change call must be a no-op. post/sky presence
+  // is in the key so the boot call still sizes the chain after a mid-boot resize.
+  const key = [innerWidth, innerHeight, dpr, autoDpr, settings.quality, !!post, !!sky].join('|');
+  if (key === qualityKey) return;
+  qualityKey = key;
   renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   if (post) {
@@ -93,6 +107,14 @@ function applyQuality() {
     post.setSize(innerWidth, innerHeight, dpr);
   }
   if (!sky) return;
+  // Switching to Low in settings must also drop the big ground texture (4096^2 + mips is
+  // ~85 MB of GPU memory); it used to keep whatever size boot chose until reload.
+  if (groundMatRef && groundSizeFor() !== groundSizeCur) {
+    groundSizeCur = groundSizeFor();
+    const tex = new THREE.CanvasTexture(paintGround(groundWorld, groundSizeCur));
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    groundMatRef.map?.dispose(); groundMatRef.map = tex; groundMatRef.needsUpdate = true;
+  }
   // Auto keeps the medium shadow until the frame rate has already forced the resolution down, then turns it off.
   // The gap between 1.15 and 1.35 keeps the map from being rebuilt on every small step.
   if (settings.quality === 'auto') {
@@ -130,10 +152,10 @@ async function boot() {
   const noise = noiseTexture();
 
   // Ground: 4096 px is ~0.33 m per pixel. The machine caps it, and an explicit Low stays at 1024.
-  const asked = settings.quality === 'low' ? 1024 : settings.quality === 'medium' ? 2048 : settings.quality === 'high' ? 4096 : machine.ground;
-  const groundTex = new THREE.CanvasTexture(paintGround(world, Math.min(asked, machine.ground)));
+  groundWorld = world; groundSizeCur = groundSizeFor();
+  const groundTex = new THREE.CanvasTexture(paintGround(world, groundSizeCur));
   groundTex.colorSpace = THREE.SRGBColorSpace; groundTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const groundMat = new THREE.MeshLambertMaterial({ map: groundTex });
+  const groundMat = groundMatRef = new THREE.MeshLambertMaterial({ map: groundTex });
   groundMat.onBeforeCompile = sh => {
     sh.uniforms.uNoise = { value: noise };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWXZ = (modelMatrix * vec4(position, 1.0)).xz;');
@@ -212,10 +234,14 @@ async function boot() {
   scene.traverse(shade);
   buildings.userData.arm(shade); interiors.userData.arm(shade); trees.userData.arm(shade);
   // A teleport (map click, drop, debug) builds the neighbourhood before the student is put down, so they don't fall through it.
+  // Synchronous, so the radii are capped: interiors at machine.near (480 m) built every interior
+  // cell on campus on the first teleport (~0.8 s freeze headless, all furniture resident forever),
+  // and buildings/trees past 300 m stream in over the next frames via pull() instead.
   const warm = (x, z) => {
-    const r = scripted ? 1e9 : machine.near;
+    const r = scripted ? 1e9 : Math.min(machine.near, 300);
+    const roomR = scripted ? 1e9 : 150; // own 120 m cell (centre <=85 m away) plus neighbours
     for (let i = 0; i < 80; i++) {
-      const n = buildings.userData.loadAround(x, z, r, 4) + interiors.userData.loadAround(x, z, r, 4) + trees.userData.loadAround(x, z, r, 4);
+      const n = buildings.userData.loadAround(x, z, r, 4) + interiors.userData.loadAround(x, z, roomR, 4) + trees.userData.loadAround(x, z, r, 4);
       if (!n) break;
     }
   };
@@ -453,38 +479,49 @@ async function boot() {
   addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat) interact(); }); // E only: F is the gameplay interact (fuel/shop/talk) — binding F here too dismounted the rider the instant the fuel panel opened, so fuelling silently did nothing
   const rideBtn = document.createElement('button'); rideBtn.className = 'ride-btn'; rideBtn.textContent = 'Ride';
   document.getElementById('hud').append(rideBtn); rideBtn.addEventListener('click', interact);
+  // hudVehicle runs every frame; identical innerHTML/textContent/class writes still re-parse
+  // nodes and invalidate layout, so every DOM write below is behind a change check.
+  const hudCache = {};
+  const setHud = (key, value, apply) => { if (hudCache[key] !== value) { hudCache[key] = value; apply(); } };
+  const setPrompt = (html, on) => setHud('prompt', `${on ? 1 : 0}|${html}`, () => {
+    prompt.innerHTML = html; prompt.classList.toggle('on', on);
+  });
+  const setRide = (text, on, label) => { rideLabel = label; setHud('ride', `${on ? 1 : 0}|${text}`, () => {
+    rideBtn.textContent = text; rideBtn.classList.toggle('on', on);
+  }); };
+  const speedoNum = speedo.querySelector('b'), gearEl = speedo.querySelector('.gear');
   function hudVehicle() {
     if (player.vehicle) {
       const v = player.vehicle;
       const canOff = player.creative || Math.abs(v.v) < 3;
       const fuelPrompt = gameplayPrompt();
-      prompt.innerHTML = [canOff ? `<kbd>E</kbd>Get off the ${v.m.name}` : '', fuelPrompt].filter(Boolean).join(' &nbsp;·&nbsp; ');
-      prompt.classList.toggle('on', (canOff || !!fuelPrompt) && mode === 'play');
-      speedo.classList.add('on'); speedo.querySelector('b').textContent = Math.round((v.fly ? Math.hypot(v.vx, v.vy, v.vz) : Math.abs(v.v)) * 3.6);
+      setPrompt([canOff ? `<kbd>E</kbd>Get off the ${v.m.name}` : '', fuelPrompt].filter(Boolean).join(' &nbsp;·&nbsp; '),
+        (canOff || !!fuelPrompt) && mode === 'play');
+      setHud('speedoOn', true, () => speedo.classList.add('on'));
+      const kmh = String(Math.round((v.fly ? Math.hypot(v.vx, v.vy, v.vz) : Math.abs(v.v)) * 3.6));
+      setHud('kmh', kmh, () => { speedoNum.textContent = kmh; });
       // Gear and revs under the speed (the bicycle has neither).
-      const sp = specFor(v.key, v.m), gearEl = speedo.querySelector('.gear');
+      const sp = specFor(v.key, v.m);
       const g = sp.watts || v.fly ? '' : sp.cvt ? 'D' : v.gear < 0 ? 'R' : String(v.gear);
       const rf = sp.watts || v.fly ? 0 : Math.min(1, (v.rpm || 0) / sp.rev), key = `${g}|${Math.round(rf * 40)}`;
       if (gearEl.dataset.k !== key) {
         gearEl.dataset.k = key;
         gearEl.innerHTML = g ? `${g}<span class="bar"><u class="${rf > 0.92 ? 'red' : ''}" style="width:${(rf * 100).toFixed(0)}%"></u></span>` : '';
       }
-      rideBtn.textContent = 'Off'; rideBtn.classList.add('on'); rideLabel = 'Exit';
+      setRide('Off', true, 'Exit');
       return;
     }
-    speedo.classList.remove('on');
-    if (player.seat && mode === 'play') { prompt.innerHTML = '<kbd>E</kbd>Stand up'; prompt.classList.add('on'); rideBtn.textContent = 'Stand'; rideBtn.classList.add('on'); rideLabel = 'Stand'; nearHit = null; return; }
+    setHud('speedoOn', false, () => speedo.classList.remove('on'));
+    if (player.seat && mode === 'play') { setPrompt('<kbd>E</kbd>Stand up', true); setRide('Stand', true, 'Stand'); nearHit = null; return; }
     const lift = mode === 'play' && !player.vehicle ? lifts.label(player.pos) : '';
-    if (lift) { prompt.innerHTML = `<kbd>E</kbd>${lift}`; prompt.classList.add('on'); rideBtn.textContent = 'Lift'; rideBtn.classList.add('on'); rideLabel = 'Lift'; nearHit = null; return; }
+    if (lift) { setPrompt(`<kbd>E</kbd>${lift}`, true); setRide('Lift', true, 'Lift'); nearHit = null; return; }
     nearHit = mode === 'play' ? garage.nearest(player.pos.x, player.pos.z) : null;
     const m = nearHit ? MODELS[nearHit.live ? nearHit.live.key : nearHit.parked.key] : null;
     const bench = !m && mode === 'play' && !player.flying && player.benchNear(seatTaken);
     const gp = gameplayPrompt();
     const ride = m ? `<kbd>E</kbd>${m.kind === 'car' ? 'Drive' : 'Ride'} the ${m.name}` : bench ? '<kbd>E</kbd>Sit on the bench' : '';
-    prompt.innerHTML = gp && ride ? `${gp} &nbsp;·&nbsp; ${ride}` : gp || ride;
-    prompt.classList.toggle('on', !!(m || bench || gp));
-    rideBtn.textContent = bench ? 'Sit' : 'Ride'; rideBtn.classList.toggle('on', !!(m || bench));
-    rideLabel = m ? (m.kind === 'car' ? 'Drive' : 'Ride') : bench ? 'Sit' : '';
+    setPrompt(gp && ride ? `${gp} &nbsp;·&nbsp; ${ride}` : gp || ride, !!(m || bench || gp));
+    setRide(bench ? 'Sit' : 'Ride', !!(m || bench), m ? (m.kind === 'car' ? 'Drive' : 'Ride') : bench ? 'Sit' : '');
   }
 
   // Title flyby: orbit each landmark in turn.
@@ -502,6 +539,7 @@ async function boot() {
   // ---------- debug / automation handles ----------
   const api = window.pes = {
     ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight, gameplay, metro, traffic, studentTraffic, props,
+    settings, applyQuality, post: () => post, groundSize: () => groundSizeCur,
     cheat: code => gameplay.phone.cheatByCode(code),
     touch,
     tp(x, z, yaw) { if (player.vehicle) player.dismount(); player.place(x, z, yaw ?? player.yaw); },
@@ -592,7 +630,10 @@ async function boot() {
     const z = mode === 'play' ? player.pos.z : camera.position.z;
     const r = machine.near, b = machine.perFrame;
     buildings.userData.loadAround(x, z, r, b);
-    interiors.userData.loadAround(x, z, Math.min(r, 70), b);
+    // Interior cells are 120 m and loadAround tests the cell centre, which can be 85 m from a
+    // player standing in the cell's corner: a 70 m radius left corner rooms unbuilt (no floor
+    // solid, no furniture) until the player wandered toward the centre. 90 m covers the cell.
+    interiors.userData.loadAround(x, z, Math.min(r, 90), b);
     trees.userData.loadAround(x, z, r, b);
     if (mode === 'title' && world.flyby?.length) {
       const i = Math.floor(flyT / 14) % world.flyby.length;
@@ -727,21 +768,10 @@ async function boot() {
     frame(dt);
     frameMs = frameMs * 0.95 + (performance.now() - t0) * 0.05;
     if (settings.quality === 'auto' && mode !== 'title') {
-      // Adaptive resolution with hysteresis: judge the smoothed frame time, require it
-      // sustained, and cool down between changes. Reacting per frame meant a single hitch
-      // dropped the resolution, the next fast frames raised it again, and every change
-      // resized the renderer + post chain: visible sharpness flicker, worst at speed on
-      // a 120 Hz tablet where fast frames are 8 ms.
-      const real = rawDt * 1000;
-      autoEma = autoEma === 0 ? real : autoEma * 0.92 + real * 0.08;
-      autoCool = Math.max(0, autoCool - rawDt);
-      const slowAt = machine.tablet ? 21 : 24;
-      autoSlow = autoEma > slowAt ? autoSlow + rawDt : 0;
-      autoFast = autoEma < 12.5 ? autoFast + rawDt : 0;
-      if (autoCool === 0 && autoSlow > 0.6 && autoDpr > 0.8) {
-        autoDpr = Math.max(0.8, autoDpr - 0.1); autoSlow = 0; autoCool = 2; applyQuality();
-      } else if (autoCool === 0 && autoFast > 3 && autoDpr < Math.min(1.5, devicePixelRatio)) {
-        autoDpr = Math.min(1.5, autoDpr + 0.05); autoFast = 0; autoCool = 2; applyQuality();
+      // See adaptive.js: sustained smoothed frame time, cooldown between changes, and a climb
+      // threshold a 60 Hz panel can actually beat so a hitch cannot ratchet resolution down.
+      if (stepAdaptive(adaptive, rawDt, { tablet: machine.tablet, maxDpr: Math.min(1.5, devicePixelRatio) })) {
+        autoDpr = adaptive.dpr; applyQuality();
       }
     }
     requestAnimationFrame(loop);

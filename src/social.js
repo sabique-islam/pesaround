@@ -74,11 +74,11 @@ export function createSocial(deps) {
     }
     return best ? { p: identity(best), dist: bd } : null;
   }
-  const friendKey = p => p.name;
-  const friendship = p => state.friends[friendKey(p)] ?? 0;
+  const friendKey = p => p.cast || p.id == null ? p.name : `${p.name}|${api.campus}:${p.id}`;
+  const friendship = p => state.friends[friendKey(p)] ?? state.friends[p.name] ?? 0; // legacy name keys still read
   function befriend(p, delta, why = '') {
     const k = friendKey(p);
-    state.friends[k] = Math.max(-100, Math.min(100, (state.friends[k] ?? 0) + delta));
+    state.friends[k] = Math.max(-100, Math.min(100, friendship(p) + delta)); // seeds from any legacy name key
     if (why) say(`${p.name} ${delta >= 0 ? '+' : ''}${delta} friendship · ${why}`);
     save();
     return state.friends[k];
@@ -123,14 +123,12 @@ export function createSocial(deps) {
       dialogue(p.name, pick(LINES.greet), 4.6);
       player.act?.('talk', 2.2); crowd?.react?.(p, Math.random() < 0.5 ? 'laugh' : 'wave');
       state.talks = (state.talks || 0) + 1;
-      if (!cooled(p, 'talk', 60)) befriend(p, 2, 'good chat');
-      api.gainXp(4, 'student chat');
+      if (!cooled(p, 'talk', 60)) { befriend(p, 2, 'good chat'); api.gainXp(4, 'student chat'); }
     } else if (act === 'notes') {
       if (friendship(p) >= 8 || Math.random() < 0.45) {
         dialogue(p.name, pick(LINES.notes), 5);
         crowd?.react?.(p, 'give'); player.act?.('give', 1.6);
-        api.gainXp(18, 'borrowed notes');
-        if (!cooled(p, 'notes', 180)) befriend(p, 3, 'notes shared');
+        if (!cooled(p, 'notes', 180)) { befriend(p, 3, 'notes shared'); api.gainXp(18, 'borrowed notes'); }
       } else {
         dialogue(p.name, 'Notes? We just met. Buy me a coffee first, then we talk.', 4.4);
         crowd?.react?.(p, 'shrug');
@@ -150,6 +148,7 @@ export function createSocial(deps) {
         const dir = dirs[Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
         dialogue(p.name, `${best.name} is about ${Math.round(best.d)} m ${dir}. I marked it for you.`, 5);
         api.setMarker(best.x, best.z, best.name);
+        api._markerHoldUntil = performance.now() / 1000 + 25;
         markerClearT = 25;
       }
       crowd?.react?.(p, 'wave');
@@ -175,7 +174,7 @@ export function createSocial(deps) {
       } else if (friendship(p) >= 12 || p.cast) {
         follower = p; crowd?.follow?.(p);
         dialogue(p.name, pick(LINES.follow), 4);
-        befriend(p, 3, 'hanging out');
+        if (!cooled(p, 'invite', 300)) befriend(p, 3, 'hanging out'); // invite/leave toggling is not friendship
       } else {
         dialogue(p.name, 'Maybe after we know each other a bit? Talk to me more first.', 4.4);
         crowd?.react?.(p, 'shrug');
@@ -189,8 +188,7 @@ export function createSocial(deps) {
       player.act?.('selfie', 2.2);
       sound?.blip?.('camera');
       banner('SELFIE', p.name, 'saved to memories', 1.8);
-      if (!cooled(p, 'selfie', 90)) befriend(p, 3, 'selfie');
-      api.gainXp(6, 'campus selfie');
+      if (!cooled(p, 'selfie', 90)) { befriend(p, 3, 'selfie'); api.gainXp(6, 'campus selfie'); }
       api.onSelfie?.(p);
     }
     done();
@@ -213,14 +211,18 @@ export function createSocial(deps) {
     if (speed < 2.2) securityT += dt; else securityT = Math.max(0, securityT - dt * 0.5);
     if (securityT < 4) return;
     securityT = 0;
-    const fine = state.attention >= 3 ? 300 : 150;
+    // Tier by rounded stars: attention decays while you sit still for the 4 s
+    // settle, so a raw >= 3 test here could never fire (3.0 -> 2.97 by then)
+    // and the escort/₹300 tier was dead code.
+    const threeStar = state.attention >= 2.5;
+    const fine = threeStar ? 300 : 150;
     const paid = Math.min(state.cash, fine);
     state.cash -= paid; state.fines = (state.fines || 0) + paid;
-    banner('SECURITY', `Fine ${inr(paid)}`, state.attention >= 3 ? 'escorted to the gate' : 'drive like a student, not a stunt double', 3.4);
+    banner('SECURITY', `Fine ${inr(paid)}`, threeStar ? 'escorted to the gate' : 'drive like a student, not a stunt double', 3.4);
     sound?.sting?.('fail');
-    if (state.attention >= 3) {
+    if (threeStar) {
       const gate = place('Campus Entrance') || place('Security') || place('Admission Enquiry');
-      if (gate && !player.vehicle) player.place(gate.x, gate.z, player.yaw);
+      if (gate) { if (player.vehicle) player.dismount(); player.place(gate.x, gate.z, player.yaw); }
     }
     clearAttention();
   }

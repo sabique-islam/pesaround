@@ -45,7 +45,7 @@ export function createSaves(deps) {
         panels: v.dentState?.() ?? null, // per-panel dents [[panel, x, z, amt], ...]
         riding: player.vehicle === v,
       } : null,
-      follower: api.social?.follower?.name ?? null,
+      follower: api.social?.follower?.name ?? null, followerId: api.social?.follower?.id ?? null,
     };
   }
   function save(slot = 'auto', quiet = false) {
@@ -98,7 +98,8 @@ export function createSaves(deps) {
       }
     }
     if (snap.follower && crowd?.list && api.social?.setFollower) {
-      const p = crowd.list.find(q => q.name === snap.follower && !q.vendor && !q.down);
+      const p = crowd.list.find(q => snap.followerId != null && q.id === snap.followerId && !q.vendor && !q.down)
+        ?? crowd.list.find(q => q.name === snap.follower && !q.vendor && !q.down);
       if (p) { p.x = snap.pos[0] + 1.6; p.z = snap.pos[1] + 1.6; p.y = crowd.groundAt(p.x, p.z, player.pos.y + 1); api.social.setFollower(p); }
     }
     api.refreshHud?.(true);

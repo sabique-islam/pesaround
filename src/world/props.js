@@ -147,9 +147,14 @@ export function buildProps(world, material, heightAt, phys) {
   const glowMat = new THREE.MeshBasicMaterial({ color: '#ffcf8a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, map: radialTexture() });
   const glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), glowMat, L.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+  // Halos, pool lights and userData.lamps must use the cleared pole position,
+  // not the baked entry: clear() moves every EC lamp (mean 2.15 m, max
+  // 12.75 m), so halos floated metres away from their heads at night.
+  const lampPts = [];
   L.forEach((entry, i) => {
     const [x, z] = clear('lamp', entry[0], entry[2], entry[3], 0.14, 0.14, 1.4); // poles clear of junction mouths too
     const y = entry[1], rot = entry[3];
+    lampPts.push([x, y, z, rot]);
     e.set(0, rot, 0); q.setFromEuler(e); m4.compose(p.set(x, y, z), q, one);
     phys?.push([circlePts(x, z, 0.1, 6), y - 0.2, y + 8]);
     poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4); lenses.setMatrixAt(i, m4);
@@ -160,11 +165,9 @@ export function buildProps(world, material, heightAt, phys) {
   poles.castShadow = true; g.add(poles, heads, lenses, glows);
   // Halo at each head + a small pool of real point lights that follow the
   // nearest lamps to the camera, so nearby surfaces actually light up.
-  const lampPts = [];
-  L.forEach(entry => { lampPts.push(entry); });
   const haloGeo = new THREE.BufferGeometry();
   const haloPos = new Float32Array(L.length * 3);
-  L.forEach((entry, i) => {
+  lampPts.forEach((entry, i) => {
     haloPos[i * 3] = entry[0] + Math.sin(entry[3]) * 1.5;
     haloPos[i * 3 + 1] = entry[1] + 7.8;
     haloPos[i * 3 + 2] = entry[2] + Math.cos(entry[3]) * 1.5;

@@ -32,7 +32,7 @@ function cleanState(raw) {
   s.cash = clamp(+s.cash || 0, 0, 999999);
   s.xp = clamp(+s.xp || 0, 0, 999999);
   s.level = clamp(1 + Math.floor(s.xp / 250), 1, 99);
-  for (const k of ['hunger', 'thirst', 'energy']) s[k] = clamp(+s[k] ?? 80, 0, 100);
+  for (const k of ['hunger', 'thirst', 'energy']) s[k] = clamp(Number.isFinite(+s[k]) ? +s[k] : 80, 0, 100); // corrupt save must not NaN the bars
   if (!s.inventory || typeof s.inventory !== 'object') s.inventory = {};
   for (const k of Object.keys(s.inventory)) {
     s.inventory[k] = clamp(Math.floor(+s.inventory[k] || 0), 0, 99);
@@ -148,10 +148,12 @@ export function createGameplay(ctx) {
 
   // ---------- economy / stats ----------
   const cheats = new Set();
-  const rewardsOff = () => cheats.size > 0;
+  // Creative is a sandbox (no needs, no security, no walls): rewards pause there
+  // too, or the mission chain is just flying through markers for cash.
+  const rewardsOff = () => cheats.size > 0 || !!player.creative;
   function earn(amount, why = '') {
     if (!amount) return 0;
-    if (rewardsOff() && amount > 0) { say('Cheats active — no rewards'); return 0; }
+    if (rewardsOff() && amount > 0) { say(player.creative ? 'Creative mode — no rewards' : 'Cheats active — no rewards'); return 0; }
     state.cash = clamp(state.cash + amount, 0, 999999);
     if (why) say(`${amount > 0 ? '+' : '−'}${inr(Math.abs(amount))} · ${why}`);
     save(); refreshHud(true);
@@ -188,25 +190,35 @@ export function createGameplay(ctx) {
     if (low < 12 && Math.random() < dt * 0.08) say(state.hunger <= state.thirst ? `You are starving — find a canteen ${hint('F', '· Interact')}` : `You are parched — find a drink ${hint('F', '· Interact')}`);
   }
 
+  // refreshHud runs ~7x a second; writing identical DOM each time still invalidates layout on a tablet.
+  const hudCache = {};
+  const setHud = (key, apply, value) => { if (hudCache[key] !== value) { hudCache[key] = value; apply(value); } };
   function refreshHud(force = false) {
-    el.cash.innerHTML = `${inr(state.cash)}<small>LV ${state.level}${rewardsOff() ? ' · CHEATS' : ''}</small>`;
+    setHud('cash', v => { el.cash.innerHTML = v; },
+      `${inr(state.cash)}<small>LV ${state.level}${rewardsOff() ? ' · CHEATS' : ''}</small>`);
     const a = Math.round(state.attention);
-    el.attention.textContent = a ? '★'.repeat(a) + '☆'.repeat(3 - a) : '';
-    el.attention.classList.toggle('on', a > 0);
-    for (const k of ['hunger', 'thirst', 'energy']) {
-      el.bars[k].style.width = `${state[k].toFixed(0)}%`;
-      el.bars[k].parentElement.parentElement.classList.toggle('low', state[k] < 25);
-    }
+    setHud('attention', v => { el.attention.textContent = v; el.attention.classList.toggle('on', a > 0); },
+      a ? '★'.repeat(a) + '☆'.repeat(3 - a) : '');
+    const bar = (k, pct, low) => setHud('bar:' + k, v => {
+      el.bars[k].style.width = v.split('|')[0];
+      el.bars[k].parentElement.parentElement.classList.toggle('low', low);
+    }, `${pct.toFixed(0)}%|${low ? 1 : 0}`);
+    for (const k of ['hunger', 'thirst', 'energy']) bar(k, state[k], state[k] < 25);
     const fv = player.vehicle;
     const fuelRow = root.querySelector('[data-fuel-row]');
-    if (fuelRow) fuelRow.hidden = !(fv && fv.tank);
+    if (fuelRow) setHud('fuelRow', v => { fuelRow.hidden = v; }, !(fv && fv.tank));
     if (fv && fv.tank && el.bars.fuel) {
-      el.bars.fuel.style.width = `${clamp(fv.fuel * 100, 0, 100).toFixed(0)}%`;
-      el.bars.fuel.parentElement.parentElement.classList.toggle('low', fv.fuel < 0.18);
+      // bar() writes width from the cached string; strip the low flag back off.
+      setHud('bar:fuel', v => {
+        el.bars.fuel.style.width = v.split('|')[0];
+        el.bars.fuel.parentElement.parentElement.classList.toggle('low', fv.fuel < 0.18);
+      }, `${clamp(fv.fuel * 100, 0, 100).toFixed(0)}%|${fv.fuel < 0.18 ? 1 : 0}`);
     }
     const sta = player.stamina ?? 100;
-    el.bars.stamina.style.width = `${clamp(sta, 0, 100).toFixed(0)}%`;
-    el.bars.stamina.parentElement.parentElement.classList.toggle('low', sta < 25);
+    setHud('bar:stamina', v => {
+      el.bars.stamina.style.width = v.split('|')[0];
+      el.bars.stamina.parentElement.parentElement.classList.toggle('low', sta < 25);
+    }, `${clamp(sta, 0, 100).toFixed(0)}%|${sta < 25 ? 1 : 0}`);
     if (force) hudT = 0;
   }
 

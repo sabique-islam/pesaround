@@ -115,5 +115,5 @@ Never import photos, map tiles or third-party models into the game. They are use
 ## Budgets
 
 - About 10 ms per frame at the spawn view on a recent laptop at dpr 2. The current build measures about 2.5–3.5 ms at 1600×900 on an Apple GPU, with about 770 students and 630 parked vehicles.
-- First load stays under 1.5 MB. Currently it's about 150 KB of gzipped JS, the 212 KB gzipped world pack and the font.
+- First load stays under 1.5 MB gzipped. Measured 2026-12-21 (EC): ~377 KB gzipped JS, ~510 KB gzipped world pack, ~450 KB gzipped models, ~5 KB CSS, plus the font (~1.35 MB total; ~5.7 MB decoded).
 - Any single change should cost at most about 0.5 ms per frame.

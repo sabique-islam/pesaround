@@ -298,9 +298,15 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   // ---------- per-frame HUD ----------
   // Whoever the camera follows: the student, or the spectator camera.
   const viewer = () => mode === 'spectate' ? { x: spectator.pos.x, z: spectator.pos.z, yaw: spectator.yaw, facing: spectator.yaw + Math.PI } : { x: player.pos.x, z: player.pos.z, yaw: player.yaw, facing: player.facing };
+  const mapN = document.querySelector('.map-n');
+  let lastClock = '', lastSpec = '', lastTitlePlace = '';
   function drawMini() {
     const V = viewer();
-    const W = mini.width = mini.clientWidth * devicePixelRatio, H = mini.height = mini.clientHeight * devicePixelRatio;
+    // Setting canvas width/height reallocates the backing store even at the same size; it was
+    // done every frame. Resize only on a real size change and clear explicitly instead.
+    const W = Math.round(mini.clientWidth * devicePixelRatio), H = Math.round(mini.clientHeight * devicePixelRatio);
+    if (mini.width !== W || mini.height !== H) { mini.width = W; mini.height = H; }
+    mctx.clearRect(0, 0, W, H);
     const k = W / 230; // ~230 m across
     mctx.save(); mctx.translate(W / 2, H / 2); mctx.rotate(V.yaw); mctx.scale(k / mpx, k / mpx);
     mctx.drawImage(mapCanvas, -(V.x - bx0) * mpx, -(V.z - bz0) * mpx);
@@ -326,8 +332,8 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
         mctx.fillStyle = '#fff'; mctx.fillText(glyph, W / 2 + sx, H / 2 + sz);
       }
     }
-    const n = document.querySelector('.map-n'), r = mini.clientWidth / 2 - 10;
-    n.style.transform = `translate(calc(-50% + ${-Math.sin(-V.yaw) * r}px), ${r - Math.cos(-V.yaw) * r}px)`;
+    const r = mini.clientWidth / 2 - 10;
+    if (mapN) mapN.style.transform = `translate(calc(-50% + ${-Math.sin(-V.yaw) * r}px), ${r - Math.cos(-V.yaw) * r}px)`;
   }
 
   // A short note in the middle of the screen ("First person", "Headlights on") that fades by itself.
@@ -351,7 +357,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       hint.innerHTML = hintText(mode === 'title' ? 'play' : mode);
       hint.classList.remove('off'); playT = 0;
     },
-    titlePlace(name, f) { const el = $('title-place'); el.textContent = name; el.style.opacity = Math.min(1, f * 6, (1 - f) * 6) * 0.6; },
+    titlePlace(name, f) { const el = $('title-place'); if (name !== lastTitlePlace) { lastTitlePlace = name; el.textContent = name; } el.style.opacity = Math.min(1, f * 6, (1 - f) * 6) * 0.6; },
     enterGame() {
       mode = 'play'; title.classList.add('gone'); hud.hidden = false; playT = 0; curPlace = -2; placeT = 1;
       document.activeElement?.blur?.(); // a focused menu button would swallow WASD
@@ -363,9 +369,10 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       const vk = player.vehicle && !player.vehicle.fly ? player.vehicle.m.kind : '';
       if (vk !== lastVk) { lastVk = vk; if (m === 'play') { hint.innerHTML = hintText(m); hint.classList.remove('off'); playT = 0; } }
       playT += dt;
-      if (playT > 14) hint.classList.add('off');
+      if (playT > 14 && !hint.classList.contains('off')) hint.classList.add('off');
       if (settings.minimap && !panelKind) drawMini();
-      clock.textContent = `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor((hour % 1) * 60)).padStart(2, '0')}`;
+      const clockText = `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor((hour % 1) * 60)).padStart(2, '0')}`;
+      if (clockText !== lastClock) { lastClock = clockText; clock.textContent = clockText; }
       placeT += dt;
       if (placeT > 0.25) {
         placeT = 0;
@@ -382,16 +389,19 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
         }
       }
       if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) banner.classList.remove('on');
+      // innerHTML every frame re-parses and replaces the nodes even when the text is identical.
+      let spec = '';
       if (m === 'spectate') {
         const p = spectator.pos, g = spatial.heightAt(p.x, p.z);
-        $('spec').innerHTML = `<b>SPECTATOR</b> x ${p.x.toFixed(0)} &middot; z ${p.z.toFixed(0)} &middot; ${Math.max(0, p.y - g).toFixed(1)} m up &middot; ${Math.round(spectator.speed * 3.6)} km/h`;
+        spec = `<b>SPECTATOR</b> x ${p.x.toFixed(0)} &middot; z ${p.z.toFixed(0)} &middot; ${Math.max(0, p.y - g).toFixed(1)} m up &middot; ${Math.round(spectator.speed * 3.6)} km/h`;
       } else if (player.creative) {
         const alt = player.pos.y - spatial.heightAt(player.pos.x, player.pos.z);
         const spd = player.vehicle ? Math.hypot(player.vehicle.vx, player.vehicle.vy, player.vehicle.vz) : Math.hypot(player.vel.x, player.vel.y, player.vel.z);
-        $('spec').innerHTML = player.flying
+        spec = player.flying
           ? `<b>FLYING</b> ${Math.max(0, alt).toFixed(0)} m up &middot; ${Math.round(spd * 3.6)} km/h`
           : `<b>CREATIVE</b> double-tap Space to fly &middot; T teleport`;
       }
+      if (spec && spec !== lastSpec) { lastSpec = spec; $('spec').innerHTML = spec; }
     },
   };
   function hintText(m = mode) {

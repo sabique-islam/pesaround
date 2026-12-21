@@ -235,6 +235,23 @@ try {
     check(!!zone, 'stick zone [data-tc="stick-zone"] is present and visible');
     const [zx, zy] = zone ? centre(zone) : [150, 670];
     const sx = Math.min(Math.max(zx, 60), 1120), sy = Math.min(Math.max(zy, 200), 760);
+    // Analogue band: a ~0.6 deflection (35 px of the 54 px radius) walks, it
+    // must not sprint. Regression: the stick wrote both player.stick and
+    // player.touch while #input sums them, so 0.6 already sprinted at
+    // 6.4 m/s and drained stamina.
+    await page.evaluate(() => { window.pes.player.stamina = 100; });
+    await pad.drag(page, 1, sx, sy, sx, sy - 35);
+    await page.waitForTimeout(100);
+    await sim(page, 1.5);
+    const gait = await page.evaluate(() => ({
+      speed: Math.hypot(window.pes.player.vel.x, window.pes.player.vel.z),
+      sprinting: window.pes.player.sprinting, stamina: window.pes.player.stamina,
+    }));
+    check(gait.speed > 0.5 && gait.speed < 3.4 && !gait.sprinting && gait.stamina > 99,
+      `half stick walks without sprinting (${gait.speed.toFixed(1)} m/s, sprinting=${gait.sprinting}, stamina ${gait.stamina.toFixed(0)})`);
+    await pad.end(1);
+    await page.evaluate(() => { window.pes.tp(-20, 140, 0); window.pes.player.vel.set(0, 0, 0); window.pes.player.stamina = 100; });
+    await sim(page, 0.2); await frames(page, 2, true);
     const p0 = await pos(page);
     await pad.drag(page, 1, sx, sy, sx, sy - 110);
     await page.waitForTimeout(100);
@@ -275,6 +292,10 @@ try {
     check(st.exists && !st.hidden && st.text.length > 20 && /dosa|coffee|thali|menu|₹|buy|eat|drink/i.test(st.text),
       `interact opens the shop menu (.gp-panel: "${st.text.slice(0, 60)}")`);
     await shot(page, '03-ipad-shop.png');
+    // Tap buttons must not leave their key stuck in player.keys (interact/
+    // ride/exit once sent keydown with no keyup).
+    const stuck = await page.evaluate(() => [...window.pes.player.keys].filter(k => ['KeyF', 'KeyE'].includes(k)));
+    check(stuck.length === 0, `no stuck KeyF/KeyE after interact tap (${stuck.join(',') || 'none'})`);
     check(await closePanel(page), 'shop panel closes');
   });
 
@@ -285,6 +306,11 @@ try {
     const st = await panelState(page);
     check(st.exists && !st.hidden && st.text.length > 10, `phone opens a panel ("${st.text.slice(0, 60)}")`);
     await shot(page, '04-ipad-phone.png');
+    // The phone button itself must stay tappable while the phone is open so
+    // it can toggle it shut (the .tc root once hid with the panel).
+    check(await tapTc(page, 'phone'), 'phone button still visible with phone open');
+    await frames(page, 3, true);
+    check((await panelState(page)).hidden, 'second phone tap closes the phone');
     check(await closePanel(page), 'phone panel closes');
   });
 
@@ -295,6 +321,8 @@ try {
     const open = await page.evaluate(() => { const m = document.getElementById('bigmap'); return !!m && !m.hidden; });
     check(open, 'map button shows #bigmap');
     await shot(page, '05-ipad-map.png');
+    // The big map pauses the game and carries its own close button (the
+    // phone, which stays in play mode, toggles via its top button instead).
     let closed = false;
     for (const sel of ['[data-tc="map-close"]', '#bigmap-close']) {
       if (await tapSelector(page, sel)) { closed = true; break; }
@@ -304,6 +332,30 @@ try {
     const hidden = await page.evaluate(() => document.getElementById('bigmap')?.hidden);
     check(hidden === true, `big map closes (${closed ? 'close button' : 'Escape'})`);
     await closePanel(page); // mop up any pause panel Escape may have raised
+  });
+
+  // 6b. Spectate on touch: the stick zone and top buttons stay up and the
+  // stick flies the camera (the .tc root once hid entirely in spectate, so
+  // the camera could not move). Entry is staged; the pause-menu row that a
+  // finger uses calls the same setMode.
+  await section('spectate stick', async () => {
+    await page.evaluate(() => window.pes.spectate(true));
+    await frames(page, 3, true);
+    const zone = await box(page, '[data-tc="stick-zone"]');
+    const diag = zone ? '' : await page.evaluate(() => {
+      const z = document.querySelector('[data-tc="stick-zone"]'), tc = document.querySelector('.tc');
+      return ` body="${document.body.className}" tc="${tc.className}/${getComputedStyle(tc).display}" zone="${z.style.display}" hudHidden=${document.getElementById('hud').hidden} spec=${window.pes.spectator.enabled}`;
+    }).catch(() => ' (diag failed)');
+    check(!!zone, `stick zone visible in spectate${diag}`);
+    const cam0 = await page.evaluate(() => ({ x: window.pes.camera.position.x, z: window.pes.camera.position.z }));
+    await pad.drag(page, 5, 200, 620, 200, 524);
+    await sim(page, 1.2); // sim steps the spectator; no render frames needed
+    const cam1 = await page.evaluate(() => ({ x: window.pes.camera.position.x, z: window.pes.camera.position.z }));
+    const moved = Math.hypot(cam1.x - cam0.x, cam1.z - cam0.z);
+    check(moved > 1, `spectator stick flies the camera (${moved.toFixed(1)} m)`);
+    await pad.end(5);
+    await page.evaluate(() => window.pes.spectate(false));
+    await frames(page, 3, true);
   });
 
   // 7. Ride by touch, hold throttle to drive, steer while holding, release with nothing stuck.

@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -244,10 +244,150 @@ const checkVehicles = async pg => {
   }
 };
 
+// Economy/missions/social depth (run 5): story missions pay once and unlock in
+// order, social XP/friendship cannot be farmed by reopening the talk menu,
+// bag cap does not eat cash, creative pauses rewards, 3-star escort works
+// from a vehicle, needs/wallet clamps, cheat typing, mission timeout.
+const checkEconomy = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, P = pes.player, G = pes.gameplay, S = G.state, R = {};
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k ?? code.slice(3).toLowerCase() })); window.dispatchEvent(new KeyboardEvent('keyup', { code })); };
+    const panel = document.querySelector('.gp-panel');
+    pes.time(10); pes.tp(-20, 140, 0); pes.sim(0.3);
+    S.missionsDone = ['late-class']; S.cash = 1000; S.xp = 0;
+    key('KeyP'); pes.sim(0.2);
+    R.lockedDisabled = panel.querySelector('[data-mission="lake-cleanup"]')?.disabled;
+    R.doneDisabled = panel.querySelector('[data-mission="late-class"]')?.disabled;
+    panel.querySelector('[data-mission="lake-cleanup"]')?.click(); pes.sim(0.2);
+    R.lockedStarted = G.missions.active?.def.id ?? null;
+    key('Escape'); pes.sim(0.2);
+    // Talk/notes XP + invite friendship farming (cast student staged, real F + number keys)
+    pes.tp(-60, 220, 0); pes.sim(0.2);
+    const mate = pes.crowd.cast[0];
+    const stage = () => { mate.x = P.pos.x + 1.2; mate.z = P.pos.z + 0.5; mate.y = pes.crowd.groundAt(mate.x, mate.z, P.pos.y + 1); mate.down = false; mate.asleep = false; mate.wait = Math.max(mate.wait || 0, 3); };
+    S.xp = 0; delete S.friends[mate.name];
+    for (let i = 0; i < 5; i++) { stage(); key('KeyF'); pes.sim(0.15); key('Digit1', '1'); pes.sim(0.15); }
+    R.talkXp5 = S.xp; R.talkFriend = S.friends[mate.name];
+    S.friends[mate.name] = 12;
+    for (let i = 0; i < 3; i++) { stage(); key('KeyF'); pes.sim(0.15); key('Digit6', '6'); pes.sim(0.15); stage(); key('KeyF'); pes.sim(0.15); key('Digit6', '6'); pes.sim(0.15); }
+    R.inviteToggleFriend = S.friends[mate.name];
+    S.xp = 0;
+    for (let i = 0; i < 4; i++) { stage(); key('KeyF'); pes.sim(0.15); key('Digit2', '2'); pes.sim(0.15); }
+    R.notesXp4 = S.xp;
+    // Shop: bag cap + insufficient funds + eat from bag with I
+    const shop = G.shops.shops[0];
+    pes.tp(shop.x + 2, shop.z + 2, 0); pes.sim(0.3);
+    S.cash = 500; S.inventory = { coffee: 99 };
+    key('KeyF'); pes.sim(0.2);
+    panel.querySelector('[data-pack="coffee"]')?.click(); pes.sim(0.2);
+    R.capCash = S.cash; R.capInv = S.inventory.coffee;
+    key('Escape'); pes.sim(0.2);
+    S.cash = 5; S.inventory = { water: 1 }; S.thirst = 10; S.hunger = 90;
+    key('KeyF'); pes.sim(0.2);
+    R.insufficientDisabled = panel.querySelector('[data-buy="dosa"]')?.disabled;
+    key('Escape'); pes.sim(0.2);
+    key('KeyI', 'i'); pes.sim(0.2);
+    R.ateFromBag = !S.inventory.water && S.thirst > 60;
+    // Creative pauses rewards; side activity still records best time
+    S.cash = 1000; S.xp = 0; P.creative = true;
+    key('KeyP'); pes.sim(0.2);
+    panel.querySelector('[data-mission="side-photo"]')?.click(); pes.sim(0.2);
+    for (let i = 0; i < 3 && G.missions.active; i++) { const pt = G.missions.target(); pes.tp(pt.x, pt.z, 0); pes.sim(1.6); }
+    R.creativePaid = S.cash - 1000; R.creativeXp = S.xp; R.sideBest = S.best['side-photo'] ?? null;
+    P.creative = false;
+    // 3-star settle from a vehicle: fine floored at wallet, escorted to gate
+    const v = pes.garage.spawn('duke', P.pos.x + 2.4, P.pos.z, 0); v.fuel = 1; pes.sim(0.3);
+    key('KeyE'); pes.sim(0.8);
+    R.mounted = P.vehicle?.key ?? null;
+    const pos0 = { x: P.pos.x, z: P.pos.z };
+    S.cash = 1000; S.attention = 3; pes.sim(6);
+    R.escortMoved = Math.round(Math.hypot(P.pos.x - pos0.x, P.pos.z - pos0.z));
+    R.fineFloor = S.cash; // 1000 - 300 three-star fine
+    R.starsReset = S.attention < 0.1; R.dismounted = !P.vehicle; R.vehicleAfter = P.vehicle?.key ?? null;
+    // Corrupt needs in a save cannot NaN; needs clamp at 0
+    const snap = G.saves.snapshot(); snap.state = { ...snap.state, hunger: 'x', thirst: undefined };
+    G.saves.apply(snap); pes.sim(0.3);
+    R.corruptFinite = Number.isFinite(S.hunger) && Number.isFinite(S.thirst);
+    S.hunger = 0.01; pes.sim(3); R.needClamp = S.hunger >= 0 && S.hunger < 0.01;
+    // Typed cheat toggles and pauses rewards; mission timeout fails cleanly
+    const type = word => { for (const ch of word) key('Key' + ch, ch.toLowerCase()); };
+    S.cash = 1000; type('BIGHEAD'); pes.sim(0.2);
+    R.cheatOn = G.cheats.has('BIGHEAD'); G.earn(100, 'probe'); R.cheatEarnBlocked = S.cash === 1000;
+    type('BIGHEAD'); pes.sim(0.2); R.cheatOff = !G.cheats.has('BIGHEAD');
+    S.missionsDone = []; key('KeyP'); pes.sim(0.2);
+    panel.querySelector('[data-mission="late-class"]')?.click(); pes.sim(0.2);
+    R.nextStarted = G.missions.active?.def.id ?? null;
+    if (G.missions.active) G.missions.active.timer = 0.4; // staged precondition; expiry is the system under test
+    pes.tp(-300, -300, 0); pes.sim(1.2);
+    R.timeoutFailed = !G.missions.active && !S.missionsDone.includes('late-class');
+    return R;
+  });
+  console.log('economy diag', JSON.stringify(r));
+  check(r.lockedDisabled && r.doneDisabled && !r.lockedStarted, `story missions locked/done in phone, cannot re-run for pay (locked started ${r.lockedStarted})`);
+  check(r.talkXp5 === 4 && r.talkFriend === 2 && r.inviteToggleFriend === 15 && r.notesXp4 <= 18,
+    `social rewards behind cooldowns (5 talks +${r.talkXp5} XP/+${r.talkFriend} friend, invite toggle -> ${r.inviteToggleFriend}, 4 notes +${r.notesXp4} XP)`);
+  check(r.capCash === 500 && r.capInv === 99 && r.insufficientDisabled && r.ateFromBag,
+    `shop bag cap/insufficient/eat-from-bag (cash ₹${r.capCash} at cap, I consumed water)`);
+  check(r.creativePaid === 0 && r.creativeXp === 0 && r.sideBest != null,
+    `creative pauses rewards, side best recorded (paid ₹${r.creativePaid}, best ${r.sideBest}s)`);
+  check(r.mounted === 'duke' && r.escortMoved > 20 && r.fineFloor === 700 && r.starsReset && r.dismounted,
+    `3-star escort from vehicle (moved ${r.escortMoved} m to gate, ₹300 fine, stars reset)`);
+  check(r.corruptFinite && r.needClamp, 'needs survive corrupt save and clamp at 0');
+  check(r.cheatOn && r.cheatEarnBlocked && r.cheatOff && r.nextStarted === 'late-class' && r.timeoutFailed,
+    'typed cheat toggles + pauses rewards; next story mission starts; timeout fails');
+};
+
+// Performance/load: per-frame HUD DOM churn, same-size resize churn, quality-switch ground
+// texture, lazy GTAO. Standing still for 60 frames used to rewrite prompt/clock innerHTML and
+// reallocate the minimap canvas every frame; 10 same-size resize events reset the GL canvas
+// 20 times; switching to Low kept the boot-size ground texture; GTAO targets existed on Low.
+const checkPerf = async pg => {
+  const r = await pg.evaluate(async () => {
+    const pes = window.pes, R = {};
+    pes.frames(3, true);
+    const counts = {};
+    const obs = new MutationObserver(ms => { for (const m of ms) {
+      const k = (m.target.id || m.target.className || m.target.tagName) + ':' + m.type + (m.attributeName ? ':' + m.attributeName : '');
+      counts[k] = (counts[k] || 0) + 1; } });
+    obs.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    pes.frames(60, true);
+    await new Promise(res => setTimeout(res, 50));
+    obs.disconnect();
+    R.churn = counts;
+    R.hot = ['minimap:attributes:width', 'minimap:attributes:height', 'clock:childList', 'prompt:childList']
+      .reduce((a, k) => a + (counts[k] || 0), 0);
+    const gl = document.getElementById('gl'); let glSets = 0;
+    const obs2 = new MutationObserver(ms => { glSets += ms.length; });
+    obs2.observe(gl, { attributes: true });
+    for (let i = 0; i < 5; i++) { dispatchEvent(new Event('resize')); window.visualViewport?.dispatchEvent(new Event('resize')); }
+    await new Promise(res => setTimeout(res, 50));
+    obs2.disconnect();
+    R.glSets = glSets;
+    R.gtaoAtLow = !!pes.post().gtao;
+    R.groundAtLow = pes.groundSize();
+    pes.settings.quality = 'high'; pes.applyQuality();
+    R.groundAtHigh = pes.groundSize();
+    pes.frames(1, true);
+    R.gtaoAtHigh = !!pes.post().gtao;
+    pes.settings.quality = 'low'; pes.applyQuality();
+    R.groundBackAtLow = pes.groundSize();
+    R.stats = pes.stats();
+    return R;
+  });
+  console.log('perf diag', JSON.stringify(r));
+  check(r.hot === 0, `no per-frame HUD DOM churn standing still (hot mutations ${r.hot} in 60 frames)`);
+  check(r.glSets === 0, `same-size resize burst does not reset the GL canvas (${r.glSets} attribute sets)`);
+  check(!r.gtaoAtLow && r.gtaoAtHigh, `GTAO built lazily on High only (low ${r.gtaoAtLow}, high ${r.gtaoAtHigh})`);
+  check(r.groundAtLow === 1024 && r.groundAtHigh > 1024 && r.groundBackAtLow === 1024,
+    `ground texture follows quality switches (${r.groundAtLow} -> ${r.groundAtHigh} -> ${r.groundBackAtLow})`);
+};
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') await checkPhone(page);
   else if (only === 'vehicles') await checkVehicles(page);
+  else if (only === 'economy') await checkEconomy(page);
+  else if (only === 'perf') await checkPerf(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);
@@ -288,7 +428,7 @@ if (only) {
     console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
     await checkSutta(page2);
   }
-  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta, pillion, qwave, tail, audit, phone, vehicles)`);
+  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta, pillion, qwave, tail, audit, phone, vehicles, economy, perf)`);
   const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
   check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
   await browser.close();
@@ -902,6 +1042,13 @@ const nightLight = await page.evaluate(() => {
       maxGap = Math.max(maxGap, run);
     }
   }
+  // Halos/pool lights read userData.lamps; those coords must be the cleared
+  // pole positions (placements), not the baked entries clear() nudged away
+  // from (all 619 EC lamps moved, mean 2.15 m, when this was wrong).
+  const placed = (pes.props.userData.placements ?? []).filter(p => p.kind === 'lamp');
+  let lampOff = 0;
+  for (let i = 0; i < Math.min(lamps.length, placed.length); i++)
+    lampOff = Math.max(lampOff, Math.hypot(lamps[i][0] - placed[i].x, lamps[i][2] - placed[i].z));
   pes.time(21.5);
   const v = pes.garage.spawn('duke', -200, 270, 2.4);
   pes.player.mount(pes.garage.take({ live: v }));
@@ -909,10 +1056,10 @@ const nightLight = await page.evaluate(() => {
   pes.frames(30);
   const beam = pes.headlight.intensity, dist = pes.headlight.distance;
   pes.player.dismount(); pes.time(12); pes.frames(5);
-  return { lamps: lamps.length, maxGap, beam: Math.round(beam), dist };
+  return { lamps: lamps.length, maxGap, beam: Math.round(beam), dist, lampOff: +lampOff.toFixed(3) };
 });
-check(nightLight.lamps > 300 && nightLight.maxGap <= 24 && nightLight.beam > 60 && nightLight.dist >= 90,
-  `night lighting navigable (${nightLight.lamps} street lights, max unlit gap ${nightLight.maxGap} m on entrance route, bike beam ${nightLight.beam} over ${nightLight.dist} m)`);
+check(nightLight.lamps > 300 && nightLight.maxGap <= 24 && nightLight.beam > 60 && nightLight.dist >= 90 && nightLight.lampOff < 0.01,
+  `night lighting navigable (${nightLight.lamps} street lights, max unlit gap ${nightLight.maxGap} m on entrance route, bike beam ${nightLight.beam} over ${nightLight.dist} m, halo-pole offset ${nightLight.lampOff} m)`);
 
 check(fuel.duke.stillMounted && fuel.duke.panelOpen && fuel.duke.gained > 0.15 && fuel.duke.spent > 250 &&
   fuel.sedan.stillMounted && fuel.sedan.panelOpen && fuel.sedan.gained > 0.04 && fuel.sedan.spent > 250,

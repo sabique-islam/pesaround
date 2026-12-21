@@ -93,6 +93,7 @@ export function createShops(deps) {
   function buy(shop, id, takeaway = false) {
     const it = ITEMS[id];
     if (!it || !shop?.menu.includes(id)) return false;
+    if (takeaway && (state.inventory[id] || 0) >= 99) { say(`Bag already holds 99 × ${it.name}`); sound?.blip?.('deny'); return false; }
     if (!spend(it.price)) { say(`Not enough cash — ${it.name} is ${inr(it.price)}`); sound?.blip?.('deny'); return false; }
     sound?.blip?.('buy');
     if (takeaway) {

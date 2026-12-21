@@ -70,9 +70,9 @@ export function createTouch({ player, settings }) {
   }
 
   const TAP = {
-    interact: () => key('keydown', 'KeyF'),
-    ride: () => key('keydown', 'KeyE'),
-    exit: () => key('keydown', 'KeyE'),
+    interact: () => { key('keydown', 'KeyF'); key('keyup', 'KeyF'); },
+    ride: () => { key('keydown', 'KeyE'); key('keyup', 'KeyE'); },
+    exit: () => { key('keydown', 'KeyE'); key('keyup', 'KeyE'); },
     crouch: () => { key('keydown', 'KeyX'); key('keyup', 'KeyX'); },
     eat: () => { key('keydown', 'KeyI'); key('keyup', 'KeyI'); },
     horn: () => { key('keydown', 'KeyH'); key('keyup', 'KeyH'); },
@@ -162,15 +162,17 @@ export function createTouch({ player, settings }) {
     const m = Math.hypot(x, y);
     if (m < 0.12) { x = 0; y = 0; }
     else { const s = (m - 0.12) / 0.88 / m; x *= s; y *= s; }
-    player.touch.x = x; player.touch.y = y;
-    player.stick.x = x; player.stick.y = y; // spectator camera shares the stick
+    // The stick writes player.stick only: player.#input sums stick + touch, so
+    // writing both double-counted the deflection (0.6 push already sprinted,
+    // draining stamina, and the analogue walk band was a few pixels wide).
+    // touch.x/y stay the vehicle steer/lean buttons; spectator shares the stick.
+    player.stick.x = x; player.stick.y = y;
   }
   function stickEnd() {
     stickId = null;
     knob.style.transform = '';
     base.classList.remove('live');
     base.style.left = base.style.top = '';
-    player.touch.x = player.touch.y = 0;
     player.stick.x = player.stick.y = 0;
   }
   zone.addEventListener('pointerdown', e => {
@@ -234,9 +236,15 @@ export function createTouch({ player, settings }) {
     lastCtx = key2;
     if (ctx.panelOpen) releaseAll();
     const show = ctx.mode === 'play' && !ctx.panelOpen;
-    root.classList.toggle('on', show);
+    // The root stays up in spectate and while a gameplay panel is open: the
+    // top buttons (phone/map/fullscreen) and the spectator stick live in it,
+    // and gating the root on `show` hid the phone button that toggles the
+    // phone shut and left the spectator camera with no way to move on touch.
+    // The action clusters below still gate on `show`. (The big map pauses
+    // the game and has its own close button, so it hides the root as before.)
+    root.classList.toggle('on', ctx.mode === 'play' || ctx.mode === 'spectate');
     document.body.classList.toggle('driving', !!ctx.vehicle && show);
-    zone.style.display = show && !ctx.vehicle ? '' : 'none';
+    zone.style.display = (show && !ctx.vehicle) || ctx.mode === 'spectate' ? '' : 'none';
     for (const [act, , , c] of BUTTONS) {
       const b = btns[act];
       let vis = show;

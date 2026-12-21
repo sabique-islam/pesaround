@@ -67,13 +67,15 @@ export function createPhone(deps) {
 
   function missionsHtml() {
     const active = api.missions?.active;
+    const nextId = api.missions?.nextStory?.()?.id;
     const rows = (api.missions?.all ?? []).map(m => {
       const done = state.missionsDone.includes(m.id);
+      const locked = !m.repeatable && !done && m.id !== nextId;
       const isActive = active?.def.id === m.id;
       const best = state.best[m.id] ? ` · best ${state.best[m.id]}s` : '';
-      return `<button data-mission="${m.id}" ${active && !isActive ? 'disabled' : ''}>
+      return `<button data-mission="${m.id}" ${(active && !isActive) || done || locked ? 'disabled' : ''}>
         <span>${done ? '✓ ' : ''}${esc(m.title)}<br><small>${esc(m.brief)}</small></span>
-        <small>${isActive ? 'ACTIVE' : `${inr(m.reward)}${best}`}</small></button>`;
+        <small>${isActive ? 'ACTIVE' : done ? 'DONE' : locked ? 'LOCKED' : `${inr(m.reward)}${best}`}</small></button>`;
     }).join('');
     return `${active ? `<button data-abandon><span>Abandon “${esc(active.def.title)}”</span><small>retry later</small></button>` : ''}${rows}
       <p class="gp-note">Story missions unlock in order at their markers; side activities repeat. Cheats disable rewards.</p>`;
@@ -89,7 +91,7 @@ export function createPhone(deps) {
   function friendsHtml() {
     const rows = Object.entries(state.friends).sort((a, b) => b[1] - a[1]).slice(0, 14);
     if (!rows.length) return `<p class="gp-note">No friends yet. ${touchMode() ? 'Tap Interact' : 'Press F'} near a student and talk.</p>`;
-    return rows.map(([name, f]) => `<div class="gp-row"><span>${esc(name)}</span><span>${'●'.repeat(Math.max(0, Math.round(f / 20)))}${'○'.repeat(Math.max(0, 5 - Math.round(f / 20)))} ${f}</span></div>`).join('')
+    return rows.map(([name, f]) => `<div class="gp-row"><span>${esc(name.replace(/\|.*$/, ''))}</span><span>${'●'.repeat(Math.max(0, Math.round(f / 20)))}${'○'.repeat(Math.max(0, 5 - Math.round(f / 20)))} ${f}</span></div>`).join('')
       + `<p class="gp-note">Friends at 12+ will hang out and follow you. Sharing food helps a lot.</p>`;
   }
   function cheatsHtml() {

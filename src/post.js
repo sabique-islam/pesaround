@@ -56,14 +56,21 @@ export function createPost(renderer, scene, camera) {
   composer.addPass(new RenderPass(scene, camera));
   // Ground-truth ambient occlusion (High preset only): contact shading where walls meet ground,
   // under canopies, benches and vehicles — the cheapest Lumen cue there is. It re-renders a
-  // depth/normal G-buffer, so Auto and tablets never pay for it.
-  const gtao = new GTAOPass(scene, camera, size.x, size.y);
-  gtao.output = GTAOPass.OUTPUT.Default;
-  gtao.blendIntensity = 0.85;
-  gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.4, distanceFallOff: 0.6, scale: 1.1, samples: 12 });
-  gtao.updatePdMaterial({ lumaPhi: 8, depthPhi: 2.5, normalPhi: 3.5, radius: 6, radiusExponent: 1.8, rings: 2, samples: 12 });
-  gtao.enabled = false;
-  composer.addPass(gtao);
+  // depth/normal G-buffer, so Auto and tablets never pay for it. Built lazily on first High:
+  // constructing it up front allocated three full-res targets (~70 MB at dpr 1.5) on every
+  // preset, including the Low/Auto tablets that never enable it.
+  let gtao = null;
+  const ensureGtao = (w, h) => {
+    if (gtao) return gtao;
+    gtao = new GTAOPass(scene, camera, w, h);
+    gtao.output = GTAOPass.OUTPUT.Default;
+    gtao.blendIntensity = 0.85;
+    gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.4, distanceFallOff: 0.6, scale: 1.1, samples: 12 });
+    gtao.updatePdMaterial({ lumaPhi: 8, depthPhi: 2.5, normalPhi: 3.5, radius: 6, radiusExponent: 1.8, rings: 2, samples: 12 });
+    composer.passes.splice(1, 0, gtao); // after RenderPass, before bloom
+    api.gtao = gtao;
+    return gtao;
+  };
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.2, 0.55, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -76,10 +83,13 @@ export function createPost(renderer, scene, camera) {
     enabled: true,
     rich: true,
     ao: false,
-    composer, bloom, grade, fxaa, gtao,
+    composer, bloom, grade, fxaa, gtao: null,
     setSize(w, h, dpr) {
+      const key = `${w}|${h}|${dpr}`;
+      if (key === api._sizeKey) return; // same-size resize: targets would only be reallocated
+      api._sizeKey = key;
       composer.setPixelRatio(dpr); composer.setSize(w, h);
-      gtao.setSize(Math.round(w * dpr), Math.round(h * dpr));
+      if (gtao) gtao.setSize(Math.round(w * dpr), Math.round(h * dpr));
       bloom.setSize(Math.round(w * dpr / 2), Math.round(h * dpr / 2));
       grade.uniforms.uTexel.value.set(1 / Math.max(1, Math.round(w * dpr)), 1 / Math.max(1, Math.round(h * dpr)));
       fxaa.material.uniforms.resolution.value.set(1 / Math.max(1, Math.round(w * dpr)), 1 / Math.max(1, Math.round(h * dpr)));
@@ -87,7 +97,8 @@ export function createPost(renderer, scene, camera) {
     /** night 0..1, golden 0..1 (low sun): bloom and grade follow the light. */
     render(night = 0, golden = 0, time = 0) {
       if (!api.enabled) { renderer.render(scene, camera); return; }
-      gtao.enabled = !!api.ao;
+      if (api.ao) ensureGtao(renderer.domElement.width, renderer.domElement.height);
+      if (gtao) gtao.enabled = !!api.ao;
       // Daytime bloom only lifts pixels above 0.98. Skip the pyramid until dusk, when the glow is actually visible.
       const glow = api.rich && (night > 0.04 || golden > 0.15);
       bloom.enabled = glow;

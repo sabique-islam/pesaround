@@ -121,7 +121,7 @@ export function createMissions(deps) {
       const next = nextStory();
       if (next) {
         const g = pointFor(next.giver);
-        api.setMarker(g.x, g.z, next.title);
+        if (!(api._markerHoldUntil > performance.now() / 1000)) api.setMarker(g.x, g.z, next.title);
         api.setObjective(`<b>Next mission</b>${esc(next.title)} — start at ${esc(next.giver)} ${hint('F', '· Interact')} or from your phone ${hint('P', '· Phone')}`);
       } else api.setObjective(null);
       return;
@@ -138,6 +138,11 @@ export function createMissions(deps) {
     const def = all.find(m => m.id === id) ?? nextStory();
     if (!def) { say(`Story complete — side activities in your phone ${hint('P', '· Phone')}`); return false; }
     if (active) { say(`Finish or abandon “${active.def.title}” first (phone, P)`); return false; }
+    // Story chain is in order and pays once: the phone lists every mission, so
+    // without this gate a finished (or locked) story mission could be re-run
+    // from the phone for its reward again and again.
+    if (!def.repeatable && state.missionsDone.includes(def.id)) { say(`“${def.title}” is already done — side activities repeat`); return false; }
+    if (!def.repeatable && nextStory()?.id !== def.id) { say(`Locked — finish “${nextStory()?.title}” first`); return false; }
     active = { def, oi: 0, timer: null, startedAt: performance.now() / 1000, points: [], pi: 0, talks0: state.talks || 0 };
     beginObjective();
     banner('MISSION', def.title, def.brief, 4.2);
@@ -169,7 +174,7 @@ export function createMissions(deps) {
     const best = state.best[def.id];
     const isBest = def.repeatable && (!best || secs < best);
     if (isBest) state.best[def.id] = secs;
-    banner('MISSION PASSED', def.title, `+${inr(def.reward)} · ${secs}s${isBest ? ' · new best!' : ''}${api.rewardsOff() ? ' · cheats: no reward' : ''}`, 4.4);
+    banner('MISSION PASSED', def.title, `+${inr(def.reward)} · ${secs}s${isBest ? ' · new best!' : ''}${api.rewardsOff() ? ' · no reward (cheats/creative)' : ''}`, 4.4);
     sound?.sting?.('pass');
     api.earn(def.reward, def.title);
     api.gainXp(def.xp, def.title);
