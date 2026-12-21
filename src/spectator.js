@@ -51,14 +51,16 @@ export class Spectator {
     const want = new THREE.Vector3().addScaledVector(fw, f).addScaledVector(right, s).addScaledVector(new THREE.Vector3(0, 1, 0), u);
     if (want.lengthSq() > 1) want.normalize();
     want.multiplyScalar(speed);
-    // Smooth, weighty glide: ease toward the wanted velocity.
-    this.vel.lerp(want, Math.min(1, dt * 6));
+    // Smooth, weighty glide: ease toward the wanted velocity. Exponential damping, not dt*k:
+    // the lerp factor's time constant drifted with frame rate (2 s of W ended 0.2 m apart
+    // at 30 vs 120 fps).
+    this.vel.lerp(want, 1 - Math.exp(-6 * dt));
     this.pos.addScaledVector(this.vel, dt);
     this.pos.y = THREE.MathUtils.clamp(this.pos.y, -20, 1500);
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.pos.clone().add(fw));
     const fovWant = innerHeight > innerWidth ? 72 : 60;
-    if (Math.abs(this.camera.fov - fovWant) > 0.05) { this.camera.fov += (fovWant - this.camera.fov) * Math.min(1, dt * 4); this.camera.updateProjectionMatrix(); }
+    if (Math.abs(this.camera.fov - fovWant) > 0.05) { this.camera.fov += (fovWant - this.camera.fov) * (1 - Math.exp(-4 * dt)); this.camera.updateProjectionMatrix(); }
   }
   get speed() { return this.vel.length(); }
 }

@@ -345,6 +345,19 @@ export function createGameplay(ctx) {
     update(dt = 0) {
       if (fuel.filling) {
         const f = fuel.filling;
+        // "Stay seated" was advice, not a rule: driving off (or dismounting)
+        // kept filling the tank remotely, hose frozen on screen. Cancel and
+        // refund the litres not yet delivered.
+        if (player.vehicle !== f.v || Math.abs(f.v.v ?? 0) > 1.2 || !fuel.nearest()) {
+          const delivered = Math.max(0, (f.v.fuel - f.from) * f.v.tank);
+          const refund = Math.max(0, Math.round(f.cost - delivered * fuel.price(f.v)));
+          if (refund) { state.cash = clamp(state.cash + refund, 0, 999999); save(); }
+          fuel.filling = null;
+          hose.visible = false;
+          dialogue('Pump attendant', `Hose off! ${delivered.toFixed(1)} litres in${refund ? `, ${inr(refund)} refunded` : ''}.`, 4);
+          refreshHud(true);
+          return;
+        }
         f.t += dt;
         const st = fuel.nearest();
         if (st) {

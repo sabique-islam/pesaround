@@ -30,17 +30,20 @@ export function sample(hour) {
   return { top: mix(a.top, b.top), hor: mix(a.hor, b.hor), sun: mix(a.sun, b.sun), si: num(a.si, b.si), hs: mix(a.hs, b.hs), hg: mix(a.hg, b.hg), hi: num(a.hi, b.hi), fog: num(a.fog, b.fog), night: num(a.night, b.night) };
 }
 
-/** Sun direction for Bengaluru in early December: rises ESE, crosses ~55 deg to the south at noon, sets WSW. */
+/** Sun direction for Bengaluru in early December: rises ESE, crosses ~55 deg to the south at noon, sets WSW.
+ *  At night a high, soft moon takes over so the campus still reads. The two directions are blended by
+ *  the keyframes' night factor: switching branches at 06:12/18:12 snapped the light ~140 degrees in one
+ *  frame while the sun intensity was still ~1.05, so every shadow on campus flipped direction at once. */
+const _day = new THREE.Vector3(), _moon = new THREE.Vector3();
 export function sunDirection(hour, out = new THREE.Vector3()) {
-  const t = (hour - 6.2) / 12.0;
-  if (t > 0 && t < 1) {
-    const th = Math.PI * t;
-    return out.set(Math.cos(th), Math.sin(th) * 0.82, 0.3 + Math.sin(th) * 0.45).normalize();
-  }
-  // Night: a high, soft moon so the campus still reads.
+  const t = THREE.MathUtils.clamp((hour - 6.2) / 12.0, 0, 1);
+  const th = Math.PI * t;
+  _day.set(Math.cos(th), Math.sin(th) * 0.82, 0.3 + Math.sin(th) * 0.45).normalize();
   const tn = ((hour - 18.2 + 24) % 24) / 12;
-  const th = Math.PI * Math.min(1, Math.max(0, tn));
-  return out.set(Math.cos(th) * 0.6, 0.55 + Math.sin(th) * 0.4, -0.4).normalize();
+  const tm = Math.PI * Math.min(1, Math.max(0, tn));
+  _moon.set(Math.cos(tm) * 0.6, 0.55 + Math.sin(tm) * 0.4, -0.4).normalize();
+  const w = THREE.MathUtils.smoothstep(sample(hour).night, 0.1, 0.9);
+  return out.copy(_day).lerp(_moon, w).normalize();
 }
 
 export function createSky(scene, renderer = null) {

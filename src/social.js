@@ -160,13 +160,16 @@ export function createSocial(deps) {
     } else if (act === 'give') {
       const ids = Object.keys(state.inventory).filter(id => state.inventory[id] > 0);
       if (!ids.length) { say('Bag is empty'); return; }
-      const id = ids[0];
+      // Share food/drink first: ids[0] handed over a cigarette (+9 friendship
+      // for a sutta) whenever one sat first in the bag.
+      const id = ids.find(i => i !== 'cigarette' && api.shops?.ITEMS?.[i]?.kind !== 'smoke') ?? ids[0];
       state.inventory[id]--; if (!state.inventory[id]) delete state.inventory[id];
       save();
       dialogue(p.name, pick(LINES.food), 4.4);
       player.act?.('give', 1.8); crowd?.react?.(p, 'cheer');
-      befriend(p, 9, `shared ${api.shops?.ITEMS?.[id]?.name ?? id}`);
-      api.gainXp(10, 'shared food');
+      // Same rule as talk/notes/selfie: without a cooldown, 99 puffs bought
+      // +9 friendship and +10 XP each, back to back, from one bag.
+      if (!cooled(p, 'give', 180)) { befriend(p, 9, `shared ${api.shops?.ITEMS?.[id]?.name ?? id}`); api.gainXp(10, 'shared food'); }
     } else if (act === 'invite') {
       if (follower === p) {
         follower = null; crowd?.unfollow?.(p);
@@ -206,7 +209,9 @@ export function createSocial(deps) {
   }
   function clearAttention() { state.attention = 0; securityT = 0; save(); api.refreshHud(true); }
   function settleSecurity(dt) {
-    if (state.attention < 2) { securityT = 0; return; }
+    // Creative is a sandbox (addAttention already refuses there): stars earned
+    // before toggling it must not fine/escort you while it is on.
+    if (player.creative || state.attention < 2) { securityT = 0; return; }
     const speed = player.vehicle ? Math.abs(player.vehicle.v ?? 0) : Math.hypot(player.vel.x, player.vel.z);
     if (speed < 2.2) securityT += dt; else securityT = Math.max(0, securityT - dt * 0.5);
     if (securityT < 4) return;
@@ -228,9 +233,16 @@ export function createSocial(deps) {
   }
 
   // ---------- stunts / chaos ----------
+  const stuntCd = new Map();
   function stunt(kind, value) {
     const table = { air: [60, 'Air time'], drift: [50, 'Drift'], wheelie: [70, 'Wheelie'], stoppie: [70, 'Stoppie'], nearMiss: [40, 'Near miss'], jump: [45, 'Campus jump'] };
     const [cash, label] = table[kind] ?? [25, kind];
+    if (api.rewardsOff?.()) return; // cheats/creative: no pay, no XP, no counter
+    // A 1.1 s wheelie, dropped and lifted again, paid ₹70 every ~2 s forever.
+    // Same-kind stunts pay at most every 30 s; vary the trick or keep riding.
+    const now = performance.now() / 1000;
+    if ((stuntCd.get(kind) ?? 0) > now) return;
+    stuntCd.set(kind, now + 30);
     state.stunts = (state.stunts || 0) + 1;
     api.earn(cash, `${label}${value ? ` ${(+value).toFixed(1)}s` : ''}`);
     api.gainXp(12, label);

@@ -363,6 +363,13 @@ export function rideBike(v, h, inp, surf, slope) {
   // ---- integrate ----
   let u2 = u + axn * h;
   if (!paddle && inp.thr < 0.05 && Math.sign(u2) !== Math.sign(u) && au > 0) u2 = 0;
+  // Feet down at a crawl: with no throttle a stopped (or stopping) bike holds on a grade instead
+  // of rolling away backwards — it reached -6.2 m/s in 4 s on an 18% slope, -2.6 on 8%, and a
+  // coast to a stop uphill rolled back through the junction. Cars already hold via rolling
+  // resistance; a rider's feet do the same job. Steeper than ~25% still rolls, and paddling
+  // backwards on the front brake is unaffected.
+  if (!paddle && inp.thr < 0.05 && Math.abs(u2) < 0.5 && Math.abs(gu) < 2.45)
+    u2 = Math.abs(u2) < 0.06 ? 0 : u2 * Math.max(0, 1 - h * 6);
   if (paddle) u2 = Math.max(u2, -1.1);
   w += gw * h * 0.2;
   v.ax = axn; v.ar = u2 * Om;
@@ -481,12 +488,17 @@ export function driveCar(v, h, inp, surf, slope) {
   let gu = 0, gw = 0;
   if (slope) { const gx = -slope[0] * G, gz = -slope[1] * G; gu = gx * sh + gz * ch; gw = -gx * ch + gz * sh; }
   const cd = Math.cos(delta), sd = Math.sin(delta);
-  const du = (Fxf * cd - Fyf * sd + Fxr + drag(s, M, u)) / M + gu;
+  // Low-speed blend factor, shared with the kinematic yaw below. The front tyre's lateral force
+  // must not scrub against the drive force at a crawl: with the slip-angle floor (ue >= 0.5) it
+  // saturates at parking speeds, and -Fyf*sd cancelled the engine — a hatch at full lock would
+  // not pull away below ~0.75 throttle (v ~ 0.00 after 3 s), bus below ~0.35.
+  const tLow = smooth(au, 2.5, 5.5);
+  const du = (Fxf * cd - Fyf * sd * tLow + Fxr + drag(s, M, u)) / M + gu;
   const dw = (Fyf * cd + Fxf * sd + Fyr) / M + gw;
   const dOm = (a * (Fyf * cd + Fxf * sd) - b * Fyr) / I;
   let u2 = u + du * h, w2 = w + dw * h, Om2 = Om + dOm * h;
   // Low speed: exact rolling geometry (the tyres can't be read reliably at a crawl), blended in below ~5 m/s.
-  const t = smooth(au, 2.5, 5.5);
+  const t = tLow;
   if (t < 1) {
     const OmK = (u2 * Math.tan(lockF ? 0 : delta)) / L, wK = OmK * b;
     Om2 = Om2 * t + OmK * (1 - t); w2 = w2 * t + wK * (1 - t);

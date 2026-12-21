@@ -279,6 +279,7 @@ export class StudentTraffic {
     scene.add(this.lamps);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
     this._p = new THREE.Vector3(); this._one = new THREE.Vector3(1, 1, 1); this._zero = new THREE.Vector3(0, 0, 0);
+    this._s = new THREE.Vector3(); this._c = new THREE.Color(); this.night = 0;
     this.update(0, null, null);
   }
   at(a, s) {
@@ -356,16 +357,22 @@ export class StudentTraffic {
       a.im.setMatrixAt(0, this._m); a.im.instanceMatrix.needsUpdate = true;
       const M = MODELS[a.key], hl = (M.len ?? 4) / 2, hw = (M.width ?? 1.8) / 2;
       const fx = Math.sin(a.heading), fz = Math.cos(a.heading), rx = fz, rz = -fx;
-      const lampCols = ['#ff9a1f', '#ff9a1f', '#ff2a1a', '#ff2a1a'];
+      // Night lamps: the corner boxes are the head/tail lights as well as the
+      // indicators. They only ever lit for indicating/braking, so student
+      // vehicles drove the campus pitch dark at night (this.night is set by
+      // main each frame). Parked = lights off.
+      const nightLights = (this.night ?? 0) > 0.35 && a.state !== 'parked';
       [[-hw, hl], [hw, hl], [-hw, -hl], [hw, -hl]].forEach(([ox, oz], li) => {
-        const side = ox < 0 ? -1 : 1;
-        const on = !far && ((li < 2 || true) && ((a.indicator === side && blink) || (li >= 2 && a.braking)));
+        const side = ox < 0 ? -1 : 1, front = li < 2;
+        const indicating = a.indicator === side && blink;
+        const on = !far && (indicating || (li >= 2 && a.braking) || nightLights);
         const scale = on ? 1 : 0.001;
         this._m.compose(
           this._p.set(a.x + rx * ox + fx * oz, a.y + (a.isCar ? 0.72 : 0.95), a.z + rz * ox + fz * oz),
-          this._q, new THREE.Vector3(scale, scale, scale));
+          this._q, this._s.set(scale, scale, scale));
         this.lamps.setMatrixAt(ai * 4 + li, this._m);
-        this.lamps.setColorAt(ai * 4 + li, new THREE.Color(li >= 2 && a.braking && a.indicator !== side ? lampCols[li] : '#ff9a1f'));
+        this.lamps.setColorAt(ai * 4 + li, this._c.set(
+          indicating ? '#ff9a1f' : li >= 2 && a.braking ? '#ff2a1a' : front ? '#fff3cf' : '#b01a12'));
       });
     });
     this.lamps.instanceMatrix.needsUpdate = true;

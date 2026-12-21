@@ -57,6 +57,13 @@ export function createTouch({ player, settings }) {
   const buzz = ms => { if (settings.haptics !== false) try { navigator.vibrate?.(ms); } catch { /* unsupported */ } };
   const held = new Map(); // pointerId -> release fn
   let sprintToggled = false, steerTarget = 0, lastBuzz = 0;
+  // Steer/lean buttons held right now, last-pressed last. Releasing one of a
+  // pair must fall back to the finger still down: the old release zeroed the
+  // axis outright, so holding left, tapping right and letting go left the
+  // car steering right (then straight) with the left thumb still pressed.
+  const steerHeld = [], leanHeld = [];
+  const stackPress = (stack, v) => { if (!stack.includes(v)) stack.push(v); return stack[stack.length - 1]; };
+  const stackRelease = (stack, v) => { const i = stack.indexOf(v); if (i >= 0) stack.splice(i, 1); return stack[stack.length - 1] ?? 0; };
 
   function releaseAll() {
     for (const rel of held.values()) rel();
@@ -64,7 +71,8 @@ export function createTouch({ player, settings }) {
     player.touch.gas = player.touch.brake = 0;
     player.touch.aim = false;
     if (!sprintToggled) player.touch.sprint = false;
-    steerTarget = 0; player.touch.x = 0;
+    steerHeld.length = leanHeld.length = 0;
+    steerTarget = 0; player.touch.x = 0; player.touch.y = 0;
     stickEnd();
     root.querySelectorAll('.tc-btn.down').forEach(b => b.classList.remove('down'));
   }
@@ -94,12 +102,14 @@ export function createTouch({ player, settings }) {
     aim: [() => { player.touch.aim = true; }, () => { player.touch.aim = false; }],
     throttle: [e => { player.touch.gas = pedal(e); }, () => { player.touch.gas = 0; }],
     brake: [e => { player.touch.brake = pedal(e); }, () => { player.touch.brake = 0; }],
-    'steer-left': [() => { steerTarget = -1; player.touch.x = -1; }, () => { if (steerTarget < 0) { steerTarget = 0; player.touch.x = 0; } }],
-    'steer-right': [() => { steerTarget = 1; player.touch.x = 1; }, () => { if (steerTarget > 0) { steerTarget = 0; player.touch.x = 0; } }],
+    'steer-left': [() => { steerTarget = stackPress(steerHeld, -1); player.touch.x = steerTarget; },
+      () => { steerTarget = stackRelease(steerHeld, -1); player.touch.x = steerTarget; }],
+    'steer-right': [() => { steerTarget = stackPress(steerHeld, 1); player.touch.x = steerTarget; },
+      () => { steerTarget = stackRelease(steerHeld, 1); player.touch.x = steerTarget; }],
     handbrake: [() => key('keydown', 'Space'), () => key('keyup', 'Space')],
     boost: [() => { player.touch.sprint = true; }, () => { if (!sprintToggled) player.touch.sprint = false; }],
-    'lean-back': [() => { player.touch.y = 1; }, () => { if (player.touch.y > 0) player.touch.y = 0; }],
-    'lean-fwd': [() => { player.touch.y = -1; }, () => { if (player.touch.y < 0) player.touch.y = 0; }],
+    'lean-back': [() => { player.touch.y = stackPress(leanHeld, 1); }, () => { player.touch.y = stackRelease(leanHeld, 1); }],
+    'lean-fwd': [() => { player.touch.y = stackPress(leanHeld, -1); }, () => { player.touch.y = stackRelease(leanHeld, -1); }],
   };
   function pedal(e) {
     const r = e.currentTarget.getBoundingClientRect();
@@ -195,28 +205,35 @@ export function createTouch({ player, settings }) {
 
   // Input-mode switching: touch shows the controls, keyboard/mouse hides them.
   const coarse = matchMedia('(pointer: coarse)').matches;
-  if (coarse || document.documentElement.classList.contains('tablet')) document.body.classList.add('touch', 'touch-active');
+  if (coarse || document.documentElement.classList.contains('tablet')) document.body?.classList.add('touch', 'touch-active');
   addEventListener('pointerdown', e => {
-    if (e.pointerType === 'touch' || e.pointerType === 'pen') document.body.classList.add('touch', 'touch-active');
-    else if (e.pointerType === 'mouse') document.body.classList.remove('touch-active');
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') document.body?.classList.add('touch', 'touch-active');
+    else if (e.pointerType === 'mouse') document.body?.classList.remove('touch-active');
   }, true);
-  addEventListener('wheel', e => { if (e.isTrusted) document.body.classList.remove('touch-active'); }, { passive: true, capture: true });
+  addEventListener('wheel', e => { if (e.isTrusted) document.body?.classList.remove('touch-active'); }, { passive: true, capture: true });
   addEventListener('blur', releaseAll);
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else wake(); });
   document.addEventListener('gesturestart', e => e.preventDefault()); // Safari page pinch-zoom
 
   // Keep the screen awake while playing, where the browser allows it.
-  let wakeLock = null, playing = false;
+  // frame() calls wake() every frame, so guard the async request: without a
+  // pending flag (and a backoff after a rejection) every frame until the
+  // promise settled — or forever, if the browser keeps refusing — fired a
+  // fresh wakeLock.request.
+  let wakeLock = null, wakePending = false, wakeRetryAt = 0, playing = false;
   async function wake() {
-    if (!playing || wakeLock || !navigator.wakeLock) return;
+    if (!playing || wakeLock || wakePending || !navigator.wakeLock) return;
+    if (document.visibilityState !== 'visible' || performance.now() < wakeRetryAt) return;
+    wakePending = true;
     try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener?.('release', () => { wakeLock = null; }); }
-    catch { /* not allowed here; fine */ }
+    catch { wakeRetryAt = performance.now() + 30_000; /* not allowed here; retry in 30 s, not next frame */ }
+    wakePending = false;
   }
 
   function applySettings() {
     root.style.setProperty('--tc-scale', settings.touchSize ?? 1);
     root.style.setProperty('--tc-opacity', settings.touchOpacity ?? 0.9);
-    document.body.classList.toggle('tc-lefty', !!settings.touchLefty);
+    document.body?.classList.toggle('tc-lefty', !!settings.touchLefty);
     player.touchSens = settings.touchSens ?? 1;
     if (!settings.touchSprintToggle && sprintToggled) { sprintToggled = false; player.touch.sprint = false; btns.sprint.classList.remove('on'); }
   }
@@ -243,7 +260,7 @@ export function createTouch({ player, settings }) {
     // The action clusters below still gate on `show`. (The big map pauses
     // the game and has its own close button, so it hides the root as before.)
     root.classList.toggle('on', ctx.mode === 'play' || ctx.mode === 'spectate');
-    document.body.classList.toggle('driving', !!ctx.vehicle && show);
+    document.body?.classList.toggle('driving', !!ctx.vehicle && show);
     zone.style.display = (show && !ctx.vehicle) || ctx.mode === 'spectate' ? '' : 'none';
     for (const [act, , , c] of BUTTONS) {
       const b = btns[act];
@@ -267,6 +284,6 @@ export function createTouch({ player, settings }) {
 }
 
 /** True while the touch controls are the live input (tablet finger, not keyboard/mouse). */
-export const touchMode = () => document.body.classList.contains('touch-active');
+export const touchMode = () => typeof document !== 'undefined' && document.body?.classList.contains('touch-active');
 /** A control hint that names the key on desktop and the button on a tablet: hint('F', 'Interact'). */
 export const hint = (key, touchLabel) => touchMode() ? touchLabel : `(${key})`;

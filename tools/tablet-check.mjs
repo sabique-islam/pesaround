@@ -70,19 +70,20 @@ async function tapTc(page, action, retries = 4) {
   return false;
 }
 
-// Held / multi touches through CDP. touchPoints always lists every currently active point, so ending one
-// finger is a touchEnd carrying the fingers that remain (empty ends them all).
+// Held / multi touches through CDP. touchStart/touchMove carry every active point; touchEnd must
+// carry the point(s) being released — carrying the fingers that remain (the old code) never fired
+// pointerup for the ended finger, so a released steer button stayed held in the probe.
 class TouchPad {
   constructor(cdp) { this.cdp = cdp; this.points = new Map(); }
-  async #send(type) { await this.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...this.points.values()] }); }
+  async #send(type, pts = [...this.points.values()]) { await this.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts }); }
   async start(id, x, y) { this.points.set(id, { x: Math.round(x), y: Math.round(y), id, radiusX: 12, radiusY: 12, force: 1 }); await this.#send('touchStart'); }
   async move(id, x, y) { const p = this.points.get(id); if (!p) return; p.x = Math.round(x); p.y = Math.round(y); await this.#send('touchMove'); }
   async drag(page, id, x0, y0, x1, y1, steps = 8) {
     await this.start(id, x0, y0);
     for (let i = 1; i <= steps; i++) { await this.move(id, x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps); await page.waitForTimeout(30); }
   }
-  async end(id) { this.points.delete(id); await this.#send('touchEnd'); }
-  async endAll() { if (!this.points.size) return; this.points.clear(); await this.#send('touchEnd'); }
+  async end(id) { const p = this.points.get(id); this.points.delete(id); await this.#send('touchEnd', p ? [p] : []); }
+  async endAll() { if (!this.points.size) return; const pts = [...this.points.values()]; this.points.clear(); await this.#send('touchEnd', pts); }
 }
 
 // Snapshot of every input channel the touch layer might drive, so assertions don't depend on which one it uses.
@@ -341,7 +342,8 @@ try {
   await section('spectate stick', async () => {
     await page.evaluate(() => window.pes.spectate(true));
     await frames(page, 3, true);
-    const zone = await box(page, '[data-tc="stick-zone"]');
+    let zone = await box(page, '[data-tc="stick-zone"]');
+    for (let i = 0; i < 4 && !zone; i++) { await frames(page, 3, true); await page.waitForTimeout(150); zone = await box(page, '[data-tc="stick-zone"]'); }
     const diag = zone ? '' : await page.evaluate(() => {
       const z = document.querySelector('[data-tc="stick-zone"]'), tc = document.querySelector('.tc');
       return ` body="${document.body.className}" tc="${tc.className}/${getComputedStyle(tc).display}" zone="${z.style.display}" hudHidden=${document.getElementById('hud').hidden} spec=${window.pes.spectator.enabled}`;
@@ -443,6 +445,49 @@ try {
     const stuckTouch = touchPressed(after.touch, 'throttle') || touchPressed(after.touch, 'steer-left');
     check(stuckKeys.length === 0 && (after.trig?.gas ?? 0) < 0.05 && (stickMag(after) ?? 0) < 0.15 && !stuckTouch,
       `no stuck throttle/steer after release (keys: ${after.keys.join(',') || 'none'}, gas ${after.trig?.gas ?? 'n/a'})`);
+
+    // Both steer buttons: releasing the second must fall back to the finger
+    // still held (it used to zero the axis, leaving the car steering the
+    // wrong way then straight with the left thumb still down).
+    const sl = await box(page, '[data-tc="steer-left"]'), sr = await box(page, '[data-tc="steer-right"]');
+    if (sl && sr) {
+      await pad.start(6, ...centre(sl)); await page.waitForTimeout(60);
+      await pad.start(7, ...centre(sr)); await page.waitForTimeout(60);
+      await pad.end(7); await page.waitForTimeout(60); await frames(page, 2, true);
+      const x = await page.evaluate(() => window.pes.player.touch.x);
+      check(x < -0.5, `releasing steer-right falls back to held steer-left (touch.x ${x.toFixed(2)})`);
+      await pad.end(6); await frames(page, 2, true);
+    }
+
+    // Night: student traffic runs with head/tail lamps lit (they only ever
+    // lit for indicating/braking, so campus traffic drove pitch dark).
+    await page.evaluate(() => window.pes.time(21));
+    await frames(page, 3, true); await sim(page, 0.5);
+    const lampScales = await page.evaluate(() => {
+      const st = window.pes.studentTraffic, p = window.pes.player.pos;
+      let ai = 0, bd = 1e9;
+      st.agents.forEach((a, i) => { if (a.state === 'parked') return; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; ai = i; } });
+      const m = st.lamps.instanceMatrix.array, out = [];
+      for (let li = 0; li < 4; li++) { const o = (ai * 4 + li) * 16; out.push(Math.hypot(m[o], m[o + 1], m[o + 2])); }
+      return out;
+    });
+    check(lampScales.every(s => s > 0.5), `student traffic lamps lit at night (scales ${lampScales.map(s => s.toFixed(2)).join(',')})`);
+    // Exit by touch, then dawn: the abandoned vehicle's auto lights go out.
+    // Stage a stopped vehicle first: exit is refused above 3 m/s by design.
+    const brkBtn = await box(page, '[data-tc="brake"]');
+    if (brkBtn) { await pad.start(8, ...centre(brkBtn)); await sim(page, 2.5); await pad.endAll(); }
+    await sim(page, 0.5);
+    check(await tapTc(page, 'exit'), 'tapped [data-tc="exit"]');
+    await sim(page, 0.3); await frames(page, 2, true);
+    check(await page.evaluate(() => !window.pes.player.vehicle), 'exit button dismounts');
+    await page.evaluate(() => window.pes.time(10));
+    await frames(page, 3, true);
+    const abandoned = await page.evaluate(() => {
+      const v = window.pes.garage.live[window.pes.garage.live.length - 1];
+      return v ? { lightsOn: v.lightsOn, cone: v.cone?.visible } : null;
+    });
+    check(abandoned && !abandoned.lightsOn && !abandoned.cone,
+      `abandoned auto lights off by day (lightsOn=${abandoned?.lightsOn}, cone=${abandoned?.cone})`);
   });
 
   await page.context().close().catch(() => {});

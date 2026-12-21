@@ -5,6 +5,11 @@ import { Garage, Vehicle, MODELS, MODEL_KEYS, tidyParking, footprintsOverlap, mo
 import { steerLockFor, indicatorStep } from '../src/physics/handling.js';
 import { makeAdaptive, stepAdaptive } from '../src/adaptive.js';
 import { loadAround } from '../src/world/stream.js';
+import { sunDirection } from '../src/sky.js';
+import { StudentTraffic } from '../src/world/traffic.js';
+import { createSocial } from '../src/social.js';
+import { createMissions } from '../src/missions.js';
+import fs from 'node:fs';
 import * as THREE from 'three';
 const wall = { x0: -50, x1: 50, z0: 120, z1: 121 };
 const spatial = {
@@ -149,6 +154,183 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   ok('stream 90 m mounts own cell from corner', loadAround(corner(), 120, 239, -1, 90, 1, () => {}) === 1, '');
   ok('stream 70 m dead zone reproduced', loadAround(corner(), 120, 239, -1, 70, 1, () => {}) === 0, '');
 }
+// 17 run-8 motion: full-lock pull-away (tyre scrub cancelled the engine at a crawl), bike
+// feet-down slope hold, gamepad trigger deadzone.
+{ const v = make('hatch', -400); go(v, 1, { steer: 1 }); go(v, 3, { thr: 0.3, steer: 1 });
+  ok('car pulls away at full lock', v.v > 1.5, `v ${v.v.toFixed(2)}`); }
+{ const v = make('bus', -400); go(v, 1, { steer: 1 }); go(v, 3, { thr: 0.3, steer: 1 });
+  ok('bus pulls away at full lock', v.v > 1.2, `v ${v.v.toFixed(2)}`); }
+{ const slopeSpatial = { ...spatial, slopeAt: () => [0, 0.18] };
+  const sg = new Garage(new THREE.Scene(), { vehicles: [] }, slopeSpatial);
+  const mkS = k => { const v = new Vehicle(k, '#c33', 0, 0, 0, 0); v.id = k; v.ridden = true; v.grounded = true; sg.live.push(v); return v; };
+  const driveS = (v, secs, inp) => { for (let t = 0; t < secs; t += 1 / 60) sg.drive(v, 1 / 60, inp); };
+  const bike = mkS('duke'); driveS(bike, 4, {});
+  ok('bike holds on 18% grade, no input', Math.abs(bike.z) < 0.05 && Math.abs(bike.v) < 0.05, `z ${bike.z.toFixed(2)} v ${bike.v.toFixed(2)}`);
+  const pad = mkS('duke'); driveS(pad, 3, { brk: 1 });
+  ok('bike still paddles backwards on front brake', pad.v < -0.8, `v ${pad.v.toFixed(2)}`);
+  const car = mkS('hatch'); driveS(car, 4, { rear: 1 });
+  ok('car handbrake holds on grade', Math.abs(car.z) < 0.05, `z ${car.z.toFixed(2)}`);
+}
+{ const { padAxis, padTrigger } = await import('../src/gamepad.js');
+  ok('gamepad trigger deadzone', padTrigger(0.04) === 0 && padTrigger(1) === 1 && padTrigger(0.53) > 0.45 && padTrigger(0.53) < 0.55,
+    `0.04->${padTrigger(0.04)} 0.53->${padTrigger(0.53).toFixed(2)} 1->${padTrigger(1)}`);
+  ok('gamepad stick deadzone', padAxis(0.15) === 0 && Math.abs(padAxis(0.58) - 0.5) < 0.01 && padAxis(-1) === -1, `0.58->${padAxis(0.58).toFixed(2)}`);
+}
+// 18 run-8 on-foot/camera: real Player with dispatched key events on a stub collision world.
+// Slope idle creep was fps-dependent; camera eased through walls on a look-flip and the aim
+// shoulder sat inside corridor walls; mantle never fired at run-up distance or standstill.
+{
+  const handlers = {};
+  globalThis.addEventListener = (t, fn) => { (handlers[t] ??= []).push(fn); };
+  globalThis.document = { addEventListener() {}, pointerLockElement: null,
+    createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (t, k) => k === 'measureText' ? () => ({ width: 10 }) : () => {}, set: () => true }) }) };
+  globalThis.innerWidth = 1600; globalThis.innerHeight = 900;
+  const { Player } = await import('../src/player.js');
+  const { Spatial } = await import('../src/world/spatial.js');
+  const { boxPts } = await import('../src/physics/collide.js');
+  const dom = { addEventListener() {}, setPointerCapture() {} };
+  const key = (code, down = true) => { for (const fn of handlers[down ? 'keydown' : 'keyup'] ?? []) fn({ code, repeat: false, target: { tagName: 'BODY' }, preventDefault() {} }); };
+  const mkSpatial = (heightAt = () => 0, phys = []) => new Spatial({ places: [], bounds: [-2000, -2000, 2000, 2000], areas: [], roads: [] }, heightAt, phys);
+  const mkPlayer = sp => { const p = new Player({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 2000), spatial: sp, look: undefined, dom }); p.enabled = true; return p; };
+  const runP = (p, secs, fps, probe) => { const dt = 1 / fps; for (let t = 0; t < secs; t += dt) { p.update(dt); probe?.(p, t); } };
+  for (const fps of [30, 120]) {
+    const p = mkPlayer(mkSpatial((x, z) => -z * 0.25)); p.place(0, 0, 0);
+    runP(p, 3, fps);
+    ok(`idle on 25% grade holds (${fps} fps)`, Math.abs(p.pos.z) < 0.01, `drift ${p.pos.z.toFixed(3)} m`);
+  }
+  { // look-flip into a wall 2 m behind: camera must never cross the face
+    const phys = [[boxPts(0, 2.3, 10, 0.6), 0, 4, 'solid']];
+    const p = mkPlayer(mkSpatial(() => 0, phys)); p.place(0, 0, Math.PI); runP(p, 1, 120);
+    p.yaw = 0; let clip = 0;
+    runP(p, 0.5, 120, p => { if (p.camera.position.z > 2.0) clip++; });
+    ok('camera look-flip never crosses wall', clip === 0, `clip frames ${clip}/60`);
+  }
+  { // aim-strafe in a 1.8 m corridor: shoulder camera stays out of the side wall
+    const phys = [[boxPts(1.2, 0, 0.6, 40), 0, 4, 'solid'], [boxPts(-1.2, 0, 0.6, 40), 0, 4, 'solid']];
+    const p = mkPlayer(mkSpatial(() => 0, phys)); p.place(0, 0, 0);
+    key('KeyR'); key('KeyD'); let clip = 0;
+    runP(p, 2, 60, p => { const c = p.camera.position; if (p.spatial.camBlocked(c.x, c.y, c.z, 0)) clip++; });
+    key('KeyR', false); key('KeyD', false);
+    ok('aim camera stays out of corridor wall', clip === 0, `clip frames ${clip}/120 cam x ${p.camera.position.x.toFixed(2)}`);
+  }
+  { // back to a wall: camera in front of the face, not inside it
+    const phys = [[boxPts(0, 0.65, 10, 0.6), 0, 4, 'solid']];
+    const p = mkPlayer(mkSpatial(() => 0, phys)); p.place(0, 0, 0); runP(p, 1, 60);
+    const c = p.camera.position;
+    ok('back-to-wall camera clear of wall', !p.spatial.camBlocked(c.x, c.y, c.z, 0), `cam z ${c.z.toFixed(2)} face 0.35`);
+  }
+  for (const [name, mode] of [['run-up', 'run'], ['standstill touching', 'stand']]) {
+    const phys = [[boxPts(0, -3, 4, 1.2), 0, 1.4, 'solid']];
+    const p = mkPlayer(mkSpatial(() => 0, phys));
+    let saw = false;
+    if (mode === 'run') {
+      p.place(0, 0, 0); key('KeyW'); key('ShiftLeft');
+      let pressed = false;
+      runP(p, 2.5, 60, p => { if (!pressed && p.pos.z < -1.2) { key('Space'); pressed = true; } if (p.vaulting) saw = true; });
+    } else {
+      p.place(0, -2.06, 0); key('KeyW'); key('Space');
+      runP(p, 2, 60, p => { if (p.vaulting) saw = true; });
+    }
+    key('Space', false); key('KeyW', false); key('ShiftLeft', false);
+    ok(`mantle 1.4 m ledge (${name})`, saw && p.pos.z < -3.6, `vaulting ${saw} end z ${p.pos.z.toFixed(2)}`);
+  }
+}
+// Night (run 10): the sun/moon direction must not snap at dawn/dusk (it flipped ~140 degrees in
+// one frame at 06:12/18:12 while intensity was still ~1.05), an abandoned vehicle's auto lights
+// must follow the hour, and student traffic must run with head/tail lamps at night.
+{ let prev = sunDirection(0), worst = 0, wh = 0;
+  for (let h = 0.01; h < 24; h += 0.01) {
+    const d = sunDirection(h), a = Math.acos(Math.min(1, prev.dot(d))) * 180 / Math.PI;
+    if (a > worst) { worst = a; wh = h; } prev = d;
+  }
+  ok('sun direction continuous over 24 h', worst < 8, `max step ${worst.toFixed(2)} deg/0.01h at ${wh.toFixed(2)}`);
+}
+{ const v = make('hatch', -400); v.ridden = false;
+  g.night = 1; g.lod({ x: 0, z: -400 }, 1 / 60);
+  const nightOn = v.lightsOn && v.cone.visible;
+  g.night = 0; g.lod({ x: 0, z: -400 }, 1 / 60);
+  ok('abandoned auto lights follow the hour', nightOn && !v.lightsOn && !v.cone.visible,
+    `night on=${nightOn} day lightsOn=${v.lightsOn} cone=${v.cone.visible}`);
+}
+{ const world = { roads: [
+    { campus: true, kind: 'service', w: 7, pts: [[0, 0], [0, 300]] },
+    { campus: false, kind: 'tertiary', w: 9, pts: [[100, 0], [100, 500]] }] };
+  const st = new StudentTraffic(new THREE.Scene(), world, () => 0);
+  const scales = () => { const m = st.lamps.instanceMatrix.array;
+    return [0, 1, 2, 3].map(li => Math.hypot(m[li * 16], m[li * 16 + 1], m[li * 16 + 2])); };
+  st.night = 1; st.update(1 / 60, null, null);
+  const nightScales = scales();
+  const c = st.lamps.instanceColor.array;
+  const headWarm = c[0] > 0.9 && c[1] > 0.8, tailRed = c[6] > 0.3 && c[7] < 0.1;
+  st.night = 0; st.update(1 / 60, null, null);
+  const dayScales = scales();
+  ok('student traffic lamps at night', nightScales.every(s => s > 0.5) && headWarm && tailRed && dayScales.every(s => s < 0.01),
+    `night scales ${nightScales.map(s => s.toFixed(2))} day ${dayScales.map(s => s.toFixed(3))}`);
+}
+
+// Run 11 (economy/social depth): give-food and stunt rewards were farmable
+// back-to-back, cigarettes were gifted first, creative still collected the
+// security fine, and mission collect points seeded inside buildings.
+{
+  const state = { cash: 0, inventory: { cigarette: 5, puff: 5 }, friends: {}, talks: 0, attention: 3, stunts: 0, fines: 0 };
+  let xp = 0;
+  const player = { pos: { x: 0, z: 0, y: 0 }, vel: { x: 0, z: 0 }, creative: false, vehicle: null, facing: 0, act() {}, place(x, z) { this.pos.x = x; this.pos.z = z; } };
+  const api = { esc: x => x, inr: n => 'Rs' + n, campus: 'ec', rewardsOff: () => false,
+    earn(a) { state.cash += a; return a; }, gainXp(a) { xp += a; }, setMarker() {}, refreshHud() {},
+    shops: { ITEMS: { cigarette: { name: 'Cigarette', kind: 'smoke' }, puff: { name: 'Veg puff', kind: 'food' } } } };
+  const soc = createSocial({ api, state, save() {}, say() {}, dialogue() {}, banner() {}, openPanel() {}, closePanel() {},
+    player, crowd: { list: [], react() {}, disengage() {} }, sound: { blip() {}, sting() {} },
+    place: () => ({ x: 100, z: 100, name: 'Gate' }) });
+  const stu = { name: 'Test A.', id: 1, x: 1, z: 0, y: 0 };
+  for (let i = 0; i < 5; i++) soc.actOn(stu, 'give');
+  ok('give-food reward cooled, puff before cigarette',
+    soc.friendship(stu) === 9 && xp === 10 && state.inventory.cigarette === 5 && !state.inventory.puff,
+    `friend ${soc.friendship(stu)} xp ${xp} inv ${JSON.stringify(state.inventory)}`);
+  for (let i = 0; i < 5; i++) soc.stunt('wheelie', 1.2);
+  ok('same-kind stunt pays once per cooldown', state.cash === 70 && state.stunts === 1,
+    `cash ${state.cash} stunts ${state.stunts}`);
+  player.creative = true; state.cash = 1000; state.attention = 3;
+  for (let t = 0; t < 6; t += 1 / 60) soc.update(1 / 60, 'play');
+  ok('creative collects no security fine/escort', state.cash === 1000 && player.pos.x === 0,
+    `cash ${state.cash} pos ${player.pos.x},${player.pos.z}`);
+}
+{
+  // Every collect/race point on both campuses stays out of building footprints
+  // and water (Lost ID seeded 2/4 inside PES Main Block; RR race gate in MRD).
+  const pip = (x, z, pts) => { let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+    } return c; };
+  let bad = 0, total = 0;
+  for (const camp of ['ec', 'rr']) {
+    const w = JSON.parse(fs.readFileSync(new URL(`../public/data/${camp}/world.json`, import.meta.url)));
+    const place = n => { const q = w.places.find(q => q.name === n) ?? w.places.find(q => q.name.toLowerCase().includes(n.toLowerCase()));
+      if (!q) return null; let x = 0, z = 0; for (const pt of q.pts) { x += pt[0]; z += pt[1]; }
+      return { x: x / q.pts.length, z: z / q.pts.length, name: q.name }; };
+    const mstate = { missionsDone: [], best: {}, talks: 0 };
+    const mapi = { esc: x => x, inr: n => 'Rs' + n, campus: camp, rewardsOff: () => false,
+      earn() {}, gainXp() {}, setMarker() {}, setObjective() {} };
+    const player = { pos: { x: 0, z: 0, y: 0 }, vel: { x: 0, z: 0 } };
+    const mis = createMissions({ api: mapi, state: mstate, save() {}, say() {}, dialogue() {}, banner() {},
+      player, sound: { blip() {}, sting() {} }, place, world: w });
+    for (const def of mis.all) {
+      mstate.missionsDone = mis.STORY.filter(m => m.id !== def.id).map(m => m.id);
+      if (!mis.start(def.id)) continue;
+      for (let oi = 0; oi < def.objectives.length && mis.active; oi++) {
+        for (const pt of mis.active.points) {
+          total++;
+          if (w.buildings.some(b => b.pts?.length > 2 && pip(pt.x, pt.z, b.pts))) bad++;
+          if ((w.areas ?? []).some(a => (a.kind === 'water' || a.kind === 'pool') && a.pts?.length > 2 && pip(pt.x, pt.z, a.pts))) bad++;
+        }
+        mis.advance();
+      }
+      if (mis.active) mis.abandon();
+    }
+  }
+  ok('mission collect/race points outside buildings/water', bad === 0 && total > 20, `${bad} bad of ${total} points`);
+}
+
 console.log(out.join('\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

@@ -54,8 +54,10 @@ export class Lifts {
   interact(p, down) {
     const L = this.near(p); if (!L) return false;
     const here = this.#floor(L, p.y); if (here < 0) return false;
-    const carHere = Math.abs(L.y - L.ys[here]) < 0.4;
-    if (this.#inside(L, p) || carHere) L.target = (here + (down ? -1 : 1) + L.ys.length) % L.ys.length;
+    // E at the door only calls the car; it used to send the empty car up a floor
+    // when it was already here, leaving the student on the landing. Inside, E
+    // goes up and Shift+E down, clamped: the top floor does not wrap to ground.
+    if (this.#inside(L, p)) L.target = Math.max(0, Math.min(L.ys.length - 1, here + (down ? -1 : 1)));
     else L.target = here;
     return true;
   }
@@ -65,7 +67,9 @@ export class Lifts {
     const names = ['G', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
     const car = this.#floor(L, L.y);
     const moving = Math.abs(L.y - L.ys[L.target]) > 0.08;
-    return moving ? `Lift to ${names[L.target] ?? L.target}` : `Lift · ${names[here] ?? here}${car === here ? '' : ' · call'}`;
+    if (moving) return `Lift to ${names[L.target] ?? L.target}`;
+    if (car !== here) return `Lift · ${names[here] ?? here} · call`;
+    return this.#inside(L, p) ? `Lift · ${names[here] ?? here}` : `Lift here · walk in`;
   }
   update(dt, player) {
     for (const L of this.list) {

@@ -56,7 +56,10 @@ export function createPhone(deps) {
       sound?.sting?.('cheat');
     }
     api.refreshHud(true);
-    if (api.panelKind === 'phone') { if (repeat) closePanel(); else open(tab); }
+    // Typed activation closes whatever the code's first letter opened (P phone,
+    // F shop/talk, M map); tapping in the phone tab just refreshes the tab.
+    if (repeat) { if (api.panelOpen) closePanel(); deps.ui?.closeMap?.(); }
+    else if (api.panelKind === 'phone') open(tab);
     return true;
   }
   function cheatByCode(raw) {
@@ -163,16 +166,50 @@ export function createPhone(deps) {
     if (cheat) { typed = ''; activate(cheat, true); return true; }
     return false;
   };
-  const codePrefix = extra => CHEATS.some(c => c.code.startsWith((typed + extra).slice(-14)) || (typed + extra).endsWith(c.code.slice(0, Math.min(c.code.length, typed.length + 1))));
+  // A letter that continues a cheat candidate must not also fire its game action:
+  // BIGHEAD's G toggled creative, FLYPES/PESRICH's E mounted/dismounted, the M in
+  // CALMCAMPUS/SLOWMO opened the map and the rest of the code was ignored outside
+  // play, so those codes could never activate by typing. Other key handlers ask
+  // cheatKey() first. It answers both before this handler feeds the letter (ui /
+  // player listeners run earlier) and after (main's listeners run later): pre-feed
+  // the candidate suffix plus the letter is a code prefix; post-feed a suffix of
+  // length >= 2 ending in the letter is. The first letter still acts (M opens the
+  // map, P the phone) -- activation closes what it opened.
+  const candidate = () => {
+    if (!typed || typedT <= 0) return '';
+    for (let n = Math.min(typed.length, 13); n >= 1; n--) {
+      const s = typed.slice(-n);
+      if (CHEATS.some(c => c.code.length > n && c.code.startsWith(s))) return s;
+    }
+    return '';
+  };
+  const cheatKey = letter => {
+    if (!typed || typedT <= 0) return false;
+    const s = candidate();
+    if (s && CHEATS.some(c => c.code.startsWith(s + letter))) return true;
+    for (let n = Math.min(typed.length, 14); n >= 2; n--) {
+      const t = typed.slice(-n);
+      if (t.endsWith(letter) && CHEATS.some(c => c.code.startsWith(t))) return true;
+    }
+    return false;
+  };
 
   addEventListener('keydown', e => {
-    if (deps.getMode?.() !== 'play') return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
+    if (e.code === 'Escape' && api.panelOpen) { closePanel(); return; } // any mode: never trap a panel
+    if (deps.getMode?.() !== 'play') {
+      // MOONPES opens the map with its first M (mode paused); keep feeding the
+      // code while the map is up or a candidate is alive, activation closes it.
+      if (deps.getMode?.() === 'paused' && /^[a-zA-Z]$/.test(e.key)) {
+        const L = e.key.toUpperCase();
+        if (cheatKey(L) || (deps.ui?.mapOpen?.() && CHEATS.some(c => c.code.startsWith(L)))) feedCheat(e.key);
+      }
+      return;
+    }
     if (e.code === 'Tab') { e.preventDefault(); toggle(); return; }
-    if (e.code === 'Escape' && api.panelOpen) { closePanel(); return; }
     if (e.code === 'KeyP') {
       e.preventDefault();
-      const continuing = typed && codePrefix('P');
+      const continuing = cheatKey('P');
       feedCheat('P');
       if (!continuing) toggle();
       return;
@@ -185,12 +222,12 @@ export function createPhone(deps) {
       } else if (/^[a-zA-Z]$/.test(e.key)) feedCheat(e.key);
       return;
     }
-    if (e.code === 'KeyI' && !(typed && codePrefix('I'))) { api.shops?.quickConsume(); typed = 'I'; typedT = 2.5; return; }
+    if (e.code === 'KeyI' && !cheatKey('I')) { api.shops?.quickConsume(); typed = 'I'; typedT = 2.5; return; }
     if (/^[a-zA-Z]$/.test(e.key)) feedCheat(e.key);
   });
 
   return {
-    CHEATS, open, toggle, cheatByCode,
+    CHEATS, open, toggle, cheatByCode, cheatKey,
     update(dt, mode) {
       typedT = Math.max(0, typedT - dt);
       if (!typedT) typed = '';

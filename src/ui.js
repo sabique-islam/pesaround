@@ -62,7 +62,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       if (!$('bigmap').hidden) { toggleMap(false); return; }
       if (panelKind) closePanel(); else if (mode === 'play') openPause(); else if (mode === 'spectate') { setMode('play'); ui.setMode('play'); }
     }
-    if (e.code === 'KeyM' && (mode === 'play' || !$('bigmap').hidden) && !panelKind) toggleMap();
+    if (e.code === 'KeyM' && (mode === 'play' || !$('bigmap').hidden) && !panelKind && !gameplay?.panelOpen && !gameplay?.phone?.cheatKey('M')) toggleMap();
   });
 
   // ---------- panels ----------
@@ -456,5 +456,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     }
   };
   ui.setTouch = t => { touch = t; };
+  ui.mapOpen = () => !$('bigmap').hidden;
+  ui.closeMap = () => { if (!$('bigmap').hidden) toggleMap(false); };
   return ui;
 }

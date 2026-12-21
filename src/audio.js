@@ -249,7 +249,7 @@ export function createSound() {
         towards(windG.gain, Math.min(0.05, Math.max(0, spd - 8) * 0.0011) * (s.vehicle || s.flying ? 1 : 0.4), 0.25);
         towards(windF.frequency, 320 + Math.min(900, spd * 17), 0.2);
       }
-      if (station >= 0 && hear && !s.muted) radioTick();
+      if (station >= 0 && hear && !s.muted && s.vehicle) radioTick(); // car radio: silent on foot, station remembered
 
       if (s.onFoot && s.grounded && (s.speed ?? 0) > 0.45 && s.phase != null) {
         const n = Math.floor(s.phase / Math.PI);

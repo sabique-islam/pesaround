@@ -18,6 +18,10 @@ const BUTTONS = {
 };
 const DEAD = 0.16;
 const axis = v => (Math.abs(v) < DEAD ? 0 : Math.sign(v) * (Math.abs(v) - DEAD) / (1 - DEAD));
+// Triggers get a deadzone too: a resting trigger reporting 0.03-0.04 crept a bike forward
+// (0.85 m in 4 s) and dragged the front brake while coasting. Rescaled so full pull is still 1.
+const trigger = v => (v < 0.06 ? 0 : Math.min(1, (v - 0.06) / 0.94));
+export { axis as padAxis, trigger as padTrigger };
 
 export function createGamepad(player, { onInput } = {}) {
   const held = new Set();
@@ -35,7 +39,9 @@ export function createGamepad(player, { onInput } = {}) {
     poll(dt) {
       if (index == null || !navigator.getGamepads) return;
       const gp = navigator.getGamepads()[index];
-      if (!gp || !gp.connected) return;
+      // Pad vanished without a disconnect event: release everything rather than leaving
+      // Shift/stick/triggers stuck on. If it comes back, the next poll re-presses cleanly.
+      if (!gp || !gp.connected) { if (held.size || player.pad.x || player.pad.y || player.trig.gas || player.trig.brake) release(); return; }
       const want = new Set();
       let any = false;
       for (const [b, code] of Object.entries(BUTTONS)) if (gp.buttons[b]?.pressed) { want.add(code); any = true; }
@@ -43,7 +49,7 @@ export function createGamepad(player, { onInput } = {}) {
       for (const c of held) if (!want.has(c)) key('keyup', c);
       held.clear(); for (const c of want) held.add(c);
       player.pad.x = axis(gp.axes[0] ?? 0); player.pad.y = axis(gp.axes[1] ?? 0);
-      player.trig.gas = gp.buttons[7]?.value ?? 0; player.trig.brake = gp.buttons[6]?.value ?? 0;
+      player.trig.gas = trigger(gp.buttons[7]?.value ?? 0); player.trig.brake = trigger(gp.buttons[6]?.value ?? 0);
       const lx = axis(gp.axes[2] ?? 0), ly = axis(gp.axes[3] ?? 0);
       if (lx || ly) player.padLook(lx, ly, dt);
       if (any || lx || ly || player.pad.x || player.pad.y || player.trig.gas > 0.05 || player.trig.brake > 0.05) onInput?.();

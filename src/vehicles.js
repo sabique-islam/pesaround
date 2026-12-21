@@ -1403,6 +1403,10 @@ export class Garage {
     this.tyreSmoke.update(dt); this.engineSmoke.update(dt);
     for (const v of this.live) {
       if (!v.ridden) {
+        // An abandoned vehicle keeps the current night too: only the ridden
+        // one got v.night from main, so a car left at night with auto lights
+        // kept its headlight cone and lit lamps through the next day.
+        if (this.night != null) { v.night = this.night; if (v.lightsAuto) v.lightsOn = v.night > 0.35; }
         indicatorStep(v, dt, 0); v.sync();
         if (v.damage > 0.55) this.#smoke(v, dt);
       }

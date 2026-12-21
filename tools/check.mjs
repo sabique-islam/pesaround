@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -167,10 +167,29 @@ const checkPlacement = async pg => {
       const k = `${Math.floor(p.x / 2)},${Math.floor(p.z / 2)}`;
       if (!pg2.has(k)) pg2.set(k, []); pg2.get(k).push(i);
     });
-    return { furnPairs, ex, maxSeats, dupProps, dupEx, furn: F.length };
+    // Ceiling fittings: furnishRoom placed a tube pair, then games/gym/ward
+    // added a second pair 0.27 m away, dorms a third tube over the fan, and
+    // lab fans sat exactly under the tubes (932 twin pairs + 323 fan-under-
+    // tube on EC alone, run 9). Twin tubes and exact fan/tube coincidence
+    // must stay zero.
+    const lights = pes.world.interior.lights ?? [], fans = pes.world.interior.fans ?? [], lg = new Map();
+    let twinTubes = 0;
+    lights.forEach((L, i) => {
+      for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++)
+        for (const j of lg.get(`${Math.floor(L[0] / 2) + gx},${Math.floor(L[1] / 2) + gz}`) ?? []) {
+          const q = lights[j];
+          if (Math.abs(L[2] - q[2]) < 0.6 && Math.hypot(L[0] - q[0], L[1] - q[1]) < 0.8) twinTubes++;
+        }
+      const k = `${Math.floor(L[0] / 2)},${Math.floor(L[1] / 2)}`;
+      if (!lg.has(k)) lg.set(k, []); lg.get(k).push(i);
+    });
+    let fanUnderTube = 0;
+    for (const f of fans) for (const L of lights)
+      if (Math.abs(f[2] - L[2]) < 0.6 && Math.hypot(f[0] - L[0], f[1] - L[1]) < 0.05) fanUnderTube++;
+    return { furnPairs, ex, maxSeats, dupProps, dupEx, furn: F.length, twinTubes, fanUnderTube, lights: lights.length, fans: fans.length };
   });
-  check(dup.furnPairs === 0 && dup.maxSeats < 900 && dup.dupProps === 0,
-    `no duplicate interiors or twin props (${dup.furn} furniture, ${dup.furnPairs} overlapping pairs ${dup.ex.join(' ')}, max seats on one floor ${dup.maxSeats}, same-kind duplicate placements ${dup.dupProps} ${dup.dupEx.join(' ')})`);
+  check(dup.furnPairs === 0 && dup.maxSeats < 900 && dup.dupProps === 0 && dup.twinTubes === 0 && dup.fanUnderTube === 0,
+    `no duplicate interiors or twin props (${dup.furn} furniture, ${dup.furnPairs} overlapping pairs ${dup.ex.join(' ')}, max seats on one floor ${dup.maxSeats}, same-kind duplicate placements ${dup.dupProps} ${dup.dupEx.join(' ')}, twin tube lights ${dup.twinTubes}/${dup.lights}, fans under tubes ${dup.fanUnderTube}/${dup.fans})`);
   check(placement.violations === 0 && placement.guardRegression === 1,
     `no object intersects a drivable road (${placement.total} placed + ${placement.collision.total} collision prisms audited by ${JSON.stringify(placement.collision.byTag)}, ${placement.violations} violations, ${placement.allowed} parking-allowed, frontage ${placement.collision.frontage} nominal + ${placement.collision.frontageIntrusions} intrusions (worst ${JSON.stringify(placement.collision.frontageWorst?.slice(0, 3))}), spawn clearance ${placement.spawnClear} m, NPC spots in road ${placement.spotsInRoad}/${placement.spots} filtered, guard-booth regression flags ${placement.guardRegression}${placement.collision.worst.length ? `, worst ${JSON.stringify(placement.collision.worst.slice(0, 6))}` : ''}${placement.worst.length ? `, placed worst ${JSON.stringify(placement.worst.slice(0, 4))}` : ''})`);
 };
@@ -320,6 +339,21 @@ const checkEconomy = async pg => {
     if (G.missions.active) G.missions.active.timer = 0.4; // staged precondition; expiry is the system under test
     pes.tp(-300, -300, 0); pes.sim(1.2);
     R.timeoutFailed = !G.missions.active && !S.missionsDone.includes('late-class');
+    // Driving off mid-fill cancels it with a refund (it used to fill remotely)
+    const st = G.fuel.stations[0];
+    const fv = pes.garage.spawn('duke', st.x + 5, st.z + 3, 0);
+    P.mount(pes.garage.take({ live: fv })); pes.sim(0.8);
+    fv.v = 0; fv.vx = 0; fv.vz = 0; fv.fuel = 0.1; S.cash = 2000;
+    key('KeyF'); pes.sim(0.2);
+    panel.querySelector('[data-fuel="300"]')?.click(); pes.sim(0.4);
+    R.fillStarted = !!G.fuel.filling; R.cashAfterPay = S.cash;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));
+    pes.sim(3);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+    R.fillCancelled = !G.fuel.filling;
+    R.fillRefund = S.cash - R.cashAfterPay;
+    R.fuelAfterDriveOff = +fv.fuel.toFixed(2);
+    if (P.vehicle) P.dismount(); pes.sim(0.3);
     return R;
   });
   console.log('economy diag', JSON.stringify(r));
@@ -335,6 +369,8 @@ const checkEconomy = async pg => {
   check(r.corruptFinite && r.needClamp, 'needs survive corrupt save and clamp at 0');
   check(r.cheatOn && r.cheatEarnBlocked && r.cheatOff && r.nextStarted === 'late-class' && r.timeoutFailed,
     'typed cheat toggles + pauses rewards; next story mission starts; timeout fails');
+  check(r.fillStarted && r.fillCancelled && r.fillRefund > 0,
+    `driving off mid-fill cancels with refund (refund Rs${r.fillRefund}, fuel ${r.fuelAfterDriveOff})`);
 };
 
 // Performance/load: per-frame HUD DOM churn, same-size resize churn, quality-switch ground
@@ -382,12 +418,107 @@ const checkPerf = async pg => {
     `ground texture follows quality switches (${r.groundAtLow} -> ${r.groundAtHigh} -> ${r.groundBackAtLow})`);
 };
 
+// Systems depth (run 7): typed cheat codes must not fire their letters' game
+// actions (BIGHEAD's G toggled creative, FLYPES/PESRICH's E mounted/dismounted,
+// MOONPES/CALMCAMPUS/SLOWMO's M opened the map and the code never completed),
+// world keys park behind a gameplay panel, lift E at the door calls (not sends
+// the empty car up) and floors clamp instead of wrapping, top camera restores
+// pitch on the way back to chase.
+const checkSystems = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, P = pes.player, G = pes.gameplay, R = {};
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k ?? code.replace('Key', '').toLowerCase() })); window.dispatchEvent(new KeyboardEvent('keyup', { code })); };
+    const type = w => { for (const ch of w) key('Key' + ch, ch.toLowerCase()); };
+    const reset = () => {
+      for (const c of [...G.cheats]) G.phone.cheatByCode(c);
+      G.cheats.clear(); P.mods = { speed: 1, gravity: 1, staminaInf: false, bigHead: 1 };
+      if (G.panelOpen) key('Escape', 'Escape');
+      if (!document.getElementById('bigmap').hidden) key('KeyM', 'm');
+      if (P.vehicle) P.dismount();
+      if (P.creative) key('KeyG', 'g');
+      G.state.attention = 0; pes.sim(2.6); // expire any typed-cheat candidate
+    };
+    pes.time(10); pes.tp(-60, 220, 0); pes.sim(0.3); reset();
+    type('BIGHEAD'); pes.sim(0.3);
+    R.big = { creative: P.creative, bigHead: P.mods.bigHead, cheat: G.cheats.has('BIGHEAD') }; reset();
+    type('MOONPES'); pes.sim(0.3);
+    R.moon = { gravity: P.mods.gravity, cheat: G.cheats.has('MOONPES'), mapOpen: !document.getElementById('bigmap').hidden }; reset();
+    G.state.attention = 2; type('CALMCAMPUS'); pes.sim(0.3);
+    R.calm = { cheat: G.cheats.has('CALMCAMPUS'), attention: +G.state.attention.toFixed(2), mapOpen: !document.getElementById('bigmap').hidden }; reset();
+    type('SLOWMO'); pes.sim(0.3);
+    R.slow = { cheat: G.cheats.has('SLOWMO'), mapOpen: !document.getElementById('bigmap').hidden }; reset();
+    // FLYPES mounted: E letter must not dismount
+    pes.tp(-60, 220, 0);
+    const duke = pes.garage.spawn('duke', -57.6, 220, 0); duke.fuel = 1; pes.sim(0.3); pes.frames(3, true);
+    key('KeyE', 'e'); pes.sim(0.8); R.mounted = P.vehicle?.key ?? null;
+    type('FLYPES'); pes.sim(0.3);
+    R.fly = { vehicle: P.vehicle?.key ?? null, flying: P.flying, cheat: G.cheats.has('FLYPES') }; reset();
+    // PESRICH beside the duke: E letter must not mount, phone opened by P closes
+    pes.tp(-60, 220, 0); pes.sim(0.3); pes.frames(3, true);
+    G.state.cash = 1000; type('PESRICH'); pes.sim(0.3);
+    R.rich = { cash: G.state.cash, vehicle: P.vehicle?.key ?? null, panelOpen: G.panelOpen }; reset();
+    // World keys park behind the phone; Escape always closes it
+    key('KeyP', 'p'); pes.sim(0.2);
+    key('KeyG', 'g'); key('KeyV', 'v'); pes.sim(0.2);
+    R.behindPhone = { creative: P.creative, spectating: document.body.classList.contains('spectating'), panelOpen: G.panelOpen };
+    key('Escape', 'Escape'); pes.sim(0.2); R.phoneEscClosed = !G.panelOpen;
+    // Lift: E at the door with the car here does not send it away; inside E rises;
+    // top floor E and ground Shift+E clamp instead of wrapping
+    const L = pes.lifts.list[0], top = L.ys.length - 1;
+    L.target = 0; for (let t = 0; t < 30 && Math.abs(L.y - L.ys[0]) > 0.05; t += 0.5) pes.sim(0.5);
+    const [a, b] = L.opening, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    let dx = mx - L.x, dz = mz - L.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    P.place(mx + dx, mz + dz, 0, L.ys[0] + 0.01); pes.sim(0.3);
+    key('KeyE', 'e'); pes.sim(0.2); R.liftDoorTarget = L.target;
+    P.place(L.x, L.z, 0, L.ys[0] + 0.01); pes.sim(0.3);
+    key('KeyE', 'e'); pes.sim(0.2); R.liftInsideTarget = L.target;
+    pes.sim(3); R.liftRodeUp = +(P.pos.y - L.ys[0]).toFixed(1);
+    L.target = top; for (let t = 0; t < 30 && Math.abs(L.y - L.ys[top]) > 0.05; t += 0.5) pes.sim(0.5);
+    P.place(L.x, L.z, 0, L.ys[top] + 0.01); pes.sim(0.3);
+    key('KeyE', 'e'); pes.sim(0.2); R.liftTopTarget = L.target;
+    L.target = 0; for (let t = 0; t < 30 && Math.abs(L.y - L.ys[0]) > 0.05; t += 0.5) pes.sim(0.5);
+    P.place(L.x, L.z, 0, L.ys[0] + 0.01); pes.sim(0.3);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft', key: 'Shift' }));
+    key('KeyE', 'e');
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ShiftLeft', key: 'Shift' }));
+    pes.sim(0.2); R.liftGroundTarget = L.target;
+    // Vehicle camera: top preset pitch is restored returning to chase
+    pes.tp(-20, 140, 0);
+    const car = pes.garage.spawn('sedan', -17.4, 140, 0); car.fuel = 1; pes.sim(0.3); pes.frames(3, true);
+    key('KeyE', 'e'); pes.sim(0.8); R.carMounted = P.vehicle?.key ?? null;
+    P.pitch = 0.25; R.camToasts = [];
+    for (let i = 0; i < 4 && !R.camToasts.includes('Top camera'); i++) { key('KeyC', 'c'); pes.sim(0.2); R.camToasts.push(document.querySelector('.toast')?.textContent); }
+    R.topPitch = +P.pitch.toFixed(2);
+    key('KeyC', 'c'); pes.sim(0.2);
+    R.chasePitch = +P.pitch.toFixed(2); R.chaseToast = document.querySelector('.toast')?.textContent;
+    return R;
+  });
+  console.log('systems diag', JSON.stringify(r));
+  check(r.big.cheat && r.big.bigHead > 1 && !r.big.creative, `BIGHEAD typed without toggling creative (creative ${r.big.creative})`);
+  check(r.moon.cheat && r.moon.gravity < 1 && !r.moon.mapOpen, 'MOONPES typed activates and closes the map its M opened');
+  check(r.calm.cheat && r.calm.attention === 0 && !r.calm.mapOpen, 'CALMCAMPUS typed activates (mid-code M does not open the map)');
+  check(r.slow.cheat && !r.slow.mapOpen, 'SLOWMO typed activates');
+  check(r.mounted === 'duke' && r.fly.vehicle === 'duke' && r.fly.flying && r.fly.cheat,
+    `FLYPES typed mounted stays mounted and flies (vehicle ${r.fly.vehicle})`);
+  check(r.rich.cash === 11000 && !r.rich.vehicle && !r.rich.panelOpen,
+    `PESRICH typed beside a vehicle pays without mounting (cash ${r.rich.cash}, vehicle ${r.rich.vehicle})`);
+  check(!r.behindPhone.creative && !r.behindPhone.spectating && r.behindPhone.panelOpen && r.phoneEscClosed,
+    'G/V park behind the phone panel, Escape closes it');
+  check(r.liftDoorTarget === 0 && r.liftInsideTarget === 1 && r.liftRodeUp > 2,
+    `lift E at door calls, inside rises (door target ${r.liftDoorTarget}, rode up ${r.liftRodeUp} m)`);
+  check(r.liftTopTarget > 0 && r.liftGroundTarget === 0,
+    `lift floors clamp, no wrap (top E -> ${r.liftTopTarget}, ground Shift+E -> ${r.liftGroundTarget})`);
+  check(r.carMounted === 'sedan' && r.topPitch > 0.7 && r.chaseToast === 'Chase camera' && Math.abs(r.chasePitch - 0.25) < 0.05,
+    `top camera pitch restored on chase (top ${r.topPitch}, chase ${r.chasePitch})`);
+};
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') await checkPhone(page);
   else if (only === 'vehicles') await checkVehicles(page);
   else if (only === 'economy') await checkEconomy(page);
   else if (only === 'perf') await checkPerf(page);
+  else if (only === 'systems') await checkSystems(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);
@@ -428,7 +559,7 @@ if (only) {
     console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
     await checkSutta(page2);
   }
-  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta, pillion, qwave, tail, audit, phone, vehicles, economy, perf)`);
+  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta, pillion, qwave, tail, audit, phone, vehicles, economy, perf, systems)`);
   const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
   check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
   await browser.close();

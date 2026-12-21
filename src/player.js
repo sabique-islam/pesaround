@@ -80,7 +80,10 @@ export class Player {
   #bind(dom) {
     const block = e => ['INPUT', 'BUTTON', 'SELECT'].includes(e.target?.tagName);
     addEventListener('keydown', e => {
-      if (block(e)) return; this.keys.add(e.code);
+      if (block(e)) return;
+      // A letter continuing a typed cheat code is not movement/aim/crouch input.
+      if (/^Key[A-Z]$/.test(e.code) && this.cheatGate?.(e.code[3])) return;
+      this.keys.add(e.code);
       if (e.code === 'Space' && this.enabled) { e.preventDefault(); if (!e.repeat) this.#noteJump(); }
       if (!e.repeat && this.enabled && !this.vehicle && !this.flying && !this.seat) {
         if (e.code === 'KeyX') this.sneakToggle = !this.sneakToggle; // crouch toggle (Ctrl is hold-to-crouch)
@@ -445,6 +448,14 @@ export class Player {
     // Desired velocity, camera-relative.
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const wx = (ix * cy + iz * sy) * speed, wz = (-ix * sy + iz * cy) * speed;
+    // Slope gravity first, then the accel clamp toward the desired velocity: standing on a slope
+    // holds (static friction, the decel clamp swallows the slope term), and uphill only costs
+    // acceleration. Applied after the clamp instead, idle equilibrium drift was slopeAccel*dt —
+    // 0.25 m of creep in 3 s on a 25% grade at 30 fps, 0.06 m at 120.
+    if (this.grounded && !this.swimming) {
+      const sl = S.slopeAt(this.pos.x, this.pos.z, this.pos.y);
+      if (sl) { this.vel.x += -sl[0] * 9.81 * dt; this.vel.z += -sl[1] * 9.81 * dt; }
+    }
     // Accelerate toward it: strong on the ground (faster to stop than to start), weak in the air / water.
     let dx = wx - this.vel.x, dz = wz - this.vel.z; const dl = Math.hypot(dx, dz);
     const a = this.creative ? (this.grounded ? 60 : 24)
@@ -452,10 +463,6 @@ export class Player {
       : (this.grounded ? (Math.hypot(wx, wz) > 0.1 ? B.accel : B.decel) : B.airAccel);
     if (dl > a * dt) { dx *= (a * dt) / dl; dz *= (a * dt) / dl; }
     this.vel.x += dx; this.vel.z += dz;
-    if (this.grounded && !this.swimming) {
-      const sl = S.slopeAt(this.pos.x, this.pos.z, this.pos.y);
-      if (sl) { this.vel.x += -sl[0] * 9.81 * dt; this.vel.z += -sl[1] * 9.81 * dt; }
-    }
     const grav = B.gravity * this.#mod('gravity');
     // Jump / vault / swim-hop: buffered press + coyote time after leaving a ledge.
     if (this.enabled && this.stun === 0 && this.time - this.jumpAt < B.buffer) {
@@ -469,8 +476,14 @@ export class Player {
         } else this.vel.y = 2.5; // porpoise bob
       } else if (this.grounded || this.time - this.lastGround < B.coyote) {
         const hs = Math.hypot(this.vel.x, this.vel.z);
-        const vaulted = !this.creative && !this.aiming && hs > 1.1 &&
-          this.#tryVault(this.vel.x / hs, this.vel.z / hs, hs);
+        // Vault/mantle direction: momentum when moving, the held input direction from a standstill
+        // (touching a chest-high ledge, W+Space used to just jump in place — collision zeroed the
+        // velocity every frame, so hs never passed the old > 1.1 gate).
+        const want = Math.hypot(wx, wz);
+        const vdir = hs > 1.1 ? [this.vel.x / hs, this.vel.z / hs]
+          : want > 1.1 ? [wx / want, wz / want] : null;
+        const vaulted = !this.creative && !this.aiming && vdir &&
+          this.#tryVault(vdir[0], vdir[1], Math.max(hs, 1.8));
         if (!vaulted) {
           // Moon-gravity cheat: jump velocity scales gently so low gravity floats higher and longer.
           const crouchBoost = this.sneak > 0.5 ? 1.13 : 1;
@@ -635,12 +648,20 @@ export class Player {
       return S.collide(test, B.r, y + B.step, y + B.height) < 0.01 &&
         S.solidAt(x, z, y + 0.6) < 0 && S.ceilingAt(x, z, y + 0.3) > y + 1.7;
     };
-    for (const d of [0.45, 0.6, 0.75, 0.9, 1.05]) {
+    // Reach past 1.05 m for mantles: the jump buffer fires the first grounded frame, so pressing
+    // Space at a natural run-up distance (face 1.1-1.4 m away) used to probe only air/terrain,
+    // jump instead, and run into the ledge. Vaults keep the shorter reach (a jump clears those).
+    for (const d of [0.45, 0.6, 0.75, 0.9, 1.05, 1.2, 1.35]) {
       const px = this.pos.x + dirx * d, pz = this.pos.z + dirz * d;
       const top = S.groundAt(px, pz, this.pos.y + 1.75);
       const rel = top - this.pos.y;
       if (rel < 0.45 || rel > 1.7) continue;
-      if (S.solidAt(px, pz, this.pos.y + 0.5) < 0 && S.solidAt(px, pz, top - 0.1) < 0) continue; // terrain, not an obstacle
+      if (rel <= 1.15 && d > 1.05) continue;
+      // The probe point can sit just outside the footprint (groundAt's support radius still finds
+      // the top); test for the solid a step further along the direction, not only at the point.
+      const qx = px + dirx * 0.25, qz = pz + dirz * 0.25;
+      if (S.solidAt(px, pz, this.pos.y + 0.5) < 0 && S.solidAt(qx, qz, this.pos.y + 0.5) < 0 &&
+        S.solidAt(px, pz, top - 0.1) < 0 && S.solidAt(qx, qz, top - 0.1) < 0) continue; // terrain, not an obstacle
       if (S.ceilingAt(px, pz, top + 0.05) < top + 1.55) continue; // low clearance / indoors ceiling
       if (rel <= 1.15) {
         let done = false;
@@ -894,16 +915,23 @@ export class Player {
     // March out from the target (including the shoulder offset); stop short of the first wall/ceiling/floor.
     // Creative keeps the full distance so the camera can follow you through a building.
     let free = want;
-    if (!this.creative) for (let d = 0.4; d <= want; d += 0.1) {
+    if (!this.creative) for (let d = 0.15; d <= want; d += 0.05) {
       const off = shoulderOff * Math.min(1, d / Math.max(0.4, want));
-      if (this.spatial.camBlocked(this.camTarget.x + dir.x * d + right.x * off, this.camTarget.y + dir.y * d, this.camTarget.z + dir.z * d + right.z * off)) { free = Math.max(0.5, d - 0.25); break; }
+      if (this.spatial.camBlocked(this.camTarget.x + dir.x * d + right.x * off, this.camTarget.y + dir.y * d, this.camTarget.z + dir.z * d + right.z * off)) { free = Math.max(0.16, d - 0.25); break; }
     }
-    this.distNow += (free - this.distNow) * dampK(free < this.distNow ? 25 : 4, dt);
-    this.camPos.copy(this.camTarget).addScaledVector(dir, this.distNow).addScaledVector(right, shoulderOff);
+    // Pull in instantly, ease back out. Easing in (rate 25) let a fast look-flip put the camera
+    // metres through the wall behind for ~0.1 s (3.4 m penetration at 120 fps), and the 0.5 m
+    // floor left it inside the wall when standing back-to-wall. The march is fine enough (0.05)
+    // that following `free` down as you walk toward a wall stays smooth.
+    this.distNow = free < this.distNow ? free : this.distNow + (free - this.distNow) * dampK(4, dt);
+    // The shoulder offset scales with the squeezed distance, matching the marched points: applying
+    // it in full put the aim camera inside the side wall of a corridor (0.85 m offset, 0.9 m wall).
+    const shoulderNow = shoulderOff * Math.min(1, this.distNow / Math.max(0.4, want));
+    this.camPos.copy(this.camTarget).addScaledVector(dir, this.distNow).addScaledVector(right, shoulderNow);
     if (this.shake > 0) this.#shakeOffset(0.09); // smooth noise, never per-frame random (that reads as flicker)
     this.camera.position.copy(this.camPos);
     // Look slightly past the shoulder so the student sits off-centre and the crosshair line stays clear.
-    const lookSide = this.vehicle ? 0 : THREE.MathUtils.lerp(0.35, shoulderOff * 0.92, aimK);
+    const lookSide = this.vehicle ? 0 : THREE.MathUtils.lerp(0.35, shoulderNow * 0.92, aimK);
     this.camera.lookAt(this._look.copy(this.camTarget).addScaledVector(right, lookSide));
     const fovWant = (innerHeight > innerWidth ? 72 : 55) + 6 * fast - aimK * 7;
     if (Math.abs(this.camera.fov - fovWant) > 0.01) { this.camera.fov += (fovWant - this.camera.fov) * dampK(4, dt); this.camera.updateProjectionMatrix(); }

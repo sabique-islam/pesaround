@@ -278,7 +278,7 @@ async function boot() {
 
   // ---------- state ----------
   let mode = 'title', hour = settings.clock === 'real' ? localHour() : settings.hour, last = performance.now(), frameMs = 16, flyT = 0, saved = null;
-  let timeScale = 1, fogMul = 1, radioStation = -1, camPreset = 0;
+  let timeScale = 1, fogMul = 1, radioStation = -1, camPreset = 0, pitchBeforeTop = null;
   const focus = new THREE.Vector3();
   const shadowSnap = { x: 1e9, z: 0, h: -1 };
   function setMode(m) {
@@ -341,6 +341,7 @@ async function boot() {
     tourTeleport: i => tourTeleport(i),
   });
   ui.setGameplay?.(gameplay);
+  player.cheatGate = letter => gameplay.phone?.cheatKey(letter);
   const touch = createTouch({ player, settings });
   ui.setTouch?.(touch);
   player.onBail = why => { ui.say?.(why); gameplay.social?.addAttention(0.3, 'crash'); };
@@ -364,8 +365,13 @@ async function boot() {
     player.place(best[0], best[1], spectator.yaw, best[2] + 0.01);
     setMode('play'); ui.setMode?.('play');
   }
+  const cheatKey = e => /^Key[A-Z]$/.test(e.code) && gameplay.phone?.cheatKey(e.code[3]);
   addEventListener('keydown', e => {
     if (e.repeat || ['INPUT', 'BUTTON'].includes(e.target?.tagName)) return;
+    if (cheatKey(e)) return; // typing a cheat code, not driving the game with its letters
+    // A gameplay panel (phone/shop/talk) parks world keys: V/G/C/E behind the
+    // phone used to spectate/creative/mount with the panel stuck open. F closes.
+    if (gameplay.panelOpen && e.code !== 'KeyF') return;
     if (e.code === 'KeyV' && (mode === 'play' || mode === 'spectate')) { const m = mode === 'play' ? 'spectate' : 'play'; setMode(m); ui.setMode?.(m); }
     else if ((e.code === 'KeyT' || e.code === 'Enter') && mode === 'spectate') drop();
     else if (e.code === 'KeyG' && mode === 'play') setCreative(!player.creative);
@@ -378,10 +384,10 @@ async function boot() {
     if (code === 'KeyC' && !flying) {
       if (v) {
         camPreset = (camPreset + 1) % 4;
-        if (camPreset === 0) { if (player.view === 'first') player.toggleView(); player.dist = v.m.kind === 'car' ? (v.m.bus ? 14 : 8) : 6; ui.say?.('Chase camera'); }
+        if (camPreset === 0) { if (player.view === 'first') player.toggleView(); player.dist = v.m.kind === 'car' ? (v.m.bus ? 14 : 8) : 6; if (pitchBeforeTop != null) { player.pitch = pitchBeforeTop; pitchBeforeTop = null; } ui.say?.('Chase camera'); }
         else if (camPreset === 1) { if (player.view !== 'first') player.toggleView(); ui.say?.(v.m.kind === 'car' ? 'Bonnet camera' : 'Rider camera'); }
         else if (camPreset === 2) { if (player.view === 'first') player.toggleView(); player.dist = 4.2; ui.say?.('Close camera'); }
-        else { if (player.view === 'first') player.toggleView(); player.dist = 17; player.pitch = 0.85; ui.say?.('Top camera'); }
+        else { if (player.view === 'first') player.toggleView(); player.dist = 17; pitchBeforeTop = player.pitch; player.pitch = 0.85; ui.say?.('Top camera'); }
       } else ui.say?.(player.toggleView() === 'first' ? 'First person' : 'Third person');
     }
     else if (code === 'KeyH' && v) { sound.horn(v.m.kind); crowd?.honk(v.x, v.z, v.heading); crowd?.startle?.(v.x, v.z, 6); if (Math.abs(v.v) > 8) gameplay.social.addAttention(0.08, 'horn at speed'); }
@@ -476,7 +482,7 @@ async function boot() {
     if (nearHit) { const v = garage.take(nearHit); player.mount(v); nearHit = null; return; }
     player.sit(player.benchNear(seatTaken));
   }
-  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat) interact(); }); // E only: F is the gameplay interact (fuel/shop/talk) — binding F here too dismounted the rider the instant the fuel panel opened, so fuelling silently did nothing
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && !cheatKey(e) && !gameplay.panelOpen) interact(); }); // E only: F is the gameplay interact (fuel/shop/talk) — binding F here too dismounted the rider the instant the fuel panel opened, so fuelling silently did nothing
   const rideBtn = document.createElement('button'); rideBtn.className = 'ride-btn'; rideBtn.textContent = 'Ride';
   document.getElementById('hud').append(rideBtn); rideBtn.addEventListener('click', interact);
   // hudVehicle runs every frame; identical innerHTML/textContent/class writes still re-parse
@@ -514,7 +520,7 @@ async function boot() {
     setHud('speedoOn', false, () => speedo.classList.remove('on'));
     if (player.seat && mode === 'play') { setPrompt('<kbd>E</kbd>Stand up', true); setRide('Stand', true, 'Stand'); nearHit = null; return; }
     const lift = mode === 'play' && !player.vehicle ? lifts.label(player.pos) : '';
-    if (lift) { setPrompt(`<kbd>E</kbd>${lift}`, true); setRide('Lift', true, 'Lift'); nearHit = null; return; }
+    if (lift) { setPrompt(lift.includes('walk in') ? lift : `<kbd>E</kbd>${lift}`, true); setRide('Lift', true, 'Lift'); nearHit = null; return; }
     nearHit = mode === 'play' ? garage.nearest(player.pos.x, player.pos.z) : null;
     const m = nearHit ? MODELS[nearHit.live ? nearHit.live.key : nearHit.parked.key] : null;
     const bench = !m && mode === 'play' && !player.flying && player.benchNear(seatTaken);
@@ -696,6 +702,7 @@ async function boot() {
     player.waterY = null;
     for (const w of waterAreas) if (inPoly(player.pos.x, player.pos.z, w.pts)) { player.waterY = w.level; break; }
     if (player.vehicle) player.vehicle.night = st.night; // lightsOn is the vehicle's (auto at night, L toggles)
+    garage.night = st.night; studentTraffic.night = st.night; // abandoned + student vehicles follow the hour too
     gameplay.update(dt, mode);
     // The shadow map is snapped to a 1 m grid and redrawn when that cell or the sun moves,
     // and at least four times a second so moving students/vehicles do not leave frozen

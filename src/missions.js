@@ -80,7 +80,7 @@ export function createMissions(deps) {
   const { api, state, save, say, dialogue, banner, player, sound, place, world } = deps;
   const esc = api.esc, inr = api.inr;
   const all = [...STORY, ...SIDE];
-  let active = null; // { def, oi, timer, startedAt, points, pi, talks0 }
+  let active = null; // { def, oi, timer, elapsed, points, pi, talks0 }
   let giverCd = 0;
 
   const fallbackPoint = () => {
@@ -97,20 +97,43 @@ export function createMissions(deps) {
     if (obj.place) return pointFor(obj.place);
     return null;
   }
+  // A marker inside a building footprint (or the lake) is not a search spot:
+  // Lost ID seeded 2 of 4 points inside PES Main Block, and on Ring Road the
+  // fallback-centred race put a gate inside MRD Block. Collision solids stream
+  // in late, so test the baked footprints directly.
+  const inPoly = (x, z, pts) => {
+    let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+    }
+    return c;
+  };
+  const blocked = (x, z) =>
+    (world.buildings ?? []).some(b => b.pts?.length > 2 && inPoly(x, z, b.pts)) ||
+    (world.areas ?? []).some(a => (a.kind === 'water' || a.kind === 'pool') && a.pts?.length > 2 && inPoly(x, z, a.pts));
   function makePoints(obj) {
     const c = pointFor(obj.place);
     const pts = [];
     if (obj.type === 'race') {
       for (let i = 0; i < obj.gates; i++) {
         const a = (i / obj.gates) * Math.PI * 2;
-        pts.push({ x: c.x + Math.cos(a) * obj.radius, z: c.z + Math.sin(a) * obj.radius });
+        // Pull a gate that lands in a building back toward the centre until clear.
+        let r = obj.radius, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
+        while (blocked(x, z) && r > 10) { r -= 6; x = c.x + Math.cos(a) * r; z = c.z + Math.sin(a) * r; }
+        pts.push({ x, z });
       }
     } else {
       let seed = obj.place.length * 7919 + obj.n * 104729;
       const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
       for (let i = 0; i < obj.n; i++) {
-        const a = rnd() * Math.PI * 2, d = 12 + rnd() * obj.spread;
-        pts.push({ x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d });
+        let x = c.x, z = c.z;
+        for (let tries = 0; tries < 40; tries++) {
+          const a = rnd() * Math.PI * 2, d = 12 + rnd() * obj.spread;
+          x = c.x + Math.cos(a) * d; z = c.z + Math.sin(a) * d;
+          if (!blocked(x, z)) break;
+        }
+        pts.push({ x, z });
       }
     }
     return pts;
@@ -143,7 +166,7 @@ export function createMissions(deps) {
     // from the phone for its reward again and again.
     if (!def.repeatable && state.missionsDone.includes(def.id)) { say(`“${def.title}” is already done — side activities repeat`); return false; }
     if (!def.repeatable && nextStory()?.id !== def.id) { say(`Locked — finish “${nextStory()?.title}” first`); return false; }
-    active = { def, oi: 0, timer: null, startedAt: performance.now() / 1000, points: [], pi: 0, talks0: state.talks || 0 };
+    active = { def, oi: 0, timer: null, elapsed: 0, points: [], pi: 0, talks0: state.talks || 0 };
     beginObjective();
     banner('MISSION', def.title, def.brief, 4.2);
     sound?.sting?.('mission');
@@ -168,7 +191,7 @@ export function createMissions(deps) {
   }
   function pass() {
     const def = active.def;
-    const secs = Math.round(performance.now() / 1000 - active.startedAt);
+    const secs = Math.round(active.elapsed ?? 0); // play time only: wall clock counted pause/title
     active = null;
     if (!def.repeatable && !state.missionsDone.includes(def.id)) state.missionsDone.push(def.id);
     const best = state.best[def.id];
@@ -243,6 +266,7 @@ export function createMissions(deps) {
         return;
       }
       const obj = active.def.objectives[active.oi];
+      active.elapsed = (active.elapsed ?? 0) + dt;
       if (active.timer != null) {
         active.timer -= dt;
         if (active.timer <= 0) { fail(); return; }

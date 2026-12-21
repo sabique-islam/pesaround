@@ -504,7 +504,9 @@ function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
       for (const dv of [-D / 2 + 1.3, D / 2 - 1.3]) {
         if (put(I, f, 'labdesk', u, cv + dv * 0.55, face, floorY) && (hash(u * 31 + dv * 7) % 100) < 35) { const [x, z] = f.w(u - dir * 0.7, cv + dv * 0.55); I.spots.push({ x, z, y: floorY, f: r2(f.rot(face)), k: 'sit' }); }
       }
-    for (const du of [-W * 0.22, W * 0.22]) I.fans.push([...f.w(cu + du, cv), r2(ceilY - 0.35)]);
+    // Fans offset along the room depth: at cu ± W*0.22, cv they sat exactly
+    // under the pair of tube lights furnishRoom already placed there.
+    for (const dv of [-D * 0.25, D * 0.25]) I.fans.push([...f.w(cu, cv + dv), r2(ceilY - 0.35)]);
   } else if (use === 'staff' || use === 'office') {
     for (const [du, dv] of [[-W * 0.25, -D * 0.2], [W * 0.25, -D * 0.2], [-W * 0.25, D * 0.2], [W * 0.25, D * 0.2]]) {
       if (put(I, f, 'desk', cu + du, cv + dv, face, floorY) && (hash(du * 11 + dv * 5) % 3) === 0) { const [x, z] = f.w(cu + du - dir * 0.6, cv + dv); I.spots.push({ x, z, y: floorY, f: r2(f.rot(face)), k: 'sit' }); }
@@ -524,7 +526,9 @@ function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
       put(I, f, 'desk', u === u0 + 0.75 ? u0 + 0.9 : u1 - 0.9, far + inw * Math.min(3.3, D - 1.6), u === u0 + 0.75 ? Math.PI / 2 : -Math.PI / 2, floorY);
       put(I, f, 'almirah', u === u0 + 0.75 ? u0 + 0.55 : u1 - 0.55, near - inw * 0.45, u === u0 + 0.75 ? Math.PI / 2 : -Math.PI / 2, floorY);
     }
-    I.lights.push([...f.w(cu, cv), r2(ceilY - 0.05), 0]);
+    // No centre tube: the pair at cu ± W*0.22 is already there, and a third
+    // at cu, cv passed straight over the fan motor (and crossed the pair
+    // in narrow rooms). The fan keeps the centre.
     I.fans.push([...f.w(cu, cv), r2(ceilY - 0.35)]);
   } else if (use === 'games') {
     // One table-tennis table with playing room, carrom boards along the far wall.
@@ -534,21 +538,20 @@ function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
     }
     const far = side < 0 ? v0 + 1.2 : v1 - 1.2;
     for (let u = u0 + 1.4; u < u1 - 1.2; u += 2.4) put(I, f, 'carrom', u, far, 0, floorY);
-    for (const du of [-W * 0.25, W * 0.25]) I.lights.push([...f.w(cu + du, cv), r2(ceilY - 0.05), r2(f.rot(0))]);
+    // (tube pair already placed at cu ± W*0.22 above; a second pair at
+    // ±W*0.25 baked twin tubes 0.27 m apart in every such room)
   } else if (use === 'gym') {
     const far = side < 0 ? v0 + 1.3 : v1 - 1.3, inw = side < 0 ? 1 : -1;
     for (let u = u0 + 1.0; u < u1 - 0.8; u += 1.3) put(I, f, 'treadmill', u, far, side < 0 ? Math.PI : 0, floorY);
     put(I, f, 'weights', cu, far + inw * 3.2, 0, floorY);
     put(I, f, 'bench2', cu - 2, far + inw * 4.8, Math.PI / 2, floorY);
     put(I, f, 'bench2', cu + 2, far + inw * 4.8, Math.PI / 2, floorY);
-    for (const du of [-W * 0.25, W * 0.25]) I.lights.push([...f.w(cu + du, cv), r2(ceilY - 0.05), r2(f.rot(0))]);
     I.fans.push([...f.w(cu, cv), r2(ceilY - 0.35)]);
   } else if (use === 'ward') {
     // General ward: beds head to the outside wall, 2.4 m apart, a nurses' table by the door.
     const far = side < 0 ? v0 : v1, inw = side < 0 ? 1 : -1;
     for (let u = u0 + 1.4; u < u1 - 1.0; u += 2.4) put(I, f, 'bed', u, far + inw * 1.15, side < 0 ? -Math.PI / 2 : Math.PI / 2, floorY);
     put(I, f, 'desk', doorU, (v0 + v1) / 2 + inw * 1.2, side < 0 ? Math.PI : 0, floorY);
-    for (const du of [-W * 0.25, W * 0.25]) I.lights.push([...f.w(cu + du, cv), r2(ceilY - 0.05), r2(f.rot(0))]);
   }
 }
 
@@ -559,7 +562,12 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
   const inRing = (u, v, m = 1.2) => { const p = f.w(u, v); return inside(p, ring) && polyDist(p, ring) > m; };
   const hub = node(...f.w(cu, cv));
   if (!b.curved) for (const d of doors) edge(d.nIn, hub, 2);
-  const lightsGrid = (step) => { for (let u = iu0 + step / 2; u < iu1; u += step) for (let v = iv0 + step / 2; v < iv1; v += step) if (inRing(u, v, 0.5)) I.lights.push([...f.w(u, v), r2(ceilY - 0.05), r2(f.rot(0))]); };
+  // Ceiling fittings must not land in the stair/lift core: the hall grids
+  // ignored it, so fans spun with blades through the core wall and tubes
+  // hung inside the shaft (RR food court, BE cafe). Furniture via put()
+  // already skips the core; direct lights/fans pushes did not.
+  const inCore = (u, v, m = 0.9) => { const c = spec.core; return !!c && u > c.u0 - m && u < c.u1 + m && v > c.v0 - m && v < c.v1 + m; };
+  const lightsGrid = (step) => { for (let u = iu0 + step / 2; u < iu1; u += step) for (let v = iv0 + step / 2; v < iv1; v += step) if (inRing(u, v, 0.5) && !inCore(u, v)) I.lights.push([...f.w(u, v), r2(ceilY - 0.05), r2(f.rot(0))]); };
   if (spec.use === 'library') {
     // Shelves in the north half, reading tables in the south half, issue counter by the main door.
     const long = (iu1 - iu0) > (iv1 - iv0); // library long axis
@@ -589,14 +597,17 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
     for (let u = iu0 + 3; u < iu1 - 3; u += 2.2) for (let v = iv0 + 3; v < iv1 - 3; v += 3.2) {
       const d = Math.hypot(u - ru, v - rv);
       if (d < 7 || d > 17) continue;
-      for (const du of [-0.6, 0, 0.6]) if (!put(I, f, 'seat', u + du, v, 0, floorY)) break;
-      if (hash(u * 13 + v * 7) % 100 < 22) { const [x, z] = f.w(u, v + 0.05); I.spots.push({ x, z, y: floorY, f: r2(f.rot(0)), k: 'sit' }); }
+      let seated = false;
+      for (const du of [-0.6, 0, 0.6]) { if (!put(I, f, 'seat', u + du, v, 0, floorY)) break; if (du === 0) seated = true; }
+      // Spot only where the middle seat actually landed: unguarded spots
+      // left students sitting in mid-air where put() rejected the chair.
+      if (seated && hash(u * 13 + v * 7) % 100 < 22) { const [x, z] = f.w(u, v + 0.05); I.spots.push({ x, z, y: floorY, f: r2(f.rot(0)), k: 'sit' }); }
     }
     for (let u = iu0 + 1.4; u < iu1 - 1; u += 9) for (const v of [iv0 + 1.2, iv1 - 1.2])
       if (Math.hypot(u - ru, v - rv) < 26) put(I, f, 'plant', u, v, 0, floorY);
     lightsGrid(Math.max(5, Math.sqrt(Math.abs(area(ring)) / 220)));
     for (let u = iu0 + 5; u < iu1; u += 8) for (let v = iv0 + 5; v < iv1; v += 8)
-      if (Math.hypot(u - ru, v - rv) < 26) I.fans.push([...f.w(u, v), r2(ceilY - 0.4)]);
+      if (Math.hypot(u - ru, v - rv) < 26 && !inCore(u, v)) I.fans.push([...f.w(u, v), r2(ceilY - 0.4)]);
   } else if (spec.use === 'lobby') {
     // The curved foyer: reception desk facing the main door, sofas, planters, notice screens.
     const main = doors[0];
@@ -621,11 +632,11 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
     for (let u = iu0 + 3; u < iu1 - 3; u += 5.5) { put(I, f, 'stall', u, far, 0, floorY); I.spots.push({ ...xz(f.w(u, far + 1.6)), y: floorY, f: r2(f.rot(Math.PI)), k: 'stand' }); }
     for (let u = iu0 + 3; u < iu1 - 2; u += 3.8) for (let v = iv0 + 6; v < iv1 - 2.5; v += 3.8) {
       if (!inRing(u, v, 1.5)) continue;
-      put(I, f, 'table', u, v, 0, floorY);
+      if (!put(I, f, 'table', u, v, 0, floorY)) continue;
       for (const [du, dv, r] of [[0, -0.75, 0], [0, 0.75, Math.PI], [-0.75, 0, Math.PI / 2], [0.75, 0, -Math.PI / 2]]) if (hash(u * 17 + v * 3 + du * 11 + dv * 5) % 100 < 14) { const [x, z] = f.w(u + du, v + dv); I.spots.push({ x, z, y: floorY, f: r2(f.rot(r)), k: 'sit' }); }
     }
     lightsGrid(4.5);
-    for (let u = iu0 + 4; u < iu1; u += 7) for (let v = iv0 + 4; v < iv1; v += 7) I.fans.push([...f.w(u, v), r2(ceilY - 0.4)]);
+    for (let u = iu0 + 4; u < iu1; u += 7) for (let v = iv0 + 4; v < iv1; v += 7) if (!inCore(u, v)) I.fans.push([...f.w(u, v), r2(ceilY - 0.4)]);
   } else if (spec.use === 'auditorium') {
     // Stage at the low-u end, seats in curved-ish rows facing it, aisles every 12 seats.
     const stageU = iu0 + 5;
@@ -636,11 +647,14 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
     const hv0 = Math.max(iv0 + 3, cv - 14), hv1 = Math.min(iv1 - 3, cv + 14), hu1 = Math.min(iu1 - 3, stageU + 32);
     wallLine(I, f, hu1 + 1.5, iv0, hu1 + 1.5, iv1, floorY, ceilY + 0.1, [[(iv1 - iv0) / 2 - 2, (iv1 - iv0) / 2 + 2], [3, 6], [iv1 - iv0 - 6, iv1 - iv0 - 3]]);
     for (let u = stageU + 4; u < hu1; u += 1.05, row++) {
-      const rise = Math.min(3, row * 0.12);
+      // Cap the rake under the 3.38 m ceiling: at rise 3 the back-row seat
+      // backs (and seated heads) poked through the plate above (MRD EC
+      // badminton floor, GJB RR roof). Rear rows level off instead.
+      const rise = Math.min(1.8, row * 0.12);
       for (let v = hv0; v < hv1; v += 0.58) {
         if (Math.abs(v - cv) < 0.8 || Math.abs(v - cv - 9) < 0.6 || Math.abs(v - cv + 9) < 0.6) continue;
-        put(I, f, 'seat', u, v, -Math.PI / 2, r2(floorY + rise));
-        if (hash(row * 1000 + Math.round(v * 10)) % 100 < 10) { const [x, z] = f.w(u + 0.05, v); I.spots.push({ x, z, y: r2(floorY + rise), f: r2(f.rot(-Math.PI / 2)), k: 'sit' }); }
+        const placed = put(I, f, 'seat', u, v, -Math.PI / 2, r2(floorY + rise));
+        if (placed && hash(row * 1000 + Math.round(v * 10)) % 100 < 10) { const [x, z] = f.w(u + 0.05, v); I.spots.push({ x, z, y: r2(floorY + rise), f: r2(f.rot(-Math.PI / 2)), k: 'sit' }); }
       }
       floorIn(I, { pts: [f.w(u - 0.52, hv0 - 1), f.w(u + 0.53, hv0 - 1), f.w(u + 0.53, hv1 + 1), f.w(u - 0.52, hv1 + 1)], y: r2(floorY + rise), kind: 'carpet', edge: rise > 0 });
     }
