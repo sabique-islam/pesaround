@@ -118,6 +118,18 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     Math.abs(v.wheelR.pivot.rotation.y) > Math.abs(v.wheelL.pivot.rotation.y),
     `L ${v.wheelL.pivot.rotation.y.toFixed(2)} R ${v.wheelR.pivot.rotation.y.toFixed(2)}`);
 }
+// 14 pitch epsilon band + creative clamp: a residual wh in (0, 0.002] after hard acceleration
+// used to block the stoppie branch forever (superbikes normal, every bike in creative braked
+// flat), and a Shift-held creative wheelie somersaulted past 4.6 rad with the crash suppressed.
+{ const v = make('panigale', -400); go(v, 4, { thr: 1 }); let mn = 0;
+  const why = go(v, 4, { brk: 1, lean: 1 }, x => (mn = Math.min(mn, x.wh)));
+  ok('superbike stoppie lifts', mn < -0.12 && !why, `min ${mn.toFixed(2)} ${why ?? ''}`); }
+{ const v = make('duke', -400); v.noclip = true; go(v, 4, { thr: 1 }); let mn = 0;
+  go(v, 4, { brk: 1, lean: 1 }, x => (mn = Math.min(mn, x.wh)));
+  ok('creative stoppie lifts', mn < -0.12, `min ${mn.toFixed(2)}`); }
+{ const v = make('duke', -400); v.noclip = true; go(v, 2.5, { thr: 0.7 }); let mx = 0;
+  go(v, 5, { thr: 1, lean: -1, boost: true }, x => (mx = Math.max(mx, x.wh)));
+  ok('creative wheelie does not loop', mx < 1.2, `max ${mx.toFixed(2)}`); }
 console.log(out.join('\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

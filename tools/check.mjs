@@ -3,7 +3,8 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit           boot + that one probe only (tail = save slot +
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles
+//                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
 //                                            these subsets prove each piece without it.
@@ -40,6 +41,11 @@ check(clockOk, 'time of day follows the local clock');
 await page.click('[data-act=play]');
 await page.evaluate(() => window.pes.frames(2, true));
 check(await page.locator('#hud').isVisible(), 'HUD shows after "Walk the campus"');
+// Spawn view: the camera must have room behind the student. EC spawn used to sit
+// 0.3 m from Pixel Park's wall facing away from it, so the march collapsed the
+// camera to 0.5 m and the first view was a wall and the back of a giant head.
+const spawnCam = await page.evaluate(() => { window.pes.sim(1); return +window.pes.player.distNow.toFixed(2); });
+check(spawnCam > 4, `spawn camera has room behind the student (dist ${spawnCam} m)`);
 
 // Sutta galli (EC: Roshni Pan & Tea Stall): smokers present, phase advances, smoke alive.
 const suttaProbe = pg => pg.evaluate(() => {
@@ -135,8 +141,79 @@ const checkPlacement = async pg => {
     `no object intersects a drivable road (${placement.total} placed + ${placement.collision.total} collision prisms audited by ${JSON.stringify(placement.collision.byTag)}, ${placement.violations} violations, ${placement.allowed} parking-allowed, frontage ${placement.collision.frontage} nominal + ${placement.collision.frontageIntrusions} intrusions (worst ${JSON.stringify(placement.collision.frontageWorst?.slice(0, 3))}), spawn clearance ${placement.spawnClear} m, NPC spots in road ${placement.spotsInRoad}/${placement.spots} filtered, guard-booth regression flags ${placement.guardRegression}${placement.collision.worst.length ? `, worst ${JSON.stringify(placement.collision.worst.slice(0, 6))}` : ''}${placement.worst.length ? `, placed worst ${JSON.stringify(placement.worst.slice(0, 4))}` : ''})`);
 };
 
+// Phone: P opens it, every tab renders, a cheat toggles from its tab, and the
+// save tab's "Open save menu" actually opens the slots (it was a dead button:
+// data-saves had no click handler, found by the 2026-12-21 real-input hunt).
+const checkPhone = async pg => {
+  const phone = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay;
+    pes.time(10); pes.tp(-20, 140, 0); pes.sim(0.2);
+    const key = c => { window.dispatchEvent(new KeyboardEvent('keydown', { code: c, key: c.slice(3).toLowerCase() })); window.dispatchEvent(new KeyboardEvent('keyup', { code: c })); };
+    key('KeyP'); pes.sim(0.2);
+    const panel = document.querySelector('.gp-panel');
+    const tabs = [...panel.querySelectorAll('[data-tab]')].map(b => b.dataset.tab);
+    const seen = {};
+    for (const t of tabs) {
+      panel.querySelector(`[data-tab="${t}"]`)?.click(); pes.sim(0.1);
+      seen[t] = panel.querySelector('[data-tab].on')?.dataset.tab === t && panel.textContent.length > 40;
+    }
+    panel.querySelector('[data-tab="cheats"]')?.click(); pes.sim(0.1);
+    panel.querySelector('[data-cheat="BIGHEAD"]')?.click(); pes.sim(0.1);
+    const cheatOn = G.cheats.has('BIGHEAD') && pes.player.mods.bigHead > 1;
+    panel.querySelector('[data-cheat="BIGHEAD"]')?.click(); pes.sim(0.1);
+    const cheatOff = !G.cheats.has('BIGHEAD') && pes.player.mods.bigHead === 1;
+    panel.querySelector('[data-tab="save"]')?.click(); pes.sim(0.1);
+    panel.querySelector('[data-saves]')?.click(); pes.sim(0.2);
+    const savesKind = G.panelKind, slotBtns = panel.querySelectorAll('[data-save]').length;
+    panel.querySelector('[data-save="2"]')?.click(); pes.sim(0.2);
+    const slot2 = !!G.saves.slots['2'];
+    key('Escape'); pes.sim(0.2);
+    return { tabs, seen, cheatOn, cheatOff, savesKind, slotBtns, slot2, closed: panel.hidden };
+  });
+  check(phone.tabs.length === 6 && Object.values(phone.seen).every(Boolean) && phone.cheatOn && phone.cheatOff &&
+    phone.savesKind === 'saves' && phone.slotBtns >= 3 && phone.slot2 && phone.closed,
+    `phone tabs, cheat toggle and save menu (${phone.tabs.join(',')}, saves panel ${phone.savesKind} with ${phone.slotBtns} slots, slot 2 written ${phone.slot2})`);
+};
+
+// Every vehicle class through the real E/W/S path: fixture spawned free beside
+// the player (prompt asserted lit), E mounts, W drives, S+Space stops, E gets
+// off. Fixtures are fully removed (solids included) between classes -- merely
+// teleporting one away leaves its collision prism behind and blocks the next.
+const checkVehicles = async pg => {
+  const classes = ['cycle', 'scooter', 'duke', 'hunter', 'mt15', 'guerrilla', 'rs457', 'panigale',
+    's1000rr', 'hatch', 'sedan', 'suv', 'bus', 'f1', 'nascar'];
+  for (const key of classes) {
+    const r = await pg.evaluate(key => {
+      const pes = window.pes, P = pes.player;
+      if (P.vehicle) P.dismount();
+      pes.time(10); pes.tp(-60, 220, 0);
+      const v = pes.garage.spawn(key, -57.6, 220, 0);
+      if (!v) return { key, err: 'spawn null' };
+      v.fuel = 1; pes.sim(0.3); pes.frames(3, true);
+      const prompt = document.getElementById('prompt')?.textContent ?? '';
+      const press = c => window.dispatchEvent(new KeyboardEvent('keydown', { code: c }));
+      press('KeyE'); pes.sim(1);
+      const mounted = P.vehicle?.key ?? null;
+      P.keys.add('KeyW'); pes.sim(2); P.keys.delete('KeyW');
+      const kmh = P.vehicle ? Math.round(Math.abs(P.vehicle.v) * 3.6) : 0;
+      P.keys.add('KeyS'); P.keys.add('Space'); pes.sim(3); P.keys.clear(); pes.sim(0.3);
+      const stopped = Math.abs(P.vehicle?.v ?? 99);
+      press('KeyE'); pes.sim(0.6);
+      const exited = !P.vehicle;
+      v.solids?.forEach(s => pes.spatial.cw.remove(s)); v.solids = null;
+      pes.scene.remove(v.root);
+      const i = pes.garage.live.indexOf(v); if (i >= 0) pes.garage.live.splice(i, 1);
+      return { key, name: v.m.name, prompt, mounted, kmh, stopped: +stopped.toFixed(2), exited };
+    }, key);
+    check(r.mounted === key && r.kmh > 3 && r.stopped < 3 && r.exited,
+      `vehicle ${key} enter/drive/stop/exit (${r.name ?? r.err}, prompt "${r.prompt}", ${r.kmh} km/h, stopped ${r.stopped} m/s)`);
+  }
+};
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
+  else if (only === 'phone') await checkPhone(page);
+  else if (only === 'vehicles') await checkVehicles(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);
@@ -177,7 +254,7 @@ if (only) {
     console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
     await checkSutta(page2);
   }
-  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta, pillion, qwave, tail, audit)`);
+  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta, pillion, qwave, tail, audit, phone, vehicles)`);
   const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
   check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
   await browser.close();

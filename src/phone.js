@@ -142,6 +142,7 @@ export function createPhone(deps) {
         state.inventory[id]--; if (!state.inventory[id]) delete state.inventory[id];
         save(); closePanel(); api.shops?.consume(id);
       } else if (b.dataset.cheat) cheatByCode(b.dataset.cheat);
+      else if (b.dataset.saves != null) api.saves?.open();
     };
   }
   function toggle() {

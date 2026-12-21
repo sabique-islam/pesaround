@@ -325,7 +325,7 @@
     { "name": "SV Lake View", "rank": 2, "pts": [[-591, -398], [-509, -398], [-509, -273], [-591, -273]] }
   ],
 
-  "spawn": { "x": 44.5, "z": -65.5, "yaw": 2.45 },
+  "spawn": { "x": 44.5, "z": -65.5, "yaw": -1.35 },
 
   "flyby": [
     { "target": [-15, -5], "radius": 125, "height": 60, "name": "PES Main Block" },

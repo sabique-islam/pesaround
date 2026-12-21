@@ -281,13 +281,17 @@ export function rideBike(v, h, inp, surf, slope) {
   v.popT = Math.max(0, (v.popT ?? 0) - h);
   // On a bicycle the rider is most of the weight, so leaning back keeps the front up on its own.
   const pull = (v.popT > 0 && open && u > -0.1 && v.whV < 1.2 ? (cycle ? 1.3 : 0.85) : (cycle && v.wh > 0.02 ? clamp(0.75 + (thT - v.wh) * 4 - 1.5 * (v.whV || 0), 0, 1.05) : 0.1) * Math.max(0, -v.wt)) * M * G * ar * (v.wh < balance - Math.min(0.3, balance * 0.35) ? 1 : 0);
-  if (u > (v.popT > 0 ? 0.05 : 0.3) && v.wh >= 0 && (v.wh > 0.002 || M * axn * hc + pull > M * G * ar)) {
+  // The epsilon band matters: a residual wh in (0, 0.002] left by hard acceleration used to fall
+  // between the two branches (wheelie needs wh > 0.002 or lift, stoppie needed wh <= 0), so the
+  // decay branch shrank it toward zero without ever crossing and a stoppie could never start —
+  // every bike in creative (gain 3) and the superbikes in normal mode braked flat instead.
+  if (u > (v.popT > 0 ? 0.05 : 0.3) && v.wh > -0.002 && (v.wh > 0.002 || M * axn * hc + pull > M * G * ar)) {
     const th = v.wh, I = M * (k2 + ar * ar + hc * hc);
     const xg = ar * Math.cos(th) - hc * Math.sin(th), yg = ar * Math.sin(th) + hc * Math.cos(th);
     const tau = M * axn * yg - M * G * xg + pull - 0.6 * I * (v.whV || 0);
     v.whV = (v.whV || 0) + (tau / I) * h; v.wh = th + v.whV * h;
     if (v.wh <= 0) { v.wh = 0; v.whV = 0; }
-  } else if (u > 0.5 && v.wh <= 0 && (v.wh < -0.002 || -M * axn * hc > M * G * af)) {
+  } else if (u > 0.5 && v.wh < 0.002 && (v.wh < -0.002 || -M * axn * hc > M * G * af)) {
     const ph = -v.wh, I = M * (k2 + af * af + hc * hc);
     const xg = af * Math.cos(ph) - hc * Math.sin(ph), yg = af * Math.sin(ph) + hc * Math.cos(ph);
     const tau = -M * axn * yg - M * G * xg + 0.06 * Math.max(0, v.wt) * M * G * af - 0.6 * I * -(v.whV || 0);
@@ -301,6 +305,14 @@ export function rideBike(v, h, inp, surf, slope) {
   if (!v.noclip && v.ridden) {
     if (v.wh > Math.atan2(ar, hc) + 0.32) crash = crash ?? 'Looped the wheelie';
     if (v.wh < -0.95) crash = crash ?? 'Went over the bars';
+  }
+  if (v.noclip) {
+    // Creative suppresses the crash, so without a clamp a Shift-held wheelie (feathering off)
+    // somersaulted forever — wh past 4.6 rad, palms 0.4-0.85 m off the grips. Hold it at the
+    // angle that would have looped it instead.
+    const whMax = Math.atan2(ar, hc) + 0.32;
+    if (v.wh > whMax) { v.wh = whMax; v.whV = Math.min(v.whV || 0, 0); }
+    if (v.wh < -0.95) { v.wh = -0.95; v.whV = Math.max(v.whV || 0, 0); }
   }
 
   // ---- lean and turn ----
