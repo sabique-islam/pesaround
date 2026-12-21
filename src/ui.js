@@ -35,7 +35,15 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   if (campusBtn && CAMPUSES.length > 1) { campusBtn.hidden = false; campusBtn.textContent = `Campus: ${CAMPUS.short}`; }
   $('menu').addEventListener('click', e => {
     const act = e.target.closest('button')?.dataset.act; if (!act) return;
-    if (act === 'continue') { setCreative?.(false); gameplay?.saves?.loadSlot(gameplay.saves.latest().slot); ui.startPlay(); immerse(); }
+    if (act === 'continue') {
+      const latest = gameplay?.saves?.latest?.();
+      if (!latest) return;
+      setCreative?.(false);
+      // A save from the other campus navigates there (pending save applies on
+      // that page); starting play here too would flash this campus first.
+      if (latest.snap.campus !== CAMPUS.id) { gameplay.saves.loadSlot(latest.slot); return; }
+      if (gameplay.saves.loadSlot(latest.slot)) { ui.startPlay(); immerse(); }
+    }
     if (act === 'play') { setCreative?.(false); ui.startPlay(); immerse(); }
     if (act === 'creative') { setCreative?.(true); ui.startPlay(); immerse(); }
     if (act === 'look') openLook();
@@ -169,7 +177,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       const k = b.parentElement.dataset.seg; let v = b.dataset.v; if (v === 'true' || v === 'false') v = v === 'true'; else if (k === 'touchSize') v = parseFloat(v);
       settings[k] = v; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); save();
       if (k === 'clock') { $('hour-row').style.display = v === 'real' ? 'none' : ''; if (v === 'fixed') ui.setHour?.(settings.hour); }
-      if (k === 'npcs') { const p = document.createElement('p'); p.className = 'small'; p.textContent = 'Takes effect the next time the page loads.'; b.closest('.row').after(p); }
+      if (k === 'npcs' && !panelBody.querySelector('.npcs-note')) { const p = document.createElement('p'); p.className = 'small npcs-note'; p.textContent = 'Takes effect the next time the page loads.'; b.closest('.row').after(p); }
     };
     panelBody.oninput = e => {
       const k = e.target.dataset.k; if (!k) return; settings[k] = parseFloat(e.target.value);
@@ -228,8 +236,23 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     }
     else if (mode === 'paused' && !panelKind) { setMode('play'); mode = 'play'; }
   }
-  // Crop the map to the campus and its surroundings.
-  const crop = { x0: -420, z0: -470, x1: 520, z1: 520 };
+  // Crop the map to the campus and its surroundings, derived per campus: the
+  // old hardcoded EC rectangle showed Ring Road's campus small in a sea of
+  // surroundings (and clipped its cricket ground). Campus bounds + margin,
+  // widened to nearby rank<=2 places (RR cricket ground, sutta galli).
+  const crop = (() => {
+    const xs = world.campus.map(q => q[0]), zs = world.campus.map(q => q[1]);
+    const c = { x0: Math.min(...xs) - 110, z0: Math.min(...zs) - 110, x1: Math.max(...xs) + 110, z1: Math.max(...zs) + 110 };
+    const base = { ...c }; // test against the base crop: widening c as we go chain-includes half the map
+    for (const p of world.places.filter(q => q.rank <= 2)) {
+      const [x, z] = centroid(p);
+      if (x > base.x0 - 70 && x < base.x1 + 70 && z > base.z0 - 70 && z < base.z1 + 70) {
+        c.x0 = Math.min(c.x0, x - 30); c.x1 = Math.max(c.x1, x + 30);
+        c.z0 = Math.min(c.z0, z - 30); c.z1 = Math.max(c.z1, z + 30);
+      }
+    }
+    return c;
+  })();
   function drawBig() {
     const s = Math.min(innerWidth * 0.92, innerHeight * 0.82) * devicePixelRatio;
     const w = crop.x1 - crop.x0, h = crop.z1 - crop.z0, k = s / Math.max(w, h);
@@ -241,7 +264,12 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     const labels = world.places.filter(p => p.rank <= 2).map(p => ({ p, x: (p.pts.reduce((a, q) => a + q[0], 0) / p.pts.length - crop.x0) * k, y: (p.pts.reduce((a, q) => a + q[1], 0) / p.pts.length - crop.z0) * k }))
       .sort((a, b) => a.p.rank - b.p.rank);
     for (const l of labels) {
-      const w = bctx.measureText(l.p.name).width, r = [l.x - w / 2 - pad, l.y - lh / 2 - pad, l.x + w / 2 + pad, l.y + lh / 2 + pad];
+      const w = bctx.measureText(l.p.name).width;
+      // Off-crop places get no label (it would point at the wrong spot);
+      // near-edge labels clamp inside instead of clipping mid-word.
+      if (l.x < -w / 2 || l.x > big.width + w / 2 || l.y < 0 || l.y > big.height - 52 * devicePixelRatio) continue;
+      l.x = Math.min(big.width - w / 2 - pad, Math.max(w / 2 + pad, l.x));
+      const r = [l.x - w / 2 - pad, l.y - lh / 2 - pad, l.x + w / 2 + pad, l.y + lh / 2 + pad];
       if (drawn.some(d => r[0] < d[2] && r[2] > d[0] && r[1] < d[3] && r[3] > d[1])) continue;
       drawn.push(r); bctx.globalAlpha = l.p.rank === 1 ? 1 : 0.75;
       bctx.lineJoin = 'round'; bctx.lineWidth = 3.5 * devicePixelRatio; bctx.strokeStyle = '#000'; bctx.strokeText(l.p.name, l.x, l.y); bctx.fillText(l.p.name, l.x, l.y);
@@ -257,8 +285,10 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
         bctx.fillStyle = '#fff'; bctx.fillText(glyph, bx, bz);
       }
     }
-    // Yellow Line strip: all 16 real stations, built ones filled, the rest hollow.
-    {
+    // Yellow Line strip: all 16 real stations, built ones filled, the rest
+    // hollow. Only where a station is actually built (EC): on Ring Road it
+    // was a strip of hollow dots for a line that does not serve the campus.
+    if (world.places.some(q => / Metro$/.test(q.name))) {
       const line = ['Rashtreeya Vidyalaya Road', 'Ragigudda', 'Jayadeva Hospital', 'BTM Layout',
         'Central Silk Board', 'Bommanahalli', 'Hongasandra', 'Kudlu Gate', 'Singasandra',
         'Hosa Road', 'Beratena Agrahara', 'Electronic City', 'Infosys Foundation Konappana Agrahara',
@@ -277,14 +307,21 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
         bctx.beginPath(); bctx.arc(x, y, 4.5 * devicePixelRatio, 0, 7);
         if (built.has(name)) { bctx.fillStyle = '#f2c230'; bctx.fill(); }
         else { bctx.strokeStyle = '#fff'; bctx.lineWidth = 1.6 * devicePixelRatio; bctx.stroke(); }
-        if (built.has(name)) {
-          bctx.fillStyle = '#fff'; bctx.textAlign = 'center';
-          bctx.font = `400 ${8.5 * devicePixelRatio}px 'JetBrains Mono', ui-monospace, monospace`;
-          bctx.fillText(name.replace('Infosys Foundation ', 'Infosys Fdn '), x, y + 15 * devicePixelRatio);
-        }
       });
+      // Built-station names as one legend line: centred per station they
+      // overlapped into illegible mush (three adjacent built stations, each
+      // label ~4 station-spacings wide).
+      const builtNames = line.filter(n => built.has(n)).map(n => n.replace('Infosys Foundation ', 'Infosys Fdn '));
+      if (builtNames.length) {
+        bctx.fillStyle = '#fff'; bctx.textAlign = 'center';
+        bctx.font = `400 ${8.5 * devicePixelRatio}px 'JetBrains Mono', ui-monospace, monospace`;
+        bctx.fillText(`● ${builtNames.join(' · ')}`, big.width / 2, y + 15 * devicePixelRatio);
+      }
     }
-    const px = (player.pos.x - crop.x0) * k, pz = (player.pos.z - crop.z0) * k;
+    // Player dot, edge-clamped: at the petrol pumps or a metro station the
+    // student is off-crop and the dot used to vanish entirely.
+    const px = Math.min(big.width - 10 * devicePixelRatio, Math.max(10 * devicePixelRatio, (player.pos.x - crop.x0) * k));
+    const pz = Math.min(big.height - 52 * devicePixelRatio, Math.max(10 * devicePixelRatio, (player.pos.z - crop.z0) * k));
     bctx.fillStyle = '#fff'; bctx.beginPath(); bctx.arc(px, pz, 6 * devicePixelRatio, 0, 7); bctx.fill();
     bctx.strokeStyle = '#000'; bctx.lineWidth = 3 * devicePixelRatio; bctx.stroke();
     big.onclick = e => {
@@ -451,12 +488,14 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     if (latest && !$('menu').querySelector('[data-act=continue]')) {
       const b = document.createElement('button');
       b.dataset.act = 'continue'; b.className = 'primary';
-      b.textContent = `Continue · ${new Date(latest.snap.at).toLocaleDateString('en-IN')}`;
+      const campusShort = CAMPUSES.find(c => c.id === latest.snap.campus)?.short ?? latest.snap.campus.toUpperCase();
+      b.textContent = `Continue · ${campusShort} · ${new Date(latest.snap.at).toLocaleDateString('en-IN')}`;
       $('menu').prepend(b);
     }
   };
   ui.setTouch = t => { touch = t; };
   ui.mapOpen = () => !$('bigmap').hidden;
+  ui.mapCrop = () => ({ ...crop });
   ui.closeMap = () => { if (!$('bigmap').hidden) toggleMap(false); };
   return ui;
 }

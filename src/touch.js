@@ -55,7 +55,7 @@ export function createTouch({ player, settings }) {
   clusters.both = clusters.foot;
 
   const buzz = ms => { if (settings.haptics !== false) try { navigator.vibrate?.(ms); } catch { /* unsupported */ } };
-  const held = new Map(); // pointerId -> release fn
+  const held = new Map(); // pointerId -> {act, rel, x, y, btn}: two fingers on one button both count
   let sprintToggled = false, steerTarget = 0, lastBuzz = 0;
   // Steer/lean buttons held right now, last-pressed last. Releasing one of a
   // pair must fall back to the finger still down: the old release zeroed the
@@ -66,7 +66,7 @@ export function createTouch({ player, settings }) {
   const stackRelease = (stack, v) => { const i = stack.indexOf(v); if (i >= 0) stack.splice(i, 1); return stack[stack.length - 1] ?? 0; };
 
   function releaseAll() {
-    for (const rel of held.values()) rel();
+    for (const h of held.values()) h.rel();
     held.clear();
     player.touch.gas = player.touch.brake = 0;
     player.touch.aim = false;
@@ -139,20 +139,34 @@ export function createTouch({ player, settings }) {
           return;
         }
         player.touch.sprint = true;
-        held.set(e.pointerId, () => { if (!sprintToggled) player.touch.sprint = false; });
+        held.set(e.pointerId, { act, rel: () => { if (!sprintToggled) player.touch.sprint = false; }, x: e.clientX, y: e.clientY, btn: b });
         return;
       }
       const [press, release] = HOLD[act] ?? [];
       press?.(e);
-      held.set(e.pointerId, () => release?.());
+      held.set(e.pointerId, { act, rel: () => release?.(), x: e.clientX, y: e.clientY, btn: b });
     });
     b.addEventListener('pointermove', e => {
-      if ((act === 'throttle' || act === 'brake') && held.has(e.pointerId)) HOLD[act][0](e);
+      const h = held.get(e.pointerId);
+      if (!h) return;
+      h.x = e.clientX; h.y = e.clientY;
+      if (act === 'throttle' || act === 'brake') HOLD[act][0](e);
     });
     const up = e => {
-      b.classList.remove('down');
-      const rel = held.get(e.pointerId);
-      if (rel) { held.delete(e.pointerId); rel(); }
+      const h = held.get(e.pointerId);
+      if (!h) { b.classList.remove('down'); return; }
+      held.delete(e.pointerId);
+      // Another finger still on this button keeps it held: releasing one of two used to
+      // drop aim/gas/steer outright. Re-press from the remaining finger (pedals re-read
+      // its height); jump/handbrake only keep Space down, never re-fire the press.
+      const other = [...held.values()].find(o => o.act === act);
+      if (other) {
+        if (act === 'sprint') player.touch.sprint = true;
+        else if (act !== 'jump' && act !== 'handbrake') HOLD[act]?.[0]({ clientX: other.x, clientY: other.y, currentTarget: other.btn });
+      } else {
+        b.classList.remove('down');
+        h.rel();
+      }
     };
     b.addEventListener('pointerup', up);
     b.addEventListener('pointercancel', up);
@@ -160,14 +174,18 @@ export function createTouch({ player, settings }) {
   }
 
   // Dynamic stick: the base appears where the thumb lands in the zone, magnitude is walk -> run.
-  let stickId = null, ox = 0, oy = 0;
+  // ox/oy are the thumb's landing point (the deflection origin); bx/by are where the base
+  // graphic is drawn, clamped inside the zone. They differ near the screen edge: measuring
+  // deflection from the clamped base made an edge touch-down with no drag read as a -0.48
+  // deflection and walk the student sideways on its own.
+  let stickId = null, ox = 0, oy = 0, bx = 0, by = 0;
   const R = () => 54 * (settings.touchSize ?? 1);
   function stickMove(e) {
     if (e.pointerId !== stickId) return;
     let dx = e.clientX - ox, dy = e.clientY - oy;
     const l = Math.hypot(dx, dy), max = R();
     if (l > max) { dx *= max / l; dy *= max / l; }
-    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    knob.style.transform = `translate(${dx + ox - bx}px, ${dy + oy - by}px)`;
     let x = dx / max, y = dy / max;
     const m = Math.hypot(x, y);
     if (m < 0.12) { x = 0; y = 0; }
@@ -190,10 +208,10 @@ export function createTouch({ player, settings }) {
     e.preventDefault();
     stickId = e.pointerId; ox = e.clientX; oy = e.clientY;
     const zr = zone.getBoundingClientRect(), half = 62 * (settings.touchSize ?? 1);
-    ox = Math.min(Math.max(ox, zr.left + half * 0.6), zr.right - half * 0.6);
-    oy = Math.min(Math.max(oy, zr.top + half * 0.6), zr.bottom - half * 0.6);
-    base.style.left = `${ox - zr.left - half}px`;
-    base.style.top = `${oy - zr.top - half}px`;
+    bx = Math.min(Math.max(ox, zr.left + half * 0.6), zr.right - half * 0.6);
+    by = Math.min(Math.max(oy, zr.top + half * 0.6), zr.bottom - half * 0.6);
+    base.style.left = `${bx - zr.left - half}px`;
+    base.style.top = `${by - zr.top - half}px`;
     base.classList.add('live');
     try { zone.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
     stickMove(e);
@@ -244,6 +262,10 @@ export function createTouch({ player, settings }) {
   function frame(ctx) {
     playing = ctx.mode === 'play';
     if (playing) wake();
+    // Sprint-toggle is a latch the button shows lit, so the input must follow it: opening a
+    // panel disables the player, whose update clears touch.sprint, and nothing restored it
+    // on close — button lit, sprint off, next tap turned the latch off instead of sprinting.
+    if (sprintToggled && playing && !ctx.panelOpen && !ctx.vehicle) player.touch.sprint = true;
     // Smooth analogue steering toward the held steer button.
     if (ctx.vehicle) player.touch.x += (steerTarget - player.touch.x) * 0.35;
     if (ctx.impact > 0.6 && performance.now() - lastBuzz > 400) { lastBuzz = performance.now(); buzz(35); }
@@ -252,6 +274,10 @@ export function createTouch({ player, settings }) {
     if (key2 === lastCtx) return;
     lastCtx = key2;
     if (ctx.panelOpen) releaseAll();
+    // The sprint latch is on-foot only: carried into a vehicle it is permanent boost, and
+    // boost's release preserves touch.sprint while the latch is on, so one boost tap would
+    // stick forever. Mounting clears the latch.
+    if (ctx.vehicle && sprintToggled) { sprintToggled = false; player.touch.sprint = false; btns.sprint.classList.remove('on'); }
     const show = ctx.mode === 'play' && !ctx.panelOpen;
     // The root stays up in spectate and while a gameplay panel is open: the
     // top buttons (phone/map/fullscreen) and the spectator stick live in it,

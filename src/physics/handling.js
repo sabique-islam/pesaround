@@ -228,7 +228,7 @@ export function rideBike(v, h, inp, surf, slope) {
   const ease = v.wh < -0.002 ? clamp(0.3 + (stT + v.wh) * 5 + 1.6 * (v.whV || 0), 0, 1) : 1;
   // Front brake: a firm squeeze on S, a full grab with the weight forward (that's how a stoppie starts).
   let Ff = 0, Fr = 0;
-  v.lockF = false; v.lockR = false; v.spin = false;
+  v.lockF = false; v.lockR = false; v.wheelspin = false; // not the wheel angle: that is v.spin, owned by vehicles.js sync
   if (v.fbIn > 0.01 && au > 0.05 && !paddle && v.wh <= 0.002) {
     const capB = (cycle ? m.brake * 1.1 : Math.max(m.brake * 1.1, 10.5)) * M;
     let want = v.fbIn * ease * capB * (inp.lean > 0.3 ? 1 : 0.85);
@@ -261,7 +261,7 @@ export function rideBike(v, h, inp, surf, slope) {
     const room = Math.sqrt(Math.max(0, capR * capR - Fr * Fr));
     if (Math.abs(Fd) > room) {
       if (s.tc || Fd < 0) Fd = Math.sign(Fd) * room * 0.97;
-      else { v.spin = true; Fd = Math.sign(Fd) * room * 0.85; }
+      else { v.wheelspin = true; Fd = Math.sign(Fd) * room * 0.85; }
     }
     Fr += Fd;
   }
@@ -336,7 +336,7 @@ export function rideBike(v, h, inp, surf, slope) {
   const aLat = u * Om;
   const Fyf = Nf > 1 ? (M * aLat * ar) / L : 0, Fyr = Nf > 1 ? (M * aLat * af) / L : M * aLat;
   const useF = Nf > 1 ? Math.hypot(Fyf, Ff) / (capF * (v.lockF ? 0.35 : 1)) : 0;
-  const useR = Math.hypot(Fyr, Fr) / Math.max(1, capR * (v.lockR ? 0.45 : v.spin ? 0.8 : 1));
+  const useR = Math.hypot(Fyr, Fr) / Math.max(1, capR * (v.lockR ? 0.45 : v.wheelspin ? 0.8 : 1));
   const prevR = v.useR ?? 0; v.useR = useR;
   if (useF > 1.02 && au > 3) v.slideF = (v.slideF || 0) + h; else v.slideF = Math.max(0, (v.slideF || 0) - h * 2);
   if (useR > 1 && au > 2.5) v.slideR = (v.slideR || 0) + h; else v.slideR = Math.max(0, (v.slideR || 0) - h * 1.5);
@@ -358,7 +358,7 @@ export function rideBike(v, h, inp, surf, slope) {
   v.slide = w;
   v.driftAngle = Math.atan2(w, Math.max(0.5, Math.abs(u)));
   v.drifting = au > 6 && Math.abs(v.driftAngle) > 0.18;
-  v.screech = clamp(Math.max(useF, useR) - 0.82, 0, 1) * smooth(au, 3, 8) * (v.lockF || v.lockR || v.spin ? 1 : 0.7);
+  v.screech = clamp(Math.max(useF, useR) - 0.82, 0, 1) * smooth(au, 3, 8) * (v.lockF || v.lockR || v.wheelspin ? 1 : 0.7);
 
   // ---- integrate ----
   let u2 = u + axn * h;
@@ -469,7 +469,7 @@ export function driveCar(v, h, inp, surf, slope) {
   if (s.drive === 'fwd') { if (!lockF) Fxf += push(Fd, capF, Fxf); }
   else if (s.drive === 'awd') { if (!lockF) Fxf += push(Fd * 0.4, capF, Fxf); if (!lockR) Fxr += push(Fd * 0.6, capR, Fxr); }
   else if (!lockR) Fxr += push(Fd, capR, Fxr);
-  v.spin = spin;
+  v.wheelspin = spin;
 
   // Lateral tyre forces from slip angles. A locked or spinning tyre keeps only a little side grip.
   const latCap = (cap, Fx, locked, spun) => (locked ? 0.3 * cap : Math.sqrt(Math.max(0, cap * cap - Fx * Fx)) * (spun ? 0.75 : 1));

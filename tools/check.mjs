@@ -190,6 +190,23 @@ const checkPlacement = async pg => {
   });
   check(dup.furnPairs === 0 && dup.maxSeats < 900 && dup.dupProps === 0 && dup.twinTubes === 0 && dup.fanUnderTube === 0,
     `no duplicate interiors or twin props (${dup.furn} furniture, ${dup.furnPairs} overlapping pairs ${dup.ex.join(' ')}, max seats on one floor ${dup.maxSeats}, same-kind duplicate placements ${dup.dupProps} ${dup.dupEx.join(' ')}, twin tube lights ${dup.twinTubes}/${dup.lights}, fans under tubes ${dup.fanUnderTube}/${dup.fans})`);
+  // Lamp poles: clear() nudges x/z off the carriageway, so base height must be
+  // re-read there (60 EC poles floated/sank >0.25 m, worst 1.15 m) and no pole
+  // may stand inside a building or in water (RR 134/620 in buildings, 6 in
+  // water, run 15). Benches likewise sit on the terrain at their final x/z.
+  const lamps = await pg.evaluate(() => {
+    const pes = window.pes, W = pes.world, heightAt = pes.spatial.heightAt;
+    const inPoly = (x, z, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+    const obstacles = [...W.buildings, ...W.areas.filter(a => ['water', 'pool', 'court', 'bball'].includes(a.kind))];
+    const L = pes.props.userData.lamps ?? [];
+    const yBad = L.filter(e => Math.abs(e[1] - heightAt(e[0], e[2])) > 0.05).length;
+    const inside = L.filter(e => obstacles.some(o => inPoly(e[0], e[2], o.pts))).length;
+    const B = pes.props.userData.benches ?? [];
+    const benchBad = B.filter(b => Math.abs(b[1] - heightAt(b[0], b[2])) > 0.05).length;
+    return { n: L.length, yBad, inside, benches: B.length, benchBad };
+  });
+  check(lamps.yBad === 0 && lamps.inside === 0 && lamps.benchBad === 0,
+    `lamp poles grounded and outside buildings/water (${lamps.n} lamps, ${lamps.yBad} off-ground, ${lamps.inside} inside building/water/court, benches ${lamps.benchBad}/${lamps.benches} off-ground)`);
   check(placement.violations === 0 && placement.guardRegression === 1,
     `no object intersects a drivable road (${placement.total} placed + ${placement.collision.total} collision prisms audited by ${JSON.stringify(placement.collision.byTag)}, ${placement.violations} violations, ${placement.allowed} parking-allowed, frontage ${placement.collision.frontage} nominal + ${placement.collision.frontageIntrusions} intrusions (worst ${JSON.stringify(placement.collision.frontageWorst?.slice(0, 3))}), spawn clearance ${placement.spawnClear} m, NPC spots in road ${placement.spotsInRoad}/${placement.spots} filtered, guard-booth regression flags ${placement.guardRegression}${placement.collision.worst.length ? `, worst ${JSON.stringify(placement.collision.worst.slice(0, 6))}` : ''}${placement.worst.length ? `, placed worst ${JSON.stringify(placement.worst.slice(0, 4))}` : ''})`);
 };
@@ -408,6 +425,24 @@ const checkPerf = async pg => {
     pes.settings.quality = 'low'; pes.applyQuality();
     R.groundBackAtLow = pes.groundSize();
     R.stats = pes.stats();
+    // Run 12: per-frame scans + cheat-spawn bound. nearest() must agree with a
+    // brute-force segment-distance scan (centre-reject must not drop the true
+    // nearest, incl. beside a long bus flank), and spawned vehicles cap at 12.
+    const P = pes.player;
+    const us = fn => { const t = performance.now(); for (let i = 0; i < 2000; i++) fn(); return +(((performance.now() - t) / 2000) * 1000).toFixed(1); };
+    R.nearestUs = us(() => pes.garage.nearest(P.pos.x, P.pos.z));
+    R.crowdNearestUs = pes.crowd ? us(() => pes.crowd.nearest(P.pos.x, P.pos.z, 3.4)) : -1;
+    for (let i = 0; i < 20; i++) { pes.tp(P.pos.x + 25, P.pos.z); pes.cheat('SPAWNCAR'); }
+    R.spawnedLive = pes.garage.live.filter(v => typeof v.id === 'string' && v.id[0] === 's').length;
+    const bus = pes.garage.spawn('bus', P.pos.x + 40, P.pos.z, 0);
+    let agree = 0, tries = 0;
+    if (bus) for (const [ox, oz] of [[2.2, 0], [-2.2, 3], [0, 7.5], [1.8, -5], [-3, -7]]) {
+      const x = bus.x + ox, z = bus.z + oz;
+      const hit = pes.garage.nearest(x, z, 6);
+      tries++;
+      if (hit?.live === bus) agree++;
+    }
+    R.nearestBus = { agree, tries };
     return R;
   });
   console.log('perf diag', JSON.stringify(r));
@@ -416,6 +451,9 @@ const checkPerf = async pg => {
   check(!r.gtaoAtLow && r.gtaoAtHigh, `GTAO built lazily on High only (low ${r.gtaoAtLow}, high ${r.gtaoAtHigh})`);
   check(r.groundAtLow === 1024 && r.groundAtHigh > 1024 && r.groundBackAtLow === 1024,
     `ground texture follows quality switches (${r.groundAtLow} -> ${r.groundAtHigh} -> ${r.groundBackAtLow})`);
+  check(r.spawnedLive <= 12, `cheat spawns capped (spawned live ${r.spawnedLive} after 20 SPAWNCARs)`);
+  check(r.nearestBus.tries > 0 && r.nearestBus.agree === r.nearestBus.tries,
+    `garage.nearest finds the bus from flank/end probes (${r.nearestBus.agree}/${r.nearestBus.tries}, scan ${r.nearestUs} us, crowd ${r.crowdNearestUs} us)`);
 };
 
 // Systems depth (run 7): typed cheat codes must not fire their letters' game
@@ -491,8 +529,82 @@ const checkSystems = async pg => {
     R.topPitch = +P.pitch.toFixed(2);
     key('KeyC', 'c'); pes.sim(0.2);
     R.chasePitch = +P.pitch.toFixed(2); R.chaseToast = document.querySelector('.toast')?.textContent;
+    reset();
+    // Menus/saves/map (run 13): seated map-teleport snapped back to the bench;
+    // upper-floor saves loaded on the ground floor; an active mission survived
+    // new game over the reset state; saved settings did not sync sens/invert/
+    // minimap and flipped a real clock to fixed; pos: [] NaN'd the student;
+    // bogus settings persisted; quota failure reported success; export handed
+    // back the stale slot; the map crop was a hardcoded EC rectangle.
+    let seated = false;
+    for (const [x, y, z, rot] of P.benches) {
+      pes.tp(x + Math.sin(rot) * 0.9, z + Math.cos(rot) * 0.9, 0); pes.sim(0.2); pes.frames(2, true);
+      if (!P.benchNear((sx, sz) => pes.crowd?.occupied(sx, sz))) continue;
+      key('KeyE', 'e'); pes.sim(0.4);
+      if (P.seat) { seated = true; break; }
+      if (P.vehicle) P.dismount();
+    }
+    R.seated = seated;
+    if (seated) {
+      const seatPos = [P.pos.x, P.pos.z], crop = pes.ui.mapCrop();
+      R.mapCrop = crop;
+      key('KeyM', 'm'); pes.sim(0.2);
+      const big = document.getElementById('bigmap-c'), rect = big.getBoundingClientRect();
+      const fx = (-20 - crop.x0) / (crop.x1 - crop.x0), fz = (140 - crop.z0) / (crop.z1 - crop.z0); // open outfield: a solid target would reject the click
+      big.dispatchEvent(new MouseEvent('click', { clientX: rect.left + rect.width * fx, clientY: rect.top + rect.height * fz, bubbles: true }));
+      pes.sim(0.5);
+      R.seatMap = { seat: !!P.seat, backAtBench: Math.hypot(P.pos.x - seatPos[0], P.pos.z - seatPos[1]) < 1.5 };
+    }
+    const lift13 = pes.lifts.list[0], fy = lift13.ys[3];
+    let spot = null;
+    for (let dx = -14; dx <= 14 && !spot; dx += 1) for (let dz = -14; dz <= 14; dz += 1) {
+      const x = lift13.x + dx, z = lift13.z + dz, g = pes.spatial.groundAt(x, z, fy + 0.5);
+      if (Math.abs(g - fy) < 0.3 && pes.spatial.solidAt(x, z, g + 0.6) < 0) { spot = [x, z]; break; }
+    }
+    if (spot) {
+      P.place(spot[0], spot[1], 0, fy + 0.5); pes.sim(0.4);
+      G.saves.save('2', true); pes.tp(-60, 220, 0); pes.sim(0.3);
+      G.saves.loadSlot('2'); pes.sim(0.5);
+      R.upperFloor = { savedY: fy, loadedY: +P.pos.y.toFixed(2) };
+    }
+    G.state.missionsDone = G.missions.STORY.slice(0, 4).map(m => m.id);
+    G.missions.start(G.missions.STORY[4].id);
+    G.saves.newGame(); pes.sim(0.3);
+    R.missionNewGame = { active: G.missions.active?.def.id ?? null, done: G.state.missionsDone.length };
+    const snap = JSON.parse(JSON.stringify(G.saves.snapshot()));
+    snap.settings = { ...pes.settings, sens: 2.2, invertY: true, minimap: false, clock: 'real', hour: 3 };
+    snap.hour = 3; pes.settings.sens = 1; P.sens = 1; P.invertY = false;
+    G.saves.apply(snap); pes.sim(0.3);
+    R.settingsLoad = { playerSens: P.sens, invertY: P.invertY, clock: pes.settings.clock,
+      minimapDisplay: document.getElementById('minimap').parentElement.style.display };
+    pes.settings.sens = 1; pes.settings.invertY = false; pes.settings.minimap = true;
+    P.sens = 1; P.invertY = false; document.getElementById('minimap').parentElement.style.display = '';
+    document.getElementById('clock').style.display = ''; pes.time(10);
+    R.badPosApplied = G.saves.apply({ v: 1, at: Date.now(), campus: 'ec', pos: [], state: {} });
+    R.posFinite = [P.pos.x, P.pos.y, P.pos.z].every(Number.isFinite);
+    const badSettings = JSON.parse(JSON.stringify(G.saves.snapshot()));
+    badSettings.settings = { quality: 'bogus', sens: 'x', vol: -5, hour: 99, clock: 'fixed' };
+    badSettings.hour = 99;
+    G.saves.apply(badSettings); pes.sim(0.3);
+    R.badSettings = { quality: pes.settings.quality, sens: pes.settings.sens, hourNow: +pes.hourNow().toFixed(2) };
+    pes.settings.quality = 'low'; pes.settings.sens = 1; P.sens = 1; pes.time(10); pes.applyQuality();
+    const origSet = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new Error('QuotaExceeded'); };
+    R.saveUnderQuota = G.saves.save('3', true);
+    Storage.prototype.setItem = origSet;
+    G.state.cash = 111; G.saves.save('3', true); G.state.cash = 999;
+    let exported = null;
+    const origCreate = URL.createObjectURL;
+    URL.createObjectURL = blob => { exported = blob; return origCreate.call(URL, blob); };
+    G.saves.open();
+    document.querySelector('[data-export]').click();
+    URL.createObjectURL = origCreate;
+    window.__exportedRun13 = exported;
+    if (G.panelOpen) key('Escape', 'Escape');
+    pes.tp(-60, 220, 0); pes.sim(0.3);
     return R;
   });
+  r.exportCash = await pg.evaluate(async () => JSON.parse(await window.__exportedRun13.text()).snap.state.cash);
   console.log('systems diag', JSON.stringify(r));
   check(r.big.cheat && r.big.bigHead > 1 && !r.big.creative, `BIGHEAD typed without toggling creative (creative ${r.big.creative})`);
   check(r.moon.cheat && r.moon.gravity < 1 && !r.moon.mapOpen, 'MOONPES typed activates and closes the map its M opened');
@@ -510,6 +622,21 @@ const checkSystems = async pg => {
     `lift floors clamp, no wrap (top E -> ${r.liftTopTarget}, ground Shift+E -> ${r.liftGroundTarget})`);
   check(r.carMounted === 'sedan' && r.topPitch > 0.7 && r.chaseToast === 'Chase camera' && Math.abs(r.chasePitch - 0.25) < 0.05,
     `top camera pitch restored on chase (top ${r.topPitch}, chase ${r.chasePitch})`);
+  check(r.seated && r.seatMap && !r.seatMap.seat && !r.seatMap.backAtBench,
+    `map teleport while seated stays teleported (seat ${r.seatMap?.seat}, back at bench ${r.seatMap?.backAtBench})`);
+  check(r.upperFloor && Math.abs(r.upperFloor.loadedY - r.upperFloor.savedY) < 0.6,
+    `upper-floor save loads on that floor (saved y ${r.upperFloor?.savedY}, loaded y ${r.upperFloor?.loadedY})`);
+  check(r.missionNewGame.active === null && r.missionNewGame.done === 0,
+    `new game abandons the active mission (active ${r.missionNewGame.active})`);
+  check(r.settingsLoad.playerSens === 2.2 && r.settingsLoad.invertY && r.settingsLoad.clock === 'real' && r.settingsLoad.minimapDisplay === 'none',
+    `saved settings sync sens/invert/minimap and keep a real clock (${JSON.stringify(r.settingsLoad)})`);
+  check(r.badPosApplied === false && r.posFinite, 'damaged save (pos: []) refused, student not NaN');
+  check(r.badSettings.quality === 'auto' && Number.isFinite(r.badSettings.sens) && r.badSettings.hourNow <= 23.99,
+    `bogus saved settings cleaned (${JSON.stringify(r.badSettings)})`);
+  check(r.saveUnderQuota === false, 'save under storage quota reports failure');
+  check(r.exportCash === 999, `export writes the current game, not the stale slot (cash ${r.exportCash})`);
+  check(r.mapCrop && r.mapCrop.x0 < 44 && r.mapCrop.x1 > 44 && (r.mapCrop.x1 - r.mapCrop.x0) < 1150,
+    `big map crop derived from campus (${JSON.stringify(r.mapCrop)})`);
 };
 
 if (only) {

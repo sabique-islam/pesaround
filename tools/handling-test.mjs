@@ -87,6 +87,16 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   let clash = false;
   for (let i = 0; i < kept.length; i++) for (let j = i + 1; j < kept.length; j++) if (footprintsOverlap(kept[i], kept[j])) clash = true;
   ok('parking audit no overlaps', !clash && kept.length >= 3, `kept ${kept.length}/${list.length} clash ${clash}`);
+  // Blocked spots (tree trunk through hull / inside building): tidy must nudge
+  // clear of the obstacle, not just clear of other vehicles (run 15: EC buses
+  // and the featured nascar parked dead-centre on trees, RR bike in a hostel).
+  const tree = { x: 40, z: 0 };
+  const blocked = v => { const M = MODELS[v.m], s = Math.sin(v.h ?? 0), c = Math.cos(v.h ?? 0);
+    const dx = tree.x - v.x, dz = tree.z - v.z;
+    return Math.abs(dx * c - dz * s) < M.width / 2 + 0.3 && Math.abs(dx * s + dz * c) < M.len / 2 + 0.3; };
+  const kept2 = tidyParking([{ m: 'nascar', x: 40, z: 0, h: 1.2, c: '#fff' }, { m: 'bus', x: 40, z: 20, h: 0 }], blocked);
+  ok('parking audit blocked spots nudged clear', kept2.length === 2 && !kept2.some(blocked),
+    `kept ${kept2.length} at ${kept2.map(v => `${v.m}@${v.x.toFixed(1)},${v.z.toFixed(1)}`).join(' ')}`);
 }
 // 11 spawn finds a clear spot, repaint works, blob shadow survives park/take
 { const a = g.spawn('hatch', 0, -600, 0, '#123456');
@@ -329,6 +339,40 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     }
   }
   ok('mission collect/race points outside buildings/water', bad === 0 && total > 20, `${bad} bad of ${total} points`);
+}
+
+// Run 14 (motion/pose/camera, vehicle dynamics): handling's wheelspin boolean overwrote the
+// wheel rotation angle v.spin every substep, so no wheel ever rotated (angle stuck under
+// 1.3 rad after ~113 rad of travel); and hard landings were silent — the falling branch of
+// #ground zeroed vy on crossing, so a 12 m drop registered no impact/damage/suspension dip
+// at most frame rates.
+{
+  for (const key of ['hatch', 'duke', 'cycle']) {
+    const v = make(key, -400);
+    let turned = 0, prev = v.spin, travelled = 0;
+    go(v, 4, { thr: 1 }, (x) => {
+      let d = x.spin - prev; if (d < -Math.PI) d += Math.PI * 2; if (d > Math.PI) d -= Math.PI * 2;
+      turned += d; prev = x.spin; travelled += x.v / 60;
+    });
+    ok(`wheels rotate with travel (${key})`, Math.abs(turned - travelled / v.m.r) < 0.5 && turned > 10,
+      `turned ${turned.toFixed(1)} rad, travel/r ${(travelled / v.m.r).toFixed(1)}`);
+  }
+  const land = (fps, y) => {
+    const lg = new Garage(new THREE.Scene(), { vehicles: [] }, spatial);
+    const v = new Vehicle('hatch', '#c33', 0, -400, 0, y);
+    v.id = 'land'; v.ridden = true; v.grounded = false; v.vz = 8; lg.live.push(v);
+    let maxImpact = 0, maxComp = 0;
+    for (let t = 0; t < 3; t += 1 / fps) { lg.drive(v, 1 / fps, {}); maxImpact = Math.max(maxImpact, v.impact); maxComp = Math.max(maxComp, v.comp); }
+    return { damage: v.damage, maxImpact, maxComp };
+  };
+  const drops = [20, 60, 120].map(fps => land(fps, 5));
+  ok('hard landing registers at every frame rate',
+    drops.every(d => d.damage > 0.08 && d.maxImpact > 0.6 && d.maxComp > 0.02) &&
+    Math.max(...drops.map(d => d.damage)) - Math.min(...drops.map(d => d.damage)) < 0.02,
+    drops.map(d => `dmg ${d.damage.toFixed(3)} imp ${d.maxImpact.toFixed(2)} comp ${d.maxComp.toFixed(3)}`).join(' | '));
+  const gentle = land(60, 0.4);
+  ok('gentle drop stays harmless', gentle.damage === 0 && gentle.maxImpact === 0,
+    `dmg ${gentle.damage} imp ${gentle.maxImpact.toFixed(2)}`);
 }
 
 console.log(out.join('\n'));

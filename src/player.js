@@ -64,6 +64,9 @@ export class Player {
   heightAt(x, z) { return this.spatial.groundAt(x, z, this.pos.y + BODY.step); }
   /** Put the student on the ground at (x, z). y: search from this height down (default: street level). */
   #cancelMotion() {
+    // Seat too: place()/teleport() (map click, save load, new game) used to leave
+    // it set, and #sitting then snapped the student straight back to the bench.
+    this.seat = null;
     this._vault = null; this.vaulting = false; this.swimming = false; this.wading = false;
     if (this._trans?.v) this._trans.v.doorT = 0;
     this._trans = null; this.sprinting = false;
@@ -105,8 +108,11 @@ export class Player {
       if (!this.enabled || e.target !== dom || document.pointerLockElement) return;
       if (e.pointerType === 'touch') {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { dom.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
         if (touches.size === 2) { const [a, b] = [...touches.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); drag = null; return; }
+        if (touches.size > 2) return;
       }
+      if (drag) return; // a second mouse/pen pointer does not steal the look drag
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId);
     });
     addEventListener('pointerup', e => { if (e.button === 2) this.rmb = false; });
@@ -114,7 +120,7 @@ export class Player {
     dom.addEventListener('pointermove', e => {
       if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (touches.size === 2) { // pinch to zoom, GTA-mobile style
+        if (touches.size >= 2) { // pinch to zoom, GTA-mobile style
           const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
           if (pinchD > 0 && d > 0) this.dist = THREE.MathUtils.clamp(this.dist * (pinchD / d), 2.2, 22);
           pinchD = d; this.lastLook = this.time; return;
@@ -128,7 +134,20 @@ export class Player {
       if (!this.enabled || document.pointerLockElement !== dom || (!e.movementX && !e.movementY)) return;
       look(e.movementX, e.movementY, false);
     });
-    const end = e => { touches.delete(e.pointerId); if (touches.size < 2) pinchD = 0; if (drag && e.pointerId === drag.id) drag = null; };
+    const end = e => {
+      touches.delete(e.pointerId);
+      if (drag && e.pointerId === drag.id) drag = null;
+      if (touches.size === 1) {
+        // Pinch released one finger: the finger still down resumes look-drag from where it
+        // is. It used to stay dead (drag was nulled when the pinch started), so zooming
+        // then dragging did nothing until the thumb lifted and touched again.
+        pinchD = 0;
+        const [[id, p]] = [...touches.entries()];
+        drag = { id, x: p.x, y: p.y, touch: true };
+      } else if (touches.size === 2) {
+        const [a, b] = [...touches.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); // no zoom jump
+      } else pinchD = 0;
+    };
     dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);
     dom.addEventListener('wheel', e => { if (!this.enabled) return; this.dist = THREE.MathUtils.clamp(this.dist * (1 + Math.sign(e.deltaY) * 0.12), 2.2, 22); }, { passive: true });
   }

@@ -212,9 +212,9 @@ export function createMissions(deps) {
     sound?.sting?.('fail');
     refreshObjective();
   }
-  function abandon() {
+  function abandon(silent = false) {
     if (!active) return false;
-    say(`Abandoned “${active.def.title}”`);
+    if (!silent) say(`Abandoned “${active.def.title}”`);
     active = null;
     refreshObjective();
     return true;

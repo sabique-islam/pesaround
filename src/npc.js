@@ -700,14 +700,25 @@ export class Crowd {
   }
   /** Nearest awake, upright student within maxD of (x,z): {p, dist} or null. opts: {standingOnly, includeSit, exclude}. */
   nearest(x, z, maxD = 3, opts = {}) {
+    // The HUD prompt and the touch label both ask this at the player's spot
+    // every frame: a full scan of ~1,200 students each (~50 us headless).
+    // Same spot/options within one crowd frame reuses the answer; anyone
+    // who moved (teleport, vehicle check) misses the key and rescans.
+    const key = `${x}|${z}|${maxD}|${opts.standingOnly ? 1 : 0}${opts.includeSit ? 1 : 0}`;
+    if (!opts.exclude && this._nearCache?.frame === this.frame && this._nearCache.key === key)
+      return this._nearCache.hit;
     let best = null, bd = maxD * maxD;
     for (const p of this.list) {
       if (p.down || p.asleep || p.poseKind || p === opts.exclude) continue;
+      const dx = p.x - x; if (dx > maxD || dx < -maxD) continue;
+      const dz = p.z - z; if (dz > maxD || dz < -maxD) continue;
       if (opts.standingOnly ? p.mode !== 'stand' : p.mode === 'sit' && !opts.includeSit) continue;
-      const dx = p.x - x, dz = p.z - z, d = dx * dx + dz * dz;
+      const d = dx * dx + dz * dz;
       if (d < bd) { bd = d; best = p; }
     }
-    return best ? { p: best, dist: Math.sqrt(bd) } : null;
+    const hit = best ? { p: best, dist: Math.sqrt(bd) } : null;
+    if (!opts.exclude) this._nearCache = { frame: this.frame, key, hit };
+    return hit;
   }
   /** Stop a student for conversation: they face (x,z) and talk-gesture (p.talkT counts up). One at a time. */
   engage(p, x, z) {

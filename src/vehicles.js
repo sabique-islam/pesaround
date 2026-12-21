@@ -3,7 +3,7 @@ import { boxPts } from './physics/collide.js';
 import { modelParts } from './models.js';
 import { rideBike, airBike, driveCar, specFor, indicatorStep, setIndicator } from './physics/handling.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
-import { pushOffRoad } from './world/placement.js';
+import { pushOffRoad, roadClearance, footprintPoints } from './world/placement.js';
 
 // Low-poly vehicles built from parts. Paint parts are white in the vertex colours so one per-instance colour tints
 // them; every other part is coloured and only slightly tinted by it. Parked vehicles are instanced per model;
@@ -608,7 +608,7 @@ export function footprintsOverlap(a, b) {
  *  nudged sideways / fore-aft by a deterministic small offset until it clears, and only dropped if no nudge
  *  works — so no two parked hulls ever intersect, buses included. Deterministic, so a vehicle keeps its id
  *  (`p<i>`) and spot between visits. */
-export function tidyParking(list) {
+export function tidyParking(list, blocked = () => false) {
   const keep = [], hash = i => { let h = Math.imul(i + 1, 2654435761) >>> 0; h ^= h >>> 15; return (Math.imul(h, 2246822519) >>> 0) / 4294967296; };
   const order = list.map((v, i) => ({ ...v, i })).filter(v => MODELS[v.m]);
   order.sort((a, b) => (b.c != null || b.m === 'bus') - (a.c != null || a.m === 'bus') || a.i - b.i);
@@ -622,12 +622,12 @@ export function tidyParking(list) {
     // Nudge candidates: sideways first (parking rows), then fore-aft, sign order from the hash so it is stable.
     const s = Math.sin(v.h ?? 0), c = Math.cos(v.h ?? 0), side = hash(v.i * 7 + 1) < 0.5 ? 1 : -1;
     const tries = [[0, 0]];
-    for (const d of [0.35, 0.7, 1.05]) tries.push([side * d, 0], [-side * d, 0]);
+    for (const d of [0.35, 0.7, 1.05, 1.4, 1.75]) tries.push([side * d, 0], [-side * d, 0]);
     for (const d of [0.5, 1.0]) tries.push([0, side * d], [0, -side * d], [side * 0.7, side * d], [-side * 0.7, -side * d]);
     let placed = null;
     for (const [lat, lon] of tries) {
       const cand = { ...v, x: v.x + lat * c + lon * s, z: v.z - lat * s + lon * c };
-      if (!keep.some(k => footprintsOverlap(k, cand))) { placed = cand; break; }
+      if (!blocked(cand) && !keep.some(k => footprintsOverlap(k, cand))) { placed = cand; break; }
     }
     if (placed) keep.push(placed);
   }
@@ -676,6 +676,10 @@ function blobMaterial() {
   return _blobMat;
 }
 const _blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+// Geometries/materials a live vehicle owns outright (clones, door, livery
+// planes) vs shared caches (model geometry, lamp boxes, blob, livery paint).
+// dispose() frees only the owned ones when a spawned vehicle is despawned.
+const own = o => { o.userData.own = true; return o; };
 const _boxGeoCache = new Map();
 function lampGeo(w, h, d) {
   const k = `${w}|${h}|${d}`;
@@ -718,7 +722,7 @@ export class Vehicle {
     this.key = key; this.m = MODELS[key]; this.color = new THREE.Color(color);
     this.x = x; this.z = z; this.y = y; this.heading = heading;
     this.vx = 0; this.vz = 0; this.w = 0; this.vy = 0; // world velocity, yaw rate dψ/dt, vertical speed
-    this.steer = 0; this.lean = 0; this.pitch = 0; this.roll = 0; this.spin = 0; this.grounded = true; this.impact = 0;
+    this.steer = 0; this.lean = 0; this.pitch = 0; this.roll = 0; this.spin = 0; // wheel rotation angle; handling's wheelspin flag is v.wheelspin this.grounded = true; this.impact = 0;
     this.comp = 0; this.compV = 0; this._gt = y; this.crash = false; this.down = false; this.downT = 0; this.slideT = 0; this.recover = false;
     this.fly = false; this.noclip = false;
     this.wh = 0; this.whV = 0; this.leanV = 0; this.wt = 0; this.gear = 1; this.rpm = 0; this.shiftT = 0; // see physics/handling.js
@@ -742,7 +746,7 @@ export class Vehicle {
     this.mass = m.mass; this.inertia = (m.mass * (m.len * m.len + m.width * m.width)) / 12;
     this.circles = hullCircles(m);
     const g = modelGeometry(key);
-    const mat = detailMaterial(vmatTint.clone(), { key: 'veh-paint', mode: 'paint', grain: 0.06, scale: 0.9, bump: 0.25, env: 0.12 });
+    const mat = own(detailMaterial(vmatTint.clone(), { key: 'veh-paint', mode: 'paint', grain: 0.06, scale: 0.9, bump: 0.25, env: 0.12 }));
     mat.color = this.color.clone();
     this._mat = mat;
     this.root = new THREE.Group(); this.root.name = `vehicle:${key}`;
@@ -751,17 +755,17 @@ export class Vehicle {
     this.body = mk(g.body); this.tilt.add(this.body);
     const wb = m.wb, r = m.r;
     this.front = new THREE.Group(); this.front.position.set(0, r, wb / 2); this.tilt.add(this.front);
-    const steerMesh = mk(g.steer.clone().translate(0, -r, -wb / 2)); this.front.add(steerMesh);
-    this.wf = mk(g.wheelF.clone().translate(0, -r, -wb / 2)); this.front.add(this.wf);
+    const steerMesh = mk(own(g.steer.clone().translate(0, -r, -wb / 2))); this.front.add(steerMesh);
+    this.wf = mk(own(g.wheelF.clone().translate(0, -r, -wb / 2))); this.front.add(this.wf);
     this.rear = new THREE.Group(); this.rear.position.set(0, r, -wb / 2); this.tilt.add(this.rear);
-    this.wr = mk(g.wheelR.clone().translate(0, -r, wb / 2)); this.rear.add(this.wr);
+    this.wr = mk(own(g.wheelR.clone().translate(0, -r, wb / 2))); this.rear.add(this.wr);
     if (m.kind === 'car') {
       this.front.remove(steerMesh); this.front.remove(this.wf); this.body.add(mk(g.steer));
       // Each front wheel steers about its own kingpin (the merged pair used to orbit the axle centre).
       this.wheelX = g.wheelX || (m.track ?? 1.5) / 2;
       const mkWheel = (geo, sx) => {
         const pivot = new THREE.Group(); pivot.position.set(sx * this.wheelX, 0, 0);
-        const mesh = mk(geo.clone().translate(-sx * this.wheelX, -r, -wb / 2));
+        const mesh = mk(own(geo.clone().translate(-sx * this.wheelX, -r, -wb / 2)));
         pivot.add(mesh); this.front.add(pivot);
         return { pivot, mesh };
       };
@@ -787,7 +791,7 @@ export class Vehicle {
    *  material per lamp function, recoloured by intensity in sync() — no lights, no shader changes. */
   #buildLights() {
     const m = this.m, car = m.kind === 'car';
-    const basic = hex => new THREE.MeshBasicMaterial({ color: hex });
+    const basic = hex => own(new THREE.MeshBasicMaterial({ color: hex }));
     this._lamp = {
       head: basic(0x8a8574), tail: basic(0x4a0f0c), rev: basic(0x555550),
       indL: basic(0x5c3405), indR: basic(0x5c3405),
@@ -836,11 +840,11 @@ export class Vehicle {
     const len = bus ? 0.92 : 0.98, hgt = bus ? 1.9 : 0.62, y = bus ? 1.58 : (m.hcg ?? 0.55) + 0.12;
     const pivot = new THREE.Group();
     pivot.position.set(-(m.width / 2 + 0.015), y, bus ? 5.01 : (m.seat?.[2] ?? 0) + len / 2);
-    const panel = new THREE.Mesh(paintBox(0.035, hgt, len), this._mat);
+    const panel = new THREE.Mesh(own(paintBox(0.035, hgt, len)), this._mat);
     panel.position.set(0, 0, -len / 2); panel.castShadow = true;
     pivot.add(panel);
     if (!bus) { // glazed upper half, so the open door reads as a door and not a slab
-      const glass = new THREE.Mesh(lampGeo(0.02, 0.34, len * 0.88), new THREE.MeshBasicMaterial({ color: 0x2a3440 }));
+      const glass = new THREE.Mesh(lampGeo(0.02, 0.34, len * 0.88), own(new THREE.MeshBasicMaterial({ color: 0x2a3440 })));
       glass.position.set(0, hgt / 2 + 0.17, -len / 2); pivot.add(glass);
     }
     pivot.visible = false;
@@ -1105,7 +1109,7 @@ export class Vehicle {
       this.tilt.add(this._dentMesh);
     }
     const old = this._dentMesh.geometry;
-    const g = new THREE.BufferGeometry();
+    const g = own(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Cc), 4));
     g.computeVertexNormals(); g.computeBoundingSphere();
@@ -1115,6 +1119,16 @@ export class Vehicle {
   }
   /** Repaint (garage.setColor calls this); damage darkening is reapplied on top. */
   setColor(hex) { this.color.set(hex); this.#damageVisual(); return this; }
+
+  /** Free the geometries/materials this vehicle owns (shared caches stay). */
+  dispose() {
+    this.root.traverse(o => {
+      if (!o.isMesh) return;
+      if (o.geometry?.userData.own) o.geometry.dispose();
+      const m = o.material;
+      if (m?.userData.own) m.dispose();
+    });
+  }
 
   sync() {
     this.root.position.set(this.x, this.y, this.z);
@@ -1246,7 +1260,7 @@ function busLivery() {
 function busLiveryPlanes() {
   const g = new THREE.Group();
   for (const sgn of [-1, 1]) {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 0.95), busLivery());
+    const p = new THREE.Mesh(own(new THREE.PlaneGeometry(7.4, 0.95)), busLivery());
     p.position.set(sgn * 1.275, 1.32, -0.2);
     p.rotation.y = sgn > 0 ? Math.PI / 2 : -Math.PI / 2;
     g.add(p);
@@ -1298,7 +1312,42 @@ export class Garage {
       const [x, z] = pushOffRoad(world, v.x, v.z, v.h ?? 0, (M.width ?? 1.8) / 2, (M.len ?? 4) / 2, 0.12);
       return { ...v, x, z };
     });
-    tidyParking(placedVehicles).forEach(v => { (byModel[v.m] ??= []).push(v); });
+    // Spots the overlap test cannot see: a tree trunk through the hull, the
+    // centre inside a building/water/court, or a tidy nudge back onto the
+    // carriageway (pushOffRoad ran before tidying).
+    const obstacles = [...(world.buildings ?? []),
+      ...(world.areas ?? []).filter(a => ['water', 'pool', 'court', 'bball'].includes(a.kind))]
+      .map(o => { const xs = o.pts.map(p => p[0]), zs = o.pts.map(p => p[1]);
+        return { pts: o.pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
+    const inObstacle = (x, z) => obstacles.some(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && (() => {
+      let c = false; const pts = o.pts;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, zi] = pts[i], [xj, zj] = pts[j];
+        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+      }
+      return c;
+    })());
+    const treeGrid = new Map();
+    for (const t of world.trees ?? []) {
+      const k = `${Math.floor(t[0] / 10)},${Math.floor(t[1] / 10)}`;
+      if (!treeGrid.has(k)) treeGrid.set(k, []); treeGrid.get(k).push(t);
+    }
+    const blockedSpot = v => {
+      const M = MODELS[v.m]; if (!M) return true;
+      if (inObstacle(v.x, v.z)) return true;
+      const s = Math.sin(v.h ?? 0), c = Math.cos(v.h ?? 0);
+      for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++)
+        for (const t of treeGrid.get(`${Math.floor(v.x / 10) + gx},${Math.floor(v.z / 10) + gz}`) ?? []) {
+          const dx = t[0] - v.x, dz = t[1] - v.z;
+          if (Math.abs(dx * c - dz * s) < M.width / 2 + 0.3 && Math.abs(dx * s + dz * c) < M.len / 2 + 0.3) return true;
+        }
+      if (!inParking(v.x, v.z)) {
+        const pts = footprintPoints({ x: v.x, z: v.z, rot: v.h ?? 0, hw: M.width / 2, hd: M.len / 2 });
+        if (Math.min(...pts.map(p => roadClearance(world, p[0], p[1]).clearance)) < -0.3) return true;
+      }
+      return false;
+    };
+    tidyParking(placedVehicles, blockedSpot).forEach(v => { (byModel[v.m] ??= []).push(v); });
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
     for (const [key, list] of Object.entries(byModel)) {
       const M = MODELS[key]; if (!M) continue;
@@ -1472,14 +1521,29 @@ export class Garage {
   #solidify(id, M, x, y, z, h) { return hullPrisms(M, x, y, z, h).map(([pts, y0, y1]) => this.spatial.cw.add(pts, y0, y1, 'vehicle', { id })); }
   #unsolidify(list) { for (const s of list ?? []) this.spatial.cw.remove(s); }
   nearest(x, z, reach = 2.6) {
+    // Runs every frame for the ride prompt over ~400 parked + live vehicles.
+    // Centre-distance reject first: the trig below only runs for the handful
+    // whose centre is within reach + half length (was ~150 us/call headless).
     let best = null, bd = reach;
-    const dist = (key, px, pz, h) => {
-      const M = MODELS[key], s = Math.sin(h), c = Math.cos(h);
+    const dist = (M, px, pz, s, c) => {
       const t = THREE.MathUtils.clamp((x - px) * s + (z - pz) * c, -M.len / 2, M.len / 2);
       return Math.hypot(px + s * t - x, pz + c * t - z) - M.hull[0][2] / 2;
     };
-    for (const v of this.live) if (!v.ridden) { const d = dist(v.key, v.x, v.z, v.heading); if (d < bd) { bd = d; best = { live: v }; } }
-    for (const p of this.parked) if (!p.taken) { const d = dist(p.key, p.x, p.z, p.h); if (d < bd) { bd = d; best = { parked: p }; } }
+    for (const v of this.live) {
+      if (v.ridden) continue;
+      const M = MODELS[v.key], lim = bd + M.len / 2 + M.hull[0][2] / 2, dx = x - v.x, dz = z - v.z;
+      if (dx * dx + dz * dz > lim * lim) continue;
+      const d = dist(M, v.x, v.z, Math.sin(v.heading), Math.cos(v.heading));
+      if (d < bd) { bd = d; best = { live: v }; }
+    }
+    for (const p of this.parked) {
+      if (p.taken) continue;
+      const M = MODELS[p.key], lim = bd + M.len / 2 + M.hull[0][2] / 2, dx = x - p.x, dz = z - p.z;
+      if (dx * dx + dz * dz > lim * lim) continue;
+      p._s ??= Math.sin(p.h); p._c ??= Math.cos(p.h); // parked heading never changes
+      const d = dist(M, p.x, p.z, p._s, p._c);
+      if (d < bd) { bd = d; best = { parked: p }; }
+    }
     return best;
   }
   take(hit) {
@@ -1560,6 +1624,19 @@ export class Garage {
       }
     }
     if (!spot) return null;
+    // Cheat spawns are unbounded otherwise: 40 SPAWNCARs left 20 live cars
+    // (+360 meshes, each synced and scanned every frame) and moving on
+    // repeated it forever. Keep the newest dozen; the oldest unridden
+    // spawned vehicle despawns (solids out, owned geometry/materials freed).
+    const spawned = this.live.filter(v => typeof v.id === 'string' && v.id[0] === 's');
+    if (spawned.length >= 12) {
+      const old = spawned.find(v => !v.ridden);
+      if (old) {
+        this.#unsolidify(old.solids); old.solids = null;
+        this.scene.remove(old.root); old.dispose();
+        this.live.splice(this.live.indexOf(old), 1);
+      }
+    }
     const col = color ?? M.colors[this._spawnN % M.colors.length];
     const base = this.spatial.heightAt ? this.spatial.heightAt(spot[0], spot[1]) : this.spatial.groundAt(spot[0], spot[1]);
     const v = new Vehicle(key, col, spot[0], spot[1], heading, this.spatial.groundAt(spot[0], spot[1], base + 1.2));
@@ -1601,7 +1678,7 @@ export class Garage {
     if (v.two) v.lean += (THREE.MathUtils.clamp(-steerIn * 0.55, -0.7, 0.7) - v.lean) * Math.min(1, dt * 5);
     else v.roll += (THREE.MathUtils.clamp(-steerIn * 0.22, -0.35, 0.35) - v.roll) * Math.min(1, dt * 4);
     v.comp *= Math.max(0, 1 - dt * 4);
-    v.spin += (u / m.r) * dt;
+    v.spin = (v.spin + (u / m.r) * dt) % (Math.PI * 2);
     v._clock += dt; v.screech = 0; v.drifting = false;
     v._inp = { thr: Math.max(0, throttle), brk: Math.max(0, -throttle), rear: 0, steer: steerIn };
     indicatorStep(v, dt, steerIn * turn * dt);
@@ -1628,7 +1705,7 @@ export class Garage {
     v.impact = 0;
     const h0 = v.heading, wasAir = !v.grounded && !v.fly;
     for (let i = 0; i < n; i++) this.#step(v, h, inp);
-    v.spin += (v.v / v.m.r) * dt;
+    v.spin = (v.spin + (v.v / v.m.r) * dt) % (Math.PI * 2);
     v._clock += dt;
     indicatorStep(v, dt, Math.atan2(Math.sin(v.heading - h0), Math.cos(v.heading - h0)));
     if (v.lightsAuto && v.night != null) v.lightsOn = v.night > 0.35;
@@ -1745,14 +1822,23 @@ export class Garage {
     if (v.two) { yf = W(0, hl); yr = W(0, -hl); }
     else { const fl = W(hw, hl), fr = W(-hw, hl), rl = W(hw, -hl), rr = W(-hw, -hl); yf = (fl + fr) / 2; yr = (rl + rr) / 2; yl = (fl + rl) / 2; yri = (fr + rr) / 2; }
     const target = (yf + yr) / 2;
+    // Touchdown, whichever branch catches it. The falling branch used to zero vy silently when
+    // the step crossed the ground — which, at the substep sizes drive() picks, was nearly
+    // always — so a 12 m drop landed with no impact, no damage and no suspension dip at most
+    // frame rates, while the same drop occasionally registered. _gt tracks the ground below
+    // even in the air, so the shell spring's bump term never sees the fall either; feed it here.
+    const touchdown = () => {
+      if (v.vy < -2) v.compV = (v.compV || 0) + -v.vy * 0.45;
+      if (v.vy < -5) { v.impact = Math.max(v.impact, -v.vy / 12); v.applyImpact(-v.vy * 0.55, { panel: 'under', x: 0, z: 0 }); }
+    };
     if (target >= v.y - 0.02 || (v.grounded && v.vy <= 1.2 && v.y - target < 0.3)) {
-      if (!v.grounded && v.vy < -5) { v.impact = Math.max(v.impact, -v.vy / 12); v.applyImpact(-v.vy * 0.55, { panel: 'under', x: 0, z: 0 }); }
+      if (!v.grounded) touchdown();
       const rise = target - v.y;
       v.vy = v.grounded ? THREE.MathUtils.clamp(rise / h, -6, 6) : 0;
       v.y = target; v.grounded = true;
     } else {
       v.grounded = false; v.vy -= G * h; v.y += v.vy * h;
-      if (v.y <= target) { v.y = target; v.vy = 0; v.grounded = true; }
+      if (v.y <= target) { touchdown(); v.y = target; v.vy = 0; v.grounded = true; }
     }
     // Body attitude from the ground under the wheels, plus squat/dive under power and braking and body roll
     // in corners, all on a damped spring so kerbs and landings bounce once and settle instead of snapping.

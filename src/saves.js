@@ -22,18 +22,26 @@ export function createSaves(deps) {
     } catch { return { v: 1, slots: {} }; } // corrupt save: start clean, never crash boot
   }
   function valid(s) {
-    return s && typeof s === 'object' && s.v === 1 && Array.isArray(s.pos) && s.pos.every(Number.isFinite)
-      && typeof s.campus === 'string' && s.state && typeof s.state === 'object';
+    // pos: [] used to pass (every() on empty) and place(undefined, undefined)
+    // NaN'd the student; an unknown campus or a missing timestamp broke the
+    // slot list the same way. Damaged saves are refused, never applied.
+    return s && typeof s === 'object' && s.v === 1 && Array.isArray(s.pos) && s.pos.length >= 2
+      && s.pos.slice(0, 2).every(Number.isFinite) && Number.isFinite(s.at)
+      && CAMPUSES.some(c => c.id === s.campus) && s.state && typeof s.state === 'object';
   }
   function persist() {
-    try { store.set(KEY, data); return true; }
-    catch { say('Save failed — browser storage is full or blocked'); return false; }
+    const ok = store.set(KEY, data) !== false;
+    if (!ok) say('Save failed — browser storage is full or blocked');
+    return ok;
   }
   function snapshot() {
     const v = player.vehicle ?? garage?.live?.filter(q => !q.ridden).at(-1) ?? null;
     return {
       v: 1, at: Date.now(), campus: CAMPUS.id,
       pos: [Math.round(player.pos.x * 10) / 10, Math.round(player.pos.z * 10) / 10],
+      // Height too: without it a save made on the library's 3rd floor (or a
+      // roof, or the metro deck) loaded on the ground floor underneath.
+      y: Math.round(player.pos.y * 10) / 10,
       yaw: player.yaw, facing: player.facing,
       hour: deps.getHour?.() ?? null,
       look: player.student?.look ?? null,
@@ -71,21 +79,31 @@ export function createSaves(deps) {
       if (target) { location.href = target.path; return true; }
       say('Save is for another campus'); return false;
     }
+    // An active mission belongs to the timeline it was started in: loading
+    // (or a new game) used to keep it running over the restored state, so a
+    // fresh game could finish mission 5 and collect its reward.
+    api.missions?.abandon?.(true);
     const clean = deps.cleanState ? deps.cleanState(snap.state) : snap.state;
     for (const k of Object.keys(state)) delete state[k];
     Object.assign(state, clean);
     deps.save?.(true);
     if (snap.look && player.student?.apply) { player.student.apply(snap.look); store.set('look', snap.look); }
     if (snap.settings && deps.settings) {
-      Object.assign(deps.settings, snap.settings);
-      store.set('settings', deps.settings);
-      deps.applyQuality?.();
+      Object.assign(deps.settings, deps.cleanSettings ? deps.cleanSettings(snap.settings) : snap.settings);
+      // The saved hour only pins the clock when the save itself used a fixed
+      // clock; a real-clock save used to flip the game to fixed at save time.
+      if (deps.settings.clock === 'fixed' && Number.isFinite(snap.hour))
+        deps.settings.hour = Math.min(23.99, Math.max(0, snap.hour));
+      if (deps.syncSettings) deps.syncSettings();
+      else { store.set('settings', deps.settings); deps.applyQuality?.(); }
+      if (deps.settings.clock === 'fixed') deps.setHour?.(deps.settings.hour);
     }
-    if (snap.hour != null) deps.setHour?.(snap.hour);
     if (player.vehicle) player.dismount();
-    player.place(snap.pos[0], snap.pos[1], snap.yaw ?? 0);
-    player.facing = snap.facing ?? player.facing;
-    if (snap.vehicle && garage?.spawn) {
+    player.place(snap.pos[0], snap.pos[1], Number.isFinite(snap.yaw) ? snap.yaw : 0,
+      Number.isFinite(snap.y) ? snap.y + 0.5 : undefined);
+    if (Number.isFinite(snap.facing)) player.facing = snap.facing;
+    if (snap.vehicle && garage?.spawn && typeof snap.vehicle.key === 'string'
+      && Number.isFinite(snap.vehicle.x) && Number.isFinite(snap.vehicle.z)) {
       const sv = snap.vehicle;
       const v = garage.spawn(sv.key, sv.x, sv.z, sv.heading, sv.color);
       if (v) {
@@ -97,6 +115,7 @@ export function createSaves(deps) {
         if (sv.riding) player.mount(garage.take({ live: v }));
       }
     }
+    if (!snap.follower) api.social?.setFollower?.(null);
     if (snap.follower && crowd?.list && api.social?.setFollower) {
       const p = crowd.list.find(q => snap.followerId != null && q.id === snap.followerId && !q.vendor && !q.down)
         ?? crowd.list.find(q => q.name === snap.follower && !q.vendor && !q.down);
@@ -117,6 +136,7 @@ export function createSaves(deps) {
     Object.assign(state, fresh);
     deps.save?.(true);
     delete data.slots.auto; persist();
+    api.missions?.abandon?.(true);
     if (player.vehicle) player.dismount();
     api.social?.setFollower?.(null);
     player.place(world.spawn.x, world.spawn.z, world.spawn.yaw ?? 0);
@@ -154,7 +174,9 @@ export function createSaves(deps) {
     };
   }
   function exportSave() {
-    const snap = latest()?.snap ?? snapshot();
+    // The game as it stands now, not the newest slot: exporting after an hour
+    // of play used to hand back the stale autosave from before it.
+    const snap = snapshot();
     const blob = new Blob([JSON.stringify({ pesaroundSave: 1, snap }, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

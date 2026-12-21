@@ -42,14 +42,32 @@ const host = location.hostname;
 const params = new URLSearchParams(location.search);
 const store = {
   get(k, d) { try { const v = localStorage.getItem('pesec:' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('pesec:' + k, JSON.stringify(v)); } catch {} },
+  // Returns false on quota/blocked storage: saves.persist() used to wrap this
+  // in try/catch and report success forever, because the throw died in here.
+  set(k, v) { try { localStorage.setItem('pesec:' + k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 const SETTINGS_V = 2;
-const settings = Object.assign({ quality: 'auto', hour: 9.25, clock: 'real', sens: 1, invertY: false, minimap: true, npcs: true, sound: true, vol: 0.75, touchSize: 1, touchOpacity: 0.9, touchLefty: false, touchSens: 1, touchSprintToggle: false, haptics: true }, store.get('settings', {}));
+const SETTINGS_DEFAULTS = { quality: 'auto', hour: 9.25, clock: 'real', sens: 1, invertY: false, minimap: true, npcs: true, sound: true, vol: 0.75, touchSize: 1, touchOpacity: 0.9, touchLefty: false, touchSens: 1, touchSprintToggle: false, haptics: true };
+/** Settings from storage or an imported save are untrusted: a sens of "x" NaN'd
+ *  the camera yaw, quality "bogus" persisted, hour 99 broke the clock. */
+function cleanSettings(raw) {
+  const s = Object.assign({}, SETTINGS_DEFAULTS, raw && typeof raw === 'object' ? raw : {});
+  if (!['auto', 'low', 'medium', 'high'].includes(s.quality)) s.quality = 'auto';
+  if (!['real', 'fixed'].includes(s.clock)) s.clock = 'real';
+  const num = (v, d, a, b) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d;
+  s.hour = num(s.hour, 9.25, 0, 23.99); s.sens = num(s.sens, 1, 0.3, 2.5); s.vol = num(s.vol, 0.75, 0, 1);
+  s.touchSize = num(s.touchSize, 1, 0.7, 1.4); s.touchOpacity = num(s.touchOpacity, 0.9, 0.35, 1); s.touchSens = num(s.touchSens, 1, 0.3, 2.5);
+  for (const k of ['invertY', 'minimap', 'npcs', 'sound', 'touchLefty', 'touchSprintToggle', 'haptics'])
+    if (typeof s[k] !== 'boolean') s[k] = SETTINGS_DEFAULTS[k];
+  s.v = SETTINGS_V;
+  return s;
+}
+const rawSettings = store.get('settings', {});
+const settings = cleanSettings(rawSettings);
 // v1 saved a fixed clock by default; the clock now follows the player's local time unless they choose otherwise.
-if ((settings.v ?? 1) < SETTINGS_V) { settings.clock = 'real'; settings.v = SETTINGS_V; }
-if (params.has('q')) settings.quality = params.get('q');
-if (params.has('t')) { settings.hour = parseFloat(params.get('t')); settings.clock = 'fixed'; }
+if ((rawSettings?.v ?? 1) < SETTINGS_V) settings.clock = 'real';
+if (params.has('q') && ['auto', 'low', 'medium', 'high'].includes(params.get('q'))) settings.quality = params.get('q');
+if (params.has('t') && Number.isFinite(parseFloat(params.get('t')))) { settings.hour = Math.min(23.99, Math.max(0, parseFloat(params.get('t')))); settings.clock = 'fixed'; }
 /** The user's local time of day in hours (real-time clock). */
 const localHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
 
@@ -329,8 +347,20 @@ async function boot() {
     player.teleport(hit[0], hit[2], hit[1]);
   }
   const ui = createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, setCreative, drop: () => drop() });
+  let touchRef = null;
+  // Push settings into everything that caches them. Loading a save used to
+  // Object.assign settings and applyQuality only, so sens/invert/minimap/touch
+  // stayed at the pre-load values until the settings panel was touched.
+  const syncSettings = () => {
+    player.sens = settings.sens; player.invertY = settings.invertY; spectator.sens = settings.sens;
+    const mini = document.getElementById('minimap'), clockEl = document.getElementById('clock');
+    if (mini) mini.parentElement.style.display = settings.minimap ? '' : 'none';
+    if (clockEl) clockEl.style.display = settings.minimap ? '' : 'none';
+    touchRef?.applySettings();
+    applyQuality(); store.set('settings', settings);
+  };
   const gameplay = createGameplay({
-    scene, world, player, crowd, garage, spatial, store, sound, ui, settings, applyQuality,
+    scene, world, player, crowd, garage, spatial, store, sound, ui, settings, applyQuality, cleanSettings, syncSettings,
     getMode: () => mode,
     getHour: () => settings.clock === 'real' ? localHour() : hour,
     setHour: h => { settings.clock = 'fixed'; hour = h; },
@@ -343,6 +373,7 @@ async function boot() {
   ui.setGameplay?.(gameplay);
   player.cheatGate = letter => gameplay.phone?.cheatKey(letter);
   const touch = createTouch({ player, settings });
+  touchRef = touch;
   ui.setTouch?.(touch);
   player.onBail = why => { ui.say?.(why); gameplay.social?.addAttention(0.3, 'crash'); };
   player.onFly = on => { document.body.classList.toggle('flying', !!on); ui.syncCreative(); };
@@ -545,7 +576,7 @@ async function boot() {
   // ---------- debug / automation handles ----------
   const api = window.pes = {
     ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight, gameplay, metro, traffic, studentTraffic, props,
-    settings, applyQuality, post: () => post, groundSize: () => groundSizeCur,
+    settings, applyQuality, ui, post: () => post, groundSize: () => groundSizeCur,
     cheat: code => gameplay.phone.cheatByCode(code),
     touch,
     tp(x, z, yaw) { if (player.vehicle) player.dismount(); player.place(x, z, yaw ?? player.yaw); },
@@ -741,7 +772,7 @@ async function boot() {
     trees.userData.updateLOD(camera.position);
     cover.userData.update(camera.position);
     garage.lod(camera.position, dt);
-    traffic?.update(dt);
+    traffic?.update(dt, camera.position);
     studentTraffic.update(dt, mode === 'play' ? player : null, crowd);
     interiors.userData.update(dt, camera.position);
     if (mode !== 'title') lifts.update(dt, mode === 'play' ? player : null);

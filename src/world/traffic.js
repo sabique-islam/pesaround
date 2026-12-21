@@ -112,7 +112,12 @@ export class Traffic {
       for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
       const raw = pts.map(([x, z]) => heightAt(x, z) + (l.y ?? 0));
       for (let i = 0; i < n; i++) { let s = 0, k = 0; for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) { s += raw[j]; k++; } ys[i] = s / k; }
-      const lane = { pts, cum, ys, len: cum[n - 1], v: l.v };
+      let cx = 0, cz = 0;
+      for (const [px, pz] of pts) { cx += px; cz += pz; }
+      cx /= n; cz /= n;
+      let reach = 0;
+      for (const [px, pz] of pts) reach = Math.max(reach, Math.hypot(px - cx, pz - cz));
+      const lane = { pts, cum, ys, len: cum[n - 1], v: l.v, cx, cz, reach };
       this.lanes.push(lane);
       const count = Math.max(1, Math.floor(lane.len / l.every)), mix = MIX[l.kind] ?? MIX.other, off = rnd() * l.every;
       for (let k = 0; k < count; k++) {
@@ -168,19 +173,24 @@ export class Traffic {
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._p = new THREE.Vector3(); this._one = new THREE.Vector3(1, 1, 1);
     this.update(0);
   }
-  update(dt) {
+  update(dt, cam) {
     const { _m: m, _q: q, _e: e, _p: p, _one: one } = this;
+    // RR runs ~277 traffic cars on lanes spanning kilometres; every one got a
+    // matrix write and a full buffer upload every frame, wherever the camera
+    // was. Cars on lanes wholly beyond 700 m only advance their arc length.
+    const dirty = new Set();
     for (const c of this.cars) {
       const L = c.lane; c.s = (c.s + L.v * dt) % L.len;
+      if (cam && Math.hypot(L.cx - cam.x, L.cz - cam.z) > 700 + L.reach) continue;
       // Binary search the segment holding s.
       let lo = 0, hi = L.cum.length - 1;
       while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (L.cum[mid] <= c.s) lo = mid; else hi = mid; }
       const a = L.pts[lo], b = L.pts[hi], seg = L.cum[hi] - L.cum[lo] || 1, t = (c.s - L.cum[lo]) / seg;
       const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, y = L.ys[lo] + (L.ys[hi] - L.ys[lo]) * t;
       e.set(Math.atan2(L.ys[lo] - L.ys[hi], seg) * 0.6, Math.atan2(b[0] - a[0], b[1] - a[1]), 0, 'YXZ'); q.setFromEuler(e);
-      m.compose(p.set(x, y, z), q, one); c.im.setMatrixAt(c.i, m);
+      m.compose(p.set(x, y, z), q, one); c.im.setMatrixAt(c.i, m); dirty.add(c.im);
     }
-    for (const im of Object.values(this.meshes)) im.instanceMatrix.needsUpdate = true;
+    for (const im of dirty) im.instanceMatrix.needsUpdate = true;
   }
 }
 

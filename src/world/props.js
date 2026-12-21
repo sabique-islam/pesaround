@@ -77,7 +77,7 @@ export function buildProps(world, material, heightAt, phys) {
     if (p[0] === 'b') box(batch, p[1], p[2], p[3], p[4], p[5], p[6], p[8], p[7]);
     else if (p[0] === 'p') prism(batch, p[1], p[2], p[3], p[4]);
     else if (p[0] === 'c') cyl(batch, p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
-    else if (p[0] === 'bench') { const [bx, bz] = clear('bench-baked', p[1], p[3], p[4], 0.95, 0.35); bench(benchBatch, bx, p[2], bz, p[4]); benches.push([bx, p[2], bz, p[4]]); }
+    else if (p[0] === 'bench') { const [bx, bz] = clear('bench-baked', p[1], p[3], p[4], 0.95, 0.35); const by = heightAt(bx, bz); bench(benchBatch, bx, by, bz, p[4]); benches.push([bx, by, bz, p[4]]); }
     else if (p[0] === 'kit') ((kits[p[1]] ??= {})[p[2]] ??= []).push(p.slice(3));
   }
   const extra = campusFurniture(world, batch, benchBatch, benches, phys, heightAt, record, clear);
@@ -85,7 +85,7 @@ export function buildProps(world, material, heightAt, phys) {
   // Simple benches stand in until the Blender bench (public/models/bench.glb) has loaded.
   const benchStandIn = new THREE.Mesh(benchBatch.geometry(), material); benchStandIn.castShadow = benchStandIn.receiveShadow = true; g.add(benchStandIn);
   // A green/blue twin waste bin beside every third bench (dry and wet waste, as on campus).
-  const bins = benches.filter((_, i) => i % 3 === 1).map(([x, y, z, rot]) => { const [bx, bz] = clear('twin-bin', x + Math.cos(rot) * 1.4, z - Math.sin(rot) * 1.4, rot, 0.62, 0.3); return [bx, y, bz, rot]; });
+  const bins = benches.filter((_, i) => i % 3 === 1).map(([x, y, z, rot]) => { const [bx, bz] = clear('twin-bin', x + Math.cos(rot) * 1.4, z - Math.sin(rot) * 1.4, rot, 0.62, 0.3); return [bx, heightAt(bx, bz), bz, rot]; });
   for (const [x, y, z, rot] of bins) phys?.push([boxPts(x, z, 1.1, 0.5, rot), y, y + 0.95]);
 
   // Painted courts: a sharp decal draped on the terrain (the ground texture is far too coarse for 8 cm lines).
@@ -105,6 +105,23 @@ export function buildProps(world, material, heightAt, phys) {
   // roads (Hosur Road, service roads, metro approaches, entrance) so night
   // routes are never pitch black. Alternating sides, verge offset, capped.
   const L = [...(F.lamps ?? []), ...(extra.lamps ?? [])];
+  // A pole must not stand inside a building or in water/on a court: generated
+  // verge lamps landed inside houses all along RR's residential streets (132 of
+  // 574 generated, plus baked poles inside GJB and Admission Enquiry), where the
+  // pole was hidden, the head poked through the roof and the night halo/pool
+  // light glowed inside the building. Bbox-prefiltered point-in-polygon.
+  const lampObstacles = [...(world.buildings ?? []),
+    ...(world.areas ?? []).filter(a => ['water', 'pool', 'court', 'bball'].includes(a.kind))]
+    .map(o => { const xs = o.pts.map(p => p[0]), zs = o.pts.map(p => p[1]);
+      return { pts: o.pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
+  const lampBlocked = (x, z) => lampObstacles.some(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && (() => {
+    let c = false; const pts = o.pts;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+    }
+    return c;
+  })());
   {
     let side = 1;
     for (const r of world.roads ?? []) {
@@ -119,8 +136,10 @@ export function buildProps(world, material, heightAt, phys) {
           const px = x + nx * side * (r.w / 2 + 1.3), pz = z + nz * side * (r.w / 2 + 1.3);
           // Two roads meeting (or a baked lamp at the same verge) generated
           // twin poles 0.2 m apart; one lamp per spot.
-          if (!L.some(e => Math.hypot(e[0] - px, e[2] - pz) < 3))
-            L.push([px, heightAt(px, pz), pz, Math.atan2(-nx * side, -nz * side)]);
+          const rot = Math.atan2(-nx * side, -nz * side);
+          const [qx, qz] = pushOffRoad(world, px, pz, rot, 0.14, 0.14, 1.4);
+          if (!lampBlocked(px, pz) && !lampBlocked(qx, qz) && !L.some(e => Math.hypot(e[0] - px, e[2] - pz) < 3))
+            L.push([px, heightAt(px, pz), pz, rot]);
           acc += 32; side = -side;
         }
         acc -= seg;
@@ -131,6 +150,18 @@ export function buildProps(world, material, heightAt, phys) {
   // 0.23 m apart at 120.9,-232.3); keep the first of any close pair.
   for (let i = L.length - 1; i > 0; i--)
     if (L.slice(0, i).some(e => Math.hypot(e[0] - L[i][0], e[2] - L[i][2]) < 3)) L.splice(i, 1);
+  // Baked/extra lamps get the same building/water rejection at their cleared
+  // position, and every pole's base height is re-read at the cleared x/z:
+  // clear() moves EC lamps up to ~13 m but the baked y was kept, so 60 EC poles
+  // floated/sank >0.25 m (worst 1.15 m in mid-air) and 13 RR poles >0.25 m.
+  const lampFinal = [];
+  for (const entry of L) {
+    const [x, z] = pushOffRoad(world, entry[0], entry[2], entry[3], 0.14, 0.14, 1.4);
+    if (lampBlocked(x, z)) continue;
+    record('lamp', x, z, entry[3], 0.14, 0.14);
+    lampFinal.push([x, heightAt(x, z), z, entry[3]]);
+  }
+  L.length = 0; L.push(...lampFinal);
   const pole = new THREE.CylinderGeometry(0.07, 0.1, 8, 6).translate(0, 4, 0);
   const arm = new THREE.BoxGeometry(0.08, 0.08, 1.6).translate(0, 7.9, 0.75);
   const head = new THREE.BoxGeometry(0.34, 0.12, 0.7).translate(0, 7.82, 1.5);
@@ -152,8 +183,7 @@ export function buildProps(world, material, heightAt, phys) {
   // 12.75 m), so halos floated metres away from their heads at night.
   const lampPts = [];
   L.forEach((entry, i) => {
-    const [x, z] = clear('lamp', entry[0], entry[2], entry[3], 0.14, 0.14, 1.4); // poles clear of junction mouths too
-    const y = entry[1], rot = entry[3];
+    const [x, y, z, rot] = entry; // already cleared, filtered and grounded above
     lampPts.push([x, y, z, rot]);
     e.set(0, rot, 0); q.setFromEuler(e); m4.compose(p.set(x, y, z), q, one);
     phys?.push([circlePts(x, z, 0.1, 6), y - 0.2, y + 8]);
@@ -251,8 +281,9 @@ export function buildProps(world, material, heightAt, phys) {
         const [x, y, z, rot] = inst;
         if (y - heightAt(x, z) > 2.6) { record(`kit-${part}`, x, z, rot, 1, 1, 'overhead kit part'); return; }
         const [cx, cz] = clear(`kit-${part}`, x, z, rot, 1.2, 1.2);
-        list[i] = [cx, y, cz, ...inst.slice(4)];
-        phys?.push([boxPts(cx, cz, 2.4, 2.4, rot), y, y + 3]);
+        const cy = y + heightAt(cx, cz) - heightAt(x, z); // keep height above ground after the nudge
+        list[i] = [cx, cy, cz, ...inst.slice(4)];
+        phys?.push([boxPts(cx, cz, 2.4, 2.4, rot), cy, cy + 3]);
       });
   for (const [model, parts] of Object.entries(kits)) loadModel(model).then(s => {
     for (const [part, list] of Object.entries(parts)) {
@@ -267,7 +298,7 @@ export function buildProps(world, material, heightAt, phys) {
     let s = raw;
     if (!raw.wall && !raw.noFrame && !raw.letters) {
       const [sx, sz] = clear('signboard', raw.x, raw.z, raw.rot ?? 0, Math.min(2.2, (raw.w ?? 3) / 2), 0.16);
-      s = { ...raw, x: sx, z: sz };
+      s = { ...raw, x: sx, z: sz, ground: heightAt(sx, sz) };
     }
     g.add(signboard(s, phys));
   }

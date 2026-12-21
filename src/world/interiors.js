@@ -175,7 +175,14 @@ export function buildInteriors(world, facade, phys) {
       const fan = new THREE.InstancedMesh(fanGeo, mat, cell.fans.length);
       cell.fans.forEach(([x0, z0, y], i) => fan.setMatrixAt(i, m4.compose(p.set(x0, y, z0), q.identity(), s.set(1, 1, 1))));
       fan.computeBoundingSphere(); group.add(fan);
-      fanSets.push({ mesh: fan, list: cell.fans });
+      // Centre + reach so update() can skip whole cells: after touring, every
+      // loaded cell's fans (1,602 EC / 3,878 RR) were iterated every frame.
+      let cx = 0, cz = 0;
+      for (const [x0, z0] of cell.fans) { cx += x0; cz += z0; }
+      cx /= cell.fans.length; cz /= cell.fans.length;
+      let reach = 0;
+      for (const [x0, z0] of cell.fans) reach = Math.max(reach, Math.hypot(x0 - cx, z0 - cz));
+      fanSets.push({ mesh: fan, list: cell.fans, cx, cz, reach });
     }
   });
   group.userData.use = s => { linked = s; };
@@ -184,12 +191,17 @@ export function buildInteriors(world, facade, phys) {
     if (cam) repack(cam);
     angle += dt * 9;
     for (const F of fanSets) {
-      let n = 0;
+      if (Math.abs(F.cx - cam.x) > 45 + F.reach || Math.abs(F.cz - cam.z) > 45 + F.reach) continue;
+      let lo = Infinity, hi = -1;
       F.list.forEach(([x0, z0, y], i) => {
         if (Math.abs(x0 - cam.x) > 45 || Math.abs(z0 - cam.z) > 45) return;
-        e.set(0, angle + i, 0); q.setFromEuler(e); F.mesh.setMatrixAt(i, m4.compose(p.set(x0, y, z0), q, s.set(1, 1, 1))); n++;
+        e.set(0, angle + i, 0); q.setFromEuler(e); F.mesh.setMatrixAt(i, m4.compose(p.set(x0, y, z0), q, s.set(1, 1, 1)));
+        if (i < lo) lo = i; if (i > hi) hi = i;
       });
-      if (n) F.mesh.instanceMatrix.needsUpdate = true;
+      if (hi >= 0) { // upload only the spun range, not the whole cell buffer
+        const m = F.mesh.instanceMatrix;
+        m.clearUpdateRanges(); m.addUpdateRange(lo * 16, (hi - lo + 1) * 16); m.needsUpdate = true;
+      }
     }
   };
   return group;

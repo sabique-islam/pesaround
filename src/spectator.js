@@ -18,7 +18,7 @@ export class Spectator {
       this.yaw -= dx * k; this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.5, 1.5);
     };
     let drag = null;
-    dom.addEventListener('pointerdown', e => { if (!this.enabled || e.target !== dom || document.pointerLockElement) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId); });
+    dom.addEventListener('pointerdown', e => { if (!this.enabled || drag || e.target !== dom || document.pointerLockElement) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId); });
     dom.addEventListener('pointermove', e => {
       if (!this.enabled || !drag || e.pointerId !== drag.id || document.pointerLockElement) return;
       look(e.clientX - drag.x, e.clientY - drag.y, drag.touch); drag.x = e.clientX; drag.y = e.clientY;

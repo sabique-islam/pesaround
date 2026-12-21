@@ -277,6 +277,35 @@ try {
     check(angDiff(yaw1, yaw0) > 0.15, `look drag turns the camera (${angDiff(yaw1, yaw0).toFixed(2)} rad)`);
   });
 
+  // 3b. Stick edge + pinch release. A thumb landing at the screen edge with no drag must
+  // not deflect (deflection was measured from the clamped base graphic, so an edge
+  // touch-down read -0.48 and walked the student on its own). After a pinch, releasing
+  // one finger must hand look-drag back to the finger still down (it stayed dead).
+  await section('stick edge + pinch resume', async () => {
+    await page.evaluate(() => { window.pes.tp(-20, 140, 0); window.pes.player.vel.set(0, 0, 0); });
+    await sim(page, 0.2); await frames(page, 2, true);
+    const p0 = await pos(page);
+    await pad.start(11, 8, 760);
+    await page.waitForTimeout(80);
+    const edge = await page.evaluate(() => ({ ...window.pes.player.stick }));
+    await sim(page, 1.0);
+    const p1 = await pos(page);
+    await pad.end(11); await sim(page, 0.3);
+    check(Math.hypot(edge.x, edge.y) < 0.05 && Math.hypot(p1.x - p0.x, p1.z - p0.z) < 0.2,
+      `stick edge touch-down does not self-deflect (stick ${edge.x.toFixed(2)},${edge.y.toFixed(2)}, moved ${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2)} m)`);
+    await page.evaluate(() => { window.pes.player.dist = window.pes.player.distNow = 8; });
+    await pad.start(12, 700, 300); await pad.start(13, 840, 300);
+    for (let i = 1; i <= 5; i++) { await pad.move(13, 840 + i * 20, 300); await page.waitForTimeout(30); }
+    const dist = await page.evaluate(() => window.pes.player.dist);
+    check(dist < 7, `pinch zooms (dist 8 -> ${dist.toFixed(2)})`);
+    await pad.end(12);
+    const yaw0 = await page.evaluate(() => window.pes.player.yaw);
+    for (let i = 1; i <= 5; i++) { await pad.move(13, 940 - i * 20, 300); await page.waitForTimeout(30); }
+    const yaw1 = await page.evaluate(() => window.pes.player.yaw);
+    await pad.end(13);
+    check(angDiff(yaw1, yaw0) > 0.15, `remaining finger resumes look after pinch (yaw Δ${angDiff(yaw1, yaw0).toFixed(2)} rad)`);
+  });
+
   // 4. Interact at a shop opens the menu panel; close it again.
   await section('shop interact', async () => {
     const shop = await page.evaluate(() => { const s = window.pes.gameplay.shops.shops[0]; return s && { x: s.x, z: s.z, name: s.name }; });
@@ -313,6 +342,33 @@ try {
     await frames(page, 3, true);
     check((await panelState(page)).hidden, 'second phone tap closes the phone');
     check(await closePanel(page), 'phone panel closes');
+  });
+
+  // 5b. Sprint-toggle latch + two fingers on one held button. The latch desynced across
+  // a panel (button lit, sprint off); releasing one of two fingers on Aim dropped aim.
+  await section('sprint latch + two-finger hold', async () => {
+    await page.evaluate(() => { window.pes.settings.touchSprintToggle = true; });
+    check(await tapTc(page, 'sprint'), 'tapped [data-tc="sprint"] (toggle mode)');
+    await frames(page, 2, true);
+    check(await page.evaluate(() => window.pes.player.touch.sprint), 'sprint latch on');
+    await tapTc(page, 'phone'); await frames(page, 3, true);
+    await tapTc(page, 'phone'); await frames(page, 3, true); await sim(page, 0.3);
+    const latch = await page.evaluate(() => ({
+      sprint: window.pes.player.touch.sprint,
+      on: document.querySelector('[data-tc="sprint"]').classList.contains('on'),
+    }));
+    check(latch.sprint && latch.on, `sprint latch survives phone open/close (sprint=${latch.sprint}, button lit=${latch.on})`);
+    await tapTc(page, 'sprint'); await frames(page, 2, true);
+    await page.evaluate(() => { window.pes.settings.touchSprintToggle = false; window.pes.touch.applySettings(); });
+    const aim = await box(page, '[data-tc="aim"]');
+    if (aim) {
+      await pad.start(14, aim.x + 18, aim.y + aim.height / 2);
+      await pad.start(15, aim.x + aim.width - 18, aim.y + aim.height / 2);
+      await page.waitForTimeout(60);
+      await pad.end(14); await page.waitForTimeout(60);
+      check(await page.evaluate(() => window.pes.player.touch.aim), 'aim held by second finger after first releases');
+      await pad.end(15);
+    }
   });
 
   // 6. Map button opens the big map; its close button (or Escape) hides it.
