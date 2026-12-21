@@ -289,6 +289,7 @@ export function makeInteriors(specs, buildings, pads) {
       const keptWalls = I.walls.slice(mark.walls).filter(w =>
         !inEx([(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2]));
       I.walls.length = mark.walls; I.walls.push(...keptWalls);
+      I._wg = null; // put()'s wall grid must not keep dropped walls
     };
     const floorY = r2((b.padY ?? b.base + 0.3) + PLINTH), ceilY = r2(floorY + LEVEL - 0.12);
     b.open = r2(ceilY); b.doors = [];
@@ -390,14 +391,69 @@ function wallLine(I, f, u0, v0, u1, v1, y0, y1, gaps = [], col = COL.wall, t = 0
   for (const [g0, g1] of gaps.sort((p, q) => p[0] - q[0])) { span(s, g0, y0, y1); span(g0, g1, y0 + 2.4, y1); s = g1; }
   span(s, L, y0, y1);
 }
-/** Place a piece unless it falls in the stair core or too near the outline. Returns whether it was placed. */
+/** Floor footprint (model x by z by height) per furniture type, mirroring src/world/interiors.js FURN.
+ *  Wall-mounted/overhead pieces are absent: they are placed against a wall on purpose. */
+const FURN_SIZE = { bench: [1.5, 1.0, 0.8], labdesk: [2.4, 1.55, 1.2], desk: [1.4, 1.65, 1.1], almirah: [1.0, 0.5, 1.95],
+  sofa: [2.0, 0.85, 0.92], shelf: [2.0, 0.5, 2.1], rtable: [2.4, 2.1, 0.8], table: [1.9, 1.9, 0.85], ctable: [1.1, 1.1, 0.85],
+  seat: [0.6, 0.55, 1.0], bed: [2.1, 0.95, 0.6], tt: [2.74, 1.53, 0.8], treadmill: [0.8, 1.9, 1.55], stall: [4.8, 1.4, 3.18],
+  counter: [3.3, 0.85, 1.65], plant: [0.7, 0.7, 1.4], cooler: [0.6, 0.55, 1.82], bin: [0.4, 0.4, 0.6], carrom: [0.98, 2.1, 0.75],
+  weights: [1.6, 0.5, 1.0], bench2: [1.4, 1.25, 1.3], net: [6.2, 0.05, 1.55], tdesk: [1.4, 1.35, 0.8] };
+/** Incremental grid over I.walls so put() can test the walls built so far
+ *  (skin, core, room dividers) without rescanning every wall per piece. */
+const wallGrid = (I) => {
+  if (!I._wg) { I._wg = new Map(); I._wgN = 0; }
+  for (; I._wgN < I.walls.length; I._wgN++) {
+    const wl = I.walls[I._wgN], L = Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]);
+    const steps = Math.max(1, Math.ceil(L / 5)), seen = new Set();
+    for (let s = 0; s <= steps; s++) {
+      const cx = Math.floor((wl.a[0] + (wl.b[0] - wl.a[0]) * s / steps) / 10);
+      const cz = Math.floor((wl.a[1] + (wl.b[1] - wl.a[1]) * s / steps) / 10);
+      for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+        const k = gx + ',' + gz; if (seen.has(k)) continue; seen.add(k);
+        if (!I._wg.has(k)) I._wg.set(k, []); I._wg.get(k).push(wl);
+      }
+    }
+  }
+  return I._wg;
+};
+/** Place a piece unless it falls in the stair core or too near the outline. Returns whether it was placed.
+ *  The footprint corners must fit too, not just the centre: centre-only checks let reading tables,
+ *  desks and stalls poke up to 0.68 m through angled outline and core walls (run 21 audit:
+ *  55 EC + 100 RR pieces penetrated a wall by >0.15 m). Corners are shrunk 0.12 m so a piece
+ *  standing flush against a wall still places. */
 const put = (I, f, type, u, v, rotLocal, y, extra) => {
   if (I.skip?.(u, v)) return false;
   const [x, z] = f.w(u, v);
   if (I.ring && (!inside([x, z], I.ring) || polyDist([x, z], I.ring) < 0.55)) return false;
+  const size = FURN_SIZE[type];
+  if (size) {
+    const hw = Math.max(0, size[0] / 2 - 0.12), hd = Math.max(0, size[1] / 2 - 0.12);
+    const eu = hw * Math.abs(Math.cos(rotLocal)) + hd * Math.abs(Math.sin(rotLocal));
+    const ev = hw * Math.abs(Math.sin(rotLocal)) + hd * Math.abs(Math.cos(rotLocal));
+    const c = I.core;
+    if (c && u + eu > c.u0 && u - eu < c.u1 && v + ev > c.v0 && v - ev < c.v1) return false;
+    if (I.ring) for (const du of [-eu, eu]) for (const dv of [-ev, ev])
+      if (!inside(f.w(u + du, v + dv), I.ring)) return false;
+    // No wall built so far may cross the footprint: angled wings make
+    // trapezoid rooms whose divider cuts the corner desk (KIMS staff rooms,
+    // 0.46 m through the partition). The corridor wall is built after its
+    // rooms, so this covers skin/core/dividers, not that one.
+    const cs = Math.cos(rotLocal), sn = Math.sin(rotLocal);
+    for (const wl of wallGrid(I).get(Math.floor(x / 10) + ',' + Math.floor(z / 10)) ?? []) {
+      if (wl.y1 < y + 0.15 || wl.y0 > y + size[2] - 0.1) continue;
+      const loc = (p) => { const [pu, pv] = f.l(p), du = pu - u, dv = pv - v; return [du * cs - dv * sn, du * sn + dv * cs]; };
+      const A = loc(wl.a), B = loc(wl.b);
+      for (let t = 0; t <= 1.001; t += 0.02) {
+        const px = A[0] + (B[0] - A[0]) * t, pz = A[1] + (B[1] - A[1]) * t;
+        if (Math.abs(px) < hw && Math.abs(pz) < hd && Math.min(hw - Math.abs(px), hd - Math.abs(pz)) > 0.03) return false;
+      }
+    }
+  }
   I.furn.push([type, x, z, r2(f.rot(rotLocal)), y, ...(extra ? [extra] : [])]);
   return true;
 };
+/** put() for the few pieces authored in world coords (lobby counters, foyer arc). */
+const putAt = (I, f, type, x, z, rotWorld, y) => put(I, f, type, ...f.l([x, z]), rotWorld + f.ang, y);
 const floorIn = (I, fl) => { const pts = clipToRing(fl.pts, I.ring); if (pts) I.floors.push({ ...fl, pts }); };
 
 /** Double-loaded corridor strips across the plate: one for a wing with a set corridor, several for a deep plate. */
@@ -451,7 +507,12 @@ function corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
         if (passage) { gaps.push([ra - iu0, rb - iu0]); continue; }
         const doorU = side < 0 ? rb - 1.6 : ra + 1.6;
         gaps.push([doorU - iu0 - 0.6, doorU - iu0 + 0.6]);
-        furnishRoom(I, f, uses[k++ % uses.length], ra, va, rb, vb, floorY, ceilY, side, doorU);
+        // Curtains belong on the window wall: in a deep plate the inner strips'
+        // far wall is the partition to the next strip, and every such classroom
+        // baked red curtains on a solid internal wall (658 of 884 RR curtains
+        // stood >1.2 m from the outline, worst 24 m, run 21).
+        const farExterior = side < 0 ? st.v0 <= iv0 + 0.01 : st.v1 >= iv1 - 0.01;
+        furnishRoom(I, f, uses[k++ % uses.length], ra, va, rb, vb, floorY, ceilY, side, doorU, farExterior);
         const dn = node(...f.w(doorU, corridorWallV));
         if (cn.length) edge(dn, nearestC(doorU), 1.2);
       }
@@ -472,7 +533,7 @@ function corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
   for (let j = 1; j < hubs.length; j++) if (hubs[j - 1] >= 0 && hubs[j] >= 0) edge(hubs[j - 1], hubs[j], cw);
 }
 
-function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
+function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU, farExterior = true) {
   const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, W = u1 - u0, D = v1 - v0;
   const boardAtLow = doorU > cu; // board on the wall away from the door
   const bu = boardAtLow ? u0 : u1, dir = boardAtLow ? 1 : -1; // benches face the board: -dir
@@ -495,14 +556,19 @@ function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU) {
     // As in the campus classroom photo: red curtains along the window wall, a cassette AC in the middle of the
     // ceiling, and a framed portrait with the clock on the back wall.
     const far = side < 0 ? v0 : v1, inw = side < 0 ? 1 : -1;
-    for (let u = u0 + 1.4; u < u1 - 1.0; u += 2.6) put(I, f, 'curtain', u, far + inw * 0.6, side < 0 ? 0 : Math.PI, floorY);
+    if (farExterior) for (let u = u0 + 1.4; u < u1 - 1.0; u += 2.6) put(I, f, 'curtain', u, far + inw * 0.6, side < 0 ? 0 : Math.PI, floorY);
     put(I, f, 'ac', cu, cv, 0, r2(ceilY - 0.27));
     put(I, f, 'backwall', boardAtLow ? u1 - 0.6 : u0 + 0.6, cv, face, floorY);
   } else if (use === 'lab') {
     put(I, f, 'board', bu + dir * 0.1, cv, face + Math.PI, floorY);
+    // Two bench columns against the side walls. The old offset (0.55 of the
+    // half-depth) put the 2.4 m-wide benches 1.98 m apart in a 6.2 m-deep
+    // lab, interpenetrating by 0.42 m (158 overlapping pairs on EC, run 21);
+    // a room too shallow for two columns gets one down the middle.
+    const off = D / 2 - 1.35, cols = off >= 1.3 ? [-off, off] : [0];
     for (let u = bu + dir * 2.2; dir > 0 ? u < u1 - 1.2 : u > u0 + 1.2; u += dir * 1.9)
-      for (const dv of [-D / 2 + 1.3, D / 2 - 1.3]) {
-        if (put(I, f, 'labdesk', u, cv + dv * 0.55, face, floorY) && (hash(u * 31 + dv * 7) % 100) < 35) { const [x, z] = f.w(u - dir * 0.7, cv + dv * 0.55); I.spots.push({ x, z, y: floorY, f: r2(f.rot(face)), k: 'sit' }); }
+      for (const dv of cols) {
+        if (put(I, f, 'labdesk', u, cv + dv, face, floorY) && (hash(u * 31 + dv * 7) % 100) < 35) { const [x, z] = f.w(u - dir * 0.7, cv + dv); I.spots.push({ x, z, y: floorY, f: r2(f.rot(face)), k: 'sit' }); }
       }
     // Fans offset along the room depth: at cu ± W*0.22, cv they sat exactly
     // under the pair of tube lights furnishRoom already placed there.
@@ -588,8 +654,8 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
     if (main) {
       const [mx, mz] = main.mid, [nx, nz] = main.n;
       [ru, rv] = f.l([mx - nx * 6, mz - nz * 6]);
-      I.furn.push(['counter', r2(mx - nx * 6), r2(mz - nz * 6), r2(Math.atan2(nx, nz)), floorY]);
-      I.spots.push({ x: r2(mx - nx * 6.9), z: r2(mz - nz * 6.9), y: floorY, f: r2(Math.atan2(nx, nz)), k: 'stand' });
+      if (putAt(I, f, 'counter', mx - nx * 6, mz - nz * 6, Math.atan2(nx, nz), floorY))
+        I.spots.push({ x: r2(mx - nx * 6.9), z: r2(mz - nz * 6.9), y: floorY, f: r2(Math.atan2(nx, nz)), k: 'stand' });
     } else put(I, f, 'counter', cu, cv, 0, floorY);
     // Waiting chairs cluster around reception, they do not carpet the whole
     // plate: unbounded, the hospital podium (190 m long) baked 6,498 chairs
@@ -614,14 +680,14 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
     if (main) {
       const [mx, mz] = main.mid, [nx, nz] = main.n;
       const rx = mx - nx * 5, rz = mz - nz * 5, rot = Math.atan2(nx, nz);
-      I.furn.push(['counter', r2(rx), r2(rz), r2(rot), floorY]);
-      I.spots.push({ x: r2(rx - nx * 0.9), z: r2(rz - nz * 0.9), y: floorY, f: r2(rot), k: 'stand' });
+      if (putAt(I, f, 'counter', rx, rz, rot, floorY))
+        I.spots.push({ x: r2(rx - nx * 0.9), z: r2(rz - nz * 0.9), y: floorY, f: r2(rot), k: 'stand' });
       I.signs.push({ text: 'PES UNIVERSITY', sub: 'SCHOOL OF ENGINEERING', x: r2(mx - nx * 9.6), z: r2(mz - nz * 9.6), rot: r2(rot), w: 5.5, h: 1.2, y: r2(floorY + 2.1), wall: true });
     }
     const n = 9;
     for (let i = 0; i < n; i++) {
       const a = (-80 + (i * 75) / (n - 1)) * Math.PI / 180, r = 29.2, x = 1 + Math.cos(a) * r, z = -3 + Math.sin(a) * r;
-      I.furn.push([i % 3 === 1 ? 'plant' : 'sofa', r2(x), r2(z), r2(Math.atan2(Math.cos(a), Math.sin(a)) + Math.PI), floorY]);
+      putAt(I, f, i % 3 === 1 ? 'plant' : 'sofa', x, z, Math.atan2(Math.cos(a), Math.sin(a)) + Math.PI, floorY);
       const ln = node(1 + Math.cos(a) * 32, -3 + Math.sin(a) * 32); if (i) edge(ln - 1, ln, 4); else edge(hub, ln, 3);
       I.lights.push([r2(1 + Math.cos(a) * 32), r2(-3 + Math.sin(a) * 32), r2(ceilY - 0.05), r2(-a)]);
     }
@@ -629,7 +695,7 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
   } else if (spec.use === 'foodcourt') {
     // Stalls along the far wall, square tables with stools in a grid.
     const far = iv0 + 1.0;
-    for (let u = iu0 + 3; u < iu1 - 3; u += 5.5) { put(I, f, 'stall', u, far, 0, floorY); I.spots.push({ ...xz(f.w(u, far + 1.6)), y: floorY, f: r2(f.rot(Math.PI)), k: 'stand' }); }
+    for (let u = iu0 + 3; u < iu1 - 3; u += 5.5) { if (put(I, f, 'stall', u, far, 0, floorY)) I.spots.push({ ...xz(f.w(u, far + 1.6)), y: floorY, f: r2(f.rot(Math.PI)), k: 'stand' }); }
     for (let u = iu0 + 3; u < iu1 - 2; u += 3.8) for (let v = iv0 + 6; v < iv1 - 2.5; v += 3.8) {
       if (!inRing(u, v, 1.5)) continue;
       if (!put(I, f, 'table', u, v, 0, floorY)) continue;
@@ -656,7 +722,15 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
         const placed = put(I, f, 'seat', u, v, -Math.PI / 2, r2(floorY + rise));
         if (placed && hash(row * 1000 + Math.round(v * 10)) % 100 < 10) { const [x, z] = f.w(u + 0.05, v); I.spots.push({ x, z, y: r2(floorY + rise), f: r2(f.rot(-Math.PI / 2)), k: 'sit' }); }
       }
-      floorIn(I, { pts: [f.w(u - 0.52, hv0 - 1), f.w(u + 0.53, hv0 - 1), f.w(u + 0.53, hv1 + 1), f.w(u - 0.52, hv1 + 1)], y: r2(floorY + rise), kind: 'carpet', edge: rise > 0 });
+      // The rake plate must not span the stair core: seats skip it via put(),
+      // but the plate itself roofed the MRD stairwell at 0.37 m headroom over
+      // the lower flight (run 21). Split the row plate around the core.
+      const core = spec.core;
+      const vSpans = core && u + 0.53 > core.u0 && u - 0.52 < core.u1
+        ? [[hv0 - 1, core.v0], [core.v1, hv1 + 1]].filter(([a, b]) => b - a > 0.1)
+        : [[hv0 - 1, hv1 + 1]];
+      for (const [va, vb] of vSpans)
+        floorIn(I, { pts: [f.w(u - 0.52, va), f.w(u + 0.53, va), f.w(u + 0.53, vb), f.w(u - 0.52, vb)], y: r2(floorY + rise), kind: 'carpet', edge: rise > 0 });
     }
     for (let u = hu1 + 6; u < iu1 - 3; u += 9) for (let v = iv0 + 5; v < iv1 - 4; v += 9) { put(I, f, (u + v) % 2 ? 'sofa' : 'plant', u, v, Math.PI / 2, floorY); }
     lightsGrid(6);

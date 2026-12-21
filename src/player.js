@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeStudent, normalizeLook } from './character.js';
+import { gaitFor, makeStudent, normalizeLook, strideFor } from './character.js';
 import { barGrips } from './vehicles.js';
 
 export { LOOKS, DEFAULT_LOOK, makeStudent, normalizeLook } from './character.js';
@@ -41,7 +41,7 @@ export class Player {
     this.touch = { x: 0, y: 0, gas: 0, brake: 0, aim: false, sprint: false }; this.touchSens = 1; // tablet controls (touch.js)
     this.view = 'third'; this.waveT = 0; this.seat = null; this.benches = [];
     this.camTarget = new THREE.Vector3(); this.camPos = new THREE.Vector3();
-    this._tgt = new THREE.Vector3(); this._dir = new THREE.Vector3(); this._side = new THREE.Vector3(); this._look = new THREE.Vector3();
+    this._tgt = new THREE.Vector3(); this._dir = new THREE.Vector3(); this._side = new THREE.Vector3(); this._look = new THREE.Vector3(); this._eye = new THREE.Vector3();
     this.lastLook = -10; this.vehicle = null; this.wreck = null; this.garage = null; this.crowd = null; this.rag = null;
     this.creative = false; this.flying = false; this.lift = 0; this.hit = 0; this.land = 0; this._flyTap = -1e9;
     this._n = []; this._prev = new THREE.Vector3();
@@ -113,11 +113,23 @@ export class Player {
         if (touches.size > 2) return;
       }
       if (drag) return; // a second mouse/pen pointer does not steal the look drag
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' };
+      try { dom.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
     });
     addEventListener('pointerup', e => { if (e.button === 2) this.rmb = false; });
     addEventListener('pointercancel', () => { this.rmb = false; });
     dom.addEventListener('pointermove', e => {
+      // A panel opening mid-drag disables the player, but the drag lived on:
+      // the camera kept rotating/zooming behind the phone. Park the input,
+      // syncing positions so closing the panel does not jump the camera.
+      if (!this.enabled) {
+        if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+          touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (touches.size >= 2) { const [a, b] = [...touches.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); }
+        }
+        if (drag && e.pointerId === drag.id) { drag.x = e.clientX; drag.y = e.clientY; }
+        return;
+      }
       if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (touches.size >= 2) { // pinch to zoom, GTA-mobile style
@@ -614,13 +626,10 @@ export class Player {
     this._prevVel.copy(this.vel);
     // Camera follow: when moving forward and not looking around by hand, swing back behind the student.
     if (!this.aiming && hs > 0.5 && this.time - this.lastLook > 0.8 && -iz > 0.2) this.#follow(this.facing + Math.PI, (1.6 + hs * 0.3) * -iz, dt);
-    if (this.swimming) this.phase += dt * (2.4 + hs * 1.5);
-    else {
-      const stride = THREE.MathUtils.lerp(1.4, 2.3, THREE.MathUtils.clamp((hs - 2.6) / 3.8, 0, 1));
-      this.phase += (hs * dt / stride) * Math.PI;
-    }
-    const gaitWant = this.swimming ? 0 : THREE.MathUtils.clamp(hs / B.run, 0, 1) * (this.sneak > 0.4 ? 0.45 : 1);
+    const gaitWant = this.swimming ? 0 : gaitFor(hs) * (this.sneak > 0.4 ? 0.45 : 1);
     this.gait += (gaitWant - this.gait) * Math.min(1, 10 * dt);
+    if (this.swimming) this.phase += dt * (2.4 + hs * 1.5);
+    else this.phase += (hs * dt / strideFor(this.gait)) * Math.PI; // cadence matched to swing: no foot skate
     const fwdC = hs > 0.15 ? (this.vel.x * fx + this.vel.z * fz) / hs : 0;
     const sideC = hs > 0.15 ? (this.vel.x * rx + this.vel.z * rz) / hs : 0;
     const r = this.student.root;
@@ -964,15 +973,28 @@ export class Player {
   /** First person: the camera is the student's eyes, or the driver's seat; it looks the way the mouse points. */
   #placeEye(dt) {
     const v = this.vehicle, cam = this.camera;
-    const look = this._look.set(-Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
+    // In a vehicle the head pitches and rolls part-way with the machine (a rider counter-rolls,
+    // but not fully): tilt.rotation.x is pitch-wh, so a wheelie lifts the gaze, and the horizon
+    // banks into a lean. The eye anchor itself rides the tilt frame below, so the bars/bonnet
+    // stay put in frame instead of swinging around a world-fixed camera (eye was 1.0 m from
+    // the head at 0.67 rad lean, 0.69 m in a 0.43 rad wheelie).
+    const effPitch = v ? this.pitch + (v.pitch - (v.wh || 0)) * (v.two ? 0.45 : 0.6) : this.pitch;
+    const look = this._look.set(-Math.sin(this.yaw) * Math.cos(effPitch), -Math.sin(effPitch), -Math.cos(this.yaw) * Math.cos(effPitch));
     if (v) {
       // The bus: the driver's seat behind the big windscreen. Cars: a hood camera just ahead of the windscreen,
-      // with the bonnet in view (the cars have no modelled cabin yet). Two wheels: the rider's eyes over the bars.
-      const h = v.heading, c = Math.cos(h), sn = Math.sin(h), m = v.m, [sx, sy, sz] = m.seat ?? [0, 0.6, 0];
-      let lx = sx, up = sy + 0.82, lz = sz + 0.12;
+      // with the bonnet in view (the cars have no modelled cabin yet). Two wheels: the rider's eyes over the bars
+      // (head sits ~0.62 above and 0.18 ahead of the seat root in tilt space, measured per posture).
+      const m = v.m, [sx, sy, sz] = m.seat ?? [0, 0.6, 0];
+      // Head in tilt space, measured per posture (sport/cycle tuck further forward), plus the
+      // rider weight shift: sitting back for a wheelie moves the head ~0.15 m back, tucking
+      // forward ~0.17 m forward and 0.08 down.
+      const wt = v.wt || 0;
+      let lx = sx, up = sy + (m.posture === 'sport' ? 0.54 : m.kind === 'cycle' ? 0.56 : 0.62) + (wt > 0 ? -0.08 * wt : 0.02 * wt);
+      let lz = sz + (m.posture === 'sport' ? 0.34 : m.kind === 'cycle' ? 0.32 : 0.2) + wt * 0.16;
       if (m.bus) { up = sy + 0.7; lz = sz; }
       else if (m.kind === 'car') { lx = 0; up = (m.hcg ?? 0.55) + 0.62; lz = m.len / 2 - 0.55; }
-      this.camPos.set(v.x + lx * c + lz * sn, v.y + up, v.z - lx * sn + lz * c);
+      v.tilt.updateMatrixWorld(true);
+      this.camPos.copy(v.tilt.localToWorld(this._eye.set(lx, up, lz)));
     } else {
       const bob = Math.hypot(this.vel.x, this.vel.z) > 0.3 && this.grounded ? Math.abs(Math.sin(this.phase)) * 0.035 * (0.6 + this.gait) : 0;
       const eye = this.seat ? 1.15 : this.swimming ? 0.98 : 1.62 - this.crouch * 0.45 - this.sneak * 0.52;
@@ -986,6 +1008,7 @@ export class Player {
     if (this.shake > 0) this.#shakeOffset(0.045);
     cam.position.copy(this.camPos);
     cam.lookAt(this._tgt.copy(this.camPos).add(look));
+    if (v) cam.rotateZ(-(v.two ? v.lean : v.roll) * (v.two ? 0.55 : 0.6)); // horizon banks with the machine
     const spd = v ? Math.abs(v.v) : Math.hypot(this.vel.x, this.vel.z);
     const fast = THREE.MathUtils.clamp((spd - (v ? 7 : 3.5)) / (v ? 16 : 3), 0, 1);
     const fovWant = (innerHeight > innerWidth ? 80 : 70) + 5 * fast;

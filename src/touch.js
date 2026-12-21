@@ -179,6 +179,10 @@ export function createTouch({ player, settings }) {
   // deflection from the clamped base made an edge touch-down with no drag read as a -0.48
   // deflection and walk the student sideways on its own.
   let stickId = null, ox = 0, oy = 0, bx = 0, by = 0;
+  // Every finger in the zone, by pointerId: the first drives, later ones wait.
+  // A second finger used to steal the stick outright, and when it lifted the
+  // first thumb — still down — stayed dead until it re-touched.
+  const stickPtrs = new Map(); // id -> {x, y, ox, oy} current + landing point
   const R = () => 54 * (settings.touchSize ?? 1);
   function stickMove(e) {
     if (e.pointerId !== stickId) return;
@@ -197,28 +201,43 @@ export function createTouch({ player, settings }) {
     player.stick.x = x; player.stick.y = y;
   }
   function stickEnd() {
-    stickId = null;
+    stickId = null; stickPtrs.clear();
     knob.style.transform = '';
     base.classList.remove('live');
     base.style.left = base.style.top = '';
     player.stick.x = player.stick.y = 0;
   }
-  zone.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse') return;
-    e.preventDefault();
-    stickId = e.pointerId; ox = e.clientX; oy = e.clientY;
+  function stickActivate(id) {
+    const e = stickPtrs.get(id); if (!e) { stickEnd(); return; }
+    stickId = id; ox = e.ox; oy = e.oy;
     const zr = zone.getBoundingClientRect(), half = 62 * (settings.touchSize ?? 1);
     bx = Math.min(Math.max(ox, zr.left + half * 0.6), zr.right - half * 0.6);
     by = Math.min(Math.max(oy, zr.top + half * 0.6), zr.bottom - half * 0.6);
     base.style.left = `${bx - zr.left - half}px`;
     base.style.top = `${by - zr.top - half}px`;
     base.classList.add('live');
+    stickMove({ pointerId: id, clientX: e.x, clientY: e.y });
+  }
+  zone.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault();
+    stickPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY });
     try { zone.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
-    stickMove(e);
+    if (stickId == null) stickActivate(e.pointerId);
   });
-  zone.addEventListener('pointermove', stickMove);
-  zone.addEventListener('pointerup', e => { if (e.pointerId === stickId) stickEnd(); });
-  zone.addEventListener('pointercancel', e => { if (e.pointerId === stickId) stickEnd(); });
+  zone.addEventListener('pointermove', e => {
+    const p = stickPtrs.get(e.pointerId); if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (e.pointerId === stickId) stickMove(e);
+  });
+  const stickUp = e => {
+    if (!stickPtrs.delete(e.pointerId)) return;
+    if (e.pointerId !== stickId) return;
+    const next = stickPtrs.keys().next().value;
+    if (next == null) stickEnd(); else stickActivate(next);
+  };
+  zone.addEventListener('pointerup', stickUp);
+  zone.addEventListener('pointercancel', stickUp);
   zone.addEventListener('contextmenu', e => e.preventDefault());
 
   // Input-mode switching: touch shows the controls, keyboard/mouse hides them.
@@ -266,8 +285,16 @@ export function createTouch({ player, settings }) {
     // panel disables the player, whose update clears touch.sprint, and nothing restored it
     // on close — button lit, sprint off, next tap turned the latch off instead of sprinting.
     if (sprintToggled && playing && !ctx.panelOpen && !ctx.vehicle) player.touch.sprint = true;
-    // Smooth analogue steering toward the held steer button.
-    if (ctx.vehicle) player.touch.x += (steerTarget - player.touch.x) * 0.35;
+    // Smooth analogue steering toward the held steer button, as a time
+    // constant rather than 0.35 a frame. Off the vehicle the target is centre: exiting mid-steer used to freeze
+    // touch.x at lock, and on-foot input sums touch.x, so the student
+    // strafed sideways until the next ride.
+    {
+      const target = ctx.vehicle ? steerTarget : 0;
+      const alpha = 1 - Math.exp(-25.85 * (ctx.dt ?? 1 / 60));
+      player.touch.x += (target - player.touch.x) * alpha;
+      if (Math.abs(player.touch.x) < 0.001) player.touch.x = 0;
+    }
     if (ctx.impact > 0.6 && performance.now() - lastBuzz > 400) { lastBuzz = performance.now(); buzz(35); }
     const key2 = [ctx.mode, ctx.vehicle ? (ctx.bike ? 'bike' : 'car') : 'foot', ctx.creative, ctx.flying, ctx.panelOpen,
       ctx.interactLabel ?? '', ctx.rideLabel ?? ''].join('|');

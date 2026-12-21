@@ -576,7 +576,7 @@ async function boot() {
 
   // ---------- debug / automation handles ----------
   const api = window.pes = {
-    ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight, gameplay, metro, traffic, studentTraffic, props,
+    ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight, beamPool, gameplay, metro, traffic, studentTraffic, props,
     settings, applyQuality, ui, post: () => post, groundSize: () => groundSizeCur,
     cheat: code => gameplay.phone.cheatByCode(code),
     touch,
@@ -764,10 +764,17 @@ async function boot() {
         headlight.position.set(v.x + fx * front, v.y + (v.m.bus ? 1.0 : 0.8), v.z + fz * front);
         headlight.target.position.set(v.x + fx * (front + 36), v.y - 1.4, v.z + fz * (front + 36));
         headlight.target.updateMatrixWorld();
-        beamPool.position.set(v.x + fx * (front + 13), v.y + 0.07, v.z + fz * (front + 13));
+        // The pool lies on the ground the beam hits, not at vehicle height:
+        // flying (or a deck edge) left a glowing ellipse floating in the air,
+        // and it glowed at full strength in daylight with the lights on by hand.
+        const px = v.x + fx * (front + 13), pz = v.z + fz * (front + 13);
+        const gy = spatial.groundAt(px, pz, v.y + 0.5);
+        beamPool.position.set(px, gy + 0.07, pz);
         beamPool.rotation.y = v.heading;
+        const heightFade = Math.max(0, 1 - Math.max(0, v.y - gy - 2) / 18);
+        beamPool.userData.want = on ? 0.34 * Math.max(0, Math.min(1, (st.night - 0.2) / 0.8)) * heightFade : 0;
       }
-      beamPool.material.opacity += ((on ? 0.34 : 0) - beamPool.material.opacity) * Math.min(1, dt * 10);
+      beamPool.material.opacity += ((beamPool.userData.want ?? 0) - beamPool.material.opacity) * Math.min(1, dt * 10);
       if (!v) beamPool.material.opacity = 0;
     }
     trees.userData.updateLOD(camera.position);
@@ -801,7 +808,7 @@ async function boot() {
     if (!forced) {
       ui.frame(dt, hour, mode); hudVehicle();
       touch.frame({
-        mode, vehicle: !!player.vehicle, bike: !!player.vehicle && player.vehicle.m.kind !== 'car',
+        dt, mode, vehicle: !!player.vehicle, bike: !!player.vehicle && player.vehicle.m.kind !== 'car',
         creative: player.creative, flying: player.flying,
         panelOpen: gameplay.panelOpen || !document.getElementById('panel').hidden || !document.getElementById('bigmap').hidden,
         interactLabel: gameplayInteractLabel(), rideLabel,

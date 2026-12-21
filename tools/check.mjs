@@ -207,6 +207,87 @@ const checkPlacement = async pg => {
   });
   check(lamps.yBad === 0 && lamps.inside === 0 && lamps.benchBad === 0,
     `lamp poles grounded and outside buildings/water (${lamps.n} lamps, ${lamps.yBad} off-ground, ${lamps.inside} inside building/water/court, benches ${lamps.benchBad}/${lamps.benches} off-ground)`);
+  // Interior placement depth (run 21): lab bench columns interpenetrated in
+  // shallow labs (158 pairs EC), deep-plate classrooms baked curtains on
+  // internal partitions (658/884 RR >1.2 m from the outline), furniture
+  // poked through angled outline/core walls (centre-only put() check), and
+  // the auditorium rake plate roofed the MRD stairwell at 0.37 m headroom.
+  const interior = await pg.evaluate(() => {
+    const W = window.pes.world, F = W.interior.furn ?? [], walls = W.interior.walls ?? [];
+    const SIZE = { bench: [1.5, 1.0, 0.8], labdesk: [2.4, 1.55, 1.2], desk: [1.4, 1.65, 1.1], almirah: [1, 0.5, 1.95], sofa: [2, 0.85, 0.92], shelf: [2, 0.5, 2.1], rtable: [2.4, 2.1, 0.8], table: [1.9, 1.9, 0.85], ctable: [1.1, 1.1, 0.85], seat: [0.6, 0.55, 1.0], bed: [2.1, 0.95, 0.6], tt: [2.74, 1.53, 0.8], treadmill: [0.8, 1.9, 1.55], stall: [4.8, 1.4, 3.18], counter: [3.3, 0.85, 1.65], plant: [0.7, 0.7, 1.4], cooler: [0.6, 0.55, 1.82], bin: [0.4, 0.4, 0.6], carrom: [0.98, 2.1, 0.75], weights: [1.6, 0.5, 1.0], bench2: [1.4, 1.25, 1.3], net: [6.2, 0.05, 1.55], tdesk: [1.4, 1.35, 0.8] };
+    // Lab bench pairs: same floor, centres closer than the 2.4 m bench width
+    // across the room (along-row neighbours sit 1.9 m apart the other way, so
+    // require the separation to run across the bench's width axis).
+    let labOver = 0;
+    const labs = F.filter(f => f[0] === 'labdesk');
+    for (let i = 0; i < labs.length; i++) for (let j = i + 1; j < labs.length; j++) {
+      const a = labs[i], b = labs[j];
+      if (Math.abs(a[4] - b[4]) > 0.1) continue;
+      const dx = b[1] - a[1], dz = b[2] - a[2], d = Math.hypot(dx, dz);
+      if (d < 0.5 || d >= 2.35) continue;
+      const across = Math.abs(dx * Math.cos(a[3]) - dz * Math.sin(a[3]));
+      if (across > d * 0.8) labOver++;
+    }
+    // Curtains hang on the window wall, within ~1 m of a campus outline.
+    const dseg = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz; let t = L ? ((x - a[0]) * dx + (z - a[1]) * dz) / L : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
+    const campus = W.buildings.filter(b => b.campus);
+    let curtainFar = 0, curtains = 0;
+    for (const [k, x, z] of F) {
+      if (k !== 'curtain') continue;
+      curtains++;
+      let best = 1e9;
+      for (const b of campus) for (let i = 0; i < b.pts.length; i++) best = Math.min(best, dseg(x, z, b.pts[i], b.pts[(i + 1) % b.pts.length]));
+      if (best > 1.2) curtainFar++;
+    }
+    // Furniture footprint crossed by a wall segment, penetration >0.3 m.
+    const grid = new Map();
+    walls.forEach((wl, i) => {
+      const L = Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]), steps = Math.max(1, Math.ceil(L / 5));
+      const seen = new Set();
+      for (let s = 0; s <= steps; s++) {
+        const cx = Math.floor((wl.a[0] + (wl.b[0] - wl.a[0]) * s / steps) / 10), cz = Math.floor((wl.a[1] + (wl.b[1] - wl.a[1]) * s / steps) / 10);
+        for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+          const k = gx + ',' + gz; if (seen.has(k)) continue; seen.add(k);
+          if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i);
+        }
+      }
+    });
+    let wallDeep = 0; const wallEx = [];
+    for (const [kind, x, z, rot, y] of F) {
+      const s = SIZE[kind]; if (!s) continue;
+      const hw = s[0] / 2, hd = s[1] / 2, cs = Math.cos(rot), sn = Math.sin(rot);
+      let depth = 0;
+      for (const wi of grid.get(Math.floor(x / 10) + ',' + Math.floor(z / 10)) ?? []) {
+        const wl = walls[wi];
+        if (wl.y1 < y + 0.15 || wl.y0 > y + s[2] - 0.1) continue;
+        const loc = ([px, pz]) => { const dx = px - x, dz = pz - z; return [dx * cs - dz * sn, dx * sn + dz * cs]; };
+        const A = loc(wl.a), B = loc(wl.b);
+        for (let t = 0; t <= 1.001; t += 0.02) {
+          const px = A[0] + (B[0] - A[0]) * t, pz = A[1] + (B[1] - A[1]) * t;
+          if (Math.abs(px) < hw && Math.abs(pz) < hd) depth = Math.max(depth, Math.min(hw - Math.abs(px), hd - Math.abs(pz)));
+        }
+      }
+      if (depth > 0.3) { wallDeep++; if (wallEx.length < 4) wallEx.push(`${kind}@${x},${z} ${depth.toFixed(2)}`); }
+    }
+    // Stair treads keep 2 m headroom to any plate above.
+    const floors = W.interior.floors ?? [];
+    const pip = (x, z, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+    let lowHead = 0, treads = 0;
+    for (const f of floors) {
+      if (f.kind !== 'tread') continue;
+      treads++;
+      const cx = f.pts.reduce((s, p) => s + p[0], 0) / f.pts.length, cz = f.pts.reduce((s, p) => s + p[1], 0) / f.pts.length;
+      let above = 1e9;
+      for (const g of floors) {
+        if (g.kind === 'tread' || g.kind === 'step' || g.y <= f.y + 0.3 || g.y >= above) continue;
+        if (pip(cx, cz, g.pts)) above = g.y;
+      }
+      if (above < 1e8 && above - f.y < 2.0) lowHead++;
+    }
+    return { labOver, labs: labs.length, curtainFar, curtains, wallDeep, wallEx, lowHead, treads };
+  });
+  check(interior.labOver === 0 && interior.curtainFar === 0 && interior.wallDeep === 0 && interior.lowHead === 0,
+    `interior placement depth (lab bench overlaps ${interior.labOver}/${interior.labs}, curtains off window wall ${interior.curtainFar}/${interior.curtains}, furniture >0.3 m through a wall ${interior.wallDeep} ${interior.wallEx.join(' ')}, stair treads under 2 m headroom ${interior.lowHead}/${interior.treads})`);
   check(placement.violations === 0 && placement.guardRegression === 1,
     `no object intersects a drivable road (${placement.total} placed + ${placement.collision.total} collision prisms audited by ${JSON.stringify(placement.collision.byTag)}, ${placement.violations} violations, ${placement.allowed} parking-allowed, frontage ${placement.collision.frontage} nominal + ${placement.collision.frontageIntrusions} intrusions (worst ${JSON.stringify(placement.collision.frontageWorst?.slice(0, 3))}), spawn clearance ${placement.spawnClear} m, NPC spots in road ${placement.spotsInRoad}/${placement.spots} filtered, guard-booth regression flags ${placement.guardRegression}${placement.collision.worst.length ? `, worst ${JSON.stringify(placement.collision.worst.slice(0, 6))}` : ''}${placement.worst.length ? `, placed worst ${JSON.stringify(placement.worst.slice(0, 4))}` : ''})`);
 };
@@ -703,6 +784,60 @@ const checkSystems = async pg => {
       R.fuelFly = { flying: P.flying, nearest: !!G.fuel.nearest() };
       reset();
     }
+    // Run 22 (night/tablet/touch): touch steering froze at lock on exit, so
+    // the student strafed on foot; a second finger on the stick stole it
+    // and the first finger stayed dead; look-drag kept rotating behind a
+    // panel; the headlight road pool glowed in daylight and floated at
+    // vehicle height while flying.
+    reset(); document.body.classList.add('touch-active');
+    const ptr = (el, type, id, x, y) => el.dispatchEvent(new PointerEvent(type,
+      { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    const tcBtn = a => document.querySelector(`[data-tc="${a}"]`);
+    const tctx = dt => ({ mode: 'play', vehicle: !!P.vehicle, bike: false, creative: false,
+      flying: false, panelOpen: false, interactLabel: '', rideLabel: '', impact: 0, dt });
+    pes.tp(-20, 140, 0); pes.sim(0.3); pes.frames(3, true);
+    const car22 = pes.garage.spawn('sedan', -17.4, 140, 0); car22.fuel = 1; pes.sim(0.3); pes.frames(3, true);
+    key('KeyE', 'e'); pes.sim(0.8);
+    ptr(tcBtn('steer-right'), 'pointerdown', 42, 150, 500);
+    for (let i = 0; i < 30; i++) pes.touch.frame(tctx(1 / 60));
+    ptr(tcBtn('exit'), 'pointerdown', 43, 900, 500); pes.sim(0.8); pes.frames(30, true);
+    R.steerExit = { vehicle: P.vehicle?.key ?? null, touchX: +P.touch.x.toFixed(3) };
+    ptr(tcBtn('steer-right'), 'pointerup', 42, 150, 500);
+    pes.touch.releaseAll(); pes.frames(3, true);
+    const zone22 = document.querySelector('[data-tc="stick-zone"]'), zr = zone22.getBoundingClientRect();
+    const zx = zr.left + 120, zy = zr.top + 160;
+    ptr(zone22, 'pointerdown', 51, zx, zy); ptr(zone22, 'pointermove', 51, zx + 40, zy);
+    R.stickFirst = +P.stick.x.toFixed(2);
+    ptr(zone22, 'pointerdown', 52, zx + 90, zy + 60); ptr(zone22, 'pointerup', 52, zx + 90, zy + 60);
+    ptr(zone22, 'pointermove', 51, zx + 44, zy);
+    R.stickResume = +P.stick.x.toFixed(2);
+    ptr(zone22, 'pointerup', 51, zx + 44, zy); pes.frames(2, true);
+    const gl22 = document.getElementById('gl');
+    ptr(gl22, 'pointerdown', 61, 700, 300); ptr(gl22, 'pointermove', 61, 760, 300);
+    const yawDrag = P.yaw;
+    key('KeyP', 'p'); pes.sim(0.2);
+    ptr(gl22, 'pointermove', 61, 900, 300);
+    R.lookBehindPanel = { panelOpen: G.panelOpen, yawDelta: +Math.abs(P.yaw - yawDrag).toFixed(3) };
+    ptr(gl22, 'pointerup', 61, 900, 300);
+    key('Escape', 'Escape'); pes.sim(0.2);
+    reset(); pes.tp(-20, 140, 0); pes.sim(0.3); pes.frames(3, true);
+    const car22b = pes.garage.spawn('sedan', -17.4, 140, 0); car22b.fuel = 1; pes.sim(0.3); pes.frames(3, true);
+    key('KeyE', 'e'); pes.sim(0.8);
+    if (!P.vehicle) { pes.ride(); pes.sim(0.8); }
+    R.beamMount = P.vehicle?.key ?? null;
+    const beamCar = P.vehicle ?? car22b; // nearest() may pick the sedan abandoned here earlier
+    pes.time(10); if (!beamCar.lightsOn) key('KeyL', 'l'); pes.frames(30, true);
+    R.beamDay = { lightsOn: beamCar.lightsOn, opacity: +pes.beamPool.material.opacity.toFixed(3) };
+    pes.time(21); pes.frames(30, true);
+    R.beamNight = { opacity: +pes.beamPool.material.opacity.toFixed(3),
+      poolY: +pes.beamPool.position.y.toFixed(2), carY: +beamCar.y.toFixed(2) };
+    key('KeyG', 'g'); pes.sim(0.2);
+    key('Space', ' '); pes.sim(0.1); key('Space', ' '); pes.sim(0.3);
+    P.teleport(beamCar.x, beamCar.z, beamCar.y + 20); pes.frames(30, true);
+    R.beamFly = { flying: P.flying, poolY: +pes.beamPool.position.y.toFixed(2),
+      carY: +beamCar.y.toFixed(2),
+      groundY: +pes.spatial.groundAt(pes.beamPool.position.x, pes.beamPool.position.z, beamCar.y).toFixed(2) };
+    reset(); pes.time(10); document.body.classList.remove('touch-active');
     pes.tp(-60, 220, 0); pes.sim(0.3);
     return R;
   });
@@ -747,6 +882,16 @@ const checkSystems = async pg => {
     `bench-occupied and wave greet are height-gated (${JSON.stringify(r.occupied)}, greetAbove ${r.greetAbove})`);
   check(r.fuelGround?.nearest && r.fuelFly?.flying && !r.fuelFly?.nearest,
     `refuelling offered on the forecourt, not while flying (${JSON.stringify(r.fuelGround)} -> ${JSON.stringify(r.fuelFly)})`);
+  check(r.steerExit.vehicle === null && Math.abs(r.steerExit.touchX) < 0.05,
+    `exiting mid-steer leaves no stuck touch.x strafing on foot (${JSON.stringify(r.steerExit)})`);
+  check(r.stickFirst > 0.3 && r.stickResume > 0.3,
+    `stick first finger resumes after a second finger taps the zone (${r.stickFirst} -> ${r.stickResume})`);
+  check(r.lookBehindPanel.panelOpen && r.lookBehindPanel.yawDelta < 0.01,
+    `look-drag does not rotate behind the phone panel (yaw delta ${r.lookBehindPanel.yawDelta})`);
+  check(r.beamDay.lightsOn && r.beamDay.opacity < 0.03 && r.beamNight.opacity > 0.15,
+    `headlight road pool is night-only (day ${r.beamDay.opacity}, night ${r.beamNight.opacity})`);
+  check(r.beamFly.flying && Math.abs(r.beamFly.poolY - r.beamFly.groundY) < 1.5,
+    `headlight pool stays on the ground while flying (pool y ${r.beamFly.poolY}, ground ${r.beamFly.groundY}, car y ${r.beamFly.carY})`);
 };
 
 if (only) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LOOKS, hang, limbPose, metricsOf, normalizeLook, partGeometry } from './character.js';
+import { LOOKS, hang, limbPose, metricsOf, normalizeLook, gaitFor, partGeometry, strideFor } from './character.js';
 import { detailMaterial } from './surface.js';
 import { pushOffRoad, roadClearance } from './world/placement.js';
 
@@ -545,7 +545,7 @@ export class Crowd {
     const gy = this.groundAt(p.x, p.z, p.y);
     if (gy < p.y - 0.6) { p.x = ox; p.z = oz; p.speed = 0; p.queueMove = null; p.holdT = Math.max(p.holdT, 0.6); return; }
     p.y = gy;
-    p.phase += (p.speed * dt / 1.05) * Math.PI; // short shuffle stride, not a full walk cycle
+    p.phase += (p.speed * dt / strideFor(gaitFor(p.speed))) * Math.PI; // cadence matched to swing: no foot skate
   }
   /**
    * Dijkstra over the nav graph: node path from `from` to `goalNode` (a random goal when
@@ -1003,7 +1003,7 @@ export class Crowd {
       return;
     }
     p.y = gy;
-    p.phase += (p.speed * dt / 1.5) * Math.PI;
+    p.phase += (p.speed * dt / strideFor(gaitFor(p.speed))) * Math.PI;
   }
   /** Passenger seat for a vehicle in tilt-local space [x,y,z,poseKind], or null (single-seaters). */
   #passengerSeat(v) {
@@ -1035,7 +1035,7 @@ export class Crowd {
     this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
     const gy = this.groundAt(p.x, p.z, p.y);
     if (gy < p.y - 0.9) { p.x = ox; p.z = oz; p.speed = 0; } else p.y = gy;
-    p.phase += (p.speed * dt / (p.speed > 2.6 ? 2.0 : 1.4)) * Math.PI;
+    p.phase += (p.speed * dt / strideFor(gaitFor(p.speed))) * Math.PI;
     return Math.hypot(x - p.x, z - p.z);
   }
   /** Nav route around whatever blocks the direct line to (tx, tz), as
@@ -1219,7 +1219,7 @@ export class Crowd {
     }
     const gy = this.groundAt(p.x, p.z, p.y);
     if (gy < p.y - 0.9) { p.x = ox; p.z = oz; p.speed = 0; } else p.y = gy;
-    p.phase += (p.speed * dt / (p.speed > 2.6 ? 2.0 : 1.4)) * Math.PI;
+    p.phase += (p.speed * dt / strideFor(gaitFor(p.speed))) * Math.PI;
   }
   /** Separation steering against everyone near the camera (last frame's list):
    *  standers, sitters, queues and vendors are obstacles too, not just walkers. */
@@ -1308,12 +1308,12 @@ export class Crowd {
     const g = this.groundAt(p.x, p.z, p.y);
     if (g < p.y - 0.6) { p.x = ox; p.z = oz; p.node = this.#nearestNode(p.x, p.z); p.path = null; p.side = -p.side; p.wait = Math.max(p.wait, 0.4); }
     else p.y = g;
-    p.phase += (p.speed * dt / (p.hurry > 0 ? 1.9 : 1.4)) * Math.PI;
+    p.phase += (p.speed * dt / strideFor(gaitFor(p.speed))) * Math.PI;
   }
   #poseOne(p, i, im) {
     const m = p.met, L = p.look;
     const sit = p.mode === 'sit', walk = !sit && !p.poseKind && p.speed > 0.15;
-    const P = limbPose(p.phase, walk ? Math.min(1.2, p.speed / 1.6) : 0, p.poseKind ?? (sit ? 'sit' : null), 0, p.waveT > 0 ? Math.min(1, p.waveT * 3, (p.waveMax - p.waveT) * 4) : 0, this.time);
+    const P = limbPose(p.phase, walk ? gaitFor(p.speed) : 0, p.poseKind ?? (sit ? 'sit' : null), 0, p.waveT > 0 ? Math.min(1, p.waveT * 3, (p.waveMax - p.waveT) * 4) : 0, this.time);
     // Standing students cycle through idle gestures on their own phase: checking a phone, arms folded,
     // gesturing mid-chat. Smooth in/out envelopes blend the limb angles; walk/sit/wave are untouched.
     let armZL = 0, armZR = 0, headPitch = 0, headYaw = null, hop = 0;

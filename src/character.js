@@ -67,6 +67,22 @@ export function metricsOf(look) {
  * held ('cup'|'plate'|'phone') + heldAmt, vaultP (0..1 through a vault/mantle), headYaw/headPitch (radians,
  * +pitch = look down). Extra returned fields: armZL/armZR, thighZL/thighZR, torsoY, headX, headZ, hipDrop.
  */
+/**
+ * Gait (swing amplitude driver) for a ground speed, shared by player and crowd. The old laws
+ * disagreed wildly (player speed/6.4, crowd speed/1.6): a walking student swung like a
+ * sprinter while the player shuffled, and neither matched its cadence stride, so planted
+ * feet skated 0.6-1.0 m/s over the ground.
+ */
+export function gaitFor(speed) { return Math.min(1.2, Math.max(0, speed || 0) / 4.6); }
+
+/**
+ * Step length (m per half cycle, phase += speed*dt/stride * PI) that minimises planted-foot
+ * ground speed for a given gait. Quadratic fit to the FK optimum of limbPose (thigh 0.44 +
+ * shin 0.42): strideFor(0.41)=1.17, (0.65)=1.55, (1)=2.21, (1.2)=2.64; residual RMS slide
+ * is the sinusoid's own stance-speed variation (~0.25x speed, down from ~0.4-0.7x).
+ */
+export function strideFor(gait) { const g = Math.max(0, gait || 0); return 0.66 + 1.05 * g + 0.5 * g * g; }
+
 export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = null) {
   const o = opts || {};
   const clamp01 = v => Math.max(0, Math.min(1, v || 0));
@@ -90,9 +106,15 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
     // Backpedalling reverses the swing and knee timing instead of moonwalking; strafing spreads the legs
     // sideways and shortens the fore-aft swing.
     const dir = 1 - 2 * back, s = sw * dir;
-    thighL = s * amp; thighR = -s * amp;
-    kneeL = 0.14 + Math.max(0, s) * amp * 1.2;
-    kneeR = 0.14 + Math.max(0, -s) * amp * 1.2;
+    // Legs warp sine toward triangle at low gait: a pure sine dwells at the swing extremes,
+    // so the planted foot surges and stalls through stance (RMS slide 0.49x speed at a slow
+    // walk). The warp flattens stance foot speed; it fades out by gait 0.6, where the sine
+    // already matches strideFor and warping would overshoot.
+    const warp = 0.6 * Math.max(0, 1 - gait / 0.6);
+    const sl = ((1 - warp) * sw + warp * (2 / Math.PI) * Math.asin(Math.max(-0.999, Math.min(0.999, sw)))) * dir;
+    thighL = sl * amp; thighR = -sl * amp;
+    kneeL = 0.14 + Math.max(0, sl) * amp * 1.2;
+    kneeR = 0.14 + Math.max(0, -sl) * amp * 1.2;
     armL = -s * amp * 0.85; armR = s * amp * 0.85;
     elbowL = 0.2 + Math.max(0, -s) * 0.5;
     elbowR = 0.2 + Math.max(0, s) * 0.5;
@@ -140,9 +162,19 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
     armL = armR = -0.95; elbowL = elbowR = 0.55; armZL = 0.18; armZR = -0.18; torsoX = 0.1;
   }
   if (kind === 'cycle') {
-    thighL = thighR = -1.08;
-    kneeL = 1.12 + Math.sin(phase) * 0.4;
-    kneeR = 1.12 - Math.sin(phase) * 0.4;
+    // Pedalling: two-bone IK puts each foot on the crank circle (centre 0.58 below and
+    // 0.26 ahead of the seat root, 0.16 crank). Knee-only oscillation with fixed thighs
+    // slid the feet 33 cm fore-aft and 4 cm vertically — skating on the pedals.
+    const pedal = p => {
+      const ty = -0.58 + 0.16 * Math.cos(p), tz = 0.26 + 0.16 * Math.sin(p);
+      const dy = ty - 0.02, d = Math.min(0.85, Math.hypot(dy, tz));
+      const phi = Math.atan2(tz, -dy);
+      const beta = Math.acos(Math.min(1, (0.44 ** 2 + d ** 2 - 0.42 ** 2) / (2 * 0.44 * d)));
+      const inner = Math.acos(Math.max(-1, Math.min(1, (0.44 ** 2 + 0.42 ** 2 - d ** 2) / (2 * 0.44 * 0.42))));
+      return [-(phi + beta), Math.PI - inner];
+    };
+    [thighL, kneeL] = pedal(phase);
+    [thighR, kneeR] = pedal(phase + Math.PI);
     armL = armR = -1.02; elbowL = elbowR = 0.28; torsoX = 0.26;
   }
   if (kind === 'swim') { // prone freestyle: alternating reach-and-pull, flutter kick, head up out of the water

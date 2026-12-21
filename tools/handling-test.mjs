@@ -506,6 +506,91 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   }
 }
 
+
+// Run 20 (motion/pose/camera): first-person eye was world-fixed (1.0 m from the head at
+// 0.67 rad lean, 0.69 m in a wheelie, horizon never banked); gait/cadence laws disagreed
+// between player and crowd so planted feet skated; cycle feet slid fore-aft on the pedals.
+{
+  const { limbPose, gaitFor, strideFor } = await import('../src/character.js');
+  const foot = (phase, gait, kind = null) => {
+    const P = limbPose(phase, gait, kind, 0, 0, 0, {});
+    const bob = gait > 0.02 && !kind ? Math.abs(Math.cos(phase)) * 0.045 * (0.5 + gait) : 0;
+    const hipY = kind ? 0.02 : 0.92 + bob - (P.hipDrop || 0);
+    const a = P.thighL, b = P.thighL + P.kneeL;
+    return { y: hipY - 0.44 * Math.cos(a) - 0.42 * Math.cos(b), z: -0.44 * Math.sin(a) - 0.42 * Math.sin(b) };
+  };
+  for (const hs of [1.3, 2.6, 4.5, 6.4]) {
+    const gait = gaitFor(hs), rate = hs / strideFor(gait) * Math.PI, N = 1440;
+    let ys = [], rows = [];
+    for (let i = 0; i < N; i++) {
+      const ph = i / N * Math.PI * 2, f = foot(ph, gait), f2 = foot(ph + 0.001, gait);
+      ys.push(f.y); rows.push({ y: f.y, ground: hs + (f2.z - f.z) / 0.001 * rate });
+    }
+    const minY = Math.min(...ys);
+    const pl = rows.filter(r => r.y < minY + 0.03 && r.ground < hs);
+    const rms = Math.sqrt(pl.reduce((a, r) => a + r.ground ** 2, 0) / pl.length);
+    ok(`planted foot does not skate at ${hs} m/s`, rms < (hs < 2 ? 0.45 : 0.36) * hs,
+      `rms ${rms.toFixed(2)} m/s (${(rms / hs).toFixed(2)}x speed, gait ${gait.toFixed(2)}, stride ${strideFor(gait).toFixed(2)})`);
+  }
+  { // cycle feet trace the crank circle, opposite phases
+    let ys = [], zs = [], opp = 0;
+    for (let i = 0; i < 360; i++) {
+      const ph = i / 360 * Math.PI * 2, f = foot(ph, 0, 'cycle');
+      ys.push(f.y); zs.push(f.z);
+      const P = limbPose(ph, 0, 'cycle', 0, 0, 0, {});
+      const a = P.thighR, b = P.thighR + P.kneeR;
+      const fy = 0.02 - 0.44 * Math.cos(a) - 0.42 * Math.cos(b), fz = -0.44 * Math.sin(a) - 0.42 * Math.sin(b);
+      opp = Math.max(opp, Math.abs((f.y + fy) / 2 + 0.58), Math.abs((f.z + fz) / 2 - 0.26));
+    }
+    ok('cycle feet pedal in a circle', Math.max(...ys) - Math.min(...ys) > 0.25 && Math.max(...zs) - Math.min(...zs) > 0.25 && opp < 0.02,
+      `y ${(Math.max(...ys) - Math.min(...ys)).toFixed(2)} m, z ${(Math.max(...zs) - Math.min(...zs)).toFixed(2)} m, centre err ${opp.toFixed(3)}`);
+  }
+  // FP eye tracks the head through lean and wheelie, horizon banks.
+  const handlers20 = {};
+  globalThis.addEventListener = (t, fn) => { (handlers20[t] ??= []).push(fn); };
+  const { Player } = await import('../src/player.js');
+  const { Spatial } = await import('../src/world/spatial.js');
+  const dom = { addEventListener() {}, setPointerCapture() {} };
+  const key20 = (code, down = true) => { for (const fn of handlers20[down ? 'keydown' : 'keyup'] ?? []) fn({ code, repeat: false, target: { tagName: 'BODY' }, preventDefault() {} }); };
+  const rig20 = () => {
+    const scene = new THREE.Scene();
+    const sp = new Spatial({ places: [], bounds: [-2000, -2000, 2000, 2000], areas: [], roads: [] }, () => 0, []);
+    const p = new Player({ scene, camera: new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 2000), spatial: sp, look: undefined, dom });
+    p.enabled = true;
+    const gg = new Garage(scene, { vehicles: [] }, sp); p.garage = gg;
+    const v = new Vehicle('duke', '#c33', 0, 0, 0, 0); v.id = 'duke'; v.grounded = true;
+    gg.live.push(v); scene.add(v.root);
+    p.place(2, 0, 0); p.mount(v);
+    for (let t = 0; t < 1; t += 1 / 60) p.update(1 / 60);
+    p.toggleView();
+    return { p, v };
+  };
+  { const { p, v } = rig20(); key20('KeyW');
+    let worst = 0, bank = 0;
+    for (let t = 0; t < 6; t += 1 / 60) {
+      if (t > 3) key20('KeyD');
+      p.update(1 / 60);
+      if (Math.abs(v.lean) > 0.4) {
+        worst = Math.max(worst, p.camera.position.distanceTo(p.student.joint('head')));
+        bank = Math.max(bank, Math.abs(new THREE.Vector3(0, 1, 0).applyQuaternion(p.camera.quaternion).x));
+      }
+    }
+    key20('KeyW', false); key20('KeyD', false);
+    ok('first-person eye stays with the head in a lean', worst > 0 && worst < 0.15 && bank > 0.15,
+      `eye-head ${worst.toFixed(3)} m at lean ${v.lean.toFixed(2)}, horizon bank ${bank.toFixed(2)} (was 1.0 m, bank 0)`);
+  }
+  { const { p, v } = rig20(); key20('KeyW'); key20('ArrowDown');
+    let worst = 0, saw = false;
+    for (let t = 0; t < 6; t += 1 / 60) {
+      p.update(1 / 60);
+      if (v.wh > 0.35) { saw = true; worst = Math.max(worst, p.camera.position.distanceTo(p.student.joint('head'))); }
+    }
+    key20('KeyW', false); key20('ArrowDown', false);
+    ok('first-person eye stays with the head in a wheelie', saw && worst < 0.15,
+      `eye-head ${worst.toFixed(3)} m at wh ${v.wh.toFixed(2)} (was 0.69 m)`);
+  }
+}
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);
