@@ -837,6 +837,33 @@ const checkSystems = async pg => {
     R.beamFly = { flying: P.flying, poolY: +pes.beamPool.position.y.toFixed(2),
       carY: +beamCar.y.toFixed(2),
       groundY: +pes.spatial.groundAt(pes.beamPool.position.x, pes.beamPool.position.z, beamCar.y).toFixed(2) };
+    // Run 23 (EC main block entrance): the invented circular stepped garden
+    // in front of the lobby is gone, the lobby floor is elevated 1.5 m, and a
+    // broad flight climbs to the front door. The arc facade's ~2 m segments
+    // used to clip that 4.2 m door to 1.5 m (courtyard door 0.32 m). Walk it
+    // with real key input from the forecourt into the lobby.
+    reset();
+    const arc23 = pes.world.buildings.find(b => b.id === 'main-arc');
+    if (arc23) {
+      const prim23 = arc23.doors.filter(d => d[4] === 1);
+      const sunken23 = (pes.world.features?.prims ?? []).filter(pr => pr[0] === 'p' &&
+        Math.hypot(pr[1].reduce((a, q) => a + q[0], 0) / pr[1].length - 51,
+          pr[1].reduce((a, q) => a + q[1], 0) / pr[1].length + 36) < 12).length;
+      // Door centre (38,-21.3), outward normal (0.81,-0.59): start 9.5 m out
+      // on the forecourt, face the door, hold W up the flight and inside.
+      pes.tp(38 + 0.81 * 9.5, -21.3 - 0.59 * 9.5, Math.atan2(0.81, -0.59)); // camera yaw: facing = yaw + PI
+      pes.sim(0.4); pes.frames(3, true);
+      const y0 = P.pos.y;
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));
+      let maxY = y0;
+      for (let t = 0; t < 11; t++) { pes.sim(0.5); maxY = Math.max(maxY, P.pos.y); }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+      pes.sim(0.3);
+      R.entrance23 = { plinth: arc23.plinth ?? null, widths: prim23.map(d => d[5]),
+        sunkenPrims: sunken23, startY: +y0.toFixed(2), maxY: +maxY.toFixed(2),
+        endY: +P.pos.y.toFixed(2), endDist: +Math.hypot(P.pos.x - 38, P.pos.z + 21.3).toFixed(1),
+        inside: P.pos.x < 38 && P.pos.z > -21.3 };
+    }
     reset(); pes.time(10); document.body.classList.remove('touch-active');
     pes.tp(-60, 220, 0); pes.sim(0.3);
     return R;
@@ -892,6 +919,11 @@ const checkSystems = async pg => {
     `headlight road pool is night-only (day ${r.beamDay.opacity}, night ${r.beamNight.opacity})`);
   check(r.beamFly.flying && Math.abs(r.beamFly.poolY - r.beamFly.groundY) < 1.5,
     `headlight pool stays on the ground while flying (pool y ${r.beamFly.poolY}, ground ${r.beamFly.groundY}, car y ${r.beamFly.carY})`);
+  check(!r.entrance23 || (r.entrance23.plinth === 1.5 && r.entrance23.widths[0] >= 4 &&
+    Math.min(...r.entrance23.widths) >= 2.4 && r.entrance23.sunkenPrims === 0 &&
+    r.entrance23.maxY - r.entrance23.startY > 1.3 && r.entrance23.endY - r.entrance23.startY > 1.3 &&
+    r.entrance23.inside),
+    `main block entrance elevated with stairs, no circular garden, doors full width (${JSON.stringify(r.entrance23)})`);
 };
 
 if (only) {

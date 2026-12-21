@@ -96,18 +96,26 @@ function batchCyl(batch, x, y, z, r, h, color, phys, seg = 10) {
   }
   cap(batch, pts, y + h, color);
 }
-/** Entrance steps, a side ramp and (on wide doors) railings + a canopy slab. The ground floor sits
- *  0.75 m over the building base and the graded ground about 0.3 m over it on both campuses, so three
- *  15 cm treads land flush; every tread registers its own collision prism. */
-function entrance(batch, phys, cx, cz, ux, uz, nx, nz, doorW, y0) {
+/** Entrance steps, a side ramp and (on wide doors) railings + a canopy slab.
+ *  The door top gh gives the floor: floorY = y0 + gh - 2.6, graded ground is
+ *  y0 + 0.3, so the flight rises plinth metres (0.45 normally, three 15 cm
+ *  treads; the EC main lobby sits on a 1.5 m plinth and gets a broad ten-tread
+ *  flight with a deep landing, cheek wall and stepped handrails). Every tread
+ *  registers its own collision prism. */
+function entrance(batch, phys, cx, cz, ux, uz, nx, nz, doorW, y0, gh = 3.35) {
   const rot = Math.atan2(-uz, ux), stone = new THREE.Color('#c9c0ae'), dark = new THREE.Color('#4a4d50');
-  const W = doorW + 0.9;
+  const floorY = y0 + gh - 2.6, groundY = y0 + 0.3, rise = Math.max(0.15, floorY - groundY);
+  const grand = doorW >= 4 && rise > 0.8;
+  const W = doorW + (grand ? 3.6 : 0.9);
+  const steps = Math.max(1, Math.round(rise / 0.15)), riser = rise / steps;
+  const treadD = grand ? 0.38 : 0.34, landingD = grand ? 1.7 : 0.56;
+  const run = landingD + steps * treadD;
   const at = (u, v) => [cx + ux * u + nx * v, cz + uz * u + nz * v];
-  // Paved apron in front of the door, flush with the graded ground (y0 + 0.3):
-  // steps and the side ramp land on paving, never straight onto grass.
-  { const [x, z] = at(0.4, 2.6);
-    batchBox(batch, x, y0 - 0.02, z, W + 3.4, 0.31, 5.4, rot, new THREE.Color('#b7ae9c'), null);
-    const [kx, kz] = at(0.4, 5.32);
+  // Paved apron in front of the door, flush with the graded ground: steps and
+  // the side ramp land on paving, never straight onto grass.
+  { const [x, z] = at(0.4, run / 2 + 0.6);
+    batchBox(batch, x, y0 - 0.02, z, W + 3.4, 0.31, run + 2.6, rot, new THREE.Color('#b7ae9c'), null);
+    const [kx, kz] = at(0.4, run + 1.92);
     batchBox(batch, kx, y0 - 0.02, kz, W + 3.4, 0.36, 0.16, rot, new THREE.Color('#8f897d'), null); }
   // Glazed sidelights + transom in a dark frame inside the opening, centre left
   // open to walk through: the doorway reads as a real entrance, not a glowing
@@ -118,56 +126,71 @@ function entrance(batch, phys, cx, cz, ux, uz, nx, nz, doorW, y0) {
     for (const side of [-1, 1]) {
       const u = side * (openW / 2 + sideW / 2);
       const [x, z] = at(u, -0.06);
-      batchBox(batch, x, y0 + 0.72, z, sideW, 2.42, 0.07, rot, glass, null); // no phys: sidelight collision blocked off-centre door paths (library probe)
+      batchBox(batch, x, floorY - 0.03, z, sideW, 2.42, 0.07, rot, glass, null); // no phys: sidelight collision blocked off-centre door paths (library probe)
       const [px, pz] = at(u, -0.02);
-      batchBox(batch, px, y0 + 0.72, pz, sideW + 0.08, 0.1, 0.1, rot, frame, null); // sill
-      batchBox(batch, px, y0 + 0.72, pz, 0.07, 2.42, 0.1, rot, frame, null); // centre mullion
+      batchBox(batch, px, floorY - 0.03, pz, sideW + 0.08, 0.1, 0.1, rot, frame, null); // sill
+      batchBox(batch, px, floorY - 0.03, pz, 0.07, 2.42, 0.1, rot, frame, null); // centre mullion
       const [hx, hz] = at(side * (openW / 2 + 0.09), 0.1);
-      batchBox(batch, hx, y0 + 1.55, hz, 0.05, 0.62, 0.05, rot, new THREE.Color('#c9cdd0'), null); // pull handle
+      batchBox(batch, hx, floorY + 0.8, hz, 0.05, 0.62, 0.05, rot, new THREE.Color('#c9cdd0'), null); // pull handle
     }
     const [tx, tz] = at(0, -0.06);
-    batchBox(batch, tx, y0 + 3.14, tz, doorW, 0.21, 0.07, rot, glass, null); // transom glass
+    batchBox(batch, tx, floorY + 2.39, tz, doorW, 0.21, 0.07, rot, glass, null); // transom glass
     const [fx, fz] = at(0, -0.02);
-    batchBox(batch, fx, y0 + 3.08, fz, doorW + 0.1, 0.09, 0.11, rot, frame, null); // transom rail
-    for (const side of [-1, 1]) { const [x, z] = at(side * (doorW / 2 - 0.04), -0.02); batchBox(batch, x, y0 + 0.72, z, 0.09, 2.63, 0.11, rot, frame, null); }
+    batchBox(batch, fx, floorY + 2.33, fz, doorW + 0.1, 0.09, 0.11, rot, frame, null); // transom rail
+    for (const side of [-1, 1]) { const [x, z] = at(side * (doorW / 2 - 0.04), -0.02); batchBox(batch, x, floorY - 0.03, z, 0.09, 2.63, 0.11, rot, frame, null); }
   }
-  // Landing against the wall, then three treads out.
-  const treads = [[0.28, 0.56, 0.75], [0.73, 0.34, 0.60], [1.07, 0.34, 0.45], [1.41, 0.34, 0.30]];
-  for (const [v, d, top] of treads) { const [x, z] = at(0, v); batchBox(batch, x, y0, z, W, top, d, rot, stone, phys); }
-  // Ramp wedge on the +u side, walked as three shallow slabs under the sloped surface.
+  // Landing against the wall at floor level, then the flight down to the apron.
+  // The -u side carries a stone cheek following the flight; the +u side is the ramp.
+  const flight = [[landingD / 2, landingD, floorY]];
+  for (let k = 1; k <= steps; k++) flight.push([landingD + (k - 0.5) * treadD, treadD, floorY - k * riser]);
+  for (const [v, d, top] of flight) {
+    const [x, z] = at(0, v); batchBox(batch, x, y0, z, W, top - y0, d, rot, stone, phys);
+    if (rise > 0.8) { const [qx, qz] = at(-W / 2 - 0.14, v); batchBox(batch, qx, y0, qz, 0.28, top - y0 + 0.14, d, rot, stone.clone().multiplyScalar(0.94), phys); }
+  }
+  // Ramp wedge on the +u side, walked as shallow slabs under the sloped surface.
   const ru = W / 2 + 0.62;
-  const A = at(ru - 0.55, 0.1), B = at(ru + 0.55, 0.1), C = at(ru + 0.55, 1.75), D = at(ru - 0.55, 1.75);
-  batch.quad([A[0], y0 + 0.75, A[1]], [B[0], y0 + 0.75, B[1]], [C[0], y0 + 0.28, C[1]], [D[0], y0 + 0.28, D[1]], [nx * 0.27, 0.96, nz * 0.27], stone);
-  batch.quad([D[0], y0, D[1]], [D[0], y0 + 0.28, D[1]], [A[0], y0 + 0.75, A[1]], [A[0], y0, A[1]], [-ux, 0, -uz], stone.clone().multiplyScalar(0.88));
-  batch.quad([B[0], y0, B[1]], [B[0], y0 + 0.75, B[1]], [C[0], y0 + 0.28, C[1]], [C[0], y0, C[1]], [ux, 0, uz], stone.clone().multiplyScalar(0.88));
-  for (let k = 0; k < 3; k++) { const [x, z] = at(ru, 0.45 + k * 0.5); if (phys) phys.push([boxPts(x, z, 1.1, 0.52, rot), y0, y0 + 0.66 - k * 0.16]); }
+  const A = at(ru - 0.55, 0.1), B = at(ru + 0.55, 0.1), C = at(ru + 0.55, run), D = at(ru - 0.55, run);
+  batch.quad([A[0], floorY, A[1]], [B[0], floorY, B[1]], [C[0], groundY - 0.02, C[1]], [D[0], groundY - 0.02, D[1]], [nx * 0.27, 0.96, nz * 0.27], stone);
+  batch.quad([D[0], y0, D[1]], [D[0], groundY - 0.02, D[1]], [A[0], floorY, A[1]], [A[0], y0, A[1]], [-ux, 0, -uz], stone.clone().multiplyScalar(0.88));
+  batch.quad([B[0], y0, B[1]], [B[0], floorY, B[1]], [C[0], groundY - 0.02, C[1]], [C[0], y0, C[1]], [ux, 0, uz], stone.clone().multiplyScalar(0.88));
+  const slabs = Math.max(3, steps);
+  for (let k = 0; k < slabs; k++) {
+    const v = 0.1 + (k + 0.5) * (run - 0.1) / slabs;
+    const [x, z] = at(ru, v);
+    if (phys) phys.push([boxPts(x, z, 1.1, (run - 0.1) / slabs + 0.04, rot), y0, floorY - (v / run) * rise]);
+  }
   if (doorW < 2.2) return;
-  // Railings: posts on the landing and bottom tread, stepped handrails between them.
+  // Railings: posts down both sides of the flight, stepped handrails between.
   for (const side of [-1, 1]) {
-    for (const [v, top] of [[0.3, 0.75], [1.45, 0.30]]) { const [x, z] = at(side * (W / 2 - 0.06), v); batchBox(batch, x, y0 + top, z, 0.05, 0.85, 0.05, rot, dark, null); }
-    for (let k = 0; k < 3; k++) { const [x, z] = at(side * (W / 2 - 0.06), 0.55 + k * 0.42); batchBox(batch, x, y0 + 1.52 - k * 0.17, z, 0.05, 0.05, 0.46, rot, dark, null); }
+    const u = side * (W / 2 - 0.06) + (side > 0 && rise > 0.8 ? 1.24 : 0); // +u rail guards the ramp's outer edge on a raised entrance
+    for (let k = 0; k < flight.length; k++) {
+      const [v, d, top] = flight[k];
+      if (k % 3 === 0 || k === flight.length - 1) { const [x, z] = at(u, v); batchBox(batch, x, top, z, 0.05, 0.85, 0.05, rot, dark, null); }
+      const [x, z] = at(u, v); batchBox(batch, x, top + 0.85, z, 0.05, 0.05, d + 0.04, rot, dark, null);
+    }
   }
   // Canopy over the door: a slab with a dark fascia edge, held by tie rods back
   // to wall plates (the old end brackets read as two floating speaker boxes).
-  const [ax, az] = at(0, 0.78);
-  batchBox(batch, ax, y0 + 3.52, az, doorW + 1.5, 0.14, 1.62, rot, new THREE.Color(PAL.pesTrim), null);
-  { const [x, z] = at(0, 1.56); batchBox(batch, x, y0 + 3.44, z, doorW + 1.5, 0.3, 0.07, rot, dark, null); } // fascia
+  const canopyW = doorW + (grand ? 2.6 : 1.5), canopyD = grand ? 2.3 : 1.62;
+  const [ax, az] = at(0, canopyD / 2 - 0.03);
+  batchBox(batch, ax, floorY + 2.77, az, canopyW, 0.14, canopyD, rot, new THREE.Color(PAL.pesTrim), null);
+  { const [x, z] = at(0, canopyD - 0.06); batchBox(batch, x, floorY + 2.69, z, canopyW, 0.3, 0.07, rot, dark, null); } // fascia
   for (const side of [-1, 1]) {
-    const u = side * (doorW / 2 + 0.55);
+    const u = side * (canopyW / 2 - 0.2);
     // Stepped tie rod from the canopy front corner up to a plate on the wall.
     for (let k = 0; k < 5; k++) {
-      const [x, z] = at(u, 1.45 - k * 0.3);
-      batchBox(batch, x, y0 + 3.62 + k * 0.22, z, 0.045, 0.05, 0.34, rot, dark, null);
+      const [x, z] = at(u, canopyD - 0.17 - k * 0.3);
+      batchBox(batch, x, floorY + 2.87 + k * 0.22, z, 0.045, 0.05, 0.34, rot, dark, null);
     }
     const [px, pz] = at(u, 0.05);
-    batchBox(batch, px, y0 + 4.55, pz, 0.22, 0.34, 0.08, rot, dark, null); // wall plate
+    batchBox(batch, px, floorY + 3.8, pz, 0.22, 0.34, 0.08, rot, dark, null); // wall plate
     // PA speaker mounted flush under the canopy against the wall, grille out.
     const [sx, sz] = at(u, 0.2);
-    batchBox(batch, sx, y0 + 2.78, sz, 0.36, 0.52, 0.3, rot, new THREE.Color('#24262a'), null);
+    batchBox(batch, sx, floorY + 2.03, sz, 0.36, 0.52, 0.3, rot, new THREE.Color('#24262a'), null);
     const [gx, gz] = at(u, 0.37);
-    batchBox(batch, gx, y0 + 2.86, gz, 0.28, 0.36, 0.04, rot, new THREE.Color('#4c5157'), null);
+    batchBox(batch, gx, floorY + 2.11, gz, 0.28, 0.36, 0.04, rot, new THREE.Color('#4c5157'), null);
     const [bx, bz] = at(u, 0.06);
-    batchBox(batch, bx, y0 + 3.3, bz, 0.08, 0.24, 0.14, rot, dark, null); // wall bracket
+    batchBox(batch, bx, floorY + 2.55, bz, 0.08, 0.24, 0.14, rot, dark, null); // wall bracket
   }
 }
 /** Roof clutter for campus blocks (the town kit dresses only non-campus roofs): AC outdoor units along
@@ -239,7 +262,7 @@ function addBuilding(batch, b, phys, courts = []) {
     // Buildings you can walk into collide as 0.28 m wall slabs (outer face to the inner skin) around the open floor.
     const wallSolid = (ua, ub, ya, yb) => { if (phys && b.open && ub - ua > 0.01) phys.push([slabPts([p[0] + ux * ua, p[1] + uz * ua], [p[0] + ux * ub, p[1] + uz * ub], 0.28, -1), ya, yb]); };
     let u = 0;
-    for (const [, g0, g1, gh] of gaps) {
+    for (const [, g0, g1, gh, primary, logicalW, centreU] of gaps) {
       piece(u, g0, y0, y1); piece(g0, g1, y0 + gh, y1);
       wallSolid(u, g0, y0, b.open + 0.2); wallSolid(g0, g1, y0 + gh, b.open + 0.2);
       // Reveals: jambs and head, 0.3 m deep into the wall.
@@ -248,7 +271,7 @@ function addBuilding(batch, b, phys, courts = []) {
       batch.quad([A[0], y0, A[2]], [A[0] + inX, y0, A[2] + inZ], [A[0] + inX, top, A[2] + inZ], [A[0], top, A[2]], [ux, 0, uz], trim);
       batch.quad([B[0], top, B[2]], [B[0] + inX, top, B[2] + inZ], [B[0] + inX, y0, B[2] + inZ], [B[0], y0, B[2]], [-ux, 0, -uz], trim);
       batch.quad([A[0], top, A[2]], [A[0] + inX, top, A[2] + inZ], [B[0] + inX, top, B[2] + inZ], [B[0], top, B[2]], [0, -1, 0], trim);
-      if (b.campus && b.open) { const mid = at((g0 + g1) / 2, y0); entrance(batch, phys, mid[0], mid[2], ux, uz, n[0], n[2], g1 - g0, y0); }
+      if (b.campus && b.open && primary !== 0) { const mid = at(centreU ?? (g0 + g1) / 2, y0); entrance(batch, phys, mid[0], mid[2], ux, uz, n[0], n[2], logicalW ?? g1 - g0, y0, gh); }
       u = g1;
     }
     piece(u, L, y0, y1);

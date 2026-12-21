@@ -50,10 +50,14 @@ const localBox = (f, pts) => { const l = pts.map(p => f.l(p)); return [Math.min(
 export function expandBuilding(b, padY, baseFallback) {
   const ground = padY ?? baseFallback;
   const base = ground - 0.3;
-  const roofY = ground + PLINTH + b.levels * LEVEL;
+  // A building may sit on a taller plinth (the EC main lobby: its entrance is
+  // elevated, reached by a flight of stairs). Floor, facade rhythm and roof
+  // all rise together so the door threshold matches the lobby plate.
+  const plinth = b.plinth ?? PLINTH;
+  const roofY = ground + plinth + b.levels * LEVEL;
   return [{
     id: b.id, name: b.name, group: b.group, pts: orient(b.pts.map(p => [r2(p[0]), r2(p[1])])),
-    levels: b.levels, base: r2(base), h: r1(roofY - base + 1.1), yOff: r2(PLINTH + 0.3),
+    levels: b.levels, base: r2(base), h: r1(roofY - base + 1.1), yOff: r2(plinth + 0.3), ...(b.plinth ? { plinth: b.plinth } : {}),
     parapet: b.roof !== 'hip', style: b.style, ...(b.wall ? { wall: b.wall } : {}), ...(b.solarSkip ? { solarSkip: b.solarSkip } : {}), solar: !!b.solar, campus: true, curved: !!b.arc, roofShape: b.roof, ...(b.peaks ? { peaks: b.peaks } : {}),
     // Facade strips are authored on an edge of the authored outline; store the strip's centre so the renderer can
     // find the edge again after it orients the ring.
@@ -233,7 +237,7 @@ function buildStack(I, spec, b, ring, floorY0, node, edge, exclude = []) {
     const skinStyle = b.style;
     for (let i = 0; i < inner.length; i++) {
       const a = inner[i], c = inner[(i + 1) % inner.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
-      const gaps = s === 0 ? (b._doors ?? []).filter(d => d.edge === i).map(d => [d.u0, d.u1]) : [];
+      const gaps = s === 0 ? (b._doors ?? []).flatMap(d => d.segs.filter(sg => sg[0] === i).map(sg => [sg[1], sg[2]])) : [];
       let u = 0;
       const seg = (s0, s1, y0, y1, lintel) => { if (s1 - s0 < 0.08) return; I.walls.push({ a: lerp2(a, c, s0 / L), b: lerp2(a, c, s1 / L), y0, y1, t: 0, col: COL.skin, skin: skinStyle, u0: s0 - L / 2, lintel }); };
       for (const [g0, g1] of gaps) { seg(u, g0, floorY, ceilY); seg(g0, g1, floorY + 2.6, ceilY, true); u = g1; }
@@ -291,7 +295,8 @@ export function makeInteriors(specs, buildings, pads) {
       I.walls.length = mark.walls; I.walls.push(...keptWalls);
       I._wg = null; // put()'s wall grid must not keep dropped walls
     };
-    const floorY = r2((b.padY ?? b.base + 0.3) + PLINTH), ceilY = r2(floorY + LEVEL - 0.12);
+    const plinth = b.plinth ?? PLINTH;
+    const floorY = r2((b.padY ?? b.base + 0.3) + plinth), ceilY = r2(floorY + LEVEL - 0.12);
     b.open = r2(ceilY); b.doors = [];
     // Doors on the outline: [edge, u0, u1, top]
     const doors = [];
@@ -310,18 +315,35 @@ export function makeInteriors(specs, buildings, pads) {
       if (bd > 3) { console.warn(`interior ${spec.building}: door ${p} is ${bd.toFixed(1)} m off the outline`); continue; }
       const a = ring[bi], c = ring[(bi + 1) % ring.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
       const u = ((p[0] - a[0]) * (c[0] - a[0]) + (p[1] - a[1]) * (c[1] - a[1])) / L;
-      const u0 = Math.max(0.3, u - w / 2), u1 = Math.min(L - 0.3, u + w / 2);
+      // The opening is w metres of outline centred on the authored point. On a
+      // curved facade the segments are ~2 m, so clamping to one edge clipped
+      // the main lobby's 4.2 m front door to 1.5 m and its courtyard door to
+      // 0.32 m; walk the outline both ways and cut every edge it crosses.
+      const edgeLen = e => { const q = ring[e], r = ring[(e + 1) % ring.length]; return Math.hypot(r[0] - q[0], r[1] - q[1]); };
+      const segs = [];
+      if (u - w / 2 >= 0.3 && u + w / 2 <= L - 0.3) segs.push([bi, u - w / 2, u + w / 2]);
+      else {
+        let e = bi, end = u, rem = w / 2;
+        while (rem > 1e-6) { const start = Math.max(0, end - rem); if (end - start > 0.02) segs.push([e, start, end]); rem -= end - start; if (start > 0) break; e = (e - 1 + ring.length) % ring.length; end = edgeLen(e); }
+        e = bi; let start = u; rem = w / 2;
+        while (rem > 1e-6) { const el = edgeLen(e), en = Math.min(el, start + rem); if (en - start > 0.02) segs.push([e, start, en]); rem -= en - start; if (en < el) break; e = (e + 1) % ring.length; start = 0; }
+        segs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+        for (let i = segs.length - 2; i >= 0; i--) if (segs[i][0] === segs[i + 1][0] && segs[i + 1][1] - segs[i][2] < 0.02) { segs[i][2] = segs[i + 1][2]; segs.splice(i + 1, 1); }
+      }
       const nx = (c[1] - a[1]) / L, nz = -(c[0] - a[0]) / L; // outward
-      const mid = [a[0] + ((c[0] - a[0]) * (u0 + u1)) / 2 / L, a[1] + ((c[1] - a[1]) * (u0 + u1)) / 2 / L];
-      doors.push({ edge: bi, u0, u1, mid, n: [nx, nz], w: u1 - u0 });
-      b.doors.push([bi, r2(u0), r2(u1), r2(floorY + 2.6 - b.base)]);
+      const mid = [a[0] + ((c[0] - a[0]) * u) / L, a[1] + ((c[1] - a[1]) * u) / L];
+      doors.push({ edge: bi, u0: segs.find(sg => sg[0] === bi)?.[1] ?? u, u1: segs.find(sg => sg[0] === bi)?.[2] ?? u, segs, mid, n: [nx, nz], w });
+      // [edge, u0, u1, top, primary, logical width, centre u]: only the centre
+      // segment builds the entrance steps/glass, at the door's full authored
+      // width and centred on the authored point, not the segment midpoint.
+      for (const sg of segs) b.doors.push([sg[0], r2(sg[1]), r2(sg[2]), r2(floorY + 2.6 - b.base), sg[0] === bi ? 1 : 0, r2(w), r2(u)]);
     }
     b._doors = doors;
     // Door thresholds: a step outside and nav nodes in/out.
     for (const d of doors) {
       const [mx, mz] = d.mid, [nx, nz] = d.n;
       const tx = -nz, tz = nx, hw = d.w / 2 + 0.4;
-      I.floors.push({ pts: [[mx - tx * hw, mz - tz * hw], [mx + tx * hw, mz + tz * hw], [mx + tx * hw + nx * 1.3, mz + tz * hw + nz * 1.3], [mx - tx * hw + nx * 1.3, mz - tz * hw + nz * 1.3]].map(p => p.map(r2)), y: r2(floorY - PLINTH / 2), kind: 'step' });
+      I.floors.push({ pts: [[mx - tx * hw, mz - tz * hw], [mx + tx * hw, mz + tz * hw], [mx + tx * hw + nx * 1.3, mz + tz * hw + nz * 1.3], [mx - tx * hw + nx * 1.3, mz - tz * hw + nz * 1.3]].map(p => p.map(r2)), y: r2(floorY - plinth / 2), kind: 'step' });
       const nIn = node(mx - nx * 1.8, mz - nz * 1.8), nOut = node(mx + nx * 2.2, mz + nz * 2.2);
       edge(nIn, nOut, d.w);
       d.nIn = nIn; d.nOut = nOut; I.doorsOut.push(nOut);
@@ -345,7 +367,7 @@ export function makeInteriors(specs, buildings, pads) {
     const skinStyle = b.style;
     for (let i = 0; i < inner.length; i++) {
       const a = inner[i], c = inner[(i + 1) % inner.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
-      const gaps = doors.filter(d => d.edge === i).map(d => [d.u0, d.u1]).sort((x, y) => x[0] - y[0]);
+      const gaps = doors.flatMap(d => d.segs.filter(sg => sg[0] === i).map(sg => [sg[1], sg[2]])).sort((x, y) => x[0] - y[0]);
       let u = 0;
       const seg = (s0, s1, y0, y1, lintel) => { if (s1 - s0 < 0.05) return; I.walls.push({ a: lerp2(a, c, s0 / L), b: lerp2(a, c, s1 / L), y0, y1, t: 0, col: COL.skin, skin: skinStyle, u0: s0 - L / 2, lintel }); };
       for (const [g0, g1] of gaps) { seg(u, g0, floorY, ceilY + 0.1); seg(g0, g1, floorY + 2.6, ceilY + 0.1, true); u = g1; }

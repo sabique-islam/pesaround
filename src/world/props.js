@@ -848,22 +848,20 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     sign('CAMPUS ENTRANCE', -210, 303, 0.6, 4.6);
     sign('PARKING LOT', 66, -18, -Math.PI / 2, 4.0, 'TWO-WHEELERS');
     // Plaza: flag at the red star, fest strings over it, bollards, benches, coffee + ATM at its edges.
+    // The main block's elevated entrance flight lands on this plaza along the
+    // axis from the lobby door (38,-21) toward (45,-27): nothing may sit on
+    // that axis — the ATM and notice board used to stand in the doorway/stair.
     flagPole(40, -30, -0.5);
     festRect([[33, -23], [47, -23], [47, -37], [33, -37]], true);
-    for (const [x, z] of [[31, -21], [40, -20], [49, -21], [50, -30], [49, -39], [40, -40], [31, -39], [30, -30]]) bollard(x, z);
-    addBench(34, -24, Math.PI); addBench(46, -24, Math.PI); addBench(34, -36, 0); addBench(46, -36, 0);
-    coffeeKiosk(29.5, -25.5, -2.2); atm(36, -19.8, 0.8); twinBin(31.5, -33, Math.PI / 2); notice(42.5, -23.5, 0.8);
+    for (const [x, z] of [[49, -21], [50, -30], [49, -39], [40, -40], [31, -39], [30, -30]]) bollard(x, z);
+    addBench(34, -36, 0); addBench(46, -36, 0);
+    coffeeKiosk(29.5, -25.5, -2.2); atm(30, -38, 0.8); twinBin(31.5, -33, Math.PI / 2); notice(47, -38, 0.8);
     // Pool lane ropes + ladder (long blue pool north of the lobby).
     solid(false);
     for (const off of [-2.2, 2.2]) for (let k = 0; k < 22; k++) { const t = k / 21;
       box(batch, -2 + t * 27 + off * -0.14, -0.38, -52.4 + t * 3.9 + off * 0.99, 0.55, 0.09, 0.16, k % 2 ? '#2b5f8a' : '#e8e4d8', -0.14); }
     for (const dz of [-0.25, 0.25]) cyl(batch, 25.6, -0.75, -43.4 + dz, 0.035, 1.15, '#c9cdd0', 6);
     for (let k = 0; k < 3; k++) box(batch, 25.6, -0.55 + k * 0.32, -43.4, 0.05, 0.04, 0.55, '#c9cdd0', 0);
-    // Sunken elliptical garden: hedge ring and flower beds inside the stepped terraces.
-    for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2, x = 51 + Math.cos(a) * 6.2, z = -36 + Math.sin(a) * 5.2;
-      box(batch, x, -0.2, z, 1.5, 0.5, 0.55, k % 3 ? '#4f7a33' : '#5f8a3a', -a); }
-    for (let k = 0; k < 18; k++) { const a = k * 2.4, x = 51 + Math.cos(a) * (2 + (k % 3)), z = -36 + Math.sin(a) * (1.6 + (k % 3) * 0.8);
-      box(batch, x, -0.18, z, 0.32, 0.22, 0.32, ['#c23a6e', '#e8c33a', '#d8521e'][k % 3], a); }
     solid(true);
     // Open-air theatre badminton court: lines, net posts and a string net.
     { const f = frame(5.26, 0.21, -0.61); solid(false);
