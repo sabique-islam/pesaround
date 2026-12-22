@@ -12,7 +12,7 @@ import { touchMode } from './touch.js';
 const PER_HEAD = 60;    // ₹ per person, you included — a dosa-and-coffee treat
 const EAT_S = 18;       // seconds at the table
 const RECRUIT_R = 18;   // m around the player when planning
-const COOLDOWN_S = 600; // per lead friend after a completed lunch (anti-farm)
+const COOLDOWN_S = 600; // everyone who ate, after a completed lunch (anti-farm)
 const ESCORT_MAX_S = 300;
 const LINES = [
   'Internals can wait. Dosa cannot.',
@@ -29,7 +29,17 @@ export function createLunch(deps) {
   const { api, state, save, say, dialogue, banner, player, crowd, sound } = deps;
   const esc = api.esc, inr = api.inr;
   let group = null; // {lead, members[], shop, phase:'escort'|'eat', t, waitT, chatT, chatI, centre, cost, hudT}
-  const cooldowns = new Map(); // lead key -> performance.now()/1000 when lunch is allowed again
+  // Cooldowns live in state (friend key -> epoch ms), like the seminar
+  // hall's nextAt: an in-memory map reset on reload, and cooling only
+  // the lead let the same group farm +6 friendship each by rotating
+  // who plans (run 42). Saves replace state wholesale; re-attach each use.
+  const cooldowns = () => {
+    if (!state.lunchCd || typeof state.lunchCd !== 'object') state.lunchCd = {};
+    const now = Date.now();
+    for (const k of Object.keys(state.lunchCd))
+      if (!(+state.lunchCd[k] > now)) delete state.lunchCd[k];
+    return state.lunchCd;
+  };
   const busy = () => api.missions?.active || api.cricket?.active || api.zombie?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active;
   const keyOf = p => api.social?.friendKey?.(p) ?? p.name;
   const dist = (p, x, z) => Math.hypot(p.x - x, p.z - z);
@@ -91,7 +101,7 @@ export function createLunch(deps) {
       crowd?.react?.(lead, 'shrug');
       return false;
     }
-    const cd = (cooldowns.get(keyOf(lead)) ?? 0) - performance.now() / 1000;
+    const cd = ((cooldowns()[keyOf(lead)] ?? 0) - Date.now()) / 1000;
     if (cd > 0) {
       dialogue(lead.name, `We just had lunch! Give it ${Math.ceil(cd / 60)} more minute${cd > 60 ? 's' : ''} — my stomach needs a break.`, 4.4);
       return false;
@@ -158,7 +168,8 @@ export function createLunch(deps) {
     state.thirst = Math.min(100, state.thirst + 30);
     state.energy = Math.min(100, state.energy + 12);
     state.lunches = (state.lunches || 0) + 1;
-    cooldowns.set(keyOf(g.lead), performance.now() / 1000 + COOLDOWN_S);
+    const cdUntil = Date.now() + COOLDOWN_S * 1000;
+    for (const p of present) cooldowns()[keyOf(p)] = cdUntil; // everyone who ate, not just the lead
     // Cheats/creative toggled mid-lunch: the food was paid for, so needs
     // restore, but friendship/XP farming stays gated (run-34 precedent).
     if (!api.rewardsOff?.()) {

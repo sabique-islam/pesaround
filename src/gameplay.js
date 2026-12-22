@@ -31,7 +31,7 @@ function freshState() {
     inventory: {}, friends: {}, missionsDone: [], best: {},
     attention: 0, fines: 0, stunts: 0, meals: 0, talks: 0,
     academics: { know: {}, exams: 0, bestGrade: null },
-    seminars: { attended: 0, best: 0, nextAt: 0 },
+    seminars: { attended: 0, best: 0, nextAt: 0 }, lunchCd: {}, lunches: 0,
   };
 }
 function cleanState(raw) {
@@ -59,6 +59,13 @@ function cleanState(raw) {
   s.seminars.attended = clamp(Math.floor(+s.seminars.attended || 0), 0, 9999);
   s.seminars.best = clamp(+s.seminars.best || 0, 0, 100);
   s.seminars.nextAt = Number.isFinite(+s.seminars.nextAt) ? Math.min(+s.seminars.nextAt, Date.now() + 600000) : 0;
+  if (!s.lunchCd || typeof s.lunchCd !== 'object') s.lunchCd = {};
+  for (const k of Object.keys(s.lunchCd)) {
+    const until = +s.lunchCd[k];
+    if (!Number.isFinite(until) || until <= Date.now()) delete s.lunchCd[k];
+    else s.lunchCd[k] = Math.min(until, Date.now() + 600000);
+  }
+  s.lunches = clamp(Math.floor(+s.lunches || 0), 0, 9999);
   return s;
 }
 

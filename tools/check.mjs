@@ -906,6 +906,92 @@ const checkEconomy = async pg => {
       }
       R.seat40 = seat40;
     }
+    // Run 42 (slice 5, economy/social depth): friendship is gated
+    // progression (invite/lunch at 12), so social actions must not pay it
+    // while cheats/creative pause rewards; a completed lunch must cool
+    // down everyone who ate, not only the lead (rotating the lead among
+    // the same group farmed +6 each), and that cooldown must persist in
+    // state like the seminar one; a selfie must not teleport a seated
+    // student out of their seat into mid-air beside the player.
+    {
+      if (P.seat) { key('KeyE'); pes.sim(0.3); }
+      if (P.vehicle) P.dismount();
+      pes.tp(-60, 220, 0); pes.sim(0.3);
+      const stage42 = p => { p.x = P.pos.x + 1.2; p.z = P.pos.z + 0.5;
+        p.y = pes.crowd.groundAt(p.x, p.z, P.pos.y + 1);
+        p.down = false; p.asleep = false; p.zombie = false; p.lunch = false;
+        p.mode = 'walk'; p.poseKind = null; p.wait = Math.max(p.wait || 0, 3); };
+      const clearNear42 = keep => { for (const q of pes.crowd.list) {
+        if (q !== keep && Math.hypot(q.x - P.pos.x, q.z - P.pos.z) < 8) { q.x += 40; q.z += 40; } } };
+      const act42 = (p, digit, clear = true) => { stage42(p); if (clear) clearNear42(p); key('KeyF'); pes.sim(0.15);
+        const opened = panel.textContent.includes(p.name);
+        key('Digit' + digit, String(digit)); pes.sim(0.2); return opened; };
+      // Creative: talk/notes/compliment/give/invite/selfie pay no friendship.
+      const pal = pes.crowd.cast[6];
+      S.friends[pal.name] = 12; S.xp = 0; S.inventory = { water: 1 }; S.attention = 0;
+      P.creative = true;
+      const opened42 = [1, 2, 4, 5, 6, 7].map(d => act42(pal, d));
+      const creativeFriend = S.friends[pal.name], creativeSocialXp = S.xp;
+      G.social.setFollower(null); P.creative = false;
+      // Cheat on: talk pays no friendship either; cheat off: it pays again
+      // (the creative attempts must not have eaten the cooldowns).
+      const pal2 = pes.crowd.cast[7];
+      S.friends[pal2.name] = 12;
+      for (const ch of 'BIGHEAD') key('Key' + ch, ch.toLowerCase());
+      pes.sim(0.2);
+      act42(pal2, 1);
+      const cheatFriend = S.friends[pal2.name];
+      for (const ch of 'BIGHEAD') key('Key' + ch, ch.toLowerCase());
+      pes.sim(0.2);
+      act42(pal, 1);
+      const cleanFriendAfter = S.friends[pal.name];
+      // Lunch rotation: complete a lunch, then immediately plan with a
+      // non-lead member who ate — must be cooled down too, in state.
+      const L = G.lunch, lead42 = pes.crowd.cast[3];
+      S.cash = 2000; S.friends[lead42.name] = 20;
+      [pes.crowd.cast[4], pes.crowd.cast[5]].forEach((p, i) => {
+        p.x = P.pos.x + 2.5 + i; p.z = P.pos.z - 2;
+        p.y = pes.crowd.groundAt(p.x, p.z, P.pos.y + 1);
+        p.down = false; p.asleep = false; p.zombie = false; p.engaged = false;
+        p.poseKind = null; p.following = false; p.mode = 'walk'; p.wait = 3; });
+      act42(lead42, 8, false); // extras staged near must stay recruitable
+      const grp42 = pes.crowd.list.filter(p => p.lunch);
+      const mate42 = grp42.find(p => p !== lead42) ?? null;
+      const shop42 = G.shops.shops.find(sh => sh.name === L.state?.shop) ?? G.shops.shops[0];
+      grp42.forEach((p, i) => { p.x = shop42.x + 3 + i; p.z = shop42.z + 3;
+        p.y = pes.crowd.groundAt(p.x, p.z, P.pos.y + 1); p.asleep = false; });
+      pes.tp(shop42.x + 2, shop42.z + 2, 0); pes.sim(1);
+      for (let i = 0; i < 60 && L.active; i++) pes.sim(0.5);
+      const lunchDone42 = !L.active && !!mate42;
+      const cdPersisted = !!mate42 && Object.values(S.lunchCd ?? {}).some(v => v > Date.now());
+      let rotationBlocked = false;
+      if (mate42) {
+        S.friends[mate42.name] = 20;
+        pes.tp(-60, 220, 0); pes.sim(0.3);
+        act42(mate42, 8);
+        rotationBlocked = !L.active;
+        if (L.active) L.cancel(null, null);
+      }
+      // Selfie with a seated student: they stay in their seat.
+      pes.tp(-60, 220, 0); pes.sim(0.3);
+      const sitter = pes.crowd.cast[8];
+      sitter.x = P.pos.x + 1.2; sitter.z = P.pos.z + 0.5;
+      sitter.y = pes.crowd.groundAt(sitter.x, sitter.z, P.pos.y + 1);
+      sitter.mode = 'sit'; sitter.homeMode = 'sit';
+      sitter.home = { x: sitter.x, z: sitter.z, facing: sitter.facing };
+      sitter.down = false; sitter.asleep = false; sitter.zombie = false; sitter.lunch = false;
+      sitter.wait = 30; clearNear42(sitter);
+      const sitFrom = { x: sitter.x, z: sitter.z };
+      key('KeyF'); pes.sim(0.15);
+      const sitterTalk = panel.textContent.includes(sitter.name);
+      key('Digit7', '7'); pes.sim(0.3);
+      const sitterMoved = +Math.hypot(sitter.x - sitFrom.x, sitter.z - sitFrom.z).toFixed(2);
+      sitter.mode = 'walk'; sitter.homeMode = 'walk';
+      R.run42 = { opened42, creativeFriend, creativeSocialXp, cheatFriend,
+        cleanFriendAfter, lunchDone42, mate: mate42?.name ?? null,
+        cdPersisted, rotationBlocked, sitterTalk, sitterMoved,
+        sitterMode: sitter.mode };
+    }
     return R;
   });
   console.log('economy diag', JSON.stringify(r));
@@ -963,6 +1049,11 @@ const checkEconomy = async pg => {
   const s40 = r.seat40 ?? {};
   check(Math.abs(s40.dy) < 0.05 && s40.exitD < 1.8 && Math.abs(s40.exitDy) < 0.7 && s40.occReseated,
     `run40 interior seat: root at floor (dy ${s40.dy}, was -0.5), stand-up exit ${s40.exitD} m at dy ${s40.exitDy} (was ejected 4 m/drop 1.8), occupant reseats (${JSON.stringify(s40)})`);
+  const r42 = r.run42 ?? {};
+  check(r42.opened42?.every(Boolean) && r42.creativeFriend === 12 && r42.creativeSocialXp === 0 &&
+    r42.cheatFriend === 12 && r42.cleanFriendAfter === 14 && r42.lunchDone42 &&
+    r42.cdPersisted && r42.rotationBlocked && r42.sitterTalk && r42.sitterMoved < 0.3,
+    `run42 social rewards pause with cheats/creative (creative friend ${r42.creativeFriend}, cheat ${r42.cheatFriend}, clean talk -> ${r42.cleanFriendAfter}), lunch cooldown covers everyone who ate and persists (mate ${r42.mate}, rotation blocked ${r42.rotationBlocked}), seated selfie stays seated (moved ${r42.sitterMoved} m) (${JSON.stringify(r42)})`);
 };
 
 // Performance/load: per-frame HUD DOM churn, same-size resize churn, quality-switch ground

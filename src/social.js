@@ -90,6 +90,17 @@ export function createSocial(deps) {
   api.onPanelClose?.(kind => {
     if (kind === 'talk') { crowd?.disengage?.(api._talkTarget); api._talkTarget = null; }
   });
+  // Friendship is gated progression (invite/lunch unlock at 12), so it
+  // pauses with every other reward while cheats/creative are on — the
+  // conversation still happens, it just pays nothing and, crucially,
+  // does not eat the cooldown a clean chat would have used (run 42:
+  // six creative actions paid +24 friendship, XP alone was gated).
+  const reward = (p, kind, secs, delta, why, xp = 0, xpWhy = '') => {
+    if (api.rewardsOff?.() || cooled(p, kind, secs)) return false;
+    befriend(p, delta, why);
+    if (xp) api.gainXp(xp, xpWhy);
+    return true;
+  };
   const cooled = (p, kind, secs) => {
     const k = `${friendKey(p)}:${kind}`, now = performance.now() / 1000;
     if ((cooldowns.get(k) ?? 0) > now) return true;
@@ -131,12 +142,12 @@ export function createSocial(deps) {
       dialogue(p.name, pick(LINES.greet), 4.6);
       player.act?.('talk', 2.2); crowd?.react?.(p, Math.random() < 0.5 ? 'laugh' : 'wave');
       state.talks = (state.talks || 0) + 1;
-      if (!cooled(p, 'talk', 60)) { befriend(p, 2, 'good chat'); api.gainXp(4, 'student chat'); }
+      reward(p, 'talk', 60, 2, 'good chat', 4, 'student chat');
     } else if (act === 'notes') {
       if (friendship(p) >= 8 || Math.random() < 0.45) {
         dialogue(p.name, pick(LINES.notes), 5);
         crowd?.react?.(p, 'give'); player.act?.('give', 1.6);
-        if (!cooled(p, 'notes', 180)) { befriend(p, 3, 'notes shared'); api.gainXp(18, 'borrowed notes'); }
+        reward(p, 'notes', 180, 3, 'notes shared', 18, 'borrowed notes');
       } else {
         dialogue(p.name, 'Notes? We just met. Buy me a coffee first, then we talk.', 4.4);
         crowd?.react?.(p, 'shrug');
@@ -163,8 +174,8 @@ export function createSocial(deps) {
     } else if (act === 'compliment') {
       dialogue(p.name, pick(LINES.compliment), 4);
       crowd?.react?.(p, 'laugh'); player.act?.('talk', 1.8);
-      if (!cooled(p, 'compliment', 120)) befriend(p, 4, 'compliment');
-      else say(`${p.name} has heard that one already`);
+      if (!reward(p, 'compliment', 120, 4, 'compliment') && !api.rewardsOff?.())
+        say(`${p.name} has heard that one already`);
     } else if (act === 'give') {
       const ids = Object.keys(state.inventory).filter(id => state.inventory[id] > 0);
       if (!ids.length) { say('Bag is empty'); return; }
@@ -177,7 +188,7 @@ export function createSocial(deps) {
       player.act?.('give', 1.8); crowd?.react?.(p, 'cheer');
       // Same rule as talk/notes/selfie: without a cooldown, 99 puffs bought
       // +9 friendship and +10 XP each, back to back, from one bag.
-      if (!cooled(p, 'give', 180)) { befriend(p, 9, `shared ${api.shops?.ITEMS?.[id]?.name ?? id}`); api.gainXp(10, 'shared food'); }
+      reward(p, 'give', 180, 9, `shared ${api.shops?.ITEMS?.[id]?.name ?? id}`, 10, 'shared food');
     } else if (act === 'invite') {
       if (follower === p) {
         follower = null; crowd?.unfollow?.(p);
@@ -192,7 +203,7 @@ export function createSocial(deps) {
       } else if (friendship(p) >= 12 || p.cast) {
         follower = p; crowd?.follow?.(p);
         dialogue(p.name, pick(LINES.follow), 4);
-        if (!cooled(p, 'invite', 300)) befriend(p, 3, 'hanging out'); // invite/leave toggling is not friendship
+        reward(p, 'invite', 300, 3, 'hanging out'); // invite/leave toggling is not friendship
       } else {
         dialogue(p.name, 'Maybe after we know each other a bit? Talk to me more first.', 4.4);
         crowd?.react?.(p, 'shrug');
@@ -201,14 +212,21 @@ export function createSocial(deps) {
       api.lunch?.plan?.(p);
     } else if (act === 'selfie') {
       const a = player.facing;
-      p.x = player.pos.x + Math.sin(a) * 0.55 + Math.cos(a) * 0.55;
-      p.z = player.pos.z + Math.cos(a) * 0.55 - Math.sin(a) * 0.55;
-      p.facing = a;
+      // Step beside the player only if they are free to move: a seated
+      // student teleported out of their seat sat in mid-air beside you,
+      // a queue member lost their place, a lunch member left the group
+      // formation (run 42). Those take the selfie where they are.
+      if (p.mode !== 'sit' && !p.queue && !p.lunch && !p.poseKind) {
+        p.x = player.pos.x + Math.sin(a) * 0.55 + Math.cos(a) * 0.55;
+        p.z = player.pos.z + Math.cos(a) * 0.55 - Math.sin(a) * 0.55;
+        p.y = crowd?.groundAt?.(p.x, p.z, player.pos.y + 1) ?? p.y;
+        p.facing = a;
+      }
       crowd?.react?.(p, 'selfie');
       player.act?.('selfie', 2.2);
       sound?.blip?.('camera');
       banner('SELFIE', p.name, 'saved to memories', 1.8);
-      if (!cooled(p, 'selfie', 90)) { befriend(p, 3, 'selfie'); api.gainXp(6, 'campus selfie'); }
+      reward(p, 'selfie', 90, 3, 'selfie', 6, 'campus selfie');
       api.onSelfie?.(p);
     }
     done();
@@ -326,7 +344,7 @@ export function createSocial(deps) {
           chaosCd = 2.5;
           crowd?.react?.(hit.p, 'annoyed');
           dialogue(hit.p.name, pick(LINES.annoyed), 3);
-          befriend(hit.p, -3, 'barged past');
+          if (!api.rewardsOff?.()) befriend(hit.p, -3, 'barged past'); // sandbox/cheats: no friendship penalty either
           addAttention(0.12, 'barging through students');
         }
       }
