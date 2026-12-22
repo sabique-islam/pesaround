@@ -649,12 +649,33 @@ function hallLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
   const iu0 = u0 + 0.6, iu1 = u1 - 0.6, iv0 = v0 + 0.6, iv1 = v1 - 0.6, cu = (iu0 + iu1) / 2, cv = (iv0 + iv1) / 2;
   const inRing = (u, v, m = 1.2) => { const p = f.w(u, v); return inside(p, ring) && polyDist(p, ring) > m; };
   const hub = node(...f.w(cu, cv));
-  if (!b.curved) for (const d of doors) edge(d.nIn, hub, 2);
+  const inCore = (u, v, m = 0.9) => { const c = spec.core; return !!c && u > c.u0 - m && u < c.u1 + m && v > c.v0 - m && v < c.v1 + m; };
+  // Nav grid across the hall, not one centre hub: a single hub made door
+  // links up to 82 m straight through the hospital podium's chairs and
+  // counters (44 m through MRD), and walkers ground along whatever blocked
+  // the line before skipping the leg. Grid nodes every ~13 m inside the
+  // ring and clear of the core, linked to their neighbours; doors join the
+  // nearest grid node.
+  const grid = new Map();
+  for (let u = iu0 + 6; u < iu1 - 2; u += 13) for (let v = iv0 + 6; v < iv1 - 2; v += 13) {
+    if (!inRing(u, v, 1.5) || inCore(u, v, 1.5)) continue;
+    grid.set(`${Math.round(u)},${Math.round(v)}`, { u, v, n: node(...f.w(u, v)) });
+  }
+  const gridPts = [...grid.values()];
+  for (const g of gridPts) for (const h of gridPts)
+    if (h.u > g.u && Math.abs(h.u - g.u) < 14 && Math.abs(h.v - g.v) < 1 && !inCore((g.u + h.u) / 2, g.v, 0.5)) edge(g.n, h.n, 3);
+    else if (h.v > g.v && Math.abs(h.v - g.v) < 14 && Math.abs(h.u - g.u) < 1 && !inCore(g.u, (g.v + h.v) / 2, 0.5)) edge(g.n, h.n, 3);
+  const nearestGrid = (x, z) => {
+    let best = hub, bd = Infinity;
+    for (const g of gridPts) { const p = f.w(g.u, g.v), dd = Math.hypot(p[0] - x, p[1] - z); if (dd < bd) { bd = dd; best = g.n; } }
+    return best;
+  };
+  if (gridPts.length) edge(hub, nearestGrid(...f.w(cu, cv)), 3);
+  if (!b.curved) for (const d of doors) edge(d.nIn, nearestGrid(d.mid[0], d.mid[1]), 2);
   // Ceiling fittings must not land in the stair/lift core: the hall grids
   // ignored it, so fans spun with blades through the core wall and tubes
   // hung inside the shaft (RR food court, BE cafe). Furniture via put()
   // already skips the core; direct lights/fans pushes did not.
-  const inCore = (u, v, m = 0.9) => { const c = spec.core; return !!c && u > c.u0 - m && u < c.u1 + m && v > c.v0 - m && v < c.v1 + m; };
   const lightsGrid = (step) => { for (let u = iu0 + step / 2; u < iu1; u += step) for (let v = iv0 + step / 2; v < iv1; v += step) if (inRing(u, v, 0.5) && !inCore(u, v)) I.lights.push([...f.w(u, v), r2(ceilY - 0.05), r2(f.rot(0))]); };
   if (spec.use === 'library') {
     // Shelves in the north half, reading tables in the south half, issue counter by the main door.
@@ -1164,6 +1185,26 @@ export function makeVehicles(c, blockedAt) {
 // ---------------------------------------------------------------- nav graph + crowd spots
 export function makeNav(world, interior, campusPts) {
   const nodes = [...interior.nav.nodes], edges = [...interior.nav.edges];
+  // A nav edge must not cut through a building or across water: door links
+  // chose the nearest road node blind (the hospital door linked 82 m through
+  // its own block, MRD's 44 m), and OSM road stubs through buildings became
+  // walker routes. Walkers collide-clamp, so they ground along the wall and
+  // then skipped the leg. Samples within 2.5 m of an end are exempt (door
+  // thresholds, road nodes at a facade).
+  const obstacles = [...(world.buildings ?? []), ...(world.areas ?? []).filter(a => a.kind === 'water' || a.kind === 'pool')]
+    .map(o => ({ pts: o.pts, bb: bboxOf(o.pts) })).filter(o => o.bb[2] - o.bb[0] < 300 && o.bb[3] - o.bb[1] < 300);
+  const segBlocked = (a, b) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 5.5) return false;
+    const cand = obstacles.filter(o => Math.max(a[0], b[0]) >= o.bb[0] && Math.min(a[0], b[0]) <= o.bb[2]
+      && Math.max(a[1], b[1]) >= o.bb[1] && Math.min(a[1], b[1]) <= o.bb[3]);
+    if (!cand.length) return false;
+    for (let s = 2.5; s <= L - 2.5; s += 2) {
+      const p = [a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L];
+      if (cand.some(o => p[0] >= o.bb[0] && p[0] <= o.bb[2] && p[1] >= o.bb[1] && p[1] <= o.bb[3] && inside(p, o.pts))) return true;
+    }
+    return false;
+  };
   const key = new Map();
   const roadNode = (x, z) => {
     const k = `${Math.round(x / 2.5)},${Math.round(z / 2.5)}`;
@@ -1179,18 +1220,81 @@ export function makeNav(world, interior, campusPts) {
       const [x, z] = r.pts[i];
       if (i > 0) { // resample long segments
         const [px, pz] = r.pts[i - 1], L = Math.hypot(x - px, z - pz), n = Math.floor(L / 8);
-        for (let k = 1; k <= n; k++) { const t = k / (n + 1), q = roadNode(px + (x - px) * t, pz + (z - pz) * t); if (prev !== null) edges.push([prev, q, r.w]); prev = q; }
+        for (let k = 1; k <= n; k++) { const t = k / (n + 1), q = roadNode(px + (x - px) * t, pz + (z - pz) * t); if (prev !== null) edges.push([prev, q, r.w, segBlocked(nodes[prev], nodes[q]) ? 1 : 0]); prev = q; }
       }
-      const q = roadNode(x, z); if (prev !== null && prev !== q) edges.push([prev, q, r.w]); prev = q;
+      const q = roadNode(x, z); if (prev !== null && prev !== q) edges.push([prev, q, r.w, segBlocked(nodes[prev], nodes[q]) ? 1 : 0]); prev = q;
     }
   }
-  // Link every outside door to the nearest road node.
+  // Link every outside door to the nearest road node it can actually reach:
+  // the straight line must not pass through a building or water. The nearest
+  // node stays as fallback so a door never disconnects its interior.
   const roadIdx = [...key.values()];
   for (const d of interior.doorsOut) {
-    const [x, z] = nodes[d]; let bi = -1, bd = 70;
-    for (const k of roadIdx) { const dd = Math.hypot(nodes[k][0] - x, nodes[k][1] - z); if (dd < bd) { bd = dd; bi = k; } }
-    if (bi >= 0) edges.push([d, bi, 3]);
+    const [x, z] = nodes[d];
+    const cand = roadIdx.map(k => [Math.hypot(nodes[k][0] - x, nodes[k][1] - z), k])
+      .filter(([dd]) => dd < 70).sort((p, q) => p[0] - q[0]);
+    if (!cand.length) continue;
+    const pick = cand.find(([, k]) => !segBlocked(nodes[d], nodes[k]));
+    edges.push([d, (pick ?? cand[0])[1], 3, pick ? 0 : 1]);
   }
+  // No edge may cross a ground-floor interior wall segment either: hall
+  // grid links crossed the KIMS tower skin inside the hospital podium, and
+  // corridor/hub links crossed partitions. Wall segments already have door
+  // gaps, so a proper crossing is a real wall. (y0 < 4.5: EC ground -0.14
+  // and first floor 3.36 share the partition layout; RR ground is 3.2.)
+  const gwalls = (interior.walls ?? []).filter(w => w.y0 < 4.5 && w.y1 - w.y0 > 2);
+  const wgrid = new Map();
+  gwalls.forEach((w, wi) => {
+    for (let gx = Math.floor(Math.min(w.a[0], w.b[0]) / 10); gx <= Math.floor(Math.max(w.a[0], w.b[0]) / 10); gx++)
+      for (let gz = Math.floor(Math.min(w.a[1], w.b[1]) / 10); gz <= Math.floor(Math.max(w.a[1], w.b[1]) / 10); gz++) {
+        const k = `${gx},${gz}`; if (!wgrid.has(k)) wgrid.set(k, []); wgrid.get(k).push(wi);
+      }
+  });
+  const crossesWall = (a, b) => {
+    const seen = new Set();
+    for (let gx = Math.floor(Math.min(a[0], b[0]) / 10); gx <= Math.floor(Math.max(a[0], b[0]) / 10); gx++)
+      for (let gz = Math.floor(Math.min(a[1], b[1]) / 10); gz <= Math.floor(Math.max(a[1], b[1]) / 10); gz++)
+        for (const wi of wgrid.get(`${gx},${gz}`) ?? []) {
+          if (seen.has(wi)) continue; seen.add(wi);
+          const w = gwalls[wi], r0 = b[0] - a[0], r1 = b[1] - a[1], s0 = w.b[0] - w.a[0], s1 = w.b[1] - w.a[1];
+          const den = r0 * s1 - r1 * s0; if (Math.abs(den) < 1e-9) continue;
+          const t = ((w.a[0] - a[0]) * s1 - (w.a[1] - a[1]) * s0) / den;
+          const u = ((w.a[0] - a[0]) * r1 - (w.a[1] - a[1]) * r0) / den;
+          if (t > 0.04 && t < 0.96 && u > 0.04 && u < 0.96) return true;
+        }
+    return false;
+  };
+  // An edge that cuts a wall/building is kept only when the graph needs it
+  // to stay connected (a courtyard door whose every road link crosses a
+  // wing, a corridor whose door link crosses a partition): clean edges
+  // union first, then bad edges shortest-first join separate components.
+  // Dropping them outright disconnected EC's interiors entirely (405 of
+  // 1017 nodes survived the component filter).
+  const badBuilding = (a, b) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 5.5) return false;
+    const cand = obstacles.filter(o => Math.max(a[0], b[0]) >= o.bb[0] && Math.min(a[0], b[0]) <= o.bb[2]
+      && Math.max(a[1], b[1]) >= o.bb[1] && Math.min(a[1], b[1]) <= o.bb[3]
+      && !(inside(a, o.pts) && inside(b, o.pts)));
+    for (let s = 2.5; s <= L - 2.5; s += 2) {
+      const p = [a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L];
+      if (cand.some(o => p[0] >= o.bb[0] && p[0] <= o.bb[2] && p[1] >= o.bb[1] && p[1] <= o.bb[3] && inside(p, o.pts))) return true;
+    }
+    return false;
+  };
+  const parent = nodes.map((_, i) => i);
+  const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  const kept = [];
+  const classified = edges.map(e => [e[0], e[1], e[2], e[3] ?? 0,
+    (e[3] || crossesWall(nodes[e[0]], nodes[e[1]]) || badBuilding(nodes[e[0]], nodes[e[1]])) ? 1 : 0]);
+  for (const e of classified) if (!e[4]) { kept.push(e); parent[find(e[0])] = find(e[1]); }
+  const bad = classified.filter(e => e[4]).sort((p, q) =>
+    Math.hypot(nodes[p[0]][0] - nodes[p[1]][0], nodes[p[0]][1] - nodes[p[1]][1])
+    - Math.hypot(nodes[q[0]][0] - nodes[q[1]][0], nodes[q[0]][1] - nodes[q[1]][1]));
+  let badKept = 0;
+  for (const e of bad) if (find(e[0]) !== find(e[1])) { kept.push(e); parent[find(e[0])] = find(e[1]); badKept++; }
+  console.warn(`nav: ${bad.length} wall/building-crossing edges, ${badKept} kept for connectivity`);
+  edges.length = 0; edges.push(...kept);
   // Keep the largest connected component so walkers never get stranded.
   const adj = nodes.map(() => []); for (const [a, b] of edges) { adj[a].push(b); adj[b].push(a); }
   const comp = new Int32Array(nodes.length).fill(-1); let best = -1, bestN = 0, cid = 0;

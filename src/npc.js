@@ -845,6 +845,11 @@ export class Crowd {
     }
     return n;
   }
+  /** Cure a turned student (zombie mode): back to walking the nav graph from where they stand. */
+  cureZombie(p) {
+    p.zombie = false; p.goto = null; p.mode = 'walk'; p.path = null;
+    p.node = this.#nearestNode(p.x, p.z); p.wait = 0.5 + this.rnd() * 1.5; p.speed = 0; p.holdT = 0;
+  }
   update(dt, cam, player) {
     if (this.rag?.active && this.rag.owner === 'npc') this.rag.update(dt);
     this.frame++; this.time += dt;
@@ -1399,6 +1404,14 @@ export class Crowd {
       const e = Math.sin(Math.PI * Math.min(1, (1 - p.stumbleT / 0.9) * 1.1));
       P.torsoX += 0.34 * e; headPitch += 0.12 * e;
       mixTo('armL', -2.0, e); mixTo('armR', 0.7, e); mixTo('elbowL', -0.4, e); mixTo('elbowR', -0.4, e);
+    }
+    if (p.zombie) { // arms out front, elbows slack, head lolling, torso pitched into the shamble
+      const loll = Math.sin(this.time * 1.7 + p.phase * 9);
+      mixTo('armL', -1.38 + loll * 0.09, 0.92); mixTo('armR', -1.38 - loll * 0.09, 0.92);
+      mixTo('elbowL', -0.18, 0.92); mixTo('elbowR', -0.18, 0.92);
+      armZL = 0.16; armZR = -0.16;
+      P.torsoX += 0.24; headPitch += 0.22 + loll * 0.05;
+      headYaw = Math.sin(this.time * 0.9 + p.phase * 7) * 0.34;
     }
     if (p.jumpT > 0) hop += Math.sin(Math.PI * (1 - Math.max(0, p.jumpT) / 0.45)) * 0.16;
     const bob = (walk ? Math.abs(Math.cos(p.phase)) * 0.04 : Math.sin(p.sway * 1.3) * 0.006) + hop;

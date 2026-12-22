@@ -7,6 +7,8 @@ import { createMissions } from './missions.js';
 import { createPhone } from './phone.js';
 import { createSaves } from './saves.js';
 import { createCricket } from './cricket.js';
+import { createZombie } from './zombie.js';
+import { createAcademics } from './academics.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -26,6 +28,7 @@ function freshState() {
     hunger: 82, thirst: 78, energy: 90,
     inventory: {}, friends: {}, missionsDone: [], best: {},
     attention: 0, fines: 0, stunts: 0, meals: 0, talks: 0,
+    academics: { know: {}, exams: 0, bestGrade: null },
   };
 }
 function cleanState(raw) {
@@ -44,6 +47,11 @@ function cleanState(raw) {
   if (!Array.isArray(s.missionsDone)) s.missionsDone = [];
   if (!s.best || typeof s.best !== 'object') s.best = {};
   s.attention = clamp(+s.attention || 0, 0, 3);
+  if (!s.academics || typeof s.academics !== 'object') s.academics = { know: {}, exams: 0, bestGrade: null };
+  if (!s.academics.know || typeof s.academics.know !== 'object') s.academics.know = {};
+  for (const k of Object.keys(s.academics.know)) s.academics.know[k] = clamp(+s.academics.know[k] || 0, 0, 100);
+  s.academics.exams = clamp(Math.floor(+s.academics.exams || 0), 0, 9999);
+  if (!['S', 'A', 'B', 'C', 'F'].includes(s.academics.bestGrade)) s.academics.bestGrade = null;
   return s;
 }
 
@@ -413,6 +421,8 @@ export function createGameplay(ctx) {
   api.register('missions', createMissions(deps));
   api.register('saves', createSaves({ ...deps, cleanState, freshState }));
   api.register('cricket', createCricket(deps));
+  api.register('zombie', createZombie(deps));
+  api.register('academics', createAcademics(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

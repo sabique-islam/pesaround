@@ -72,7 +72,7 @@ export function createCricket(deps) {
     // An innings and a mission are exclusive: both own the objective HUD, and
     // a mission timer (or a photo objective at the ground) would run on while
     // the student is pinned to the crease.
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || api.missions?.active) return null;
+    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || api.missions?.active || api.zombie?.active) return null;
     const d = Math.hypot(player.pos.x - ground.x, player.pos.z - ground.z);
     return d < 16 ? { dist: d } : null;
   }

@@ -35,6 +35,8 @@ export function createPhone(deps) {
       on: () => deps.setFog?.(3.2), off: () => deps.setFog?.(1) },
     { code: 'FULLBELLY', name: 'Full belly', desc: 'Hunger, thirst, energy maxed',
       instant: () => { state.hunger = state.thirst = state.energy = 100; save(); api.refreshHud(true); } },
+    { code: 'ZOMBIEPES', name: 'Zombie outbreak', desc: 'The horde shambles. Fetch antidote coffee, do not get tagged',
+      on: () => api.zombie?.start(), off: () => api.zombie?.stop('The outbreak ends. Everyone is themselves again.') },
     { code: 'TOURPES', name: 'Campus tour', desc: 'Teleport to the next landmark',
       instant: () => deps.tourTeleport?.(tourIdx++) },
   ];
@@ -110,7 +112,9 @@ export function createPhone(deps) {
       row('Ctrl / X', 'Crouch / sneak'),
       row('Hold RMB / R', 'Aim shoulder camera · Z swap shoulder'),
       row('F', 'Interact: shop, student, mission, cricket at the ground'),
+      row('E then F', 'Sit, then study a subject / sit its exam at 40% knowledge'),
       row('Space', 'Swing the bat (cricket) · A/D side · W loft · S block'),
+      row('ZOMBIEPES', 'Zombie outbreak cheat: fetch antidote coffee, do not get tagged'),
       row('E', 'Ride / drive / sit / lift'),
       row('P / Tab', 'Phone · I consume from bag · M map'),
       row('Q', 'Wave · C camera view · V spectate'),
@@ -120,6 +124,15 @@ export function createPhone(deps) {
       row('Esc', 'Menu'),
     ].join('') + `<p class="gp-note">Eat, drink, befriend students, run missions, do stunts. Watch hunger, thirst, energy, stamina — and security attention ★.</p>`;
   }
+  function studyHtml() {
+    const A = api.academics;
+    if (!A) return `<p class="gp-note">No academics here.</p>`;
+    const rows = A.SUBJECTS.map(s => {
+      const k = Math.round(A.know(s.id));
+      return `<div class="gp-row"><span>${esc(s.name)}<br><small>${s.code}</small></span><span>${'●'.repeat(Math.round(k / 10))}${'○'.repeat(10 - Math.round(k / 10))} ${k}%${k >= A.EXAM_AT ? ' · exam-ready' : ''}</span></div>`;
+    }).join('');
+    return rows + `<p class="gp-note">Sit anywhere (E on a bench, library table or classroom desk), then F to study or sit the exam at ${A.EXAM_AT}% knowledge. Passing pays a scholarship; the semester then moves on.</p>`;
+  }
   function open(which = tab) {
     tab = which;
     const saveHtml = () => {
@@ -127,11 +140,11 @@ export function createPhone(deps) {
       return `<p class="gp-note">${latest ? `Latest save: ${new Date(latest.snap.at).toLocaleString('en-IN')} (${latest.slot})` : 'No saves yet.'} Autosave runs while you play; manual slots, export and import live in the save menu.</p>
         <button data-saves><span>Open save menu</span><small>slots</small></button>`;
     };
-    const body = { missions: missionsHtml, bag: bagHtml, friends: friendsHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
+    const body = { missions: missionsHtml, bag: bagHtml, friends: friendsHtml, study: studyHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
     openPanel('phone', `
       <h3>Phone</h3>
       <p class="gp-sub">${inr(state.cash)} · level ${state.level} · ${state.missionsDone.length}/${api.missions?.STORY.length ?? 10} story missions</p>
-      <div class="gp-tabs">${['missions', 'bag', 'friends', 'save', 'cheats', 'help'].map(t =>
+      <div class="gp-tabs">${['missions', 'bag', 'friends', 'study', 'save', 'cheats', 'help'].map(t =>
         `<button data-tab="${t}" class="${t === tab ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${body}
       <button data-close><span>Close</span><small>P</small></button>`);

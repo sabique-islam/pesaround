@@ -64,11 +64,11 @@ export function createSocial(deps) {
     if (hit) {
       const p = hit.p ?? hit;
       // Vendors belong to the shop menu (F opens that first); never offer them as a chat.
-      if (p && !p.down && !p.vendor) return { p: identity(p), dist: hit.dist ?? Math.hypot(p.x - player.pos.x, p.z - player.pos.z) };
+      if (p && !p.down && !p.vendor && !p.zombie) return { p: identity(p), dist: hit.dist ?? Math.hypot(p.x - player.pos.x, p.z - player.pos.z) };
     }
     let best = null, bd = maxD;
     for (const p of crowd.list ?? []) {
-      if (p.down || p.asleep || p.vendor) continue;
+      if (p.down || p.asleep || p.vendor || p.zombie) continue;
       const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
       if (d < bd && Math.abs(p.y - player.pos.y) < 2.2) { bd = d; best = p; }
     }

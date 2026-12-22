@@ -472,6 +472,8 @@ async function boot() {
     }
     if (gameplay.panelOpen) { gameplay.closePanel(); return; }
     if (gameplay.cricket?.active) { gameplay.cricket.swing(); return; }
+    if (gameplay.academics?.studying) { gameplay.academics.refocus(); return; }
+    if (player.seat) { gameplay.academics?.open(); return; }
     if (metro?.interact(player)) return;
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
@@ -480,7 +482,7 @@ async function boot() {
     if (gameplay.cricket?.nearest()) { gameplay.cricket.start(); return; }
     const student = gameplay.social.nearestStudent();
     if (student) { gameplay.social.openTalk(student.p); return; }
-    ui.say?.('Nothing here — F near a canteen, student or mission marker');
+    ui.say?.('Nothing here — F near a canteen, student or mission marker; sit down (E) to study');
   }
   function gameplayPrompt() {
     if (mode !== 'play' || player.flying) return '';
@@ -493,6 +495,8 @@ async function boot() {
     if (gameplay.panelOpen) return '<kbd>Esc</kbd>Close';
     if (gameplay.cricket?.active) return gameplay.cricket.phase === 'delivery'
       ? '<kbd>Space</kbd>Swing · A/D side · W loft · S block' : '<kbd>E</kbd>Walk off';
+    if (gameplay.academics?.studying) return '<kbd>F</kbd>Refocus when distracted';
+    if (player.seat) return '<kbd>F</kbd>Study / sit an exam';
     const mp = metro?.prompt(player); if (mp) return mp;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
@@ -507,6 +511,8 @@ async function boot() {
     if (mode !== 'play' || player.flying || gameplay.panelOpen) return '';
     if (player.vehicle) return gameplay.fuel?.nearest() && Math.abs(player.vehicle.v) < 3 && !gameplay.fuel.filling ? 'Refuel' : '';
     if (gameplay.cricket?.active) return 'Swing';
+    if (gameplay.academics?.studying) return 'Refocus';
+    if (player.seat) return 'Study';
     if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
@@ -564,7 +570,7 @@ async function boot() {
       return;
     }
     setHud('speedoOn', false, () => speedo.classList.remove('on'));
-    if (player.seat && mode === 'play') { setPrompt('<kbd>E</kbd>Stand up', true); setRide('Stand', true, 'Stand'); nearHit = null; return; }
+    if (player.seat && mode === 'play') { setPrompt(gameplay.academics?.studying ? '<kbd>F</kbd>Refocus · <kbd>E</kbd>Stand up' : '<kbd>F</kbd>Study / exam · <kbd>E</kbd>Stand up', true); setRide('Stand', true, 'Stand'); nearHit = null; return; }
     const lift = mode === 'play' && !player.vehicle ? lifts.label(player.pos) : '';
     if (lift) { setPrompt(lift.includes('walk in') ? lift : `<kbd>E</kbd>${lift}`, true); setRide('Lift', true, 'Lift'); nearHit = null; return; }
     nearHit = mode === 'play' ? garage.nearest(player.pos.x, player.pos.z, 2.6, player.pos.y) : null;

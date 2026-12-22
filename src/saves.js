@@ -84,6 +84,8 @@ export function createSaves(deps) {
     // fresh game could finish mission 5 and collect its reward. An innings
     // is the same: it kept the crease pin and could pay into the new state.
     api.cricket?.quit?.();
+    api.zombie?.quit?.();
+    api.academics?.quit?.();
     api.missions?.abandon?.(true);
     const clean = deps.cleanState ? deps.cleanState(snap.state) : snap.state;
     for (const k of Object.keys(state)) delete state[k];
@@ -139,6 +141,8 @@ export function createSaves(deps) {
     deps.save?.(true);
     delete data.slots.auto; persist();
     api.cricket?.quit?.();
+    api.zombie?.quit?.();
+    api.academics?.quit?.();
     api.missions?.abandon?.(true);
     if (player.vehicle) player.dismount();
     api.social?.setFollower?.(null);

@@ -408,7 +408,7 @@ const props = makeProps(campus, world0, heightAt, campusPts);
 const sunkenPoly = campus.sunken ? ellipsePoly(campus.sunken.c, campus.sunken.rx * (1 + campus.sunken.tiers * 0.12 + 0.15), campus.sunken.rz * (1 + campus.sunken.tiers * 0.12 + 0.15), campus.sunken.rot, 24) : null;
 const blockedAt = (x, z) => (sunkenPoly && inside([x, z], sunkenPoly)) || buildings.some(b => inside([x, z], b.pts) && b.base + b.h > heightAt(x, z) + 1) || trees.some(t => Math.hypot(t[0] - x, t[1] - z) < 0.9 && t[3] !== 9 ? false : false);
 const vehicles = makeVehicles(campus, blockedAt);
-const nav = makeNav({ roads }, interior, campusPts);
+const nav = makeNav({ roads, buildings, areas }, interior, campusPts);
 // A path that crosses a compound wall is not a way through. Drop those edges so students route through the gates.
 {
   const tall = [...features.walls, ...props.walls].filter(w => w[4] - w[5] > 0.5); // anything a student bumps into (they collide from 0.45 m up)

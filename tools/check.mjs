@@ -288,6 +288,37 @@ const checkPlacement = async pg => {
   });
   check(interior.labOver === 0 && interior.curtainFar === 0 && interior.wallDeep === 0 && interior.lowHead === 0,
     `interior placement depth (lab bench overlaps ${interior.labOver}/${interior.labs}, curtains off window wall ${interior.curtainFar}/${interior.curtains}, furniture >0.3 m through a wall ${interior.wallDeep} ${interior.wallEx.join(' ')}, stair treads under 2 m headroom ${interior.lowHead}/${interior.treads})`);
+  // Nav graph (run 31): door links chose the nearest road node blind, so
+  // walkers routed 82 m through the hospital block and 44 m through MRD;
+  // OSM road stubs through buildings were walker routes too. An edge may
+  // pass through a building only when both ends are inside it (interior
+  // corridor/hall links); samples within 2.5 m of an end are door thresholds.
+  const navBad = await pg.evaluate(() => {
+    const W = window.pes.world, nodes = W.nav?.nodes ?? [], edges = W.nav?.edges ?? [];
+    const pip = (x, z, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+    const obstacles = [...W.buildings, ...W.areas.filter(a => a.kind === 'water' || a.kind === 'pool')]
+      .map(o => { const xs = o.pts.map(p => p[0]), zs = o.pts.map(p => p[1]); return { pts: o.pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; })
+      .filter(o => o.x1 - o.x0 < 300 && o.z1 - o.z0 < 300);
+    let bad = 0, worst = 0; const ex = [];
+    for (const [ai, bi] of edges) {
+      const a = nodes[ai], b = nodes[bi], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 5.5) continue;
+      const cand = obstacles.filter(o => Math.max(a[0], b[0]) >= o.x0 && Math.min(a[0], b[0]) <= o.x1 && Math.max(a[1], b[1]) >= o.z0 && Math.min(a[1], b[1]) <= o.z1
+        && !(pip(a[0], a[1], o.pts) && pip(b[0], b[1], o.pts)));
+      let hit = false;
+      for (let s = 2.5; s <= L - 2.5 && !hit; s += 2) {
+        const x = a[0] + (b[0] - a[0]) * s / L, z = a[1] + (b[1] - a[1]) * s / L;
+        hit = cand.some(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && pip(x, z, o.pts));
+      }
+      if (hit) { bad++; worst = Math.max(worst, L); if (ex.length < 4) ex.push(`${a}->${b}`); }
+    }
+    return { bad, worst: Math.round(worst), ex, edges: edges.length, nodes: nodes.length };
+  });
+  // A few bad edges survive as connectivity bridges (courtyard doors whose
+  // every road link crosses a wing); the bound catches a return to blind
+  // door links / single-hub halls (EC was 21 bad, worst 82 m, run 31).
+  check(navBad.bad <= 15 && navBad.worst <= 35,
+    `nav edges rarely cut through buildings/water (${navBad.bad}/${navBad.edges} edges over ${navBad.nodes} nodes, worst ${navBad.worst} m ${navBad.ex.join(' ')})`);
   check(placement.violations === 0 && placement.guardRegression === 1,
     `no object intersects a drivable road (${placement.total} placed + ${placement.collision.total} collision prisms audited by ${JSON.stringify(placement.collision.byTag)}, ${placement.violations} violations, ${placement.allowed} parking-allowed, frontage ${placement.collision.frontage} nominal + ${placement.collision.frontageIntrusions} intrusions (worst ${JSON.stringify(placement.collision.frontageWorst?.slice(0, 3))}), spawn clearance ${placement.spawnClear} m, NPC spots in road ${placement.spotsInRoad}/${placement.spots} filtered, guard-booth regression flags ${placement.guardRegression}${placement.collision.worst.length ? `, worst ${JSON.stringify(placement.collision.worst.slice(0, 6))}` : ''}${placement.worst.length ? `, placed worst ${JSON.stringify(placement.worst.slice(0, 4))}` : ''})`);
 };
@@ -452,6 +483,49 @@ const checkEconomy = async pg => {
     R.fillRefund = S.cash - R.cashAfterPay;
     R.fuelAfterDriveOff = +fv.fuel.toFixed(2);
     if (P.vehicle) P.dismount(); pes.sim(0.3);
+    // Academics (run 32): sit, F opens study, a full session with a refocused
+    // distraction builds knowledge; the exam is locked below 40%, then five
+    // correct answers grade S, pay the scholarship and spend the knowledge;
+    // standing mid-session cancels and keeps partial gains.
+    {
+      const A = G.academics;
+      S.cash = 1000; S.xp = 0; S.energy = 90; S.hunger = 90; S.thirst = 90;
+      S.academics = { know: {}, exams: 0, bestGrade: null };
+      let seated32 = false;
+      for (const [x, y, z, rot] of P.benches) {
+        pes.tp(x + Math.sin(rot) * 0.9, z + Math.cos(rot) * 0.9, 0); pes.sim(0.2); pes.frames(2, true);
+        if (!P.benchNear((sx, sz) => pes.crowd?.occupied(sx, sz))) continue;
+        key('KeyE'); pes.sim(0.4);
+        if (P.seat) { seated32 = true; break; }
+        if (P.vehicle) P.dismount();
+      }
+      key('KeyF'); pes.sim(0.2);
+      const examLocked = panel.querySelector('[data-exam="dsa"]')?.disabled;
+      panel.querySelector('[data-study="dsa"]')?.click(); pes.sim(0.2);
+      const studying = A.studying;
+      let refocused = false;
+      for (let i = 0; i < 60 && A.studying; i++) {
+        pes.sim(0.5);
+        if (A.session?.distracted) { key('KeyF'); pes.sim(0.1); refocused = !A.session?.distracted; }
+      }
+      const knowAfterStudy = A.know('dsa'), xpAfterStudy = S.xp, energyAfterStudy = S.energy;
+      S.academics.know.dsa = 80; // staged precondition; the exam loop is under test
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-exam="dsa"]')?.click(); pes.sim(0.2);
+      let answered = 0;
+      for (let i = 0; i < 5 && A.exam; i++) {
+        panel.querySelector(`[data-answer="${A.exam.answer}"]`)?.click(); pes.sim(0.15); answered++;
+        panel.querySelector('[data-next]')?.click(); pes.sim(0.15);
+      }
+      const examDone = { answered, cash: S.cash, know: A.know('dsa'), exams: S.academics.exams, grade: S.academics.bestGrade };
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-study="os"]')?.click(); pes.sim(2);
+      const osBefore = A.know('os');
+      key('KeyE'); pes.sim(0.4); // stand mid-session
+      R.acad32 = { seated: seated32, examLocked, studying, refocused,
+        knowAfterStudy: +knowAfterStudy.toFixed(1), xpAfterStudy, energyAfterStudy: +energyAfterStudy.toFixed(1),
+        ...examDone, standCancels: !A.studying, osKept: +osBefore.toFixed(2), osAfter: +A.know('os').toFixed(2) };
+    }
     return R;
   });
   console.log('economy diag', JSON.stringify(r));
@@ -469,6 +543,11 @@ const checkEconomy = async pg => {
     'typed cheat toggles + pauses rewards; next story mission starts; timeout fails');
   check(r.fillStarted && r.fillCancelled && r.fillRefund > 0,
     `driving off mid-fill cancels with refund (refund Rs${r.fillRefund}, fuel ${r.fuelAfterDriveOff})`);
+  const a32 = r.acad32 ?? {};
+  check(a32.seated && a32.examLocked && a32.studying && a32.refocused && a32.knowAfterStudy > 10 &&
+    a32.xpAfterStudy >= 18 && a32.energyAfterStudy < 90 && a32.answered === 5 && a32.cash === 2200 &&
+    a32.know === 25 && a32.exams === 1 && a32.grade === 'S' && a32.standCancels && a32.osAfter >= a32.osKept,
+    `academics playable: sit+F study session (know ${a32.knowAfterStudy}%, refocused ${a32.refocused}), exam locked <40% then S grade +scholarship, knowledge spent, stand cancels (${JSON.stringify(a32)})`);
 };
 
 // Performance/load: per-frame HUD DOM churn, same-size resize churn, quality-switch ground
@@ -1026,6 +1105,41 @@ const checkSystems = async pg => {
         heldAfterEat, thirstAfterEat: Math.round(thirstAfterEat), heldAfterTimer, activeAfterTimer,
         escort, loadMid, creative };
     }
+    // Run 30 (zombie mode): typed ZOMBIEPES turns the nearest students,
+    // who shamble in and tag a standing player; antidote coffees cure the
+    // horde a third at a time, wave 1 clears into wave 2, toggling the
+    // cheat off cures everyone. Missions refuse during the outbreak.
+    reset();
+    {
+      const Z = G.zombie, panel30 = document.querySelector('.gp-panel');
+      pes.tp(38, -14, 0); pes.sim(0.5); // main-block forecourt: students about
+      type('ZOMBIEPES'); pes.sim(0.5);
+      const started = Z.active && G.cheats.has('ZOMBIEPES') && Z.score.horde >= 4;
+      const horde0 = Z.score.horde, antidote0 = Z.antidote && { ...Z.antidote };
+      key('KeyP', 'p'); pes.sim(0.2);
+      panel30.querySelector('[data-mission="side-race"]')?.click(); pes.sim(0.2);
+      const missionDuringZombie = G.missions.active?.def.id ?? null;
+      if (G.panelOpen) { key('Escape', 'Escape'); pes.sim(0.2); }
+      // Stand still: the horde must close in and land a tag.
+      let tagT = 0;
+      while (Z.active && Z.score.hearts === 3 && tagT < 40) { pes.sim(0.5); tagT += 0.5; }
+      const heartsAfterTag = Z.score.hearts;
+      // Fetch the three antidote coffees (teleport = the run, compressed).
+      const hordeTrail = [Z.score.horde];
+      for (let i = 0; i < 3 && Z.active && Z.antidote; i++) {
+        pes.tp(Z.antidote.x, Z.antidote.z, 0); pes.sim(0.6);
+        hordeTrail.push(Z.score.horde);
+      }
+      const cleared = Z.phase === 'rest' && Z.score.horde === 0 && Z.score.got === 3;
+      pes.sim(8); // rest, then wave 2 turns a fresh, bigger horde
+      const wave2 = { wave: Z.score.wave, horde: Z.score.horde, active: Z.active };
+      type('ZOMBIEPES'); pes.sim(0.5); // toggle off: everyone cured
+      const anyZombie = pes.crowd.list.some(p => p.zombie);
+      R.zombie30 = { started, horde0, antidote: antidote0?.name ?? null, missionDuringZombie,
+        tagT, heartsAfterTag, hordeTrail, cleared, wave2,
+        offActive: Z.active, anyZombie, cheatOff: !G.cheats.has('ZOMBIEPES'),
+        best: G.state.best.zombieWave ?? null };
+    }
     reset(); pes.time(10); document.body.classList.remove('touch-active');
     pes.tp(-60, 220, 0); pes.sim(0.3);
     return R;
@@ -1102,6 +1216,10 @@ const checkSystems = async pg => {
     `save load mid-innings ends it at the saved spot (${JSON.stringify(c25.loadMid)})`);
   check(c25.creative?.started && !c25.creative.activeAfter && c25.creative.energy === 50 && c25.creative.thirst === 50 && c25.creative.cash === 1000,
     `creative innings costs no needs and pays nothing (${JSON.stringify(c25.creative)})`);
+  const z30 = r.zombie30 ?? {};
+  check(z30.started && !z30.missionDuringZombie && z30.heartsAfterTag === 2 && z30.cleared &&
+    z30.wave2?.wave === 2 && z30.wave2?.horde > z30.horde0 && !z30.offActive && !z30.anyZombie && z30.cheatOff && z30.best >= 1,
+    `zombie outbreak playable: typed cheat turns horde, tag lands, 3 antidotes clear wave 1 into a bigger wave 2, toggle off cures all (${JSON.stringify(z30)})`);
 };
 
 if (only) {

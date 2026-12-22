@@ -78,6 +78,18 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   friends, cheats and help together, and type-anywhere cheat codes (rewards pause while any
   cheat is active). Driving pays too: air time, drifts, wheelies, stoppies and near misses
   earn cash and XP.
+- **Zombie outbreak** (cheat `ZOMBIEPES`, or the phone cheats tab) is the fun mode: the nearest
+  students turn — arms out, head lolling — and shamble after you in escalating waves. No weapons:
+  you outrun them (driving works) and fetch three antidote coffees per wave from marked campus
+  spots; each coffee cures a third of the horde, the third clears the wave and restores a heart.
+  A zombie that reaches you tags you; three tags and you're caught. Best wave cleared persists.
+  Toggling the cheat off ends it and cures everyone. It never overlaps a mission or an innings.
+- **Academics** is the student-life loop: sit anywhere (bench, library table, classroom desk)
+  and F opens the books — five subjects (DSA, DBMS, OS, networks, maths), timed study sessions
+  where distractions test your focus (F refocuses) and knowledge builds per subject at the cost
+  of energy and hunger. At 40% knowledge the exam unlocks: five real questions, graded S/A/B/C/F,
+  a scholarship for passing, and the semester moves on (knowledge is spent, so it repeats).
+  Progress lives in the phone's study tab and persists in the save.
 - Security attention is the wanted system, campus-appropriate: reckless driving, crashes,
   near misses and barging through students raise ★; warnings become fines, and at three stars
   security escorts you to the gate. No weapons or violence systems, ever.
