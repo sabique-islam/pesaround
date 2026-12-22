@@ -522,9 +522,105 @@ const checkEconomy = async pg => {
       panel.querySelector('[data-study="os"]')?.click(); pes.sim(2);
       const osBefore = A.know('os');
       key('KeyE'); pes.sim(0.4); // stand mid-session
-      R.acad32 = { seated: seated32, examLocked, studying, refocused,
+      // Run 33: closing the exam panel (x) is walking out, not a soft-lock:
+      // the exam object used to outlive its panel and every study/exam row
+      // silently did nothing afterwards.
+      S.academics.know.dsa = 80; S.energy = 90;
+      key('KeyE'); pes.sim(0.4); // sit again
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-exam="dsa"]')?.click(); pes.sim(0.2);
+      panel.querySelector(`[data-answer="${A.exam.answer}"]`)?.click(); pes.sim(0.15);
+      panel.querySelector('.gp-close')?.click(); pes.sim(0.2);
+      const walkoutExamGone = !A.exam && !G.panelOpen;
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-study="os"]')?.click(); pes.sim(0.4);
+      const walkoutStudyAgain = A.studying;
+      key('KeyE'); pes.sim(0.4); // stand, leave clean
+      R.acad32 = { seated: seated32, examLocked, studying, refocused, walkoutExamGone, walkoutStudyAgain,
         knowAfterStudy: +knowAfterStudy.toFixed(1), xpAfterStudy, energyAfterStudy: +energyAfterStudy.toFixed(1),
         ...examDone, standCancels: !A.studying, osKept: +osBefore.toFixed(2), osAfter: +A.know('os').toFixed(2) };
+    }
+    // Run 34 (slice 5, new-systems interplay): academics under creative/cheats,
+    // security escort vs an open exam, cricket/zombie/seat exclusivity.
+    {
+      const A = G.academics;
+      const type = word => { for (const ch of word) key('Key' + ch, ch.toLowerCase()); };
+      // Creative study used to bank persistent knowledge with no energy cost,
+      // convertible to a scholarship later; a creative/cheat exam spent the
+      // knowledge and paid nothing while the banner promised a scholarship.
+      let seated34 = !!P.seat;
+      for (const [x, y, z, rot] of seated34 ? [] : P.benches) {
+        pes.tp(x + Math.sin(rot) * 0.9, z + Math.cos(rot) * 0.9, 0); pes.sim(0.2); pes.frames(2, true);
+        if (!P.benchNear((sx, sz) => pes.crowd?.occupied(sx, sz))) continue;
+        key('KeyE'); pes.sim(0.4);
+        if (P.seat) { seated34 = true; break; }
+        if (P.vehicle) P.dismount();
+      }
+      S.academics = { know: { dsa: 80 }, exams: 0, bestGrade: null };
+      S.cash = 1000; S.energy = 90; S.attention = 0;
+      P.creative = true;
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-study="os"]')?.click(); pes.sim(2);
+      const creativeStudying = A.studying, creativeKnow = A.know('os');
+      if (A.studying) { key('KeyE'); pes.sim(0.4); key('KeyE'); pes.sim(0.4); } // stand, sit again
+      if (!G.panelOpen) { key('KeyF'); pes.sim(0.2); }
+      panel.querySelector('[data-exam="dsa"]')?.click(); pes.sim(0.2);
+      const creativeExam = !!A.exam;
+      if (A.exam) panel.querySelector('[data-walkout]')?.click(), pes.sim(0.2);
+      if (G.panelOpen) { key('Escape'); pes.sim(0.2); }
+      P.creative = false;
+      type('BIGHEAD'); pes.sim(0.2);
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-study="os"]')?.click(); pes.sim(0.5);
+      const cheatStudying = A.studying;
+      if (A.studying) { key('KeyE'); pes.sim(0.4); key('KeyE'); pes.sim(0.4); }
+      if (G.panelOpen) { key('Escape'); pes.sim(0.2); }
+      type('BIGHEAD'); pes.sim(0.2); // cheat off
+      // Security settle used to fine + escort-teleport behind the exam panel:
+      // the paper stayed open at the gate. It must defer while a panel is up,
+      // then settle once the player walks out.
+      if (!P.seat) { key('KeyE'); pes.sim(0.4); }
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-exam="dsa"]')?.click(); pes.sim(0.2);
+      const examPos = { x: P.pos.x, z: P.pos.z };
+      S.cash = 1000; S.attention = 3; pes.sim(6);
+      const escortBehindExam = { moved: Math.round(Math.hypot(P.pos.x - examPos.x, P.pos.z - examPos.z)),
+        cash: S.cash, examAlive: !!A.exam, panel: G.panelKind };
+      panel.querySelector('[data-walkout]')?.click(); pes.sim(0.2);
+      pes.sim(6);
+      const escortAfterWalkout = { cash: S.cash, stars: +S.attention.toFixed(2) };
+      // Cricket must not start during an outbreak, and sitting on a bench must
+      // not make the horde unable to tag you (vehicle escape is the design).
+      const g = G.cricket.ground;
+      pes.tp(g.x, g.z, 0); pes.sim(0.3);
+      type('ZOMBIEPES'); pes.sim(0.5);
+      const zombieOn = G.zombie.active;
+      key('KeyF'); pes.sim(0.3);
+      const cricketDuringZombie = G.cricket.active;
+      if (G.panelOpen) { key('Escape'); pes.sim(0.2); }
+      let seatTagged = null;
+      for (const [x, y, z, rot] of P.benches) {
+        pes.tp(x + Math.sin(rot) * 0.9, z + Math.cos(rot) * 0.9, 0); pes.sim(0.2); pes.frames(2, true);
+        if (!P.benchNear((sx, sz) => pes.crowd?.occupied(sx, sz))) continue;
+        key('KeyE'); pes.sim(0.4);
+        if (P.seat) break;
+        if (P.vehicle) P.dismount();
+      }
+      if (P.seat && G.zombie.active) {
+        pes.sim(2.5); // outlast the spawn invulnerability
+        const z = pes.crowd.list.find(p => p.zombie);
+        if (z) { // staged precondition: a zombie at the bench; the tag is under test
+          z.x = P.pos.x + 0.8; z.z = P.pos.z; z.y = P.pos.y; z._zStumble = 0;
+          pes.sim(3);
+          seatTagged = G.zombie.score.hearts;
+        }
+      }
+      type('ZOMBIEPES'); pes.sim(0.3); // outbreak off, cure everyone
+      if (P.seat) { key('KeyE'); pes.sim(0.3); }
+      R.run34 = { seated34, creativeStudying, creativeKnow: +creativeKnow.toFixed(2), creativeExam,
+        knowAfterCreativeExam: A.know('dsa'), cheatStudying, cheatOff: !G.cheats.has('BIGHEAD'),
+        escortBehindExam, escortAfterWalkout, zombieOn, cricketDuringZombie, seatTagged,
+        zombieOff: !G.zombie.active };
     }
     return R;
   });
@@ -546,8 +642,18 @@ const checkEconomy = async pg => {
   const a32 = r.acad32 ?? {};
   check(a32.seated && a32.examLocked && a32.studying && a32.refocused && a32.knowAfterStudy > 10 &&
     a32.xpAfterStudy >= 18 && a32.energyAfterStudy < 90 && a32.answered === 5 && a32.cash === 2200 &&
-    a32.know === 25 && a32.exams === 1 && a32.grade === 'S' && a32.standCancels && a32.osAfter >= a32.osKept,
+    a32.know === 25 && a32.exams === 1 && a32.grade === 'S' && a32.standCancels && a32.osAfter >= a32.osKept &&
+    a32.walkoutExamGone && a32.walkoutStudyAgain,
     `academics playable: sit+F study session (know ${a32.knowAfterStudy}%, refocused ${a32.refocused}), exam locked <40% then S grade +scholarship, knowledge spent, stand cancels (${JSON.stringify(a32)})`);
+  const r34 = r.run34 ?? {};
+  check(r34.seated34 && !r34.creativeStudying && r34.creativeKnow === 0 && !r34.creativeExam &&
+    r34.knowAfterCreativeExam === 80 && !r34.cheatStudying && r34.cheatOff,
+    `run34 academics refuse creative/cheat study+exam, knowledge unspent (${JSON.stringify(r34)})`);
+  check(r34.escortBehindExam?.moved < 2 && r34.escortBehindExam?.cash === 1000 &&
+    r34.escortBehindExam?.examAlive && r34.escortAfterWalkout?.cash === 700 && r34.escortAfterWalkout?.stars < 0.1,
+    `run34 security settle defers behind exam panel, settles after walk-out (${JSON.stringify(r34.escortBehindExam)} -> ${JSON.stringify(r34.escortAfterWalkout)})`);
+  check(r34.zombieOn && !r34.cricketDuringZombie && r34.seatTagged != null && r34.seatTagged < 3 && r34.zombieOff,
+    `run34 no cricket during outbreak; seated player can be tagged (hearts ${r34.seatTagged})`);
 };
 
 // Performance/load: per-frame HUD DOM churn, same-size resize churn, quality-switch ground

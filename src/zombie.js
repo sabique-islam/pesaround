@@ -271,8 +271,9 @@ export function createZombie(deps) {
     for (const p of horde) {
       if (p._zStumble > 0) p._zStumble -= dt;
       // The tag: on foot only (a vehicle is a valid escape), height-gated
-      // so a zombie under the flyover cannot tag you on it.
-      if (invulnT > 0 || player.vehicle || player.flying || player.seat) continue;
+      // so a zombie under the flyover cannot tag you on it. A bench is not
+      // sanctuary (run 34): sitting used to make the horde harmless forever.
+      if (invulnT > 0 || player.vehicle || player.flying) continue;
       const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
       if (d < 1.15 && Math.abs(p.y - player.pos.y) < 2) {
         hearts--; invulnT = 2.5;

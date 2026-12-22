@@ -47,12 +47,13 @@ const pos = page => page.evaluate(() => { const p = window.pes.player.pos; retur
 const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 async function box(page, selector) {
-  const b = await page.locator(selector).first().boundingBox().catch(() => null);
+  const b = await page.locator(selector).first().boundingBox({ timeout: 4000 }).catch(() => null);
   return b && b.width > 2 && b.height > 2 ? b : null;
 }
 const centre = b => [b.x + b.width / 2, b.y + b.height / 2];
 
 async function tapSelector(page, selector) {
+  await page.locator(selector).first().scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => {});
   const b = await box(page, selector);
   if (!b) return false;
   await page.touchscreen.tap(...centre(b));
@@ -184,7 +185,9 @@ async function boot(page, label) {
 
 let pad = null;
 let playing = false;
+const onlySection = process.env.TABLET_ONLY || ''; // TABLET_ONLY=academics: boot + that section only (bounded subsets; the full suite exceeds SwiftShader budgets)
 const section = async (name, fn, needsPlay = true) => {
+  if (onlySection && name !== 'iPad boot' && !name.includes(onlySection)) { console.log(`skip ${name} (TABLET_ONLY=${onlySection})`); return; }
   if (needsPlay && !playing) { console.log(`skip ${name} (not in play)`); return; }
   try { await fn(); } catch (e) {
     check(false, `${name}: ${String(e.message ?? e).split('\n')[0]}`);
@@ -346,6 +349,119 @@ try {
 
   // 5b. Sprint-toggle latch + two fingers on one held button. The latch desynced across
   // a panel (button lit, sprint off); releasing one of two fingers on Aim dropped aim.
+  // Academics + cricket on touch only, at night (run 33): sit/study/refocus/exam by
+  // tap, exam walk-out is not a soft-lock, stick picks the cricket shot.
+  await section('academics + cricket touch', async () => {
+    const label = act => page.evaluate(a => document.querySelector(`[data-tc="${a}"] span`)?.textContent ?? null, act);
+    await page.evaluate(() => window.pes.time(23.2));
+    const candidates = await page.evaluate(() => {
+      const pes = window.pes, P = pes.player, out = [];
+      for (const [x, y, z, rot] of P.benches) {
+        const px = x + Math.sin(rot) * 0.9, pz = z + Math.cos(rot) * 0.9;
+        pes.tp(px, pz, 0); pes.sim(0.15); pes.frames(2, true);
+        if (P.vehicle) { P.dismount(); pes.sim(0.2); continue; }
+        if (!P.benchNear((sx, sz) => pes.crowd?.occupied(sx, sz))) continue;
+        if (pes.garage.nearest(P.pos.x, P.pos.z, 2.6, P.pos.y)) continue; // car in reach mounts instead of sitting
+        out.push([+px.toFixed(2), +pz.toFixed(2)]);
+        if (out.length >= 8) break;
+      }
+      return out;
+    });
+    let seated = false;
+    for (const [px, pz] of candidates) {
+      await page.evaluate(([x, z]) => { const pes = window.pes; pes.tp(x, z, 0); pes.sim(0.15); pes.frames(3, true); }, [px, pz]);
+      if (await label('ride') !== 'Sit') continue;
+      await tapTc(page, 'ride'); await sim(page, 0.4); await frames(page, 3);
+      seated = await page.evaluate(() => !!window.pes.player.seat);
+      if (seated) break;
+      if (await page.evaluate(() => !!window.pes.player.vehicle)) await page.evaluate(() => window.pes.player.dismount());
+    }
+    check(seated && await label('interact') === 'Study' && await label('ride') === 'Stand',
+      'academics touch: Sit tap seats, buttons read Study/Stand');
+    await tapTc(page, 'interact'); await sim(page, 0.2); await frames(page, 2);
+    const note = await page.evaluate(() => document.querySelector('.gp-panel .gp-note')?.textContent ?? '');
+    check(await page.evaluate(() => window.pes.gameplay.panelKind) === 'study' && note.includes('tap Refocus'),
+      'academics touch: Study tap opens panel with touch wording');
+    await tapSelector(page, '[data-study="dsa"]'); await sim(page, 0.3); await frames(page, 3);
+    check(await page.evaluate(() => window.pes.gameplay.academics.studying) && await label('interact') === 'Refocus',
+      'academics touch: subject tap starts session, button reads Refocus');
+    const distracted = await page.evaluate(() => {
+      const pes = window.pes, A = pes.gameplay.academics;
+      for (let i = 0; i < 80 && A.studying && !A.session?.distracted; i++) pes.sim(0.25);
+      return !!A.session?.distracted;
+    });
+    await frames(page, 2);
+    const objective = await page.evaluate(() => document.querySelector('.gp-objective')?.textContent ?? '');
+    await tapTc(page, 'interact'); await sim(page, 0.2);
+    check(distracted && objective.includes('tap Refocus') && !objective.includes('press F') &&
+      await page.evaluate(() => !window.pes.gameplay.academics.session?.distracted && window.pes.gameplay.academics.studying),
+      'academics touch: distraction objective says tap Refocus, tap refocuses');
+    await tapTc(page, 'ride'); await sim(page, 0.4); await frames(page, 2);
+    check(await page.evaluate(() => !window.pes.player.seat && !window.pes.gameplay.academics.studying),
+      'academics touch: Stand tap ends session');
+    await tapTc(page, 'phone'); await sim(page, 0.2); await frames(page, 2);
+    await tapSelector(page, '[data-tab="study"]'); await sim(page, 0.2); await frames(page, 2);
+    const phoneText = await page.evaluate(() => document.querySelector('.gp-panel')?.textContent ?? '');
+    check(phoneText.includes('tap Study') && !phoneText.includes('then F'),
+      'academics touch: phone study tab uses touch wording');
+    await closePanel(page);
+    // Exam by tap, walk out, study again (the run-33 soft-lock).
+    await page.evaluate(() => { const S = window.pes.gameplay.state; S.academics.know.dsa = 80; S.energy = 90; });
+    await frames(page, 3);
+    if (!await page.evaluate(() => !!window.pes.player.seat)) { await tapTc(page, 'ride'); await sim(page, 0.4); await frames(page, 3); }
+    await tapTc(page, 'interact'); await sim(page, 0.2); await frames(page, 2);
+    await tapSelector(page, '[data-exam="dsa"]'); await sim(page, 0.2); await frames(page, 2);
+    const ans = await page.evaluate(() => window.pes.gameplay.academics.exam?.answer);
+    await tapSelector(page, `[data-answer="${ans}"]`); await sim(page, 0.2); await frames(page, 2);
+    check(await page.evaluate(() => window.pes.gameplay.academics.exam?.answered === true),
+      'academics touch: exam answer tap registers');
+    await tapSelector(page, '[data-walkout]'); await sim(page, 0.2); await frames(page, 3);
+    const walkedOut = await page.evaluate(() => !window.pes.gameplay.academics.exam && !window.pes.gameplay.panelOpen);
+    await tapTc(page, 'interact'); await sim(page, 0.2); await frames(page, 2);
+    await tapSelector(page, '[data-study="os"]'); await sim(page, 0.4); await frames(page, 2);
+    check(walkedOut && await page.evaluate(() => window.pes.gameplay.academics.studying),
+      'academics touch: exam walk-out clears exam, study rows work again');
+    await tapTc(page, 'ride'); await sim(page, 0.4); await frames(page, 2);
+    // Cricket: stick up = loft.
+    await page.evaluate(() => { const pes = window.pes, g = pes.gameplay.cricket.ground; pes.tp(g.x, g.z, 0); pes.sim(0.3); pes.frames(3, true); });
+    check(await label('interact') === 'Cricket', 'cricket touch: button reads Cricket at the ground');
+    await tapTc(page, 'interact'); await sim(page, 0.3); await frames(page, 3);
+    const cObjective = await page.evaluate(() => document.querySelector('.gp-objective')?.textContent ?? '');
+    check(await page.evaluate(() => window.pes.gameplay.cricket.active) && cObjective.includes('stick picks side') &&
+      await label('ride') === 'Walk off',
+      'cricket touch: innings starts by tap, objective + Walk off label are touch wording');
+    const zone = await box(page, '[data-tc="stick-zone"]');
+    const sx = zone.x + zone.width * 0.5, sy = zone.y + zone.height * 0.75;
+    await pad.start(1, sx, sy); await pad.move(1, sx, sy - 70); await frames(page, 2);
+    const atCrease = await page.evaluate(() => {
+      const pes = window.pes, C = pes.gameplay.cricket;
+      for (let i = 0; i < 600; i++) {
+        pes.sim(0.04);
+        const b = C.ballPos();
+        if (C.phase === 'delivery' && Math.hypot(b.x - pes.player.pos.x, b.z - pes.player.pos.z) < 1.7) return true;
+        if (C.phase !== 'delivery' && C.phase !== 'ready') return false;
+      }
+      return false;
+    });
+    const btn = await box(page, '[data-tc="interact"]');
+    if (btn) { await pad.start(2, ...centre(btn)); await pad.end(2); }
+    await frames(page, 2);
+    const shotInfo = await page.evaluate(() => {
+      const pes = window.pes, C = pes.gameplay.cricket;
+      const gy = pes.spatial.heightAt(pes.player.pos.x, pes.player.pos.z);
+      let maxH = 0;
+      for (let i = 0; i < 16; i++) { pes.sim(0.1); maxH = Math.max(maxH, C.ballPos().y - gy); }
+      return { phase: C.phase, loft: C.shot?.loft ?? null, maxH: +maxH.toFixed(2) };
+    });
+    await pad.end(1);
+    check(atCrease && shotInfo.loft === true && shotInfo.maxH > 3,
+      `cricket touch: stick-up swing lofts (max height ${shotInfo.maxH} m)`);
+    await tapTc(page, 'ride'); await sim(page, 0.3); await frames(page, 2);
+    check(!await page.evaluate(() => window.pes.gameplay.cricket.active),
+      'cricket touch: Walk off tap ends the innings');
+    await page.evaluate(() => { window.pes.settings.clock = 'real'; });
+  });
+
   await section('sprint latch + two-finger hold', async () => {
     await page.evaluate(() => { window.pes.settings.touchSprintToggle = true; });
     check(await tapTc(page, 'sprint'), 'tapped [data-tc="sprint"] (toggle mode)');

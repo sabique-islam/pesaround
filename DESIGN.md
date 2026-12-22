@@ -22,7 +22,8 @@ These are the places a student recognises first, most important first. They are 
 2. **Pixel Park.** Nine storeys of terracotta, a two-storey glass wing on the west, and a hip-roofed nursing canteen at the north. The canteen door is on the north face. Health-science classrooms are on the floors above.
 3. **Cricket Ground.** A round field with a ring road around it, near the entrance. The pitch is playable:
    F at the strip takes guard for a two-over chase (36 off 12, three wickets) against the athlete side
-   fielding there — Space/F swings, A/D pick the side, W lofts, S blocks, E walks off. Timing the swing
+   fielding there — Space/F swings, A/D pick the side, W lofts, S blocks, E walks off. On touch the
+   Swing button swings and the stick picks the shot (side, push up to loft, pull down to block). Timing the swing
    as the ball reaches the crease is the skill; boundaries, catches, bowled and wides come out of the
    ball's flight past the fielders. Best score persists; a win pays cash and XP. PES FOOD POINT is a small stall on the east verge of that ring road, against the trees by the bike park, clear of the carriageway.
 4. **MRD Block.** Five storeys under the solar roof: the auditorium on the ground, badminton courts on the 1st, indoor games (table tennis, carrom) on the 2nd, the hostel mess on the 3rd and the gym with its office on the 4th. The boys' hostel is the red roof just north of it, with Vakula Canteen on the ground floor.
@@ -87,9 +88,11 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
 - **Academics** is the student-life loop: sit anywhere (bench, library table, classroom desk)
   and F opens the books — five subjects (DSA, DBMS, OS, networks, maths), timed study sessions
   where distractions test your focus (F refocuses) and knowledge builds per subject at the cost
-  of energy and hunger. At 40% knowledge the exam unlocks: five real questions, graded S/A/B/C/F,
+  of energy and hunger. At 40% knowledge the exam unlocks: five real questions, graded S/A/B/C/F
+  (walking out mid-exam keeps the knowledge, no grade),
   a scholarship for passing, and the semester moves on (knowledge is spent, so it repeats).
-  Progress lives in the phone's study tab and persists in the save.
+  Progress lives in the phone's study tab and persists in the save. Knowledge is
+  gated progression like cash: no studying or exams while cheats/creative pause rewards.
 - Security attention is the wanted system, campus-appropriate: reckless driving, crashes,
   near misses and barging through students raise ★; warnings become fines, and at three stars
   security escorts you to the gate. No weapons or violence systems, ever.

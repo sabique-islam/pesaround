@@ -212,6 +212,10 @@ export function createSocial(deps) {
     // Creative is a sandbox (addAttention already refuses there): stars earned
     // before toggling it must not fine/escort you while it is on.
     if (player.creative || state.attention < 2) { securityT = 0; return; }
+    // Never fine/escort-teleport behind an open panel (run 34): an exam paper
+    // stayed open at the gate, phone/shop likewise. Defer until it closes;
+    // attention decay is slow enough at 2+ stars that the settle still lands.
+    if (api.panelOpen) { securityT = 0; return; }
     const speed = player.vehicle ? Math.abs(player.vehicle.v ?? 0) : Math.hypot(player.vel.x, player.vel.z);
     if (speed < 2.2) securityT += dt; else securityT = Math.max(0, securityT - dt * 0.5);
     if (securityT < 4) return;

@@ -27,7 +27,7 @@ import { Spectator } from './spectator.js';
 import { createUI } from './ui.js';
 import { createSound } from './audio.js';
 import { createGamepad } from './gamepad.js';
-import { createTouch } from './touch.js';
+import { createTouch, touchMode } from './touch.js';
 import { PAL } from './palette.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
 import { createLife } from './world/life.js';
@@ -494,7 +494,8 @@ async function boot() {
     }
     if (gameplay.panelOpen) return '<kbd>Esc</kbd>Close';
     if (gameplay.cricket?.active) return gameplay.cricket.phase === 'delivery'
-      ? '<kbd>Space</kbd>Swing · A/D side · W loft · S block' : '<kbd>E</kbd>Walk off';
+      ? (touchMode() ? 'Swing · stick side/loft/block' : '<kbd>Space</kbd>Swing · A/D side · W loft · S block')
+      : '<kbd>E</kbd>Walk off';
     if (gameplay.academics?.studying) return '<kbd>F</kbd>Refocus when distracted';
     if (player.seat) return '<kbd>F</kbd>Study / sit an exam';
     const mp = metro?.prompt(player); if (mp) return mp;
@@ -570,6 +571,7 @@ async function boot() {
       return;
     }
     setHud('speedoOn', false, () => speedo.classList.remove('on'));
+    if (gameplay.cricket?.active && mode === 'play') { setPrompt(gameplayPrompt(), true); setRide('Walk off', true, 'Walk off'); nearHit = null; return; }
     if (player.seat && mode === 'play') { setPrompt(gameplay.academics?.studying ? '<kbd>F</kbd>Refocus · <kbd>E</kbd>Stand up' : '<kbd>F</kbd>Study / exam · <kbd>E</kbd>Stand up', true); setRide('Stand', true, 'Stand'); nearHit = null; return; }
     const lift = mode === 'play' && !player.vehicle ? lifts.label(player.pos) : '';
     if (lift) { setPrompt(lift.includes('walk in') ? lift : `<kbd>E</kbd>${lift}`, true); setRide('Lift', true, 'Lift'); nearHit = null; return; }

@@ -1,3 +1,5 @@
+import { touchMode } from './touch.js';
+
 // Student life: study sessions and exams (Ivy's god-mode licence, run 32).
 // Sit anywhere — a bench, a library table, a classroom desk — and F opens
 // the books: pick a subject and study a timed session while distractions
@@ -82,19 +84,34 @@ export function createAcademics(deps) {
   };
   const know = id => Math.max(0, Math.min(100, +acad().know[id] || 0));
   const busy = () => api.missions?.active || api.cricket?.active || api.zombie?.active;
+  // Knowledge is persistent progression convertible to a scholarship, so the
+  // rewards gate covers it too (run 34): creative study banked it with no
+  // energy cost, and a creative/cheat exam spent it and paid nothing while
+  // the banner promised a scholarship.
+  const rewardsOff = () => api.rewardsOff?.();
+  const refuseRewards = what => { say(player.creative ? `Creative mode — no ${what}; turn it off (G) first` : `Cheats active — no ${what} while they are on`); return false; };
 
   let session = null; // {sub, t, focus, gained, distractIn, distractT, hudT}
   let exam = null;    // {sub, qs, i, score, answered}
+  // Closing the exam panel any way but finishing (x, Esc, F) is walking out:
+  // without this the exam object outlived its panel and every study/exam row
+  // silently did nothing for the rest of the session (run 33, touch probe).
+  api.onPanelClose?.(kind => {
+    if (kind === 'exam' && exam) {
+      exam = null;
+      say('You walked out of the exam — no grade, knowledge kept. Sit it again when ready.');
+    }
+  });
 
   function objective() {
     if (!session) return;
     const k = Math.round(know(session.sub.id));
     const pct = Math.min(100, Math.round(session.t / SESSION_S * 100));
     const warn = session.distractT > 0
-      ? `<br><b>Distracted!</b> ${esc(session.distractWhat)} — press F to refocus`
+      ? `<br><b>Distracted!</b> ${esc(session.distractWhat)} — ${touchMode() ? 'tap Refocus' : 'press F to refocus'}`
       : '';
     api.setObjective(`<b>STUDYING ${esc(session.sub.name.toUpperCase())}</b> ${pct}% · knowledge ${k}% · focus ${Math.round(session.focus)}%${warn}` +
-      `<br><small>Stand up (E) to stop early — you keep what you learned.</small>`);
+      `<br><small>${touchMode() ? 'Tap Stand' : 'Stand up (E)'} to stop early — you keep what you learned.</small>`);
   }
 
   function endSession(why) {
@@ -107,7 +124,7 @@ export function createAcademics(deps) {
     if (why === 'done') {
       api.gainXp(18, 'study session');
       banner('STUDY SESSION DONE', `${sub.name} ${Math.round(know(sub.id))}%`,
-        know(sub.id) >= EXAM_AT ? 'Exam-ready. Sit it from the study panel (F while seated).' : `+${gained} knowledge. ${EXAM_AT}% unlocks the exam.`, 3.8);
+        know(sub.id) >= EXAM_AT ? `Exam-ready. Sit it from the study panel (${touchMode() ? 'Study' : 'F'} while seated).` : `+${gained} knowledge. ${EXAM_AT}% unlocks the exam.`, 3.8);
       sound?.sting?.('mission');
     } else if (gained >= 2) {
       say(`${why} — kept +${gained} ${sub.name} knowledge (${Math.round(know(sub.id))}%)`);
@@ -118,6 +135,7 @@ export function createAcademics(deps) {
     const sub = SUBJECTS.find(s => s.id === id);
     if (!sub || session || exam) return false;
     if (!player.seat) { say('Sit down first — bench, library table, classroom desk — then study'); return false; }
+    if (rewardsOff()) return refuseRewards('studying');
     if (busy()) { say('Finish what you are doing first — the books can wait'); return false; }
     if (know(id) >= 100) { say(`${sub.name} is maxed — sit the exam`); return false; }
     session = { sub, t: 0, focus: 100, gained: 0, distractIn: 5 + Math.random() * 4, distractT: 0, distractWhat: '', hudT: 0 };
@@ -146,10 +164,14 @@ export function createAcademics(deps) {
       <p class="gp-note" style="opacity:.9">${esc(q.text)}</p>
       ${q.opts.map((o, i) => `<button data-answer="${i}" ${exam.answered ? 'disabled' : ''}><span>${'ABCD'[i]}. ${esc(o)}</span></button>`).join('')}
       ${exam.answered ? `<p class="gp-note">${exam.lastRight ? '✓ Correct.' : `✗ It was ${'ABCD'[q.a]}.`} ${esc(q.why)}</p>
-      <button data-next><span>${exam.i + 1 >= exam.qs.length ? 'See result' : 'Next question'}</span></button>` : ''}`);
+      <button data-next><span>${exam.i + 1 >= exam.qs.length ? 'See result' : 'Next question'}</span></button>` : ''}
+      <button data-walkout><span>Walk out of the exam</span><small>no grade</small></button>`);
     document.querySelector('.gp-panel').onclick = e => {
       const b = e.target.closest('button'); if (!b || !exam) return;
-      if (b.dataset.answer != null && !exam.answered) {
+      if (b.dataset.walkout != null) {
+        exam = null; closePanel();
+        say('You walked out of the exam — no grade, knowledge kept. Sit it again when ready.');
+      } else if (b.dataset.answer != null && !exam.answered) {
         exam.answered = true;
         exam.lastRight = +b.dataset.answer === q.a;
         if (exam.lastRight) exam.score++;
@@ -167,6 +189,7 @@ export function createAcademics(deps) {
     const sub = SUBJECTS.find(s => s.id === id);
     if (!sub || session || exam) return false;
     if (!player.seat) { say('Sit down to write the exam — a desk, ideally'); return false; }
+    if (rewardsOff()) return refuseRewards('exams');
     if (busy()) { say('Finish what you are doing first — the exam hall can wait'); return false; }
     if (know(id) < EXAM_AT) { say(`${sub.name} knowledge ${Math.round(know(id))}% — study to ${EXAM_AT}% before the exam`); return false; }
     const qs = [...sub.qs].sort(() => Math.random() - 0.5).slice(0, 5).map(([text, opts, a, why]) => {
@@ -189,11 +212,12 @@ export function createAcademics(deps) {
     if (!a.bestGrade || GRADE_ORDER.indexOf(g.grade) > GRADE_ORDER.indexOf(a.bestGrade)) a.bestGrade = g.grade;
     // The semester moves on: a pass spends the knowledge, a fail still
     // teaches you what the paper wanted.
-    a.know[sub.id] = g.grade === 'F' ? Math.max(10, know(sub.id) - 20) : Math.max(15, know(sub.id) - 55);
+    if (!rewardsOff()) a.know[sub.id] = g.grade === 'F' ? Math.max(10, know(sub.id) - 20) : Math.max(15, know(sub.id) - 55);
     save(true);
     if (g.cash) api.earn(g.cash, `${sub.name} scholarship`);
     api.gainXp(g.xp, `${sub.name} exam`);
     banner(g.grade === 'F' ? 'EXAM FAILED' : 'EXAM PASSED', `${sub.name} · grade ${g.grade} (${score}/5)`,
+      rewardsOff() ? 'Rewards were paused — no scholarship, knowledge kept. Sit it clean for the payout.' :
       g.grade === 'F' ? 'The paper taught you something. Study and retake.' :
       `${g.cash ? `Scholarship ${inr(g.cash)}. ` : ''}New unit, fresh pages — knowledge reset for the next round.`, 4.5);
     sound?.sting?.(g.grade === 'F' ? 'fail' : 'mission');
@@ -213,15 +237,16 @@ export function createAcademics(deps) {
   }
 
   function open() {
-    if (session) { say('Already studying — F refocuses, E stands up'); return false; }
+    if (session) { say(touchMode() ? 'Already studying — Refocus when distracted, Stand to stop' : 'Already studying — F refocuses, E stands up'); return false; }
+    if (exam) { examPanel(); return true; } // resume, never a panel of dead rows
     if (busy()) { say('Finish what you are doing first — the books can wait'); return false; }
     const a = acad();
     openPanel('study', `
       <h3>Study</h3>
       <p class="gp-sub">exams taken ${+a.exams || 0}${a.bestGrade ? ` · best grade ${a.bestGrade}` : ''} · energy ${Math.round(state.energy)}%</p>
       ${rowsHtml()}
-      <p class="gp-note">A session is ${SESSION_S} seconds of focus; distractions will test you (F refocuses). Studying drains energy and hunger — eat first, topper. At ${EXAM_AT}% knowledge the exam unlocks: pass for a scholarship, and the semester moves on.</p>
-      <button data-close><span>Close</span><small>Esc</small></button>`);
+      <p class="gp-note">A session is ${SESSION_S} seconds of focus; distractions will test you (${touchMode() ? 'tap Refocus' : 'F refocuses'}). Studying drains energy and hunger — eat first, topper. At ${EXAM_AT}% knowledge the exam unlocks: pass for a scholarship, and the semester moves on.</p>
+      <button data-close><span>Close</span><small>${touchMode() ? '' : 'Esc'}</small></button>`);
     document.querySelector('.gp-panel').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.close != null) closePanel();
@@ -243,6 +268,7 @@ export function createAcademics(deps) {
       if (mode !== 'play' || api.panelOpen) return; // frozen behind panels, like cricket
       if (!player.seat || player.vehicle) { endSession('You stood up mid-session'); return; }
       if (busy()) { endSession('Something came up — session cut short'); return; }
+      if (rewardsOff()) { endSession('Rewards paused — session cut short'); return; }
       session.t += dt;
       // Distractions: a window to refocus, or focus (and gain rate) drops.
       if (session.distractT > 0) {

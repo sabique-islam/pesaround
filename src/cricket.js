@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hint } from './touch.js';
+import { hint, touchMode } from './touch.js';
 
 // Playable cricket at the campus ground (Ivy's god-mode licence, run 24): a
 // two-over chase at the real pitch the props already draw — stumps, creases,
@@ -65,7 +65,8 @@ export function createCricket(deps) {
     const need = Math.max(0, TARGET - runs), left = BALLS - balls;
     api.setObjective(`<b>CRICKET</b> ${runs}/${wkts} · ov ${over} · need ${need} off ${left}` +
       (last ? `<br>${last}` : '') +
-      `<br><small>${hint('Space', 'Swing')} swing · A/D side · W loft · S block · E walk off</small>`);
+      `<br><small>${touchMode() ? 'Swing tap · stick picks side, push up to loft, pull down to block · Walk off ends it'
+        : `${hint('Space', 'Swing')} swing · A/D side · W loft · S block · E walk off`}</small>`);
   }
 
   function nearest() {
@@ -87,7 +88,8 @@ export function createCricket(deps) {
     player.held = 'bat';
     ball.visible = true;
     banner('PES CRICKET', `Chase ${TARGET} off ${BALLS} balls`, `${WICKETS} wickets · time the swing as it reaches you`);
-    dialogue('Captain', 'Two overs, three wickets. Watch the ball, swing late, pick your side with A and D.', 4.5);
+    dialogue('Captain', touchMode() ? 'Two overs, three wickets. Watch the ball, swing late, stick picks your side — push up to loft it.'
+      : 'Two overs, three wickets. Watch the ball, swing late, pick your side with A and D.', 4.5);
     nextBall(2.2);
     return true;
   }
@@ -131,9 +133,14 @@ export function createCricket(deps) {
     }
     const q = Math.max(0, 1 - Math.abs(err) / 2.4); // timing quality 0..1
     const k = player.keys;
-    const side = (k.has('KeyD') || k.has('ArrowRight') ? 0.85 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 0.85 : 0);
-    const loft = k.has('KeyW') || k.has('ArrowUp');
-    const block = k.has('KeyS') || k.has('ArrowDown');
+    // Touch: the stick is free while pinned to the crease, so it picks the
+    // shot — left/right side, push up to loft, pull down to block. Without
+    // this a tablet player could only ever play the straight ground shot.
+    const st = player.stick ?? { x: 0, y: 0 };
+    const side = ((k.has('KeyD') || k.has('ArrowRight')) ? 0.85 : 0) - ((k.has('KeyA') || k.has('ArrowLeft')) ? 0.85 : 0)
+      || (Math.abs(st.x) > 0.35 ? Math.sign(st.x) * 0.85 : 0);
+    const loft = k.has('KeyW') || k.has('ArrowUp') || st.y < -0.55;
+    const block = k.has('KeyS') || k.has('ArrowDown') || st.y > 0.55;
     // Shot direction: down the ground is -v; side rotates it toward cover/leg.
     const ang = Math.atan2(-s, -c) + side; // world heading of -v, rotated
     const speed = block ? 5 + q * 3 : 13 + q * 25 + (loft ? 3 : 0);
@@ -295,6 +302,7 @@ export function createCricket(deps) {
     get active() { return phase !== 'idle'; },
     get phase() { return phase; },
     get score() { return { runs, wkts, balls, target: TARGET, last }; },
+    get shot() { return shot && { q: shot.q, loft: shot.loft, block: shot.block }; },
     ground, nearest, start, swing, quit, update,
     // Probe hook: the delivery's line/pace so a check can time a real swing.
     get delivery() { return delivery; },

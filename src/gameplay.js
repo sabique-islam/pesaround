@@ -234,6 +234,7 @@ export function createGameplay(ctx) {
   // Panel plumbing shared by shops / talk / phone. World keeps running (GTA-style);
   // player input is parked while a panel is open so WASD does not walk you away.
   let panelKind = null, panelRestore = true;
+  const panelCloseHooks = []; // modules that own panel state (exam) hear about x/Esc/F closes
   function openPanel(kind, html) {
     panelKind = kind;
     el.panel.innerHTML = '<button class="gp-close" data-close aria-label="Close">×</button>' + html;
@@ -245,11 +246,13 @@ export function createGameplay(ctx) {
   }
   function closePanel() {
     if (!panelKind) return;
+    const kind = panelKind;
     panelKind = null;
     el.panel.hidden = true;
     el.panel.innerHTML = '';
     if (ctx.getMode?.() === 'play') player.enabled = true;
     else player.enabled = panelRestore;
+    for (const fn of panelCloseHooks) fn(kind);
   }
 
   el.panel.addEventListener('click', e => { if (e.target.closest('.gp-close')) closePanel(); });
@@ -266,6 +269,7 @@ export function createGameplay(ctx) {
     get panelOpen() { return !!panelKind; },
     get panelKind() { return panelKind; },
     openPanel, closePanel, save, refreshHud, esc, inr,
+    onPanelClose: fn => panelCloseHooks.push(fn),
     setObjective(html) {
       const next = html ?? '';
       if (next === objectiveHtml) return;

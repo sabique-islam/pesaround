@@ -112,7 +112,8 @@ export function createPhone(deps) {
       row('Ctrl / X', 'Crouch / sneak'),
       row('Hold RMB / R', 'Aim shoulder camera · Z swap shoulder'),
       row('F', 'Interact: shop, student, mission, cricket at the ground'),
-      row('E then F', 'Sit, then study a subject / sit its exam at 40% knowledge'),
+      touchMode() ? row('Sit, then Study', 'Study a subject / sit its exam at 40% knowledge')
+        : row('E then F', 'Sit, then study a subject / sit its exam at 40% knowledge'),
       row('Space', 'Swing the bat (cricket) · A/D side · W loft · S block'),
       row('ZOMBIEPES', 'Zombie outbreak cheat: fetch antidote coffee, do not get tagged'),
       row('E', 'Ride / drive / sit / lift'),
@@ -131,7 +132,7 @@ export function createPhone(deps) {
       const k = Math.round(A.know(s.id));
       return `<div class="gp-row"><span>${esc(s.name)}<br><small>${s.code}</small></span><span>${'●'.repeat(Math.round(k / 10))}${'○'.repeat(10 - Math.round(k / 10))} ${k}%${k >= A.EXAM_AT ? ' · exam-ready' : ''}</span></div>`;
     }).join('');
-    return rows + `<p class="gp-note">Sit anywhere (E on a bench, library table or classroom desk), then F to study or sit the exam at ${A.EXAM_AT}% knowledge. Passing pays a scholarship; the semester then moves on.</p>`;
+    return rows + `<p class="gp-note">${touchMode() ? `Sit anywhere (Sit on a bench, library table or classroom desk), then tap Study to study or sit the exam at ${A.EXAM_AT}% knowledge.` : `Sit anywhere (E on a bench, library table or classroom desk), then F to study or sit the exam at ${A.EXAM_AT}% knowledge.`} Passing pays a scholarship; the semester then moves on.</p>`;
   }
   function open(which = tab) {
     tab = which;
