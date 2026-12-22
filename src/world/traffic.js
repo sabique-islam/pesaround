@@ -177,6 +177,10 @@ export class Traffic {
   /** On-foot solidity: nobody walks through the side of a traffic car. */
   pushOut(pos, r = 0.35) {
     for (const car of this.cars) {
+      // Centre reject first (run 35): ~277 cars every frame on foot, and
+      // the hull reduce below ran for every one of them.
+      const dx = pos.x - car.x, dz = pos.z - car.z;
+      if (dx * dx + dz * dz > 100) continue;
       const M = MODELS[car.m];
       const hw = M ? M.hull[0][2] / 2 : 0.66, hl = M ? M.hull[0][3] / 2 : 1.33;
       const top = M ? M.hull.reduce((t, b) => Math.max(t, b[5]), 0) : 1.8;
@@ -190,8 +194,16 @@ export class Traffic {
     const { _m: m, _q: q, _e: e, _p: p, _one: one } = this;
     // A live vehicle sitting in the lane (parked there, shoved there, the
     // player's own) is an obstacle too: traffic used to drive through a
-    // shoved car at full lane speed, centre distance 0.00.
-    if (this.liveVehicles?.length) obstacles = obstacles.concat(this.liveVehicles);
+    // shoved car at full lane speed, centre distance 0.00. Prefiltered to
+    // the camera's neighbourhood (run 35): `live` only grows over a session
+    // (crash conversions), every near car scanned every obstacle, and an
+    // obstacle only matters within 42 m ahead of a car — one 560 m from
+    // the camera can only brake traffic nobody can see.
+    if (this.liveVehicles?.length) {
+      obstacles = obstacles.concat(cam
+        ? this.liveVehicles.filter(v => (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2 < 560 * 560)
+        : this.liveVehicles);
+    }
     // RR runs ~277 traffic cars on lanes spanning kilometres; every one got a
     // matrix write and a full buffer upload every frame, wherever the camera
     // was. Cars on lanes wholly beyond 700 m only advance their arc length.
@@ -356,6 +368,8 @@ export class StudentTraffic {
   /** On-foot solidity, same as ambient traffic. */
   pushOut(pos, r = 0.35) {
     for (const a of this.agents) {
+      const dx = pos.x - a.x, dz = pos.z - a.z;
+      if (dx * dx + dz * dz > 100) continue;
       const M = MODELS[a.key];
       pushOutOfBox(pos, r, a.x + (a.shoveX ?? 0), a.z + (a.shoveZ ?? 0), a.y, a.heading,
         M.hull[0][2] / 2, M.hull[0][3] / 2, M.hull.reduce((t, b) => Math.max(t, b[5]), 0));

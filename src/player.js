@@ -294,19 +294,39 @@ export class Player {
     if (this.exhausted && this.stamina > 25) this.exhausted = false;
   }
   /** The free seat nearest the player on a bench within reach, or null. */
-  benchNear(occupied) {
+  benchNear(occupied, allowTakenSingle = false) {
     if (this.vehicle || this.flying || this.seat) return null;
-    let best = null, bd = 1.7 * 1.7;
-    for (const [x, y, z, rot] of this.benches) {
-      if (Math.abs(x - this.pos.x) > 3 || Math.abs(z - this.pos.z) > 3 || Math.abs(y - this.pos.y) > 1.2) continue;
+    let best = null, bd = 1.7 * 1.7, taken = null, td = 1.7 * 1.7;
+    for (const [x, y, z, rot, single] of this.benches) {
+      if (Math.abs(x - this.pos.x) > 3 || Math.abs(z - this.pos.z) > 3 || Math.abs(y - this.pos.y) > (single ? 1.7 : 1.2)) continue; // raked auditorium rows sit well above the floor in front
       const c = Math.cos(rot), sn = Math.sin(rot);
-      for (const u of [-0.5, 0, 0.5]) {
+      // Baked interior seats are one student wide: the bench u-offsets would
+      // sit the player between two auditorium seats, half in a neighbour.
+      for (const u of single ? [0] : [-0.5, 0, 0.5]) {
         const sx = x + u * c + 0.04 * sn, sz = z - u * sn + 0.04 * c;
         const d = (sx - this.pos.x) ** 2 + (sz - this.pos.z) ** 2;
-        if (d < bd && !occupied?.(sx, sz, y)) { bd = d; best = { x: sx, y, z: sz, yaw: rot }; }
+        if (d >= bd && !(single && d < td)) continue;
+        // No sitting through a partition: a seat 1.3 m away on the other
+        // side of a classroom wall was in reach and E teleported through.
+        // Sample the line at head height (walls/shelves block, desks and
+        // tables under ~1 m do not), stopping short of the seat's own
+        // furniture solid.
+        if (this.spatial?.solidAt) {
+          const dist = Math.sqrt(d), hy = Math.max(y, this.pos.y) + 1.25;
+          let blocked = false;
+          for (let t = 0.3; t < dist - 0.35; t += 0.15) {
+            const k = t / dist;
+            if (this.spatial.solidAt(this.pos.x + (sx - this.pos.x) * k, this.pos.z + (sz - this.pos.z) * k, hy) > 0) { blocked = true; break; }
+          }
+          if (blocked) continue;
+        }
+        if (d < bd && !occupied?.(sx, sz, y)) { bd = d; best = { x: sx, y, z: sz, yaw: rot, single: !!single }; }
+        else if (single && d < td) { td = d; taken = { x: sx, y, z: sz, yaw: rot, single: true }; }
       }
     }
-    return best;
+    // Every baked seat has a student in it; a taken interior seat is still
+    // sittable — its occupant gets up (crowd.vacate) when the player sits.
+    return best ?? (allowTakenSingle ? taken : null);
   }
   sit(seat) {
     if (!seat) return false;
@@ -318,7 +338,27 @@ export class Player {
   standUp() {
     const s = this.seat; if (!s) return;
     this.seat = null;
-    this.place(s.x + Math.sin(s.yaw) * 0.55, s.z + Math.cos(s.yaw) * 0.55, this.yaw, s.y + 1);
+    // Exit where there is actually room. Forward is right for an outdoor
+    // bench, but an interior seat faces its desk/table or the auditorium
+    // row in front: stepping forward put the player inside that solid,
+    // and place()'s ground hint then stood them on the desk or the
+    // collision push-out ejected them metres away (back row: 4 m and a
+    // 1.8 m drop to the hall floor). Interior seats exit backwards/side.
+    const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw);
+    const cand = s.single
+      ? [[-0.75, 0], [-0.75, 0.55], [-0.75, -0.55], [0, 0.8], [0, -0.8], [0.6, 0.6], [0.6, -0.6], [-1.15, 0], [0.75, 0]]
+      : [[0.55, 0], [0.55, 0.7], [0.55, -0.7], [-0.75, 0]];
+    for (const [f, r] of cand) {
+      const x = s.x + fx * f + rx * r, z = s.z + fz * f + rz * r;
+      const g = this.spatial.groundAt(x, z, s.y + 0.45);
+      if (g < s.y - 0.65 || g > s.y + 0.45) continue; // not on the desk, not off the rake
+      const test = { x, z };
+      if (this.spatial.collide(test, BODY.r, g + BODY.step, g + BODY.height) > 0.01) continue;
+      this.place(x, z, this.yaw, s.y + 0.45);
+      this.facing = s.yaw;
+      return;
+    }
+    this.place(s.x + fx * 0.55, s.z + fz * 0.55, this.yaw, s.y + 1);
     this.facing = s.yaw;
   }
   #input() {
@@ -964,16 +1004,51 @@ export class Player {
     const fast = THREE.MathUtils.clamp((spd - (this.vehicle ? 7 : 3.5)) / (this.vehicle ? 16 : 3), 0, 1);
     // Aim camera: closer, offset over the chosen shoulder (Z swaps), eased by aimAmt.
     const aimK = this.vehicle ? 0 : this.aimAmt;
-    const want = THREE.MathUtils.lerp(this.dist * (1 + 0.12 * fast), 2.7, aimK);
+    // Dense interior rows (auditorium/classroom/library single seats): the
+    // wide on-foot distance put the camera rows behind, through seated
+    // neighbours (students are not collision solids), and at the default
+    // pitch the march's first step already touched the player's own
+    // seat-back solid (top ~1.0 m + 0.22 pad vs target at 1.15), collapsing
+    // the camera to 0.16 m inside the player's own body. Seated indoors the
+    // camera stays close and raised — pitch floor 0.42 lifts it over the row
+    // behind (1.05 m pitch, 0.12 rise: clears heads by ~0.16 m) — and the
+    // march also stops for nearby students, so a standing vacated occupant
+    // behind the seat pulls it in instead of being clipped through.
+    // Outdoor benches keep the wide camera.
+    const denseSeat = !!this.seat?.single;
+    let want = THREE.MathUtils.lerp(this.dist * (1 + 0.12 * fast), 2.7, aimK);
+    if (denseSeat) want = Math.min(want, 2.6);
     const shoulderOff = this.shoulder * 0.85 * aimK;
-    const dir = this._dir.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
+    const pitch = denseSeat ? Math.max(this.pitch, 0.42) : this.pitch;
+    const dir = this._dir.set(Math.sin(this.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(this.yaw) * Math.cos(pitch));
     const right = this._side.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    // Nearby students as camera blockers while seated indoors (prefiltered
+    // once; the march then tests a handful of cylinders).
+    let blockers = null;
+    if (denseSeat && !this.creative && this.crowd?.list) {
+      blockers = [];
+      for (const q of this.crowd.list) {
+        if (q.down || q.asleep) continue;
+        const dx = q.x - this.pos.x, dz = q.z - this.pos.z;
+        if (dx * dx + dz * dz > 9 || Math.abs(q.y - this.pos.y) > 2.2) continue;
+        blockers.push(q);
+      }
+    }
     // March out from the target (including the shoulder offset); stop short of the first wall/ceiling/floor.
     // Creative keeps the full distance so the camera can follow you through a building.
+    // Seated indoors the first 0.4 m is the player's own seat/desk solid, not
+    // an obstacle to squeeze against (a wall that close still blocks from
+    // 0.4 m out, pad included, so the camera never crosses it).
     let free = want;
     if (!this.creative) for (let d = 0.15; d <= want; d += 0.05) {
       const off = shoulderOff * Math.min(1, d / Math.max(0.4, want));
-      if (this.spatial.camBlocked(this.camTarget.x + dir.x * d + right.x * off, this.camTarget.y + dir.y * d, this.camTarget.z + dir.z * d + right.z * off)) { free = Math.max(0.16, d - 0.25); break; }
+      const px = this.camTarget.x + dir.x * d + right.x * off, py = this.camTarget.y + dir.y * d, pz = this.camTarget.z + dir.z * d + right.z * off;
+      let blocked = d >= (denseSeat ? 0.4 : 0) && this.spatial.camBlocked(px, py, pz);
+      if (!blocked && blockers) for (const q of blockers) {
+        const top = q.y + (q.mode === 'sit' ? 1.32 : 1.8);
+        if (py < top && py > q.y && (px - q.x) ** 2 + (pz - q.z) ** 2 < 0.32 ** 2) { blocked = true; break; }
+      }
+      if (blocked) { free = Math.max(0.16, d - 0.25); break; }
     }
     // Pull in instantly, ease back out. Easing in (rate 25) let a fast look-flip put the camera
     // metres through the wall behind for ~0.1 s (3.4 m penetration at 120 fps), and the 0.5 m

@@ -84,7 +84,8 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   you outrun them (driving works) and fetch three antidote coffees per wave from marked campus
   spots; each coffee cures a third of the horde, the third clears the wave and restores a heart.
   A zombie that reaches you tags you; three tags and you're caught. Best wave cleared persists.
-  Toggling the cheat off ends it and cures everyone. It never overlaps a mission or an innings.
+  Toggling the cheat off ends it and cures everyone. It never overlaps a mission, an innings,
+  lunch, a study session or an exam — and none of those start over it either.
 - **Academics** is the student-life loop: sit anywhere (bench, library table, classroom desk)
   and F opens the books — five subjects (DSA, DBMS, OS, networks, maths), timed study sessions
   where distractions test your focus (F refocuses) and knowledge builds per subject at the cost
@@ -93,13 +94,36 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   a scholarship for passing, and the semester moves on (knowledge is spent, so it repeats).
   Progress lives in the phone's study tab and persists in the save. Knowledge is
   gated progression like cash: no studying or exams while cheats/creative pause rewards.
+- **Sem-hall guest talk** is the auditorium loop: sit in the MRD Auditorium (EC ground
+  floor, RR signed hall; interior seats everywhere are sittable, and a taken seat's
+  occupant gets up for you) and F opens the talk board. A rotating guest talk tied to
+  one subject runs 36 seconds while you stay seated; three times the speaker lands a
+  point worth writing down (F / tap Note inside the window, or attention slips), and
+  a two-question Q&A ends it. Finishing pays subject knowledge and XP scaled by
+  attention and Q&A at an energy cost; slipping out mid-talk pays nothing, skipping
+  the Q&A pays partial knowledge, and the hall rests ten minutes between talks. No
+  seminar credit while cheats/creative pause rewards, and a talk never overlaps a
+  mission, innings, outbreak, lunch, study session or exam.
+- **Group lunch** is the social hangout: from a friend's talk menu (friendship 12+, key 8)
+  you plan lunch, up to two nearby students join, and the group walks together to the
+  nearest real food spot (canteen, food court, stall — both campuses). You treat
+  (₹60 a head, paid when the food arrives; refused up front if you cannot afford it),
+  the group eats in a circle and chats, and finishing restores hunger, thirst and
+  energy and grows friendship. Walking away mid-lunch forfeits the treat; a lead
+  friend will not lunch again for ten minutes. Lunch owns the objective HUD, so it
+  never overlaps a mission, innings, outbreak, study session or exam, and none of those
+  start over it; no lunch while cheats/creative pause rewards. A lunch member cannot also
+  be the hangout follower.
 - Security attention is the wanted system, campus-appropriate: reckless driving, crashes,
   near misses and barging through students raise ★; warnings become fines, and at three stars
   security escorts you to the gate. No weapons or violence systems, ever.
 - Controls follow the GTA layout where it fits: sprint with stamina, crouch (Ctrl/X), shoulder
   aim camera (hold right mouse/R, Z swaps shoulder), vault and mantle (Space at low obstacles),
   swimming in the lake, vehicle camera presets (C), indicators (comma/period), hazards (B),
-  horn (H), headlights (L) and procedural radio stations (N).
+  horn (H), headlights (L) and procedural radio stations (N). Seated in a dense interior row
+  (auditorium, classroom, library) the third-person camera stays close and raised over the row
+  behind and stops for nearby students instead of clipping through them; outdoor benches keep
+  the wide camera.
 
 ## Devices
 

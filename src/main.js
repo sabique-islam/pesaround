@@ -276,6 +276,12 @@ async function boot() {
   player.rag = rag; if (crowd) crowd.rag = rag;
   player.garage = garage; player.crowd = crowd;
   player.benches = props.userData.benches ?? (world.features?.prims ?? []).filter(p => p[0] === 'bench').map(p => p.slice(1, 5));
+  // Baked interior seats (classroom, library, auditorium) are sittable too.
+  // Spot y is the floor/tread level (bake writes y: floorY, raked rows
+  // floorY + rise) and both the NPC sitter and the player seat root stand
+  // on it — the sit pose raises the hips ~0.5 m. Subtracting 0.5 here
+  // (run 39) sank the player half a metre into every interior seat.
+  for (const s of world.spots ?? []) if (s.k === 'sit') player.benches.push([s.x, s.y, s.z, s.f ?? 0, 1]);
   // Headlights: one spot light that is always in the scene (intensity 0 when off), so switching them on
   // never recompiles a shader. On by themselves after dark; L switches them by hand.
   const headlight = new THREE.SpotLight('#fff1d8', 0, 110, 0.52, 0.45, 1.05);
@@ -472,8 +478,9 @@ async function boot() {
     }
     if (gameplay.panelOpen) { gameplay.closePanel(); return; }
     if (gameplay.cricket?.active) { gameplay.cricket.swing(); return; }
+    if (gameplay.seminar?.active) { gameplay.seminar.note(); return; }
     if (gameplay.academics?.studying) { gameplay.academics.refocus(); return; }
-    if (player.seat) { gameplay.academics?.open(); return; }
+    if (player.seat) { if (gameplay.seminar?.near()) gameplay.seminar.open(); else gameplay.academics?.open(); return; }
     if (metro?.interact(player)) return;
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
@@ -496,14 +503,16 @@ async function boot() {
     if (gameplay.cricket?.active) return gameplay.cricket.phase === 'delivery'
       ? (touchMode() ? 'Swing · stick side/loft/block' : '<kbd>Space</kbd>Swing · A/D side · W loft · S block')
       : '<kbd>E</kbd>Walk off';
+    if (gameplay.seminar?.active) return gameplay.seminar.state?.noteWindow ? '<kbd>F</kbd>Write that down!' : 'Guest talk — listen for the point';
     if (gameplay.academics?.studying) return '<kbd>F</kbd>Refocus when distracted';
-    if (player.seat) return '<kbd>F</kbd>Study / sit an exam';
+    if (player.seat) return gameplay.seminar?.near() ? '<kbd>F</kbd>Guest talk in the sem hall' : '<kbd>F</kbd>Study / sit an exam';
     const mp = metro?.prompt(player); if (mp) return mp;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
     if (giver) return `<kbd>F</kbd>Start mission: ${giver.def.title}`;
     if (gameplay.cricket?.nearest()) return '<kbd>F</kbd>Play cricket — chase 36 off 12';
+    if (gameplay.seminar?.atVenue()) return '<kbd>E</kbd>Sit — guest talk in the sem hall';
     const student = gameplay.social.nearestStudent();
     if (student) return `<kbd>F</kbd>Talk to ${student.p.name}`;
     return '';
@@ -512,8 +521,9 @@ async function boot() {
     if (mode !== 'play' || player.flying || gameplay.panelOpen) return '';
     if (player.vehicle) return gameplay.fuel?.nearest() && Math.abs(player.vehicle.v) < 3 && !gameplay.fuel.filling ? 'Refuel' : '';
     if (gameplay.cricket?.active) return 'Swing';
+    if (gameplay.seminar?.active) return 'Note';
     if (gameplay.academics?.studying) return 'Refocus';
-    if (player.seat) return 'Study';
+    if (player.seat) return gameplay.seminar?.near() ? 'Seminar' : 'Study';
     if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
@@ -533,7 +543,9 @@ async function boot() {
     if (player.seat) { player.standUp(); return; }
     if (lifts.interact(player.pos, player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))) return;
     if (nearHit) { const v = garage.take(nearHit); player.mount(v); nearHit = null; return; }
-    player.sit(player.benchNear(seatTaken));
+    const seat = player.benchNear(seatTaken, true);
+    if (seat?.single) crowd?.vacate?.(seat.x, seat.z, seat.y);
+    player.sit(seat);
   }
   addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && !cheatKey(e) && !gameplay.panelOpen) interact(); }); // E only: F is the gameplay interact (fuel/shop/talk) — binding F here too dismounted the rider the instant the fuel panel opened, so fuelling silently did nothing
   const rideBtn = document.createElement('button'); rideBtn.className = 'ride-btn'; rideBtn.textContent = 'Ride';
@@ -572,14 +584,17 @@ async function boot() {
     }
     setHud('speedoOn', false, () => speedo.classList.remove('on'));
     if (gameplay.cricket?.active && mode === 'play') { setPrompt(gameplayPrompt(), true); setRide('Walk off', true, 'Walk off'); nearHit = null; return; }
-    if (player.seat && mode === 'play') { setPrompt(gameplay.academics?.studying ? '<kbd>F</kbd>Refocus · <kbd>E</kbd>Stand up' : '<kbd>F</kbd>Study / exam · <kbd>E</kbd>Stand up', true); setRide('Stand', true, 'Stand'); nearHit = null; return; }
+    if (player.seat && mode === 'play') { setPrompt(gameplay.seminar?.active ? `${gameplayPrompt()} · <kbd>E</kbd>Slip out` : gameplay.academics?.studying ? '<kbd>F</kbd>Refocus · <kbd>E</kbd>Stand up' : gameplay.seminar?.near() ? '<kbd>F</kbd>Guest talk · <kbd>E</kbd>Stand up' : '<kbd>F</kbd>Study / exam · <kbd>E</kbd>Stand up', true); setRide('Stand', true, 'Stand'); nearHit = null; return; }
     const lift = mode === 'play' && !player.vehicle ? lifts.label(player.pos) : '';
     if (lift) { setPrompt(lift.includes('walk in') ? lift : `<kbd>E</kbd>${lift}`, true); setRide('Lift', true, 'Lift'); nearHit = null; return; }
     nearHit = mode === 'play' ? garage.nearest(player.pos.x, player.pos.z, 2.6, player.pos.y) : null;
     const m = nearHit ? MODELS[nearHit.live ? nearHit.live.key : nearHit.parked.key] : null;
-    const bench = !m && mode === 'play' && !player.flying && player.benchNear(seatTaken);
+    const bench = !m && mode === 'play' && !player.flying && player.benchNear(seatTaken, true);
     const gp = gameplayPrompt();
-    const ride = m ? `<kbd>E</kbd>${m.kind === 'car' ? 'Drive' : 'Ride'} the ${m.name}` : bench ? '<kbd>E</kbd>Sit on the bench' : '';
+    // Interior seats are not benches, and in the sem hall the guest-talk
+    // prompt already says Sit — don't offer E twice.
+    const ride = m ? `<kbd>E</kbd>${m.kind === 'car' ? 'Drive' : 'Ride'} the ${m.name}`
+      : bench && !gp.includes('guest talk') ? (bench.single ? '<kbd>E</kbd>Sit' : '<kbd>E</kbd>Sit on the bench') : '';
     setPrompt(gp && ride ? `${gp} &nbsp;·&nbsp; ${ride}` : gp || ride, !!(m || bench || gp));
     setRide(bench ? 'Sit' : 'Ride', !!(m || bench), m ? (m.kind === 'car' ? 'Drive' : 'Ride') : bench ? 'Sit' : '');
   }

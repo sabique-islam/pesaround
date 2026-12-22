@@ -1513,8 +1513,16 @@ export class Garage {
             if (sp < 0.6 && v._coastT > 0.7 && Math.abs(v.roll) < 0.08) { v.down = false; v.roll = 0; v.lean = 0; this.park(v); }
           } else if ((sp < 0.12 && Math.abs(v.w) < 0.05 && v._coastT > 0.4) || (sp < 0.3 && v._coastT > 1.5) || (v._coastT > 8 && sp < 0.5)) this.park(v);
         } else v._clock += dt;
-        indicatorStep(v, dt, 0); v.sync();
-        if (v.damage > 0.55) this.#smoke(v, dt);
+        // A converted parked car stays live for the session (run 27), so a
+        // long crashy drive accumulates them: 100 live cost 0.21 ms/frame
+        // of sync() alone, 300 cost 0.58 (run 35 probe). Beyond 220 m the
+        // sync/indicator/smoke are invisible; they resume the frame the
+        // camera comes back. Coasting vehicles still drive() above.
+        const far = !v._coast && (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2 > 220 * 220;
+        if (!far) {
+          indicatorStep(v, dt, 0); v.sync();
+          if (v.damage > 0.55) this.#smoke(v, dt);
+        }
       }
     }
     this.#parkedFxStep(cam, dt);
@@ -1612,6 +1620,10 @@ export class Garage {
   pushOut(pos, r = 0.35) {
     for (const v of this.live) {
       if (v.ridden) continue;
+      // Centre reject first: `live` only grows over a session (crash
+      // conversions), and this runs every frame on foot.
+      const dx = pos.x - v.x, dz = pos.z - v.z;
+      if (dx * dx + dz * dz > 100) continue;
       const d = bodyDims(v.m);
       pushOutOfBox(pos, r, v.x, v.z, v.y, v.heading, d.hw, d.hl, d.top);
     }
@@ -1775,7 +1787,20 @@ export class Garage {
     const n = Math.min(24, Math.max(2, Math.ceil((speed * dt) / 0.15))), h = dt / n;
     v.impact = 0; v.crashHit = 0;
     const h0 = v.heading, wasAir = !v.grounded && !v.fly;
+    // Crash candidates once per frame, not once per substep: #collideVehicles
+    // scanned ~630 parked + ~277 traffic + student agents on every substep
+    // (4 at 30 m/s, up to 24), which was most of drive()'s 0.28 ms at speed
+    // (run 35 probe; bare drive is 0.017 ms). The margin covers this frame's
+    // travel plus a closing traffic/coasting body, so no contact is missed.
+    this._cand = (!v.fly && !v.noclip) ? this.#crashCandidates(v, speed, dt) : null;
     for (let i = 0; i < n; i++) this.#step(v, h, inp);
+    this._cand = null;
+    // Students in the way, once at the frame-end position (was a full crowd
+    // scan per substep). A frame's travel cannot tunnel the bump box, and a
+    // wall stop mid-frame no longer bumps a student past the wall. A
+    // ragdoll is reported: security cares who was hit, not only panel
+    // damage (a coasting shoved car counts too — the player set it rolling).
+    if (!v.fly && this.crowd?.bump(v) === 'ragdoll') this.onStudentHit?.(v);
     v.spin = (v.spin + (v.v / v.m.r) * dt) % (Math.PI * 2);
     v._clock += dt;
     indicatorStep(v, dt, Math.atan2(Math.sin(v.heading - h0), Math.cos(v.heading - h0)));
@@ -1836,8 +1861,7 @@ export class Garage {
     v.heading += v.w * h;
     v.x += v.vx * h; v.z += v.vz * h;
     const sp = Math.hypot(v.vx, v.vz);
-    if (v.noclip) { if (this.crowd?.bump(v) === 'ragdoll') this.onStudentHit?.(v); }
-    else this.#collide(v, h);
+    if (!v.noclip) this.#collide(v, h); // crowd bump is once per drive(), not per substep
     this.#ground(v, h);
     if (!v.noclip && v.two && v.ridden && v.impact > 1.3 && sp > 5) { v.crash = true; v.crashWhy ??= 'Crashed'; }
   }
@@ -1886,10 +1910,46 @@ export class Garage {
       }
     }
     if (pd > 0) { v.x += px; v.z += pz; }
-    // Students in the way get bumped aside; the vehicle feels it a little.
-    // A ragdoll is reported: security cares who was hit, not only panel damage
-    // (a coasting shoved car counts too — the player set it rolling).
-    if (this.crowd?.bump(v) === 'ragdoll') this.onStudentHit?.(v);
+  }
+  /** Bodies that could touch v this frame, collected once per drive() (see
+   *  there). Parked conversion candidates only above the conversion speed,
+   *  judged at frame start: crossing it mid-frame converts next frame, and
+   *  the spatial wall collides in the meantime. */
+  #crashCandidates(v, speed, dt) {
+    const vd = bodyDims(v.m), reach = vd.rad + v.circles.r;
+    const margin = (speed + 22) * dt + 0.6;
+    const near = (x, z, rad) => {
+      const dx = x - v.x, dz = z - v.z, lim = reach + rad + margin;
+      return dx * dx + dz * dz <= lim * lim;
+    };
+    const cand = { v, live: [], traffic: [], student: [], parked: [] };
+    for (const o of this.live) if (o !== v && !o.ridden && near(o.x, o.z, bodyDims(o.m).rad)) cand.live.push(o);
+    if (this.traffic) for (const car of this.traffic.cars) {
+      const M = MODELS[car.m];
+      if (near(car.x, car.z, M ? bodyDims(M).rad : AUTO_BODY.rad)) cand.traffic.push(car);
+    }
+    if (this.studentTraffic) for (const a of this.studentTraffic.agents)
+      if (near(a.x, a.z, bodyDims(MODELS[a.key]).rad)) cand.student.push(a);
+    if (speed > 2 || v.vy < -2) {
+      // Parked positions never move (take() only flags the record), so a
+      // static grid turns the ~630-record scan into the handful of cells
+      // this frame could reach — that scan alone was ~0.12 ms/frame.
+      if (!this._parkedGrid) {
+        this._parkedGrid = new Map();
+        for (const rec of this.parked) {
+          const k = `${Math.floor(rec.x / 20)},${Math.floor(rec.z / 20)}`;
+          if (!this._parkedGrid.has(k)) this._parkedGrid.set(k, []);
+          this._parkedGrid.get(k).push(rec);
+        }
+      }
+      const limMax = reach + 6 + margin; // 6 > any model radius (bus ~5.7)
+      const x0 = Math.floor((v.x - limMax) / 20), x1 = Math.floor((v.x + limMax) / 20);
+      const z0 = Math.floor((v.z - limMax) / 20), z1 = Math.floor((v.z + limMax) / 20);
+      for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++)
+        for (const rec of this._parkedGrid.get(`${gx},${gz}`) ?? [])
+          if (!rec.taken && near(rec.x, rec.z, bodyDims(MODELS[rec.key]).rad)) cand.parked.push(rec);
+    }
+    return cand;
   }
   /** Vehicle crashes: the driven vehicle's hull circles against the OBB of every other live
    *  vehicle, nearby ambient traffic car and student-traffic agent. Two-body impulse at the
@@ -1905,7 +1965,10 @@ export class Garage {
   #collideVehicles(v, r, samples) {
     if (v.fly) return;
     const vd = bodyDims(v.m), reach = vd.rad + r;
-    for (const o of this.live) {
+    // Per-frame candidates from drive(); the full lists are the fallback if
+    // this is ever reached outside a drive() (distance gate still applies).
+    const cand = this._cand?.v === v ? this._cand : null;
+    for (const o of cand ? cand.live : this.live) {
       if (o === v || o.ridden) continue; // exactly one vehicle is ridden; the rest are bodies
       const od = bodyDims(o.m), dx = o.x - v.x, dz = o.z - v.z, lim = reach + od.rad;
       if (dx * dx + dz * dz > lim * lim) continue;
@@ -1914,7 +1977,7 @@ export class Garage {
         vx: o.vx, vz: o.vz, w: o.w, inertia: o.inertia, live: o,
       });
     }
-    if (this.traffic) for (const car of this.traffic.cars) {
+    for (const car of cand ? cand.traffic : this.traffic?.cars ?? []) {
       const M = MODELS[car.m], od = M ? bodyDims(M) : AUTO_BODY;
       const dx = car.x - v.x, dz = car.z - v.z, lim = reach + od.rad;
       if (dx * dx + dz * dz > lim * lim) continue;
@@ -1924,7 +1987,7 @@ export class Garage {
         dims: od, mass: M ? M.mass : AUTO_BODY.mass, vx: sh * car.v, vz: ch * car.v, w: 0, inertia: Infinity, traffic: car,
       });
     }
-    if (this.studentTraffic) for (const a of this.studentTraffic.agents) {
+    for (const a of cand ? cand.student : this.studentTraffic?.agents ?? []) {
       const M = MODELS[a.key], od = bodyDims(M);
       const dx = a.x - v.x, dz = a.z - v.z, lim = reach + od.rad;
       if (dx * dx + dz * dz > lim * lim) continue;
@@ -1938,7 +2001,7 @@ export class Garage {
     // and it becomes a live vehicle that shoves, spins and dents like any other
     // (take() unsolidifies it, so the spatial pass does not double-collide).
     // A gentle brush stays a wall, so tight parking does not convert the lot.
-    if (Math.hypot(v.vx, v.vz) > 2 || v.vy < -2) for (const rec of this.parked) {
+    if (Math.hypot(v.vx, v.vz) > 2 || v.vy < -2) for (const rec of cand ? cand.parked : this.parked) {
       if (rec.taken) continue;
       const od = bodyDims(MODELS[rec.key]);
       const dx = rec.x - v.x, dz = rec.z - v.z, lim = reach + od.rad;
@@ -1949,6 +2012,7 @@ export class Garage {
       const vn = v.vx * hit.nx + v.vz * hit.nz;
       if (vn > -2.2 && hit.pen < 0.18) continue;
       const q = this.take({ parked: rec });
+      if (cand) cand.live.push(q); // solid for the rest of this frame's substeps too
       this.#crashBody(v, r, samples, vd, {
         x: q.x, z: q.z, y: q.y, heading: q.heading, dims: od, mass: q.mass,
         vx: q.vx, vz: q.vz, w: q.w, inertia: q.inertia, live: q,

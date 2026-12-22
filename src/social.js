@@ -83,6 +83,13 @@ export function createSocial(deps) {
     save();
     return state.friends[k];
   }
+  // Closing the talk panel any way but picking an action (Esc, x, F, a typed
+  // cheat) is still ending the conversation: without this the student stayed
+  // engaged for the rest of the session — standing facing the player, out of
+  // queues, the horde and lunch recruitment (run 37 probe).
+  api.onPanelClose?.(kind => {
+    if (kind === 'talk') { crowd?.disengage?.(api._talkTarget); api._talkTarget = null; }
+  });
   const cooled = (p, kind, secs) => {
     const k = `${friendKey(p)}:${kind}`, now = performance.now() / 1000;
     if ((cooldowns.get(k) ?? 0) > now) return true;
@@ -106,6 +113,7 @@ export function createSocial(deps) {
       <button data-act="give" ${bag.length ? '' : 'disabled'}><span>Give food / drink</span><small>${bag.length ? '5' : 'bag empty'}</small></button>
       <button data-act="invite"><span>${follower === p ? 'Ask to head back' : 'Invite to hang out'}</span><small>6</small></button>
       <button data-act="selfie"><span>Selfie</span><small>7</small></button>
+      <button data-act="lunch"><span>${api.lunch?.has?.(p) ? 'Call off lunch' : 'Plan group lunch'}</span><small>8</small></button>
       <button data-act="close"><span>Bye</span><small>Esc</small></button>`);
     const panel = document.querySelector('.gp-panel');
     panel.onclick = e => {
@@ -174,6 +182,13 @@ export function createSocial(deps) {
       if (follower === p) {
         follower = null; crowd?.unfollow?.(p);
         dialogue(p.name, 'Okay, see you around campus!', 3.4);
+      } else if (api.lunch?.has?.(p)) {
+        // A lunch member cannot also be the follower: the follow step
+        // outranks the group formation, and mounting a bike would put the
+        // lead pillion and cancel lunch outright (run 37 probe). Lunch
+        // planning already converts a follower lead the other way.
+        dialogue(p.name, 'We are already heading to lunch together — eat first, hang out after.', 4);
+        crowd?.react?.(p, 'wave');
       } else if (friendship(p) >= 12 || p.cast) {
         follower = p; crowd?.follow?.(p);
         dialogue(p.name, pick(LINES.follow), 4);
@@ -182,6 +197,8 @@ export function createSocial(deps) {
         dialogue(p.name, 'Maybe after we know each other a bit? Talk to me more first.', 4.4);
         crowd?.react?.(p, 'shrug');
       }
+    } else if (act === 'lunch') {
+      api.lunch?.plan?.(p);
     } else if (act === 'selfie') {
       const a = player.facing;
       p.x = player.pos.x + Math.sin(a) * 0.55 + Math.cos(a) * 0.55;
@@ -254,7 +271,7 @@ export function createSocial(deps) {
   }
 
   return {
-    LINES, nearestStudent, openTalk, actOn, friendship, befriend, addAttention, clearAttention, stunt,
+    LINES, nearestStudent, openTalk, actOn, friendship, befriend, identity, friendKey, addAttention, clearAttention, stunt,
     get follower() { return follower; },
     setFollower(p) {
       if (follower && follower !== p) crowd?.unfollow?.(follower);
@@ -263,7 +280,7 @@ export function createSocial(deps) {
       return follower;
     },
     update(dt, mode) {
-      if (markerClearT > 0 && (markerClearT -= dt) <= 0 && !api.missions?.active) api.setMarker(null);
+      if (markerClearT > 0 && (markerClearT -= dt) <= 0 && !api.missions?.active && !api.lunch?.active) api.setMarker(null);
       if (crowd) {
         crowd.hour = deps.getHour?.() ?? crowd.hour;
         crowd.playerSpeed = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);

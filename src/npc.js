@@ -604,7 +604,9 @@ export class Crowd {
     const sp = Math.hypot(v.vx, v.vz);
     for (let i = 0; i < this.list.length; i++) {
       const p = this.list[i];
-      if (p.mode === 'sit' || p.down || p.poseKind || Math.abs(p.x - v.x) > hd + 1 || Math.abs(p.z - v.z) > hd + 1 || Math.abs(p.y - v.y) > 2) continue;
+      // Distance reject first (run 35): bump scans the whole crowd once per
+      // drive() frame, and almost everyone is nowhere near the vehicle.
+      if (Math.abs(p.x - v.x) > hd + 1 || Math.abs(p.z - v.z) > hd + 1 || Math.abs(p.y - v.y) > 2 || p.mode === 'sit' || p.down || p.poseKind) continue;
       const dx = p.x - v.x, dz = p.z - v.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
       if (Math.abs(lx) >= hw || Math.abs(lz) >= hd) continue;
       if (sp > 5.5 && this.rag && !this.rag.active) {
@@ -674,6 +676,32 @@ export class Crowd {
   occupied(x, z, y = null) {
     for (const p of this.list) if (p.mode === 'sit' && !p.down && Math.abs(p.x - x) < 0.42 && Math.abs(p.z - z) < 0.42 && (y == null || Math.abs(p.y - y) < 1.2)) return true;
     return false;
+  }
+  /** The player wants this seat: its occupant gets up, steps out from
+   *  behind the desk/row, and loiters nearby. The seat stays their home:
+   *  once the player leaves it free, they come back and sit down again
+   *  (update loop), instead of the classroom losing a student forever
+   *  every time the player sits down. */
+  vacate(x, z, y = null) {
+    for (const p of this.list) {
+      if (p.mode !== 'sit' || p.down || Math.abs(p.x - x) > 0.42 || Math.abs(p.z - z) > 0.42) continue;
+      if (y != null && Math.abs(p.y - y) > 1.2) continue;
+      p.mode = 'walk'; p.path = null; p.restoreMode = null;
+      p.node = this.#nearestNode(p.x, p.z); p.wait = 0; p.speed = 0; p.benchSit = false;
+      p.vacated = { x: p.x, y: p.y, z: p.z };
+      const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
+      // Step out behind AND to the side: straight behind put them 0.54 m
+      // behind the player's head (row behind stops the slide), inside the
+      // seated camera and breathing down the player's neck. Diagonal
+      // clears the camera ray and reads as stepping aside for you. Keep
+      // the step under 1 m: the seat-slide collision exemption only
+      // covers d < 1, and a 1.34 m diagonal jammed back-row occupants in
+      // the seat solids so they never reseated (run 41 economy probe).
+      p.goto = { x: p.x - fx * 0.65 + fz * 0.65, z: p.z - fz * 0.65 - fx * 0.65, speed: 1.6, hold: 0, slide: true };
+      p.reactKind = 'annoyed'; p.reactMax = p.reactT = 1.2;
+      return p;
+    }
+    return null;
   }
   /** The player waved: students close by and in view turn to them and wave back, a few at a time. */
   greet(x, z, yaw, y = null) {
@@ -801,6 +829,7 @@ export class Crowd {
     if (!p || p.down || p.vendor) return false;
     if (this.follower && this.follower !== p) this.unfollow(this.follower);
     if (p.engaged) this.disengage(p);
+    p.vacated = null;
     if (p.mode !== 'walk') { p.homeMode = p.mode; p.mode = 'walk'; }
     p.following = true; p.goto = null; p.path = null; p.wait = 0; p.followPath = null; p.followRouteCd = 0;
     this.follower = p;
@@ -812,6 +841,17 @@ export class Crowd {
     p.rideSide = null; p.rideStuckT = 0; p.rideStage = 0; p.ridePrevD = null; p.rideTargetVeh = null;
     if (this.follower === p) this.follower = null;
     if (p.homeMode && p.homeMode !== 'walk' && p.home && Math.hypot(p.home.x - p.x, p.home.z - p.z) < 25) {
+      p.goto = { x: p.home.x, z: p.home.z, facing: p.home.facing, speed: 2.2, hold: 0 };
+      p.restoreMode = p.homeMode;
+    } else { p.mode = 'walk'; p.node = this.#nearestNode(p.x, p.z); p.path = null; p.wait = 0.5; }
+  }
+  /** Hand a student back to their routine after a group activity (lunch):
+   *  home if their spot is near, else the nav graph from where they stand. */
+  release(p) {
+    if (!p) return;
+    p.goto = null; p.speed = 0; p.benchSit = false;
+    if (p.homeMode && p.homeMode !== 'walk' && p.home && Math.hypot(p.home.x - p.x, p.home.z - p.z) < 25) {
+      p.mode = 'stand';
       p.goto = { x: p.home.x, z: p.home.z, facing: p.home.facing, speed: 2.2, hold: 0 };
       p.restoreMode = p.homeMode;
     } else { p.mode = 'walk'; p.node = this.#nearestNode(p.x, p.z); p.path = null; p.wait = 0.5; }
@@ -870,7 +910,7 @@ export class Crowd {
       const sim = p.asleep ? 240 * 240 : 260 * 260;
       // The companion, whoever is mid-conversation / mid-step, and cast/vendors/queues near the
       // player never sleep, even when the camera bubble has moved on without them.
-      let keep = p === this.follower || p.engaged || !!p.goto;
+      let keep = p === this.follower || p.engaged || !!p.goto || p.lunch;
       if (!keep && player && (p.vendor || p.cast || p.queue)) {
         const pdx = p.x - player.x, pdz = p.z - player.z;
         keep = pdx * pdx + pdz * pdz < 1600;
@@ -900,6 +940,17 @@ export class Crowd {
         if (pd < 4.5 && p.vendorGreetT <= 0) {
           p.facing = Math.atan2(pdx, pdz); p.waveMax = p.waveT = 1.5; p.vendorGreetT = 25;
         } else if (pd > 8 && p.home) p.facing += wrapAngle(p.home.facing - p.facing) * Math.min(1, dt * 2);
+      }
+      if (p.vacated && player && p !== this.follower && !p.engaged && !p.down && !p.lunch) {
+        // Seat the player took is free again: its owner comes back.
+        const s = p.vacated, dSeat = Math.hypot(p.x - s.x, p.z - s.z);
+        const playerClear = Math.hypot(player.x - s.x, player.z - s.z) > 0.65 || Math.abs((player.y ?? 0) - s.y) > 1.2;
+        if (dSeat > 22) { p.vacated = null; p.homeMode = 'walk'; } // wandered too far: let it go
+        else if (playerClear && dSeat < 14 && Math.abs(p.y - s.y) < 1.6 && !this.occupied(s.x, s.z, s.y)) {
+          p.vacated = null;
+          p.goto = { x: s.x, z: s.z, facing: p.home?.facing ?? p.facing, speed: 1.8, hold: 0 };
+          p.restoreMode = 'sit'; p.wait = 0;
+        }
       }
       if (p === this.follower) this.#followStep(p, dt);
       else if (p.goto) this.#gotoStep(p, dt);
@@ -991,13 +1042,22 @@ export class Crowd {
       if (p.restoreMode) { p.mode = p.restoreMode; p.restoreMode = null; p.homeMode = p.mode; }
       return;
     }
-    const want = Math.min(g.speed ?? 2, 0.6 + d * 2.2);
+    // Arrival easing for a static point must bleed speed off early: the old
+    // 0.6 + d*2.2 floor kept a lunch member at ~2 m/s inside its eat-circle
+    // slot radius, so it orbited the slot for the whole meal (facing spun
+    // past 40 rad, run 38 probe). A chase target (lunch formation, zombie
+    // ring) moves, so it gets a higher floor or the follower equilibrium
+    // sits metres behind the slot at walking pace.
+    let want = Math.min(g.speed ?? 2, g.chase ? 1.2 + d * 3.2 : 0.35 + d * 1.9);
+    if (!g.chase && d < 0.7) want = Math.min(want, d * 1.4); // no speed floor inside the slot: pursuit orbit otherwise
     p.speed += (want - p.speed) * Math.min(1, dt * 6);
-    p.facing += wrapAngle(Math.atan2(ex, ez) - p.facing) * Math.min(1, dt * 8);
+    p.facing += wrapAngle(Math.atan2(ex, ez) - p.facing) * Math.min(1, dt * (d < 1 ? 14 : 8));
     const ox = p.x, oz = p.z;
     p.x += Math.sin(p.facing) * p.speed * dt; p.z += Math.cos(p.facing) * p.speed * dt;
     this.#separate(p, dt);
-    this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
+    // Sliding back into their own seat: the spot is inside the desk/seat
+    // furniture solid, so collision would jam them at its edge forever.
+    if (!((p.restoreMode === 'sit' || g.slide) && d < 1.0)) this.spatial.collide(p, 0.28, p.y + 0.45, p.y + 1.7);
     const moved = Math.hypot(p.x - ox, p.z - oz);
     p.stuck = moved < p.speed * dt * 0.25 ? p.stuck + dt : 0;
     const gy = this.groundAt(p.x, p.z, p.y);
@@ -1167,15 +1227,29 @@ export class Crowd {
     if (t.bench) {
       p.followPath = null;
       const b = t.bench, ax = Math.cos(b.yaw), az = -Math.sin(b.yaw);
-      const side = ((p.x - b.x) * ax + (p.z - b.z) * az) >= 0 ? 1 : -1;
-      const sx = b.x + ax * 0.55 * side, sz = b.z + az * 0.55 * side;
-      if (p.benchSit) {
-        p.x = sx; p.z = sz; p.y = b.y; p.facing = b.yaw; p.speed = 0; p.sway += dt;
+      let side = ((p.x - b.x) * ax + (p.z - b.z) * az) >= 0 ? 1 : -1;
+      let sx = b.x + ax * 0.55 * side, sz = b.z + az * 0.55 * side;
+      // Interior single seat: 0.55 m sideways is the neighbour's seat,
+      // usually with the neighbour in it. Take the other neighbour if
+      // free; if both are taken, stand by (normal follow hold below)
+      // instead of sitting inside a student.
+      if (b.single && !p.benchSit && this.occupied(sx, sz, b.y)) {
+        side = -side; sx = b.x + ax * 0.55 * side; sz = b.z + az * 0.55 * side;
+        if (this.occupied(sx, sz, b.y)) { /* stand by */ }
+        else {
+          const d = this.#moveToward(p, sx + Math.sin(b.yaw) * 0.5, sz + Math.cos(b.yaw) * 0.5, dt, 3.2);
+          if (d < 0.3) { p.benchSit = true; p.mode = 'sit'; p.x = sx; p.z = sz; p.y = b.y; }
+          return;
+        }
+      } else {
+        if (p.benchSit) {
+          p.x = sx; p.z = sz; p.y = b.y; p.facing = b.yaw; p.speed = 0; p.sway += dt;
+          return;
+        }
+        const d = this.#moveToward(p, sx + Math.sin(b.yaw) * 0.5, sz + Math.cos(b.yaw) * 0.5, dt, 3.2);
+        if (d < 0.3) { p.benchSit = true; p.mode = 'sit'; }
         return;
       }
-      const d = this.#moveToward(p, sx + Math.sin(b.yaw) * 0.5, sz + Math.cos(b.yaw) * 0.5, dt, 3.2);
-      if (d < 0.3) { p.benchSit = true; p.mode = 'sit'; }
-      return;
     }
     if (p.benchSit) { p.benchSit = false; p.mode = 'walk'; }
     const ex = t.x - p.x, ez = t.z - p.z, d = Math.hypot(ex, ez);
@@ -1239,12 +1313,14 @@ export class Crowd {
    *  standers, sitters, queues and vendors are obstacles too, not just walkers. */
   #separate(p, dt) {
     if (!p._sep) return;
+    let ax = 0, az = 0;
     for (const q of this._nearPrev) {
       if (q === p || q.down || Math.abs(q.y - p.y) > 1.5) continue;
       const sx = p.x - q.x, sz = p.z - q.z, sd2 = sx * sx + sz * sz;
       if (sd2 < 0.56 && sd2 > 1e-6) {
-        const sd = Math.sqrt(sd2), push = (0.75 - sd) * Math.min(1, dt * 10);
-        p.x += (sx / sd) * push; p.z += (sz / sd) * push;
+        const sd = Math.sqrt(sd2);
+        const push = (0.75 - sd) * Math.min(1, dt * 10);
+        ax += (sx / sd) * push; az += (sz / sd) * push;
         // Radial push alone deadlocks against someone dead ahead (it only
         // shoves the walker backwards): sidestep around them as well.
         const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
@@ -1252,10 +1328,16 @@ export class Crowd {
         if (rx * fx + rz * fz > 0) {
           const cross = fx * rz - fz * rx;
           const lat = cross > 0.02 ? 1 : cross < -0.02 ? -1 : p.side;
-          p.x += fz * lat * push * 1.4; p.z -= fx * lat * push * 1.4;
+          ax += fz * lat * push * 1.4; az -= fx * lat * push * 1.4;
         }
       }
     }
+    // Cap the total shove: uncapped per-neighbour pushes summed to an
+    // 8-12 m/s sideways slide with no leg phase in a stacked horde /
+    // converging lunch group (run 38 probe). 2.6 m/s still unstacks.
+    const cap = dt * 2.6, al = Math.hypot(ax, az);
+    if (al > cap) { ax *= cap / al; az *= cap / al; }
+    p.x += ax; p.z += az;
   }
   #walk(p, dt, player) {
     // A fast vehicle (crowd.avoid) clears waiting walkers too, like a honk that keeps sounding.
@@ -1331,7 +1413,7 @@ export class Crowd {
     // Standing students cycle through idle gestures on their own phase: checking a phone, arms folded,
     // gesturing mid-chat. Smooth in/out envelopes blend the limb angles; walk/sit/wave are untouched.
     let armZL = 0, armZR = 0, headPitch = 0, headYaw = null, hop = 0;
-    if (p.mode === 'stand' && !(p.waveT > 0) && !p.engaged && !(p.reactT > 0) && !p.goto) {
+    if (p.mode === 'stand' && !(p.waveT > 0) && !p.engaged && !(p.reactT > 0) && !p.goto && !p.lunchEat) {
       const u = (p.sway + p.phase * 13.7) % 26;
       const env = (a, b) => { const t = Math.max(0, Math.min(1, (u - a) / 0.9, (b - u) / 0.9)); return t * t * (3 - 2 * t); };
       const mix = (cur, target, e) => cur + (target - cur) * e;
@@ -1404,6 +1486,12 @@ export class Crowd {
       const e = Math.sin(Math.PI * Math.min(1, (1 - p.stumbleT / 0.9) * 1.1));
       P.torsoX += 0.34 * e; headPitch += 0.12 * e;
       mixTo('armL', -2.0, e); mixTo('armR', 0.7, e); mixTo('elbowL', -0.4, e); mixTo('elbowR', -0.4, e);
+    }
+    if (p.lunchEat && !walk) { // group lunch: plate in the left hand, right hand to mouth, like the player's eat act
+      const c = 0.5 - 0.5 * Math.cos((this.time + p.phase * 7) / 1.15 * Math.PI * 2);
+      mixTo('armR', -0.6 - 0.42 * c, 0.9); mixTo('elbowR', -0.95 - 1.35 * c, 0.9);
+      mixTo('armL', -0.68, 0.85); mixTo('elbowL', -1.28, 0.85);
+      headPitch += 0.2 * c;
     }
     if (p.zombie) { // arms out front, elbows slack, head lolling, torso pitched into the shamble
       const loll = Math.sin(this.time * 1.7 + p.phase * 9);

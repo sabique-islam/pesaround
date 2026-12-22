@@ -73,14 +73,18 @@ export function createCricket(deps) {
     // An innings and a mission are exclusive: both own the objective HUD, and
     // a mission timer (or a photo objective at the ground) would run on while
     // the student is pinned to the crease.
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || api.missions?.active || api.zombie?.active) return null;
+    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || api.missions?.active || api.zombie?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active) return null;
     const d = Math.hypot(player.pos.x - ground.x, player.pos.z - ground.z);
     return d < 16 ? { dist: d } : null;
   }
 
   function start() {
-    if (phase !== 'idle' || player.vehicle || player.flying) return false;
+    if (phase !== 'idle' || player.vehicle || player.flying || player.seat) return false;
     if (api.missions?.active) { say(`Finish or abandon “${api.missions.active.def.title}” first (phone, P)`); return false; }
+    if (api.zombie?.active) { say('Survive the outbreak first — the chase can wait'); return false; }
+    if (api.lunch?.active) { say('Finish lunch first — the chase can wait'); return false; }
+    if (api.academics?.studying || api.academics?.exam) { say('Finish studying first — the chase can wait'); return false; }
+    if (api.seminar?.active) { say('Finish the guest talk first — the chase can wait'); return false; }
     api.setMarker(null); // the next-mission beacon is not part of the match
     runs = 0; wkts = 0; balls = 0; last = '';
     pickFielders();

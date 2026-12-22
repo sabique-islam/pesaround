@@ -83,7 +83,7 @@ export function createAcademics(deps) {
     return state.academics;
   };
   const know = id => Math.max(0, Math.min(100, +acad().know[id] || 0));
-  const busy = () => api.missions?.active || api.cricket?.active || api.zombie?.active;
+  const busy = () => api.missions?.active || api.cricket?.active || api.zombie?.active || api.lunch?.active || api.seminar?.active;
   // Knowledge is persistent progression convertible to a scholarship, so the
   // rewards gate covers it too (run 34): creative study banked it with no
   // energy cost, and a creative/cheat exam spent it and paid nothing while
@@ -119,6 +119,7 @@ export function createAcademics(deps) {
     const gained = Math.round(session.gained);
     const sub = session.sub;
     session = null;
+    player.stopAct?.();
     api.setObjective(null);
     save(true);
     if (why === 'done') {
@@ -140,7 +141,7 @@ export function createAcademics(deps) {
     if (know(id) >= 100) { say(`${sub.name} is maxed — sit the exam`); return false; }
     session = { sub, t: 0, focus: 100, gained: 0, distractIn: 5 + Math.random() * 4, distractT: 0, distractWhat: '', hudT: 0 };
     closePanel();
-    player.act?.('phone', 2); // head down over the book
+    player.act?.('phone', SESSION_S); // head down over the book for the whole session, not 2 s of it
     dialogue(sub.name, 'Right. One focused session. Phone face-down.', 3);
     objective();
     return true;
@@ -149,6 +150,7 @@ export function createAcademics(deps) {
   function refocus() {
     if (!session || session.distractT <= 0) return false;
     session.distractT = 0;
+    player.act?.('phone', Math.max(1, SESSION_S - session.t)); // head back down
     session.distractIn = 6 + Math.random() * 4;
     session.focus = Math.min(100, session.focus + 6);
     say('Refocused. Back to the book.');

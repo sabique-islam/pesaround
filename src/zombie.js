@@ -47,34 +47,42 @@ export function createZombie(deps) {
       `<small>Outrun them — a tag costs a heart. Driving works. ZOMBIEPES ends it.</small>`);
   }
 
-  function eligible(p) {
-    if (p.down || p.vendor || p.queue || p.smoke || p.engaged || p.poseKind || p.following || p.zombie) return false;
-    if (p === crowd?.follower || (p.mode !== 'walk' && p.mode !== 'stand')) return false;
-    if (Math.abs(p.y - player.pos.y) > 4) return false;
-    const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
-    return d > 10 && d < 120;
+  // Squared distance if p can turn where they stand, else -1. Recruit used
+  // to filter + sort the whole crowd with Math.hypot inside the comparator,
+  // once per left-behind zombie: driving across campus cured the horde and
+  // re-recruited one by one in a single retarget tick — a 3 ms frame spike
+  // (run 35 probe). Keys are computed once, and replacements batch.
+  function eligibleD2(p) {
+    if (p.down || p.vendor || p.queue || p.smoke || p.engaged || p.poseKind || p.following || p.lunch || p.zombie) return -1;
+    if (p === crowd?.follower || (p.mode !== 'walk' && p.mode !== 'stand')) return -1;
+    if (Math.abs(p.y - player.pos.y) > 4) return -1;
+    const dx = p.x - player.pos.x, dz = p.z - player.pos.z, d2 = dx * dx + dz * dz;
+    return d2 > 100 && d2 < 14400 ? d2 : -1;
   }
 
   function recruit(n) {
-    const cands = (crowd?.list ?? []).filter(eligible)
-      .sort((a, b) => Math.hypot(a.x - player.pos.x, a.z - player.pos.z) -
-                      Math.hypot(b.x - player.pos.x, b.z - player.pos.z));
+    const keyed = [];
+    for (const p of crowd?.list ?? []) {
+      const d2 = eligibleD2(p);
+      if (d2 >= 0) keyed.push([d2, p]);
+    }
+    keyed.sort((a, b) => a[0] - b[0]);
+    const cands = keyed.map(([, p]) => p);
     // Sparse spot (a quiet antidote corner recruited 6 of 14 for wave 2):
     // turn students in from a ring 48-72 m out, GTA-spawn style, so a wave
     // always arrives at full size instead of dribbling in via top-ups.
     if (cands.length < n) {
-      const far = (crowd?.list ?? []).filter(p =>
-        !p.down && !p.vendor && !p.queue && !p.smoke && !p.engaged && !p.poseKind &&
-        !p.following && !p.zombie && p !== crowd?.follower &&
-        (p.mode === 'walk' || p.mode === 'stand'));
-      for (const p of far) {
+      const chosen = new Set(cands);
+      for (const p of crowd?.list ?? []) {
         if (cands.length >= n) break;
-        if (cands.includes(p)) continue;
+        if (chosen.has(p) || p.down || p.vendor || p.queue || p.smoke || p.engaged || p.poseKind ||
+          p.following || p.lunch || p.zombie || p === crowd?.follower ||
+          (p.mode !== 'walk' && p.mode !== 'stand')) continue;
         const a = Math.random() * Math.PI * 2, r = 48 + Math.random() * 24;
         const spot = freeSpot(player.pos.x + Math.cos(a) * r, player.pos.z + Math.sin(a) * r);
         if (!spot) continue;
         p.x = spot.x; p.z = spot.z; p.y = spot.y;
-        cands.push(p);
+        cands.push(p); chosen.add(p);
       }
     }
     let took = 0;
@@ -151,8 +159,8 @@ export function createZombie(deps) {
 
   function start() {
     if (active) return true;
-    if (api.missions?.active || api.cricket?.active) {
-      say(api.cricket?.active ? 'Finish the innings first — the outbreak can wait' : 'Finish or abandon the mission first (phone, P)');
+    if (api.missions?.active || api.cricket?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active) {
+      say(api.cricket?.active ? 'Finish the innings first — the outbreak can wait' : api.lunch?.active ? 'Finish lunch first — the outbreak can wait' : api.seminar?.active ? 'Finish the guest talk first — the outbreak can wait' : api.academics?.studying || api.academics?.exam ? 'Finish studying first — the outbreak can wait' : 'Finish or abandon the mission first (phone, P)');
       api.cheats.delete('ZOMBIEPES'); api.refreshHud(true); // refused: don't leave the cheat lit with no outbreak
       return false;
     }
@@ -244,21 +252,24 @@ export function createZombie(deps) {
       retargetT = 0.3;
       const tx = player.vehicle ? player.vehicle.x : player.pos.x;
       const tz = player.vehicle ? player.vehicle.z : player.pos.z;
+      let replace = 0;
       for (const p of [...horde]) {
         const d = Math.hypot(p.x - tx, p.z - tz);
         if (d > 175 || p.down || p.engaged || p.poseKind) {
           // Left behind by a drive across campus (or knocked out of the
-          // hunt): cure them and turn someone nearer instead.
-          cureOne(p); recruit(1);
+          // hunt): cure them and turn someone nearer instead. Batched —
+          // recruiting one by one re-scanned the crowd per zombie.
+          cureOne(p); replace++;
           continue;
         }
         if (p._zStumble > 0) continue; // still staggering back from a tag
         const ring = Math.min(0.9, d * 0.3);
         p.goto = {
           x: tx + Math.cos(p._zOff) * ring, z: tz + Math.sin(p._zOff) * ring,
-          speed: zombieSpeed(p), hold: 0,
+          speed: zombieSpeed(p), hold: 0, chase: true, // the ring moves with the player
         };
       }
+      if (replace) recruit(replace);
     }
     // Top the horde back up if recruitment fell short (indoors, sparse area).
     topUpT -= dt;

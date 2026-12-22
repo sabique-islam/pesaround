@@ -622,6 +622,290 @@ const checkEconomy = async pg => {
         escortBehindExam, escortAfterWalkout, zombieOn, cricketDuringZombie, seatTagged,
         zombieOff: !G.zombie.active };
     }
+    // Run 36 (god-mode feature): group lunch end to end through real input —
+    // F talk, 8 plans, group follows in formation to the nearest food spot,
+    // treat paid on arrival, eating completes for needs/friendship/XP,
+    // cooldown blocks re-plan farming, cancel/walk-away release everyone.
+    {
+      const L = G.lunch;
+      const type36 = word => { for (const ch of word) key('Key' + ch, ch.toLowerCase()); };
+      if (P.seat) { key('KeyE'); pes.sim(0.3); }
+      if (P.vehicle) P.dismount();
+      P.creative = false; S.attention = 0; S.missionsDone = G.missions.STORY.map(m => m.id);
+      const lead = pes.crowd.cast[0], lead2 = pes.crowd.cast[1];
+      const stageAt = p => { p.x = P.pos.x + 1.2; p.z = P.pos.z + 0.5; p.y = pes.crowd.groundAt(p.x, p.z, P.pos.y + 1);
+        p.down = false; p.asleep = false; p.zombie = false; p.lunch = false; p.wait = Math.max(p.wait || 0, 3); };
+      const planWith = p => { stageAt(p); key('KeyF'); pes.sim(0.15); key('Digit8', '8'); pes.sim(0.2); };
+      // Stage two recruitable students nearby (the spot is quiet; ambient
+      // eligibility is not what is under test, recruitment is).
+      const stageExtras = () => {
+        const cands = pes.crowd.list.filter(p => !p.cast && !p.vendor && !p.queue && !p.smoke && !p.lunch).slice(0, 2);
+        cands.forEach((p, i) => { p.x = P.pos.x + 3 + i * 1.5; p.z = P.pos.z - 2; p.y = pes.crowd.groundAt(p.x, p.z, P.pos.y + 1);
+          p.down = false; p.asleep = false; p.zombie = false; p.engaged = false; p.poseKind = null;
+          p.following = false; p.mode = 'walk'; p.wait = 3; });
+      };
+      pes.tp(-60, 220, 0); pes.sim(0.3);
+      S.cash = 1000; S.xp = 0; S.hunger = 40; S.thirst = 40; S.energy = 50;
+      S.friends[lead.name] = 20; S.friends[lead2.name] = 20;
+      // Cancel path first (no cooldown): plan, then talk to the lead and call it off.
+      planWith(lead);
+      const planned = L.active && L.state.phase === 'escort';
+      const objectiveShown = document.querySelector('.gp-objective').textContent.includes('GROUP LUNCH');
+      planWith(lead);
+      const cancelled = !L.active && !lead.lunch && S.cash === 1000;
+      // Plan again for real; mission/zombie must refuse over lunch.
+      stageExtras(); planWith(lead);
+      const members = pes.crowd.list.filter(p => p.lunch);
+      const recruited = L.active && members.length >= 2 && members.includes(lead);
+      const cost = L.state?.cost ?? 0;
+      const missionRefused = G.missions.start('side-photo') === false && !G.missions.active;
+      type36('ZOMBIEPES'); pes.sim(0.3);
+      const zombieRefused = !G.zombie.active && !G.cheats.has('ZOMBIEPES');
+      // Formation follow: teleport the player 25 m off; the group must come
+      // to them (visibly move, not stack on one point).
+      const leadFrom = { x: lead.x, z: lead.z };
+      pes.tp(P.pos.x + 25, P.pos.z, 0); pes.sim(4);
+      const leadMoved = Math.hypot(lead.x - leadFrom.x, lead.z - leadFrom.z);
+      const leadNear = Math.hypot(lead.x - P.pos.x, lead.z - P.pos.z);
+      let minPair = Infinity;
+      const grp = pes.crowd.list.filter(p => p.lunch);
+      for (let i = 0; i < grp.length; i++) for (let j = i + 1; j < grp.length; j++)
+        minPair = Math.min(minPair, Math.hypot(grp[i].x - grp[j].x, grp[i].z - grp[j].z));
+      // Arrive at the food spot with the group pinned near (staged
+      // precondition); lunch starts and the treat is paid.
+      const shop = G.shops.shops.find(sh => sh.name === L.state?.shop) ?? G.shops.shops[0];
+      // Pin the group at the shop BEFORE teleporting: teleporting away from
+      // the lead first is ditching them, and lunch rightly cancels.
+      grp.forEach((p, i) => { p.x = shop.x + 3 + i; p.z = shop.z + 3; p.y = pes.crowd.groundAt(p.x, p.z, P.pos.y + 1); p.asleep = false; });
+      pes.tp(shop.x + 2, shop.z + 2, 0); pes.sim(1);
+      const eating = L.active && L.state.phase === 'eat';
+      const cashAfterTreat = S.cash;
+      // Panel open freezes the lunch timer.
+      const t0 = L.state?.t ?? -1;
+      key('KeyP'); pes.sim(3);
+      const frozenT = L.state?.t ?? -1;
+      key('Escape'); pes.sim(0.2);
+      for (let i = 0; i < 60 && L.active; i++) pes.sim(0.5);
+      const completed = !L.active && !lead.lunch;
+      const after = { hunger: S.hunger, thirst: S.thirst, energy: S.energy, xp: S.xp,
+        friend: S.friends[lead.name], lunches: S.lunches ?? 0 };
+      // Cooldown: same lead cannot be farmed straight back to lunch.
+      pes.tp(-60, 220, 0); pes.sim(0.3);
+      planWith(lead);
+      const cooldownBlocks = !L.active;
+      lead.x += 40; lead.wait = 30; // park the first lead: F must talk to lead2, not re-hit the cooldown
+      // Creative refusal (fresh lead, so it is the rewards gate, not cooldown).
+      P.creative = true; planWith(lead2);
+      const creativeRefused = !L.active;
+      P.creative = false;
+      // Unaffordable treat refused up front, wallet untouched.
+      S.cash = 10; planWith(lead2);
+      const brokeRefused = !L.active && S.cash === 10;
+      // Walk away mid-lunch: treat forfeited, no friendship, group released.
+      S.cash = 1000; stageExtras(); planWith(lead2);
+      const shop2 = G.shops.shops.find(sh => sh.name === L.state?.shop) ?? G.shops.shops[0];
+      pes.crowd.list.filter(p => p.lunch).forEach((p, i) => { p.x = shop2.x + 3 + i; p.z = shop2.z + 3;
+        p.y = pes.crowd.groundAt(p.x, p.z, P.pos.y + 1); p.asleep = false; });
+      pes.tp(shop2.x + 2, shop2.z + 2, 0); pes.sim(1);
+      const eating2 = L.active && L.state.phase === 'eat';
+      const cashEating2 = S.cash;
+      pes.tp(P.pos.x + 30, P.pos.z, 0); pes.sim(0.6);
+      const walkedAway = !L.active && !lead2.lunch && S.friends[lead2.name] === 20;
+      R.lunch36 = { planned, objectiveShown, cancelled, recruited, members: members.length, cost,
+        missionRefused, zombieRefused, leadMoved: +leadMoved.toFixed(1), leadNear: +leadNear.toFixed(1),
+        minPair: +minPair.toFixed(2), eating, cashAfterTreat, frozen: Math.abs(frozenT - t0) < 0.1,
+        completed, ...after, cooldownBlocks, creativeRefused, brokeRefused, eating2, cashEating2, walkedAway };
+    }
+    // Run 37 (slice 1, real-input interplay): panel-close state leaks and
+    // objective-owner exclusivity the earlier slices did not drive — Esc/x
+    // out of a talk, inviting a lunch member to follow, and starting a
+    // mission / outbreak over a study session or exam paper.
+    {
+      const A = G.academics, L = G.lunch;
+      const type37 = word => { for (const ch of word) key('Key' + ch, ch.toLowerCase()); };
+      if (P.seat) { key('KeyE'); pes.sim(0.3); }
+      if (P.vehicle) P.dismount();
+      P.creative = false; S.attention = 0; S.cash = 1000; S.energy = 90;
+      const mate = pes.crowd.cast[2];
+      S.friends[mate.name] = 20;
+      const stageMate = () => { mate.x = P.pos.x + 1.2; mate.z = P.pos.z + 0.5;
+        mate.y = pes.crowd.groundAt(mate.x, mate.z, P.pos.y + 1);
+        mate.down = false; mate.asleep = false; mate.zombie = false; mate.lunch = false;
+        mate.poseKind = null; mate.following = false; mate.wait = Math.max(mate.wait || 0, 3); };
+      pes.tp(-60, 220, 0); pes.sim(0.3);
+      // Esc out of the talk panel: the student must go back to their routine,
+      // not stand engaged (facing the player, excluded from queues/horde/
+      // lunch) for the rest of the session. Same for the x button.
+      stageMate(); key('KeyF'); pes.sim(0.15);
+      const talkOpened = G.panelKind === 'talk' && mate.engaged;
+      key('Escape'); pes.sim(0.3);
+      const escDisengaged = !G.panelOpen && !mate.engaged && !pes.crowd.engagedP;
+      stageMate(); key('KeyF'); pes.sim(0.15);
+      panel.querySelector('.gp-close')?.click(); pes.sim(0.3);
+      const xDisengaged = !G.panelOpen && !mate.engaged && !pes.crowd.engagedP;
+      // Inviting a lunch member to hang out made them the follower: the
+      // follow step outranks the lunch formation goto, and mounting a bike
+      // then put the lead pillion (poseKind) and cancelled lunch outright.
+      stageMate(); key('KeyF'); pes.sim(0.15); key('Digit8', '8'); pes.sim(0.2);
+      const lunchPlanned = L.active && mate.lunch;
+      pes.crowd.list.filter(p => p.lunch && p !== mate).forEach((p, i) => { p.x = P.pos.x + 6 + i; p.z = P.pos.z + 6; });
+      stageMate(); mate.lunch = true; // stageMate clears it; the plan is the state under test
+      key('KeyF'); pes.sim(0.15); key('Digit6', '6'); pes.sim(0.3);
+      const inviteRefused = L.active && mate.lunch && G.social.follower !== mate && !mate.following;
+      stageMate(); mate.lunch = true;
+      key('KeyF'); pes.sim(0.15); key('Digit8', '8'); pes.sim(0.2); // call lunch off, leave clean
+      const lunchCalledOff = !L.active && !mate.lunch;
+      // A mission or outbreak started from the phone over a study session
+      // used to kill the session on the next tick ("something came up") and
+      // blank the new objective; typed ZOMBIEPES over an exam paper closed
+      // it as a walk-out. The objective owner refuses instead.
+      let seated37 = false;
+      for (const [x, y, z, rot] of P.benches) {
+        pes.tp(x + Math.sin(rot) * 0.9, z + Math.cos(rot) * 0.9, 0); pes.sim(0.2); pes.frames(2, true);
+        if (!P.benchNear((sx, sz) => pes.crowd?.occupied(sx, sz))) continue;
+        key('KeyE'); pes.sim(0.4);
+        if (P.seat) { seated37 = true; break; }
+        if (P.vehicle) P.dismount();
+      }
+      S.academics = { know: { dsa: 80 }, exams: 0, bestGrade: null };
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-study="cn"]')?.click(); pes.sim(0.2);
+      const studying37 = A.studying;
+      key('KeyP'); pes.sim(0.2);
+      panel.querySelector('[data-mission="side-photo"]')?.click(); pes.sim(0.3);
+      const missionOverStudy = { active: !!G.missions.active, studying: A.studying };
+      if (G.missions.active) G.missions.abandon(true);
+      if (G.panelOpen) { key('Escape'); pes.sim(0.2); }
+      if (!A.studying && P.seat) { key('KeyF'); pes.sim(0.2); panel.querySelector('[data-study="cn"]')?.click(); pes.sim(0.2); }
+      key('KeyP'); pes.sim(0.2);
+      panel.querySelector('[data-tab="cheats"]')?.click(); pes.sim(0.2);
+      panel.querySelector('[data-cheat="ZOMBIEPES"]')?.click(); pes.sim(0.3);
+      const zombieOverStudy = { active: G.zombie.active, cheat: G.cheats.has('ZOMBIEPES'), studying: A.studying };
+      if (G.zombie.active) type37('ZOMBIEPES'), pes.sim(0.3);
+      if (G.panelOpen) { key('Escape'); pes.sim(0.2); }
+      if (A.studying) { key('KeyE'); pes.sim(0.4); key('KeyE'); pes.sim(0.4); } // stand, sit again
+      if (!P.seat) { key('KeyE'); pes.sim(0.4); }
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-exam="dsa"]')?.click(); pes.sim(0.2);
+      const examOpen = !!A.exam && G.panelKind === 'exam';
+      type37('ZOMBIEPES'); pes.sim(0.3);
+      const zombieOverExam = { active: G.zombie.active, cheat: G.cheats.has('ZOMBIEPES'),
+        examAlive: !!A.exam, panel: G.panelKind };
+      if (G.zombie.active) type37('ZOMBIEPES'), pes.sim(0.3);
+      if (A.exam) panel.querySelector('[data-walkout]')?.click(), pes.sim(0.2);
+      if (G.panelOpen) { key('Escape'); pes.sim(0.2); }
+      if (P.seat) { key('KeyE'); pes.sim(0.3); }
+      R.run37 = { talkOpened, escDisengaged, xDisengaged, lunchPlanned, inviteRefused, lunchCalledOff,
+        seated37, studying37, missionOverStudy, zombieOverStudy, examOpen, zombieOverExam,
+        clean: !G.zombie.active && !G.missions.active && !L.active && !A.studying && !A.exam };
+    }
+
+    // Run 39 (god-mode feature): sem-hall guest talk end to end — sit in a
+    // taken auditorium seat (occupant gets up), F opens the talk board,
+    // attend, note all three points with F, mission refuses over the talk,
+    // Q&A pays knowledge + XP, cooldown + creative refuse, slip-out cancels.
+    {
+      const SEM = G.seminar;
+      if (P.seat) { key('KeyE'); pes.sim(0.3); }
+      if (P.vehicle) P.dismount();
+      P.creative = false; S.attention = 0; S.energy = 90; S.hunger = 90;
+      S.academics = { know: {}, exams: 0, bestGrade: null };
+      S.seminars = { attended: 0, best: 0, nextAt: 0 }; S.xp = 0;
+      const v = SEM.venue;
+      const spots39 = pes.world.spots.filter(q => q.k === 'sit' && q.y > v.y0 + 0.5 && q.y < v.y1
+        && Math.hypot(q.x - v.x, q.z - v.z) < v.r)
+        .sort((a, b) => a.y - b.y || Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
+      const sitInHall = () => {
+        // Front rows first (floor in front at seat height); the very first
+        // seat's staging point is inside the stage solid and ejects the
+        // player, so try seats until one takes, like the academics loop.
+        for (const spot of spots39.slice(0, 12)) {
+          P.place(spot.x + Math.sin(spot.f) * 0.9, spot.z + Math.cos(spot.f) * 0.9, 0, spot.y);
+          pes.sim(0.2); key('KeyE'); pes.sim(0.4);
+          if (P.seat && SEM.near()) return true;
+          if (P.seat) { key('KeyE'); pes.sim(0.3); }
+        }
+        return false;
+      };
+      const seated39 = sitInHall();
+      const occupantUp = !pes.crowd.list.some(q => q.mode === 'sit'
+        && Math.abs(q.x - P.pos.x) < 0.42 && Math.abs(q.z - P.pos.z) < 0.42);
+      key('KeyF'); pes.sim(0.2);
+      const boardOpen = G.panelKind === 'seminar' && !!panel.querySelector('[data-attend]');
+      // Slip out mid-talk first: no credit, no attendance.
+      panel.querySelector('[data-attend]')?.click(); pes.sim(2);
+      const talking = SEM.active && SEM.state.phase === 'talk';
+      key('KeyE'); pes.sim(0.4); // stand = slip out
+      const slipOut = !SEM.active && S.seminars.attended === 0;
+      // Full talk: note every point, mission must refuse, Q&A pays out.
+      const reseated = sitInHall();
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-attend]')?.click(); pes.sim(0.2);
+      const missionRefused39 = G.missions.start('side-photo') === false && !G.missions.active && SEM.active;
+      let noted = 0;
+      for (let i = 0; i < 120 && SEM.active && SEM.state.phase === 'talk'; i++) {
+        pes.sim(0.5);
+        if (SEM.state?.noteWindow) { key('KeyF'); pes.sim(0.1); noted = SEM.state.notes; }
+      }
+      const qaOpen = SEM.active && SEM.state.phase === 'qa' && G.panelKind === 'seminar-qa';
+      const attention = SEM.state?.attention ?? 0, subject = SEM.state?.subject;
+      let answered39 = 0;
+      for (let i = 0; i < 2 && SEM.active; i++) {
+        panel.querySelector(`[data-answer="${SEM.state.answer}"]`)?.click(); pes.sim(0.15); answered39++;
+        panel.querySelector('[data-next]')?.click(); pes.sim(0.15);
+      }
+      const done39 = { active: SEM.active, attended: S.seminars.attended, best: S.seminars.best,
+        know: G.academics.know(subject), xp: S.xp, energy: +S.energy.toFixed(1),
+        cooldown: S.seminars.nextAt > Date.now() };
+      // Cooldown: the board shows the wait and attend is disabled.
+      key('KeyF'); pes.sim(0.2);
+      const cooldownBlocks39 = panel.querySelector('[data-attend]')?.disabled === true && !SEM.active;
+      key('Escape'); pes.sim(0.2);
+      // Creative refusal (cooldown cleared, so it is the rewards gate).
+      S.seminars.nextAt = 0; P.creative = true;
+      key('KeyF'); pes.sim(0.2);
+      panel.querySelector('[data-attend]')?.click(); pes.sim(0.3);
+      const creativeRefused39 = !SEM.active && S.seminars.attended === 1;
+      if (G.panelOpen) { key('Escape'); pes.sim(0.2); }
+      P.creative = false;
+      if (P.seat) { key('KeyE'); pes.sim(0.3); }
+      R.seminar39 = { seated39, occupantUp, boardOpen, talking, slipOut, reseated,
+        missionRefused39, noted, qaOpen, attention, answered39, ...done39,
+        cooldownBlocks39, creativeRefused39 };
+    }
+    // Run 40 (interior seats): seated root at floor level (was sunk
+    // 0.5 m), stand-up exits beside the seat at floor level (was into
+    // the desk / ejected), vacated occupant reseats after player leaves.
+    {
+      if (P.seat) { key('KeyE'); pes.sim(0.3); }
+      const hall = pes.world.spots.filter(q => q.k === 'sit' && q.y > 1.5 && q.y < 2.4
+        && Math.hypot(q.x - 183, q.z + 245) < 58).sort((a, b) => b.y - a.y);
+      let seat40 = null;
+      for (const spot of hall.slice(0, 10)) {
+        const occ = pes.crowd.list.find(q => q.mode === 'sit' && Math.abs(q.x - spot.x) < 0.42
+          && Math.abs(q.z - spot.z) < 0.42 && Math.abs(q.y - spot.y) < 1.2);
+        P.place(spot.x - Math.sin(spot.f) * 0.9, spot.z - Math.cos(spot.f) * 0.9, 0, spot.y + 0.6);
+        pes.sim(0.25); key('KeyE'); pes.sim(0.3);
+        if (!P.seat) continue;
+        // Root vs the baked spot actually sat in (nearest seat may be a
+        // neighbouring row, not the staging target).
+        const baked = pes.world.spots.find(q => q.k === 'sit'
+          && Math.hypot(q.x - P.seat.x, q.z - P.seat.z) < 0.15);
+        const dy = baked ? +(P.pos.y - baked.y).toFixed(2) : 99;
+        const sx = P.pos.x, sz = P.pos.z, sy = P.seat.y;
+        key('KeyE'); pes.sim(0.5);
+        const exitD = +Math.hypot(P.pos.x - sx, P.pos.z - sz).toFixed(2);
+        const exitDy = +(P.pos.y - sy).toFixed(2);
+        P.place(spot.x + 14, spot.z + 14, 0, spot.y + 0.6); pes.sim(0.2);
+        const occ2 = baked && pes.crowd.list.find(q => q.home
+          && Math.hypot(q.home.x - baked.x, q.home.z - baked.z) < 0.15);
+        for (let t = 0; t < 20 && occ2 && occ2.mode !== 'sit'; t += 0.5) pes.sim(0.5);
+        seat40 = { dy, exitD, exitDy, occReseated: !!occ2 && occ2.mode === 'sit'
+          && Math.hypot(occ2.x - baked.x, occ2.z - baked.z) < 0.3 };
+        break;
+      }
+      R.seat40 = seat40;
+    }
     return R;
   });
   console.log('economy diag', JSON.stringify(r));
@@ -654,6 +938,31 @@ const checkEconomy = async pg => {
     `run34 security settle defers behind exam panel, settles after walk-out (${JSON.stringify(r34.escortBehindExam)} -> ${JSON.stringify(r34.escortAfterWalkout)})`);
   check(r34.zombieOn && !r34.cricketDuringZombie && r34.seatTagged != null && r34.seatTagged < 3 && r34.zombieOff,
     `run34 no cricket during outbreak; seated player can be tagged (hearts ${r34.seatTagged})`);
+  const l36 = r.lunch36 ?? {};
+  check(l36.planned && l36.objectiveShown && l36.cancelled && l36.recruited && l36.cost === 60 * (l36.members + 1) &&
+    l36.missionRefused && l36.zombieRefused && l36.leadMoved > 5 && l36.leadNear < 8 && l36.minPair > 0.4 &&
+    l36.eating && l36.cashAfterTreat === 1000 - l36.cost && l36.frozen && l36.completed &&
+    l36.hunger >= 80 && l36.thirst >= 65 && l36.energy >= 58 && l36.friend === 26 && l36.xp >= 25 && l36.lunches >= 1 &&
+    l36.cooldownBlocks && l36.creativeRefused && l36.brokeRefused && l36.eating2 && l36.walkedAway,
+    `run36 group lunch playable: plan/recruit ${l36.members} + objective, formation follow (moved ${l36.leadMoved} m, min pair ${l36.minPair} m), treat Rs${l36.cost}, complete needs/friendship/XP, cooldown+creative+broke refused, walk-away forfeits (${JSON.stringify(l36)})`);
+  const r37 = r.run37 ?? {};
+  check(r37.talkOpened && r37.escDisengaged && r37.xDisengaged &&
+    r37.lunchPlanned && r37.inviteRefused && r37.lunchCalledOff &&
+    r37.seated37 && r37.studying37 && !r37.missionOverStudy?.active && r37.missionOverStudy?.studying &&
+    !r37.zombieOverStudy?.active && !r37.zombieOverStudy?.cheat && r37.zombieOverStudy?.studying &&
+    r37.examOpen && !r37.zombieOverExam?.active && !r37.zombieOverExam?.cheat &&
+    r37.zombieOverExam?.examAlive && r37.zombieOverExam?.panel === 'exam' && r37.clean,
+    `run37 talk Esc/x disengages, lunch member cannot become follower, mission/zombie refuse over study+exam (${JSON.stringify(r37)})`);
+  const sem39 = r.seminar39 ?? {};
+  check(sem39.seated39 && sem39.occupantUp && sem39.boardOpen && sem39.talking && sem39.slipOut &&
+    sem39.reseated && sem39.missionRefused39 && sem39.noted === 3 && sem39.qaOpen &&
+    sem39.attention >= 95 && sem39.answered39 === 2 && !sem39.active && sem39.attended === 1 &&
+    sem39.know >= 9 && sem39.xp >= 55 && sem39.energy < 90 && sem39.cooldown &&
+    sem39.cooldownBlocks39 && sem39.creativeRefused39,
+    `run39 sem-hall guest talk playable: sit in taken auditorium seat, board, slip-out no credit, full talk notes ${sem39.noted}/3 attention ${sem39.attention}%, Q&A pays know ${sem39.know}% XP ${sem39.xp}, cooldown+creative refused (${JSON.stringify(sem39)})`);
+  const s40 = r.seat40 ?? {};
+  check(Math.abs(s40.dy) < 0.05 && s40.exitD < 1.8 && Math.abs(s40.exitDy) < 0.7 && s40.occReseated,
+    `run40 interior seat: root at floor (dy ${s40.dy}, was -0.5), stand-up exit ${s40.exitD} m at dy ${s40.exitDy} (was ejected 4 m/drop 1.8), occupant reseats (${JSON.stringify(s40)})`);
 };
 
 // Performance/load: per-frame HUD DOM churn, same-size resize churn, quality-switch ground

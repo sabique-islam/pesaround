@@ -9,6 +9,8 @@ import { createSaves } from './saves.js';
 import { createCricket } from './cricket.js';
 import { createZombie } from './zombie.js';
 import { createAcademics } from './academics.js';
+import { createLunch } from './lunch.js';
+import { createSeminar } from './seminar.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -29,6 +31,7 @@ function freshState() {
     inventory: {}, friends: {}, missionsDone: [], best: {},
     attention: 0, fines: 0, stunts: 0, meals: 0, talks: 0,
     academics: { know: {}, exams: 0, bestGrade: null },
+    seminars: { attended: 0, best: 0, nextAt: 0 },
   };
 }
 function cleanState(raw) {
@@ -52,6 +55,10 @@ function cleanState(raw) {
   for (const k of Object.keys(s.academics.know)) s.academics.know[k] = clamp(+s.academics.know[k] || 0, 0, 100);
   s.academics.exams = clamp(Math.floor(+s.academics.exams || 0), 0, 9999);
   if (!['S', 'A', 'B', 'C', 'F'].includes(s.academics.bestGrade)) s.academics.bestGrade = null;
+  if (!s.seminars || typeof s.seminars !== 'object') s.seminars = { attended: 0, best: 0, nextAt: 0 };
+  s.seminars.attended = clamp(Math.floor(+s.seminars.attended || 0), 0, 9999);
+  s.seminars.best = clamp(+s.seminars.best || 0, 0, 100);
+  s.seminars.nextAt = Number.isFinite(+s.seminars.nextAt) ? Math.min(+s.seminars.nextAt, Date.now() + 600000) : 0;
   return s;
 }
 
@@ -422,11 +429,13 @@ export function createGameplay(ctx) {
   api.register('fuel', fuel);
   api.register('shops', createShops(deps));
   api.register('social', createSocial(deps));
+  api.register('lunch', createLunch(deps));
   api.register('missions', createMissions(deps));
   api.register('saves', createSaves({ ...deps, cleanState, freshState }));
   api.register('cricket', createCricket(deps));
   api.register('zombie', createZombie(deps));
   api.register('academics', createAcademics(deps));
+  api.register('seminar', createSeminar(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

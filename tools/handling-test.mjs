@@ -902,6 +902,329 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     `peak root speed during blend ${maxRoot.toFixed(1)} m/s (was 21.5), bus v ${bus.v.toFixed(1)}`);
 }
 
+// Run 35 (perf of the run 24-34 systems): crash candidates + crowd bump are
+// once per drive() frame, not per physics substep; parked candidates come
+// from a static grid; far live vehicles stop syncing; traffic obstacles are
+// prefiltered to the camera; zombie replacements batch into one crowd scan.
+// These probes pin the behaviour the optimisation must not change, and the
+// scan counts it exists to cut.
+{
+  const { Spatial } = await import('../src/world/spatial.js');
+  const { createZombie } = await import('../src/zombie.js');
+  const mkG = () => {
+    const world = { vehicles: [], areas: [], places: [], bounds: [-2000, -2000, 2000, 2000], roads: [] };
+    return new Garage(new THREE.Scene(), world, new Spatial(world, () => 0, []));
+  };
+  { // candidate margin: at 30 m/s and 30 fps the car travels 1 m a frame;
+    // a baked parked car ahead must still convert and shove, not be missed
+    // by the once-a-frame candidate collection or the parked grid.
+    const g = mkG();
+    const rec = { key: 'hatch', x: 0, z: 60, h: 0, y: 0, color: '#888', id: 'p1', taken: false,
+      im: { setMatrixAt() {}, instanceMatrix: {} } };
+    rec.solids = hullPrisms(MODELS.hatch, 0, 0, 60, 0)
+      .map(([pts, y0, y1]) => g.spatial.cw.add(pts, y0, y1, 'vehicle', { id: 'p1' }));
+    // Filler parked records across the map so the grid is doing real work.
+    for (let i = 0; i < 400; i++)
+      g.parked.push({ key: 'sedan', x: -600 + (i % 40) * 30, z: -600 + Math.floor(i / 40) * 60, h: 0, y: 0, taken: false });
+    g.parked.push(rec);
+    const v = new Vehicle('hatch', '#c33', 0, 0, 0, 0);
+    v.id = 'rider'; v.ridden = true; v.grounded = true; v.vz = 30; g.live.push(v);
+    let bumps = 0;
+    g.crowd = { bump: q => { if (q === v) bumps++; } }; // coasting cars bump too, on their own drive()
+    let drives = 0;
+    for (let t = 0; t < 4; t += 1 / 30) { g.drive(v, 1 / 30, {}); drives++; g.lod({ x: v.x, z: v.z }, 1 / 30); }
+    const q = g.live.find(q => q !== v);
+    ok('crash candidates at speed/low fps still convert; bump once per frame',
+      rec.taken && q && q.z > 63 && bumps === drives,
+      `taken ${rec.taken} other z ${q?.z.toFixed(1)} player z ${v.z.toFixed(1)} bumps ${bumps}/${drives} drives`);
+  }
+  { // far live vehicles skip sync in lod(); near ones sync the same frame
+    const g = mkG();
+    const far = g.spawn('hatch', 500, 500, 0);
+    far.x += 3; // as if shoved while nobody was looking
+    g.lod({ x: 0, z: 0 }, 1 / 60);
+    const stale = Math.abs(far.root.position.x - 500) < 0.01;
+    g.lod({ x: far.x, z: far.z }, 1 / 60);
+    ok('far live vehicle skips lod sync, near syncs',
+      stale && Math.abs(far.root.position.x - far.x) < 0.01,
+      `root x stale ${stale} then ${far.root.position.x.toFixed(1)} vs x ${far.x.toFixed(1)}`);
+  }
+  { // traffic brakes for a live vehicle near the camera, ignores one far
+    // from it (obstacle prefilter; the far one can only brake unseen cars)
+    const mk = camZ => {
+      const tr = new Traffic(new THREE.Scene(),
+        { traffic: { lanes: [{ pts: [[0, -200], [0, 400]], v: 16, every: 30, kind: 'trunk', y: 0 }] } }, () => 0);
+      tr.liveVehicles = [{ x: 0, z: 100, y: 0 }];
+      let stoppedNear = false, passed = false;
+      for (let t = 0; t < 20; t += 1 / 60) {
+        tr.update(1 / 60, { x: 0, z: camZ }, []);
+        for (const c of tr.cars) {
+          if (c.z > 80 && c.z < 99 && c.v < 1) stoppedNear = true;
+          if (c.z > 105 && c.v > 10) passed = true;
+        }
+      }
+      return { stoppedNear, passed };
+    };
+    const near = mk(0), far = mk(-800);
+    ok('traffic obstacle prefilter keeps near braking, drops far',
+      near.stoppedNear && !far.stoppedNear && far.passed,
+      `near stopped ${near.stoppedNear}, far stopped ${far.stoppedNear} passed ${far.passed}`);
+  }
+  { // zombie replacements batch: one crowd scan for the whole left-behind
+    // horde (was one filter+sort per zombie, a 3 ms frame spike)
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const list = Array.from({ length: 1179 }, (_, i) => ({
+      name: 'S' + i, x: (rnd() - 0.5) * 600, z: (rnd() - 0.5) * 600, y: 0, mode: 'walk',
+      down: false, vendor: false, queue: false, smoke: false, engaged: false,
+      poseKind: null, following: false, zombie: false,
+    }));
+    let reads = 0;
+    const counted = new Proxy(list, {
+      get(t, k, r) { if (typeof k === 'string' && /^\d+$/.test(k)) reads++; return Reflect.get(t, k, r); },
+    });
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null, flying: false };
+    const crowd = { follower: null, list: counted,
+      cureZombie(p) { p.zombie = false; p.goto = null; p.mode = 'walk'; }, reactNear() {} };
+    const sp = { groundAt: () => 0, heightAt: () => 0, solidAt: () => -1 };
+    const z = createZombie({
+      api: { cheats: new Set(['ZOMBIEPES']), panelOpen: false, missions: { active: false },
+        cricket: { active: false }, setObjective() {}, setMarker() {}, refreshHud() {},
+        place: () => ({ x: 100, z: 100 }) },
+      state: { best: {} }, save() {}, say() {}, dialogue() {}, banner() {},
+      player, crowd, spatial: sp, scene: new THREE.Scene(), sound: null,
+      world: { places: [{ name: 'P', rank: 1 }] }, setFog() {},
+    });
+    z.start();
+    const horde0 = z.score.horde;
+    player.pos.x = 400; player.pos.z = 400; // drive across campus
+    reads = 0;
+    z.update(0.31, 'play');
+    const scanReads = reads, horde1 = z.score.horde;
+    z.stop();
+    ok('zombie left-behind replacements batch into one crowd scan',
+      horde0 === 11 && horde1 === 11 && scanReads < 3 * list.length &&
+      list.every(p => !p.zombie),
+      `horde ${horde0} -> ${horde1} in one tick, crowd reads ${scanReads} for ${list.length} students (was ~11 scans)`);
+  }
+}
+
+
+// Run 38 (slice 2 motion/pose/camera, new systems): lunch formation chase,
+// eat-circle settle + pose, zombie separation shove, bat/study pose timing.
+// Real Crowd + real lunch/zombie modules, stepped in main-loop order
+// (crowd.update, then gameplay system update).
+{
+  const { createLunch } = await import('../src/lunch.js');
+  const { createZombie } = await import('../src/zombie.js');
+  const { createAcademics } = await import('../src/academics.js');
+  const { limbPose } = await import('../src/character.js');
+  const sp = { groundAt: () => 0, heightAt: () => 0, solidAt: () => -1, collide: () => 0, camBlocked: () => false };
+  const mkCrowd = (nStand = 30) => {
+    const nodes = [], edges = [];
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) nodes.push([i * 10 - 100, j * 10 - 100]);
+    const idx = (i, j) => i * 20 + j;
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) {
+      if (i < 19) edges.push([idx(i, j), idx(i + 1, j), 3]);
+      if (j < 19) edges.push([idx(i, j), idx(i, j + 1), 3]);
+    }
+    const spots = [];
+    for (let i = 0; i < nStand; i++) spots.push({ k: 'stand', x: (i % 6) * 3 - 7, z: Math.floor(i / 6) * 3 - 6, y: 0, f: 0 });
+    return new Crowd(new THREE.Scene(), { nav: { nodes, edges }, spots, places: [], spawn: { x: 0, z: 0 }, canopies: [] }, sp);
+  };
+  const camAt = p => ({ position: { x: p.x, y: 3, z: p.z - 8 }, getWorldDirection(v) { v.set(0, 0, 1); return v; } });
+  const mkLunch = shop => {
+    const crowd = mkCrowd();
+    const acts = [];
+    const player = { pos: { x: 0, y: 0, z: 0 }, facing: 0, vehicle: null, flying: false, creative: false,
+      act: (k, s) => acts.push([k, s]), stopAct() {} };
+    const api = { esc: s => s, inr: n => '' + n, panelOpen: false, setObjective() {}, setMarker() {},
+      shops: { shops: [shop] },
+      social: { friendship: () => 50, identity() {}, friendKey: p => p.name, follower: null, befriend() {} },
+      rewardsOff: () => false, spend: () => true, gainXp() {}, refreshHud() {} };
+    const lunch = createLunch({ api, state: { cash: 9999, hunger: 50, thirst: 50, energy: 50 },
+      save() {}, say() {}, dialogue() {}, banner() {}, player, crowd, sound: null });
+    const lead = crowd.list.find(p => p.mode === 'stand'); lead.x = 1; lead.z = 1;
+    lunch.plan(lead);
+    return { crowd, player, lunch, acts, members: crowd.list.filter(p => p.lunch) };
+  };
+  { // escort: formation holds at walk pace, closes on a sprint, settles on stop
+    const { crowd, player, lunch, members } = mkLunch({ name: 'Far', x: 0, z: 400, r: 10 });
+    const dt = 1 / 60;
+    let walkLag = 0, sprintLag = 0;
+    for (let t = 0; t < 22; t += dt) {
+      player.pos.z += (t < 6 ? 2.6 : t < 18 ? 6.4 : 0) * dt;
+      crowd.update(dt, camAt(player.pos), player.pos);
+      lunch.update(dt, 'play');
+      const lag = Math.max(...members.map(p => Math.hypot(p.x - player.pos.x, p.z - player.pos.z)));
+      if (t > 5 && t < 6) walkLag = Math.max(walkLag, lag);
+      if (t > 17 && t < 18) sprintLag = Math.max(sprintLag, lag);
+    }
+    ok('lunch escort holds formation at walk/sprint and settles',
+      members.length === 3 && walkLag < 4.6 && sprintLag < 7 && members.every(p => p.speed === 0),
+      `walkLag ${walkLag.toFixed(2)} m (was 5.0) sprintLag ${sprintLag.toFixed(2)} m (was 22.5) endSpeeds ${members.map(p => p.speed.toFixed(2))}`);
+  }
+  { // eat circle: everyone settles facing the centre, eating pose on, player act spans the meal
+    const { crowd, player, lunch, acts, members } = mkLunch({ name: 'Here', x: 0, z: 2, r: 10 });
+    const dt = 1 / 60;
+    let settledAt = null;
+    for (let t = 0; t < 12; t += dt) {
+      crowd.update(dt, camAt(player.pos), player.pos);
+      lunch.update(dt, 'play');
+      if (settledAt == null && members.every(p => !p.goto && p.speed < 0.05)) settledAt = t;
+    }
+    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+    const faceErr = Math.max(...members.map(p => Math.abs(wrap(Math.atan2(-p.x, -p.z) - p.facing))));
+    ok('lunch eat circle settles facing centre with eat pose',
+      settledAt != null && settledAt < 6 && faceErr < 0.1 && members.every(p => p.lunchEat) &&
+        acts.some(([k, s]) => k === 'eat' && s >= 18),
+      `settledAt ${settledAt?.toFixed(1)}s faceErr ${faceErr.toFixed(3)} lunchEat ${members.map(p => !!p.lunchEat)} playerActs ${JSON.stringify(acts)}`);
+  }
+  { // zombie converge: tags happen, but separation never slides anyone at sprint-plus speed
+    const crowd = mkCrowd(60);
+    crowd.list.forEach((p, i) => { if (p.mode === 'stand') { const a = i * 2.4, r = 15 + (i % 5) * 5; p.x = Math.cos(a) * r; p.z = Math.sin(a) * r; } });
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null, flying: false };
+    const api = { cheats: new Set(['ZOMBIEPES']), panelOpen: false, missions: { active: false }, cricket: { active: false },
+      lunch: { active: false }, academics: {}, setObjective() {}, setMarker() {}, refreshHud() {}, place: () => ({ x: 100, z: 100 }) };
+    const z = createZombie({ api, state: { best: {} }, save() {}, say() {}, dialogue() {}, banner() {}, player, crowd,
+      spatial: sp, scene: new THREE.Scene(), sound: null, world: { places: [{ name: 'P', rank: 1 }] }, setFog() {} });
+    z.start();
+    const dt = 1 / 60, prev = new Map();
+    let maxStep = 0, tagAt = null;
+    for (let t = 0; t < 20; t += dt) {
+      crowd.update(dt, camAt(player.pos), player.pos);
+      z.update(dt, 'play');
+      if (tagAt == null && z.score.hearts < 3) tagAt = t;
+      for (const p of crowd.list) {
+        if (!p.zombie) continue;
+        const pr = prev.get(p);
+        if (pr) maxStep = Math.max(maxStep, Math.hypot(p.x - pr[0], p.z - pr[1]) / dt);
+        prev.set(p, [p.x, p.z]);
+      }
+      if (tagAt != null && t > tagAt + 3) break;
+    }
+    ok('zombie shamble tags without separation slide',
+      tagAt != null && maxStep < 5.5, `tagAt ${tagAt?.toFixed(1)}s maxStepSpeed ${maxStep.toFixed(2)} m/s (was 8.06)`);
+    z.stop();
+  }
+  { // pose timing: bat crosses the contact zone on the press; study head-down spans the session
+    let crossT = null;
+    for (let t = 0; t < 0.55; t += 0.005) {
+      const P = limbPose(0, 0, null, 0, 0, 0, { act: 'bat', actT: t, actAmt: 1 });
+      if (crossT == null && P.torsoY < 0.34) crossT = t; // sweep > 0: bat through the zone
+    }
+    const acts = [];
+    const acad = createAcademics({
+      api: { esc: s => s, inr: n => '' + n, panelOpen: false, onPanelClose() {}, setObjective() {}, rewardsOff: () => false,
+        missions: { active: false }, cricket: { active: false }, zombie: { active: false }, lunch: { active: false } },
+      state: { cash: 0, energy: 90, hunger: 90, academics: { know: {}, exams: 0, bestGrade: null } },
+      save() {}, say() {}, dialogue() {}, banner() {}, openPanel() {}, closePanel() {},
+      player: { seat: {}, vehicle: null, creative: false, act: (k, s) => acts.push([k, s]), stopAct() {} },
+      crowd: { reactNear() {} }, sound: null,
+    });
+    const started = acad.startStudy('dsa');
+    ok('bat swing + study pose timing',
+      crossT != null && crossT < 0.2 && started && acts.some(([k, s]) => k === 'phone' && s >= 24),
+      `batZeroCross ${crossT?.toFixed(3)}s (was 0.31) studyActs ${JSON.stringify(acts)}`);
+  }
+}
+
+// Run 40 (interior seats): no sitting through a partition, stand-up exits
+// into clear space (not the desk in front), vacated occupant reseats.
+{
+  const { Player } = await import('../src/player.js');
+  const dom = { addEventListener() {}, setPointerCapture() {} };
+  const mk = sp => { const p = new Player({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 2000), spatial: sp, look: undefined, dom }); p.enabled = true; return p; };
+  { // wall slab at x in [0.55, 0.71], seat beyond it at x=1.3: out of reach
+    const sp = { groundAt: () => 0, heightAt: () => 0, slopeAt: () => null, gripAt: () => 1,
+      cw: { add: () => ({}), remove() {} }, collide: () => 0, camBlocked: () => false, ceilingAt: () => 1e9,
+      solidAt: (x, z, y) => (x > 0.55 && x < 0.71 && Math.abs(z) < 3 && y > 0 && y < 3 ? 1 : -1) };
+    const p = mk(sp);
+    p.benches = [[1.3, 0, 0, -Math.PI / 2, 1], [0, 0, -1.3, 0, 1]];
+    p.place(0, 0, 0);
+    const seat = p.benchNear(() => false, true);
+    ok('seat through partition wall not offered, same-side seat is',
+      !!seat && Math.abs(seat.z + 1.3) < 0.1, `seat ${JSON.stringify(seat)}`);
+  }
+  { // desk solid in front of the seat (z 0.1..0.6): exit must go backwards
+    const desk = (x, z) => Math.abs(x) < 0.75 && z > 0.1 && z < 0.6;
+    const sp = { groundAt: (x, z, maxY) => (desk(x, z) && maxY >= 0.78 ? 0.78 : 0), heightAt: () => 0,
+      slopeAt: () => null, gripAt: () => 1, cw: { add: () => ({}), remove() {} },
+      camBlocked: () => false, ceilingAt: () => 1e9, solidAt: () => -1,
+      collide(pos, r) { if (!desk(pos.x, pos.z)) return 0; pos.z = 0.6 + r; return 0.5; } };
+    const p = mk(sp);
+    p.sit({ x: 0, y: 0, z: -0.3, yaw: 0, single: true });
+    p.standUp();
+    ok('stand up from desk seat exits backwards at floor level',
+      !p.seat && p.pos.z < -0.8 && Math.abs(p.pos.y) < 0.01, `exit ${p.pos.x.toFixed(2)},${p.pos.y.toFixed(2)},${p.pos.z.toFixed(2)}`);
+  }
+  { // vacate: occupant steps out, then reseats once the player leaves
+    const nodes = [[0, 6], [6, 6], [6, 0], [0, -6], [-6, 0]];
+    const edges = nodes.map((_, i) => [i, (i + 1) % nodes.length]);
+    const sp = { groundAt: () => 0, heightAt: () => 0, slopeAt: () => null, gripAt: () => 1,
+      cw: { add: () => ({}), remove() {} }, collide: () => 0, solidAt: () => -1,
+      camBlocked: () => false, ceilingAt: () => 1e9 };
+    const crowd = new Crowd(new THREE.Scene(),
+      { nav: { nodes, edges }, spots: [{ k: 'sit', x: 0, z: 0, y: 0, f: 0 }], places: [], spawn: { x: 0, z: 0 }, canopies: [] }, sp);
+    const occ = crowd.list.find(q => q.mode === 'sit');
+    const got = crowd.vacate(0, 0, 0);
+    const cam = { position: new THREE.Vector3(0, 2, 8), getWorldDirection: v => v.set(0, 0, -1) };
+    for (let t = 0; t < 3; t += 1 / 60) crowd.update(1 / 60, cam, { x: 0, y: 0, z: 0 }); // player in seat
+    const steppedOut = Math.hypot(occ.x, occ.z) > 0.5 && occ.mode === 'walk';
+    for (let t = 0; t < 12 && occ.mode !== 'sit'; t += 1 / 60) crowd.update(1 / 60, cam, { x: 5, y: 0, z: 5 }); // player gone
+    ok('vacated occupant steps out and reseats after player leaves',
+      got === occ && steppedOut && occ.mode === 'sit' && Math.hypot(occ.x, occ.z) < 0.2,
+      `steppedOut ${steppedOut} final mode ${occ.mode} at ${occ.x.toFixed(2)},${occ.z.toFixed(2)}`);
+  }
+}
+
+// Run 41 (seated camera in dense rows): own seat-back solid + march pad
+// collapsed the camera to 0.16 m at default pitch, and low pitches clipped
+// through seated neighbours (not collision solids). Rows at measured EC
+// auditorium spacing (pitch 1.05, rise 0.12, seat solid top 1.0).
+{
+  const { Player } = await import('../src/player.js');
+  const { Spatial } = await import('../src/world/spatial.js');
+  const { boxPts } = await import('../src/physics/collide.js');
+  const dom = { addEventListener() {}, setPointerCapture() {} };
+  const mk = single => {
+    const phys = [], npcs = [];
+    for (const rz of single ? [-2.1, -1.05, 0, 1.05, 2.1, 3.15] : []) { // bench control: open air, no rows
+      const y = rz / 1.05 * 0.12;
+      for (let u = -2.28; u <= 2.29; u += 0.57) {
+        phys.push([boxPts(u, rz, 0.59, 0.56), y, y + 1.0, 'solid']);
+        if (Math.abs(rz) > 0.01 || Math.abs(u) > 0.01) npcs.push({ x: u, y, z: rz, mode: 'sit' });
+      }
+    }
+    const sp = new Spatial({ places: [], bounds: [-2000, -2000, 2000, 2000], areas: [], roads: [] }, () => -0.01, phys);
+    const p = new Player({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 2000), spatial: sp, dom });
+    p.enabled = true; p.crowd = { list: npcs }; p.place(0, 3, 0);
+    p.sit({ x: 0, y: 0, z: 0, yaw: Math.PI, single });
+    return { p, npcs, sp };
+  };
+  let clipNpc = 0, clipSolid = 0, minHead = 1e9;
+  for (const pitch of [-0.5, -0.2, 0, 0.24, 0.6]) for (let yi = 0; yi < 12; yi++) {
+    const { p, npcs, sp } = mk(true);
+    p.yaw = yi / 12 * Math.PI * 2; p.pitch = pitch;
+    for (let i = 0; i < 180; i++) p.update(1 / 60);
+    const c = p.camera.position;
+    if (sp.camBlocked(c.x, c.y, c.z, 0)) clipSolid++;
+    for (const n of npcs) {
+      if (c.y > n.y && c.y < n.y + 1.3 && Math.hypot(c.x - n.x, c.z - n.z) < 0.3) clipNpc++;
+      minHead = Math.min(minHead, Math.hypot(c.x - n.x, c.y - (n.y + 1.15), c.z - n.z));
+    }
+  }
+  const { p: pd } = mk(true); pd.yaw = 0; pd.pitch = 0.24;
+  for (let i = 0; i < 180; i++) pd.update(1 / 60);
+  const { p: ps, npcs: ns } = mk(true);
+  ns.push({ x: 0, y: 0.12, z: 0.95, mode: 'stand' }); // vacated occupant behind
+  ps.yaw = 0; ps.pitch = 0.24;
+  for (let i = 0; i < 180; i++) ps.update(1 / 60);
+  const { p: pb } = mk(false); pb.yaw = 0; pb.pitch = 0.24;
+  for (let i = 0; i < 180; i++) pb.update(1 / 60);
+  ok('seated camera clears dense rows, bench stays wide',
+    clipNpc === 0 && clipSolid === 0 && minHead > 0.35 && pd.distNow > 2 && ps.distNow < 0.8 && pb.distNow > 4,
+    `clipNpc ${clipNpc} clipSolid ${clipSolid} minHead ${minHead.toFixed(2)} defaultDist ${pd.distNow.toFixed(2)} (was 0.16) standingBehind ${ps.distNow.toFixed(2)} benchDist ${pb.distNow.toFixed(2)}`);
+}
 
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;

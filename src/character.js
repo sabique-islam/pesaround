@@ -286,7 +286,11 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
       torsoX += 0.13 * k * c; headX += 0.08 * k;
     } else if (o.act === 'bat') {
       const u = Math.min(1, at / 0.55);
-      const sweep = u < 0.3 ? -u / 0.3 : -1 + ((u - 0.3) / 0.7) * 2.6; // backlift, then through
+      // Contact resolves on the keypress (cricket swing()), so the bat has
+      // to be through the zone fast: a short backlift, zero-crossing at
+      // u~0.27 (~0.15 s), follow-through after. The old sweep crossed zero
+      // 0.31 s after the ball had already left (run 38).
+      const sweep = u < 0.12 ? -u / 0.12 * 0.55 : -0.55 + ((u - 0.12) / 0.88) * 2.15;
       armR = mix(armR, -0.34 + sweep * 0.85, k); elbowR = mix(elbowR, -0.42 - Math.max(0, sweep) * 0.5, k);
       armL = mix(armL, -0.3 + sweep * 0.8, k); elbowL = mix(elbowL, -0.5 - Math.max(0, sweep) * 0.45, k);
       torsoY += (0.35 - Math.max(0, sweep) * 0.75) * k; torsoX += 0.16 * k;

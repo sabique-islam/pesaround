@@ -462,6 +462,71 @@ try {
     await page.evaluate(() => { window.pes.settings.clock = 'real'; });
   });
 
+  // Run 41: sem-hall guest talk on touch (label Seminar/Note, tap flow,
+  // seated camera clear of the row behind, Stand tap slips out).
+  await section('seminar touch', async () => {
+    const label = act => page.evaluate(a => document.querySelector(`[data-tc="${a}"] span`)?.textContent ?? null, act);
+    await page.evaluate(() => {
+      const pes = window.pes, S = pes.gameplay.state;
+      S.seminars = { attended: 0, best: 0, nextAt: 0 }; S.energy = 90; S.hunger = 90;
+      pes.player.creative = false;
+    });
+    let seated = false;
+    for (let i = 0; i < 12 && !seated; i++) {
+      await page.evaluate(idx => {
+        const pes = window.pes, P = pes.player, SEM = pes.gameplay.seminar, v = SEM.venue;
+        if (P.seat) { P.standUp(); pes.sim(0.3); }
+        const spots = pes.world.spots.filter(q => q.k === 'sit' && q.y > v.y0 + 0.5 && q.y < v.y1
+          && Math.hypot(q.x - v.x, q.z - v.z) < v.r)
+          .sort((a, b) => a.y - b.y || Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
+        const spot = spots[idx];
+        if (spot) { P.place(spot.x + Math.sin(spot.f) * 0.9, spot.z + Math.cos(spot.f) * 0.9, 0, spot.y); pes.sim(0.2); pes.frames(3, true); }
+      }, i);
+      if (await label('ride') !== 'Sit') continue;
+      await tapTc(page, 'ride'); await sim(page, 0.4); await frames(page, 3);
+      seated = await page.evaluate(() => !!window.pes.player.seat && window.pes.gameplay.seminar.near());
+    }
+    check(seated && await label('interact') === 'Seminar' && await label('ride') === 'Stand',
+      'seminar touch: Sit tap seats in hall, buttons read Seminar/Stand');
+    const cam = await page.evaluate(() => {
+      const pes = window.pes, P = pes.player;
+      P.yaw = P.seat.yaw + Math.PI; P.pitch = 0.24; pes.sim(1.5); pes.frames(2, true);
+      const c = pes.camera.position;
+      const near = pes.crowd.list.filter(q => Math.hypot(q.x - P.pos.x, q.z - P.pos.z) < 3)
+        .map(q => [q.mode, +Math.hypot(q.x - P.pos.x, q.z - P.pos.z).toFixed(2), +(q.y - P.pos.y).toFixed(2)]);
+      return { dist: +P.distNow.toFixed(2), blocked: pes.spatial.camBlocked(c.x, c.y, c.z, 0), near };
+    });
+    check(cam.dist > 1.2 && !cam.blocked,
+      `seminar touch: seated camera clear of row behind (dist ${cam.dist}, was 0.16 collapsed, near ${JSON.stringify(cam.near)})`);
+    await shot(page, 'seminar-seated.png');
+    await tapTc(page, 'interact'); await sim(page, 0.2); await frames(page, 2);
+    const board = await page.evaluate(() => ({
+      kind: window.pes.gameplay.panelKind,
+      note: document.querySelector('.gp-panel .gp-note')?.textContent ?? '',
+    }));
+    check(board.kind === 'seminar' && board.note.includes('tap Note'),
+      'seminar touch: Seminar tap opens board with tap-Note wording');
+    await tapSelector(page, '[data-attend]'); await sim(page, 0.3); await frames(page, 3);
+    check(await page.evaluate(() => window.pes.gameplay.seminar.active) && await label('interact') === 'Note',
+      'seminar touch: attend tap starts talk, button reads Note');
+    // Wait for a note window in sim time, then tap Note for real.
+    const windowOpen = await page.evaluate(() => {
+      const pes = window.pes, SEM = pes.gameplay.seminar;
+      for (let i = 0; i < 160 && SEM.active && SEM.state.phase === 'talk' && !SEM.state.noteWindow; i++) pes.sim(0.25);
+      return !!SEM.state?.noteWindow;
+    });
+    await frames(page, 2);
+    const objective = await page.evaluate(() => document.querySelector('.gp-objective')?.textContent ?? '');
+    await tapTc(page, 'interact'); await sim(page, 0.2); await frames(page, 2);
+    check(windowOpen && objective.includes('Tap Note') &&
+      await page.evaluate(() => window.pes.gameplay.seminar.state.notes >= 1),
+      'seminar touch: objective says Tap Note, tap takes the note');
+    await tapTc(page, 'ride'); await sim(page, 0.4); await frames(page, 2);
+    check(await page.evaluate(() => !window.pes.player.seat && !window.pes.gameplay.seminar.active
+      && window.pes.gameplay.state.seminars.attended === 0),
+      'seminar touch: Stand tap slips out, no credit');
+  });
+
   await section('sprint latch + two-finger hold', async () => {
     await page.evaluate(() => { window.pes.settings.touchSprintToggle = true; });
     check(await tapTc(page, 'sprint'), 'tapped [data-tc="sprint"] (toggle mode)');
