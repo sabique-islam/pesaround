@@ -677,6 +677,35 @@ function bodyDims(m) {
 // Ambient traffic's auto-rickshaw has no MODELS entry; its box/mass for crashes.
 const AUTO_BODY = { cx: 0, cz: 0, hw: 0.66, hl: 1.33, top: 1.8, rad: 1.49, mass: 450 };
 
+/** Push a point (the on-foot player, radius r) out of a vehicle's OBB in plan view.
+ *  Height-gated like the crash solver; deep-inside points are left alone (the
+ *  spatial world owns those) so this can never eject anyone through a wall.
+ *  Shared by ambient/student traffic and live vehicles: a shoved car coasting
+ *  through where the player stands was solid to nobody on foot. */
+export function pushOutOfBox(pos, r, x, z, y, heading, hw, hl, top) {
+  if (pos.y > y + top - 0.25 || y > pos.y + 1.7) return false;
+  const dx = pos.x - x, dz = pos.z - z;
+  if (dx * dx + dz * dz > (hl + r + 0.5) ** 2) return false;
+  const c = Math.cos(heading), s = Math.sin(heading);
+  const px = dx * c - dz * s, pz = dx * s + dz * c;
+  const qx = Math.max(-hw, Math.min(hw, px)), qz = Math.max(-hl, Math.min(hl, pz));
+  const ex = px - qx, ez = pz - qz, d2 = ex * ex + ez * ez;
+  let lnx, lnz, pen;
+  if (d2 > 1e-9) {
+    const d = Math.sqrt(d2);
+    if (d >= r) return false;
+    pen = r - d; lnx = ex / d; lnz = ez / d;
+  } else {
+    const fx = hw - Math.abs(px), fz = hl - Math.abs(pz);
+    if (Math.min(fx, fz) > 0.5) return false;
+    if (fx < fz) { pen = r + fx; lnx = Math.sign(px) || 1; lnz = 0; }
+    else { pen = r + fz; lnx = 0; lnz = Math.sign(pz) || 1; }
+  }
+  pos.x += (lnx * c + lnz * s) * pen;
+  pos.z += (-lnx * s + lnz * c) * pen;
+  return true;
+}
+
 let _blobMat = null;
 /** Shared contact-shadow material; a plain dark disc where there is no canvas (headless tests). */
 function blobMaterial() {
@@ -732,7 +761,8 @@ export class Vehicle {
     this.key = key; this.m = MODELS[key]; this.color = new THREE.Color(color);
     this.x = x; this.z = z; this.y = y; this.heading = heading;
     this.vx = 0; this.vz = 0; this.w = 0; this.vy = 0; // world velocity, yaw rate dψ/dt, vertical speed
-    this.steer = 0; this.lean = 0; this.pitch = 0; this.roll = 0; this.spin = 0; // wheel rotation angle; handling's wheelspin flag is v.wheelspin this.grounded = true; this.impact = 0;
+    this.steer = 0; this.lean = 0; this.pitch = 0; this.roll = 0; this.spin = 0; // wheel rotation angle; handling's wheelspin flag is v.wheelspin
+    this.grounded = true; this.impact = 0; this.crashHit = 0; // crashHit: hardest closing speed (m/s) this drive() frame, mass-blind
     this.comp = 0; this.compV = 0; this._gt = y; this.crash = false; this.down = false; this.downT = 0; this.slideT = 0; this.recover = false;
     this.fly = false; this.noclip = false;
     this.wh = 0; this.whV = 0; this.leanV = 0; this.wt = 0; this.gear = 1; this.rpm = 0; this.shiftT = 0; // see physics/handling.js
@@ -1576,6 +1606,16 @@ export class Garage {
     }
     return best;
   }
+  /** On-foot solidity against live vehicles. Parked ones are spatial solids
+   *  already, but a shoved/coasting one is unsolidified until it re-parks —
+   *  it rolled straight through the standing player (centre distance 0.01 m). */
+  pushOut(pos, r = 0.35) {
+    for (const v of this.live) {
+      if (v.ridden) continue;
+      const d = bodyDims(v.m);
+      pushOutOfBox(pos, r, v.x, v.z, v.y, v.heading, d.hw, d.hl, d.top);
+    }
+  }
   take(hit) {
     if (hit.live) {
       this.#unsolidify(hit.live.solids); hit.live.solids = null;
@@ -1733,7 +1773,7 @@ export class Garage {
     }
     const speed = Math.hypot(v.vx, v.vz, v.vy);
     const n = Math.min(24, Math.max(2, Math.ceil((speed * dt) / 0.15))), h = dt / n;
-    v.impact = 0;
+    v.impact = 0; v.crashHit = 0;
     const h0 = v.heading, wasAir = !v.grounded && !v.fly;
     for (let i = 0; i < n; i++) this.#step(v, h, inp);
     v.spin = (v.spin + (v.v / v.m.r) * dt) % (Math.PI * 2);
@@ -1796,7 +1836,7 @@ export class Garage {
     v.heading += v.w * h;
     v.x += v.vx * h; v.z += v.vz * h;
     const sp = Math.hypot(v.vx, v.vz);
-    if (v.noclip) this.crowd?.bump(v);
+    if (v.noclip) { if (this.crowd?.bump(v) === 'ragdoll') this.onStudentHit?.(v); }
     else this.#collide(v, h);
     this.#ground(v, h);
     if (!v.noclip && v.two && v.ridden && v.impact > 1.3 && sp > 5) { v.crash = true; v.crashWhy ??= 'Crashed'; }
@@ -1837,6 +1877,7 @@ export class Garage {
         const jt = THREE.MathUtils.clamp(-vt / (1 / v.mass + (kt * kt) / v.inertia), -mu * j, mu * j);
         v.vx += (jt * tx) / v.mass; v.vz += (jt * tz) / v.mass; v.w += (jt * kt) / v.inertia;
         v.impact = Math.max(v.impact, -vn / 10);
+        v.crashHit = Math.max(v.crashHit, -vn);
         // Damage + lastImpact for wanted / stunt systems, with the real contact point (the hull
         // sample pushed out to the surface along the wall normal) in vehicle space, so the dent
         // lands on the panel that actually struck.
@@ -1846,7 +1887,9 @@ export class Garage {
     }
     if (pd > 0) { v.x += px; v.z += pz; }
     // Students in the way get bumped aside; the vehicle feels it a little.
-    this.crowd?.bump(v);
+    // A ragdoll is reported: security cares who was hit, not only panel damage
+    // (a coasting shoved car counts too — the player set it rolling).
+    if (this.crowd?.bump(v) === 'ragdoll') this.onStudentHit?.(v);
   }
   /** Vehicle crashes: the driven vehicle's hull circles against the OBB of every other live
    *  vehicle, nearby ambient traffic car and student-traffic agent. Two-body impulse at the
@@ -1990,6 +2033,7 @@ export class Garage {
       jtx = jt * tx; jtz = jt * tz;
       v.vx += jtx * inv1; v.vz += jtz * inv1; v.w += (jt * kt1) / v.inertia;
       dv1 = j * inv1; dv2 = j * inv2; angJ = j * k2 + jt * kt2;
+      v.crashHit = Math.max(v.crashHit, -vn); // closing speed: a bus barely feels dv, security still saw the crash
       v.impact = Math.max(v.impact, (dv1 / 10) * (v.two ? 1.35 : 1)); // a rider feels the same dv harder; throw threshold is impact > 1.3
       // Dents where it actually struck, scaled by each body's own velocity change
       // (equal cars share the hit; a wall would have taken it all on one panel).

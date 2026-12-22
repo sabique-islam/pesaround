@@ -347,8 +347,17 @@ export class Player {
       v.x = this.pos.x; v.y = this.pos.y; v.z = this.pos.z;
       v.vx = this.vel.x; v.vz = this.vel.z; v.vy = this.vel.y;
     } else {
-      // Visual only: vehicle/controls are live immediately, the student slides in from the door side.
-      this._trans = { t: 0, dur: 0.35, dir: 'in', v, from, fromFacing: this.facing };
+      // Visual only: vehicle/controls are live immediately, the student hurries in from
+      // wherever they stand. Duration scales with the distance to the seat: a fixed
+      // 0.35 s slid the student 4.7 m through a bus hull at 20 m/s when mounting from
+      // beside its middle. fromOff is vehicle-relative so throttling during the blend
+      // carries the start point along instead of stretching the slide.
+      const seat = this.#seatWorld(v, new THREE.Vector3());
+      const dist = from.distanceTo(seat);
+      const c = Math.cos(v.heading), s = Math.sin(v.heading);
+      const dx = from.x - v.x, dz = from.z - v.z;
+      this._trans = { t: 0, dur: THREE.MathUtils.clamp(dist / 3.4, 0.35, 1.4), dir: 'in', v, from, dist,
+        fromOff: [dx * c - dz * s, from.y - v.y, dx * s + dz * c], fromFacing: this.facing };
       if ('doorT' in v || v.m.kind === 'car') v.doorT = 0;
     }
     this.vel.set(0, 0, 0);
@@ -384,7 +393,9 @@ export class Player {
     this.garage.park(v); this.vehicle = null; this.scene.add(this.student.root); this.student.root.visible = true;
     this.vel.set(0, 0, 0); this.grounded = false; this.visY = this.pos.y; this.dist = 6.5; this.facing = v.heading; this.yaw = v.heading + Math.PI;
     // Slide out of the seat to the (already safely placed) exit spot; movement input stays live.
-    this._trans = { t: 0, dur: 0.35, dir: 'out', v, from };
+    // Duration scales with distance like mount (bus seat to kerb is ~2 m).
+    const dist = from.distanceTo(this.pos);
+    this._trans = { t: 0, dur: THREE.MathUtils.clamp(dist / 3.4, 0.35, 1.0), dir: 'out', v, from, dist };
     if ('doorT' in v || v.m.kind === 'car') v.doorT = 0;
   }
   update(dt) {
@@ -646,7 +657,15 @@ export class Player {
       if (transP >= 1) this._trans = null;
     }
     const sitBlend = transP != null && transP < 0.55;
-    this.student.pose(this.phase, hs > 0.15 ? this.gait : 0, !this.grounded && !this.swimming, this.time,
+    // Once upright in the exit slide the legs step at slide speed even if the
+    // player gives no movement input, rather than gliding statue-still.
+    let poseGait = hs > 0.15 ? this.gait : 0;
+    if (transP != null && !sitBlend && hs <= 0.15) {
+      const slide = (this._trans?.dist ?? 1) / (this._trans?.dur ?? 0.35) * 6 * transP * (1 - transP);
+      poseGait = gaitFor(slide);
+      this.phase += (slide * dt / strideFor(poseGait)) * Math.PI;
+    }
+    this.student.pose(this.phase, poseGait, !this.grounded && !this.swimming, this.time,
       this.swimming ? 'swim' : sitBlend ? 'sit' : null,
       sitBlend ? 0 : this.crouch,
       this.#waveAmt(),
@@ -837,14 +856,23 @@ export class Player {
       if (r.parent !== this.scene) this.scene.add(r);
       r.visible = true;
       const seat = this.#seatWorld(v, this._tgt);
-      r.position.lerpVectors(this._trans.from, seat, e);
+      const tr = this._trans;
+      if (tr.fromOff) { // start point rides with the vehicle (see mount)
+        const c = Math.cos(v.heading), s = Math.sin(v.heading), [ox, oy, oz] = tr.fromOff;
+        tr.from.set(v.x + ox * c + oz * s, v.y + oy, v.z - ox * s + oz * c);
+      }
+      r.position.lerpVectors(tr.from, seat, e);
       r.position.y += Math.sin(p * Math.PI) * 0.12;
-      const fromFacing = this._trans.fromFacing ?? v.heading;
+      const fromFacing = tr.fromFacing ?? v.heading;
       let df = v.heading - fromFacing; df = Math.atan2(Math.sin(df), Math.cos(df));
       r.rotation.order = 'YXZ';
       r.rotation.set(0, fromFacing + df * e, 0);
       const posture = m.kind === 'car' ? 'sit' : (m.posture || (m.kind === 'cycle' ? 'cycle' : m.scooter ? 'scooter' : 'bike'));
-      this.student.pose(this.phase, 0, false, this.time, p > 0.45 ? posture : null,
+      // Legs hurry while the body is still travelling to the seat, instead of
+      // sliding statue-still: slide speed from the smoothstep derivative.
+      const slide = (tr.dist ?? 1) / tr.dur * 6 * p * (1 - p);
+      if (p <= 0.45) this.phase += (slide * dt / strideFor(gaitFor(slide))) * Math.PI;
+      this.student.pose(this.phase, p <= 0.45 ? gaitFor(slide) : 0, false, this.time, p > 0.45 ? posture : null,
         Math.sin(p * Math.PI) * 0.45, 0, this.#poseOpts({ held: null, heldAmt: 0, sneak: 0, aim: 0 }));
       if (p >= 1) this._trans = null;
       if (this.time - this.lastLook > 1.2) this.#follow(v.heading + Math.PI, 1.5, dt);

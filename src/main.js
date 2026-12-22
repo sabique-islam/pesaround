@@ -237,6 +237,11 @@ async function boot() {
   const crowd = settings.npcs ? new Crowd(scene, world, spatial) : null;
   garage.crowd = crowd;
   garage.traffic = traffic; garage.studentTraffic = studentTraffic; // crash bodies for the driven vehicle
+  if (traffic) traffic.liveVehicles = garage.live; // and live vehicles are obstacles in their lanes
+  studentTraffic.liveVehicles = garage.live;
+  // Ragdolling a student is a security matter whoever was driving — ridden,
+  // coasting after a shove, or creative (addAttention gates creative itself).
+  garage.onStudentHit = () => gameplay.social?.addAttention(0.8, 'hit a student');
   await tick();
 
   sky = createSky(scene, renderer);
@@ -793,7 +798,7 @@ async function boot() {
     studentTraffic.update(dt, mode === 'play' ? player : null, crowd);
     // On foot, traffic is solid from the side too (it already brakes head-on).
     if (mode === 'play' && !player.vehicle && !player.flying && !player.creative) {
-      traffic?.pushOut(player.pos); studentTraffic.pushOut(player.pos);
+      traffic?.pushOut(player.pos); studentTraffic.pushOut(player.pos); garage.pushOut(player.pos);
     }
     interiors.userData.update(dt, camera.position);
     if (mode !== 'title') lifts.update(dt, mode === 'play' ? player : null);

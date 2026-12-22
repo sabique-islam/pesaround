@@ -754,6 +754,155 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   }
 }
 
+// Run 28 (crash interplay): the run-27 solver against everything around it.
+// A shoved car coasted through the on-foot player (0.01 m), ambient traffic
+// drove through a live car sitting in its lane (0.00 m), a bus demolishing a
+// hatch drew no security attention (impact is mass-scaled dv), ragdolling a
+// student drew none either, and a student hit while parked stopped again
+// seconds after resuming for the stale hit.
+{
+  const { Spatial } = await import('../src/world/spatial.js');
+  const mkG = () => {
+    const world = { vehicles: [], areas: [], places: [], bounds: [-2000, -2000, 2000, 2000], roads: [] };
+    return new Garage(new THREE.Scene(), world, new Spatial(world, () => 0, []));
+  };
+  const rider = (g, key, x, z, vz = 0) => {
+    const v = new Vehicle(key, '#c33', x, z, 0, 0);
+    v.id = 'rider'; v.ridden = true; v.grounded = true; v.vz = vz; g.live.push(v); return v;
+  };
+  { // shoved car vs the standing player: pushOut keeps the hull off them
+    const g = mkG(), parked = g.spawn('hatch', 0, 30, 0), v = rider(g, 'hatch', 0, 0, 16);
+    const player = { x: 0, y: 0, z: 44 };
+    let minD = 1e9;
+    for (let t = 0; t < 6; t += 1 / 60) {
+      g.drive(v, 1 / 60, {}); g.lod({ x: v.x, z: v.z }, 1 / 60); g.pushOut(player);
+      minD = Math.min(minD, Math.hypot(parked.x - player.x, parked.z - player.z));
+    }
+    ok('shoved car does not coast through the on-foot player',
+      minD > 2 && parked.z > 44,
+      `min centre dist ${minD.toFixed(2)} (was 0.01), car end z ${parked.z.toFixed(1)}`);
+  }
+  { // ambient traffic brakes for a live car in its lane instead of through it
+    const g = mkG();
+    const tr = new Traffic(new THREE.Scene(),
+      { traffic: { lanes: [{ pts: [[0, -200], [0, 400]], v: 12, every: 600, kind: 'trunk', y: 0 }] } }, () => 0);
+    tr.liveVehicles = g.live;
+    const car = tr.cars[0]; car.s = 200; car.v = 12; tr.update(0, { x: 0, z: 0 }, []);
+    const parked = g.spawn('hatch', car.x, car.z + 60, 0);
+    let minD = 1e9;
+    for (let t = 0; t < 12; t += 1 / 60) {
+      tr.update(1 / 60, { x: 0, z: parked.z }, []);
+      minD = Math.min(minD, Math.hypot(car.x - parked.x, car.z - parked.z));
+    }
+    ok('traffic brakes for a live car sitting in its lane',
+      minD > 4.5 && car.v < 1 && car.z < parked.z,
+      `min centre dist ${minD.toFixed(2)} (was 0.00), car v ${car.v.toFixed(2)}`);
+  }
+  { // student traffic likewise, and a parked student's hit-stop is not stale
+    const st = new StudentTraffic(new THREE.Scene(),
+      { roads: [{ campus: true, kind: 'service', w: 7, pts: [[0, -100], [0, 300]] }] }, () => 0);
+    const a = st.agents.find(q => q.isCar);
+    a.dir = 1; a.s = 100; a.v = a.cruise; a.state = 'run'; a.stateT = 999; a.park = false; a.lateral = 0;
+    st.update(0, null, null);
+    const ahead = st.at(a, a.s + 25);
+    st.liveVehicles = [{ x: ahead.x, z: ahead.z, y: 0 }];
+    let minD = 1e9;
+    for (let t = 0; t < 12; t += 1 / 60) {
+      st.update(1 / 60, null, null);
+      minD = Math.min(minD, Math.hypot(a.x - ahead.x, a.z - ahead.z));
+    }
+    const b = st.agents.find(q => q !== a && q.isCar) ?? a;
+    b.state = 'parked'; b.stateT = 3; b.hitT = 2.2; b.v = 0;
+    for (let t = 0; t < 4; t += 1 / 60) st.update(1 / 60, null, null);
+    ok('student brakes for a live car in lane; parked hit-stop decays',
+      minD > 4 && a.v < 0.6 && b.hitT <= 0 && b.v > 0.5,
+      `student min dist ${minD.toFixed(2)} v ${a.v.toFixed(2)}; parked-then-resumed hitT ${b.hitT.toFixed(2)} v ${b.v.toFixed(2)}`);
+  }
+  { // bus into hatch: impact (dv) is tiny, crashHit (closing speed) is not,
+    // and security attention follows the closing speed
+    const g = mkG(), other = g.spawn('hatch', 0, 30, 0), bus = rider(g, 'bus', 0, 0, 12);
+    let mi = 0, mh = 0;
+    for (let t = 0; t < 5; t += 1 / 60) {
+      g.drive(bus, 1 / 60, {}); g.lod({ x: bus.x, z: bus.z }, 1 / 60);
+      mi = Math.max(mi, bus.impact); mh = Math.max(mh, bus.crashHit);
+    }
+    const state = { cash: 0, inventory: {}, friends: {}, attention: 0, stunts: 0, fines: 0 };
+    const player = { pos: { x: 0, z: 0, y: 0 }, vel: { x: 0, z: 0 }, creative: false,
+      vehicle: { impact: mi, crashHit: mh, v: 0, x: 0, z: 0, y: 0, events: [] }, facing: 0 };
+    const api = { esc: x => x, inr: n => 'Rs' + n, campus: 'ec', rewardsOff: () => false,
+      earn(a) { return a; }, gainXp() {}, setMarker() {}, refreshHud() {}, shops: { ITEMS: {} } };
+    const soc = createSocial({ api, state, save() {}, say() {}, dialogue() {}, banner() {},
+      openPanel() {}, closePanel() {}, player,
+      crowd: { list: [], react() {}, disengage() {}, startle() {}, nearest: () => null },
+      sound: { blip() {}, sting() {} }, place: () => ({ x: 100, z: 100, name: 'Gate' }) });
+    soc.update(1 / 60, 'play');
+    ok('bus crash draws security attention by closing speed, not dv',
+      mi < 0.2 && mh > 10 && other.damage > 0.4 && state.attention >= 0.4,
+      `impact ${mi.toFixed(2)} crashHit ${mh.toFixed(1)} other dmg ${other.damage.toFixed(2)} attention ${state.attention.toFixed(2)}`);
+  }
+  { // ragdolling a student is reported to the coordinator (security), even
+    // from a coasting unridden car; a slow shove is not
+    const g = mkG();
+    let hits = 0; g.onStudentHit = () => hits++;
+    const ragged = new Set(); // real bump: one ragdoll at a time, student down after
+    g.crowd = { bump: v => (Math.hypot(v.vx, v.vz) > 5.5 && !ragged.has(v) ? (ragged.add(v), 'ragdoll') : undefined) };
+    const parked = g.spawn('hatch', 0, 30, 0), v = rider(g, 'hatch', 0, 0, 16);
+    for (let t = 0; t < 5; t += 1 / 60) { g.drive(v, 1 / 60, {}); g.lod({ x: v.x, z: v.z }, 1 / 60); }
+    ok('student ragdoll reported from ridden and coasting vehicles',
+      hits >= 2 && parked.z > 34, `ragdoll reports ${hits}, shoved car z ${parked.z.toFixed(1)}`);
+  }
+}
+
+// Run 29 (motion/pose/camera, crash + transitions): the bail ragdoll truncated
+// dt at 0.033, so at 20 fps it ran in slow motion (3.55 s to get up vs 2.20 s
+// at 60, wreck standing itself up before the rider), at 120/240 Hz it slid
+// metres further, and shoulders/elbows/hips/knees had no ground test and sank
+// 0.16 m under the floor. Mount/dismount blends were a fixed 0.35 s: mounting
+// a bus from beside its middle slid the student 4.7 m through the hull at
+// 20 m/s, legs statue-still.
+{
+  const { Ragdoll } = await import('../src/physics/ragdoll.js');
+  const { makeStudent } = await import('../src/character.js');
+  const flat = { groundAt: () => 0, collide: () => 0 };
+  const runs = [];
+  for (const fps of [20, 60, 120]) {
+    const scene = new THREE.Scene(), rag = new Ragdoll(scene, flat), stu = makeStudent(undefined);
+    scene.add(stu.root);
+    let done = null, minY = 9, t = 0;
+    rag.start({ owner: 'player', student: stu, x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 2.4, vz: 12,
+      onDone: (x, y, z) => { done = { x, z }; } });
+    while (rag.active && t < 6) { rag.update(1 / fps); t += 1 / fps;
+      if (rag.P) minY = Math.min(minY, ...Object.values(rag.P).map(p => p.y)); }
+    runs.push({ fps, t, z: done?.z ?? -1, minY });
+  }
+  ok('bail ragdoll identical at 20/60/120 fps, no joint under floor',
+    runs.every(r => Math.abs(r.t - runs[1].t) < 0.05 && Math.abs(r.z - runs[1].z) < 0.05 && r.minY >= 0),
+    runs.map(r => `${r.fps}fps ${r.t.toFixed(2)}s z ${r.z.toFixed(2)} minY ${r.minY.toFixed(3)}`).join('; '));
+
+  const { Player } = await import('../src/player.js');
+  const sp = { groundAt: () => 0, heightAt: () => 0, slopeAt: () => null, gripAt: () => 1,
+    cw: { add: () => ({}), remove() {} }, collide: () => 0, solidAt: () => -1,
+    camBlocked: () => false, ceilingAt: () => 1e9 };
+  const scene = new THREE.Scene();
+  const p = new Player({ scene, camera: new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 2000),
+    spatial: sp, look: undefined, dom: { addEventListener() {}, setPointerCapture() {} } });
+  p.enabled = true;
+  const gg = new Garage(scene, { vehicles: [] }, sp); p.garage = gg;
+  const bus = new Vehicle('bus', '#c33', 0, 0, 0, 0); bus.id = 'bus'; gg.live.push(bus);
+  p.place(1.4, 0, 0); p.update(1 / 60); p.mount(bus);
+  let maxRoot = 0, prev = p.student.root.getWorldPosition(new THREE.Vector3());
+  for (let i = 0; i < 120; i++) {
+    p.keys.add('KeyW'); p.update(1 / 60);
+    const r = p.student.root.getWorldPosition(new THREE.Vector3());
+    if (i > 0 && p._trans) maxRoot = Math.max(maxRoot, r.distanceTo(prev) * 60);
+    prev = r;
+  }
+  ok('bus mount slide capped near hurry speed, not 20 m/s through the hull',
+    maxRoot < 9 && !p._trans && bus.v > 2,
+    `peak root speed during blend ${maxRoot.toFixed(1)} m/s (was 21.5), bus v ${bus.v.toFixed(1)}`);
+}
+
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

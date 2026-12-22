@@ -285,10 +285,14 @@ export function createSocial(deps) {
           const p = hit?.p ?? hit;
           if (p && !p.down) { nearMissCd = 6; stunt('nearMiss'); crowd.react?.(p, 'surprised'); addAttention(0.34, 'near miss'); }
         }
-        if ((v.impact ?? 0) > 0.55 && chaosCd <= 0) {
+        // Severity is closing speed, not the dv the driver felt: a bus
+        // demolishing a hatch at 12 m/s has impact 0.12 (mass) and used to
+        // draw no attention at all, while the hatch into the bus drew 0.8.
+        const hit = Math.max(v.impact ?? 0, (v.crashHit ?? 0) / 12);
+        if (hit > 0.55 && chaosCd <= 0) {
           chaosCd = 3;
           crowd?.startle?.(v.x, v.z, 14);
-          addAttention(v.impact > 1.1 ? 0.8 : 0.4, 'crash on campus');
+          addAttention(hit > 1.1 ? 0.8 : 0.4, 'crash on campus');
         }
         if (speed > 16 && chaosCd <= 0) {
           // Fast driving through pedestrian areas draws eyes even without a crash.

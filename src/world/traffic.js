@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MODELS, lowGeometry } from '../vehicles.js';
+import { MODELS, lowGeometry, pushOutOfBox } from '../vehicles.js';
 import { detailMaterial } from '../surface.js';
 
 // Moving traffic on the lanes the bake laid along the main roads (tools/traffic.mjs): cars, autos, buses and
@@ -102,33 +102,6 @@ const MIX = {
   other: [['bus', 0.03], ['auto', 0.24], ['scooter', 0.26], ['sedan', 0.12], ['suv', 0.1]],
 };
 
-/** Push a point (the on-foot player, radius r) out of a vehicle's OBB in plan view.
- *  Height-gated like the crash solver; deep-inside points are left alone (the
- *  spatial world owns those) so this can never eject anyone through a wall. */
-function pushOutOf(pos, r, x, z, y, heading, hw, hl, top) {
-  if (pos.y > y + top - 0.25 || y > pos.y + 1.7) return false;
-  const dx = pos.x - x, dz = pos.z - z;
-  if (dx * dx + dz * dz > (hl + r + 0.5) ** 2) return false;
-  const c = Math.cos(heading), s = Math.sin(heading);
-  const px = dx * c - dz * s, pz = dx * s + dz * c;
-  const qx = Math.max(-hw, Math.min(hw, px)), qz = Math.max(-hl, Math.min(hl, pz));
-  const ex = px - qx, ez = pz - qz, d2 = ex * ex + ez * ez;
-  let lnx, lnz, pen;
-  if (d2 > 1e-9) {
-    const d = Math.sqrt(d2);
-    if (d >= r) return false;
-    pen = r - d; lnx = ex / d; lnz = ez / d;
-  } else {
-    const fx = hw - Math.abs(px), fz = hl - Math.abs(pz);
-    if (Math.min(fx, fz) > 0.5) return false;
-    if (fx < fz) { pen = r + fx; lnx = Math.sign(px) || 1; lnz = 0; }
-    else { pen = r + fz; lnx = 0; lnz = Math.sign(pz) || 1; }
-  }
-  pos.x += (lnx * c + lnz * s) * pen;
-  pos.z += (-lnx * s + lnz * c) * pen;
-  return true;
-}
-
 export class Traffic {
   constructor(scene, world, heightAt) {
     this.lanes = []; this.cars = []; this.meshes = {};
@@ -207,7 +180,7 @@ export class Traffic {
       const M = MODELS[car.m];
       const hw = M ? M.hull[0][2] / 2 : 0.66, hl = M ? M.hull[0][3] / 2 : 1.33;
       const top = M ? M.hull.reduce((t, b) => Math.max(t, b[5]), 0) : 1.8;
-      pushOutOf(pos, r, car.x + (car.shoveX ?? 0), car.z + (car.shoveZ ?? 0), car.y, car.heading, hw, hl, top);
+      pushOutOfBox(pos, r, car.x + (car.shoveX ?? 0), car.z + (car.shoveZ ?? 0), car.y, car.heading, hw, hl, top);
     }
   }
   // obstacles: [{x, z, y}] the player (on foot or in a vehicle). Cars brake
@@ -215,6 +188,10 @@ export class Traffic {
   // driving through both; far lanes just advance and recover to lane speed.
   update(dt, cam, obstacles = []) {
     const { _m: m, _q: q, _e: e, _p: p, _one: one } = this;
+    // A live vehicle sitting in the lane (parked there, shoved there, the
+    // player's own) is an obstacle too: traffic used to drive through a
+    // shoved car at full lane speed, centre distance 0.00.
+    if (this.liveVehicles?.length) obstacles = obstacles.concat(this.liveVehicles);
     // RR runs ~277 traffic cars on lanes spanning kilometres; every one got a
     // matrix write and a full buffer upload every frame, wherever the camera
     // was. Cars on lanes wholly beyond 700 m only advance their arc length.
@@ -380,7 +357,7 @@ export class StudentTraffic {
   pushOut(pos, r = 0.35) {
     for (const a of this.agents) {
       const M = MODELS[a.key];
-      pushOutOf(pos, r, a.x + (a.shoveX ?? 0), a.z + (a.shoveZ ?? 0), a.y, a.heading,
+      pushOutOfBox(pos, r, a.x + (a.shoveX ?? 0), a.z + (a.shoveZ ?? 0), a.y, a.heading,
         M.hull[0][2] / 2, M.hull[0][3] / 2, M.hull.reduce((t, b) => Math.max(t, b[5]), 0));
     }
   }
@@ -432,6 +409,9 @@ export class StudentTraffic {
         const ay = this.heightAt(pos.x, pos.z);
         const threats = [];
         if (player?.pos) threats.push([player.pos.x, player.pos.z, player.pos.y ?? ay]);
+        if (this.liveVehicles) for (const lv of this.liveVehicles) {
+          if (Math.abs(lv.x - pos.x) < 16 && Math.abs(lv.z - pos.z) < 16) threats.push([lv.x, lv.z, lv.y ?? ay]);
+        }
         if (crowd?.list) for (const n of crowd.list) {
           if (n.down || n.mode === 'sit') continue;
           if (Math.abs(n.x - pos.x) < 16 && Math.abs(n.z - pos.z) < 16) threats.push([n.x, n.z, n.y ?? ay]);
@@ -454,7 +434,7 @@ export class StudentTraffic {
       }
       // A crash (Garage #collideVehicles): stop, brake lamps on, then carry on;
       // the shudder offset decays back to the lane line.
-      if (a.hitT > 0 && a.state === 'run') { a.hitT -= dt; want = 0; a.braking = true; a.emergency = true; }
+      if (a.hitT > 0) { a.hitT -= dt; if (a.state === 'run') { want = 0; a.braking = true; a.emergency = true; } }
       if (a.shoveX || a.shoveZ) {
         const k = Math.exp(-dt * 2.2);
         a.shoveX *= k; a.shoveZ *= k;

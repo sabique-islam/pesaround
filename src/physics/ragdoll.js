@@ -51,7 +51,7 @@ export class Ragdoll {
 
   start({ owner, student, look, x, y, z, yaw, vx, vy, vz, onDone }) {
     if (this.active) this.#finish();
-    this.owner = owner; this.onDone = onDone; this.yaw = yaw; this.t = 0; this.still = 0; this.rising = 0;
+    this.owner = owner; this.onDone = onDone; this.yaw = yaw; this.t = 0; this.still = 0; this.rising = 0; this._acc = 0;
     this.strength = 0; this.active = true;
     if (owner === 'player') this.mesh = student;
     else {
@@ -70,7 +70,18 @@ export class Ragdoll {
 
   update(dt) {
     if (!this.active || !this.P) return;
-    dt = Math.min(dt, 0.033);
+    // Fixed 60 Hz steps from an accumulator, instead of truncating dt at
+    // 0.033: at 20 fps the clamp ran the whole bail in slow motion (3.55 s to
+    // get up vs 2.20 s at 60 fps, controls locked throughout, and the wreck
+    // stood itself up before the rider did), while at 120/240 Hz the smaller
+    // steps slid the body metres further. One step size at every refresh rate
+    // makes the flop identical everywhere; the 0.05 cap matches main's rawDt
+    // clamp, so a tab-return hitch cannot burst either.
+    this._acc = Math.min((this._acc || 0) + dt, 0.05 + 1 / 60);
+    while (this._acc >= 1 / 60 && this.active) { this.#step(1 / 60); this._acc -= 1 / 60; }
+  }
+
+  #step(dt) {
     const P = this.P, S = this.spatial;
     for (const p of Object.values(P)) {
       p.px = p.x; p.py = p.y; p.pz = p.z;
@@ -94,6 +105,13 @@ export class Ragdoll {
       }
       hit(P.pelvis, 0.12); hit(P.chest, 0.12); hit(P.head, 0.1);
       hit(P.lfoot, 0.05); hit(P.rfoot, 0.05); hit(P.lhand, 0.04); hit(P.rhand, 0.04);
+      // Shoulders, elbows, hips and knees used to have no ground test at all and
+      // sank up to 0.16 m under the floor mid-flop. They only need the last two
+      // relaxation passes to stay on top of it.
+      if (k >= 5) {
+        hit(P.lsho, 0.07); hit(P.rsho, 0.07); hit(P.lelbow, 0.05); hit(P.relbow, 0.05);
+        hit(P.lhip, 0.08); hit(P.rhip, 0.08); hit(P.lknee, 0.06); hit(P.rknee, 0.06);
+      }
     }
     const grip = (p, r) => {
       const gnd = S.groundAt(p.x, p.z, p.y + 0.4, r);
@@ -111,7 +129,10 @@ export class Ragdoll {
     }
     for (const p of Object.values(P)) {
       p.vx = (p.x - p.px) / dt; p.vy = (p.y - p.py) / dt; p.vz = (p.z - p.pz) / dt;
-      if (grip(p, 0.08)) { p.vx *= 0.62; p.vz *= 0.62; if (p.vy < 0) p.vy = 0; }
+      // Ground friction as a time constant (0.62 per 1/60 s), not per frame:
+      // a flat per-frame factor stopped the slide almost dead at 120 Hz and
+      // let it run long at 30.
+      if (grip(p, 0.08)) { const f = 0.62 ** (dt * 60); p.vx *= f; p.vz *= f; if (p.vy < 0) p.vy = 0; }
       const sp = Math.hypot(p.vx, p.vy, p.vz);
       if (sp > 18) { const s = 18 / sp; p.vx *= s; p.vy *= s; p.vz *= s; }
     }

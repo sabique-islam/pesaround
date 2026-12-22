@@ -616,7 +616,7 @@ export class Crowd {
           onDone: (x, y, z, yaw) => { p.x = x; p.z = z; p.y = this.groundAt(x, z, y + 1); p.facing = yaw; p.down = false; p.wait = 0.7; p.speed = 0; p.path = null; p.node = this.#nearestNode(x, z); if (p.mode === 'stand' && p.home) p.holdT = Math.max(p.holdT, 1.2); },
         });
         v.vx *= loss; v.vz *= loss;
-        return;
+        return 'ragdoll';
       }
       const nlx = lx >= 0 ? hw : -hw, wx = v.x + nlx * c + lz * s, wz = v.z - nlx * s + lz * c;
       p.x = wx; p.z = wz;
@@ -1064,10 +1064,13 @@ export class Crowd {
       p.rideState = 'off'; p.rideT = 0;
       p.rideFrom = { x: p.x, y: p.y, z: p.z };
       p.rideTo = { x: mp.x, y: this.groundAt(mp.x, mp.z, p.y + 1), z: mp.z };
+      // Duration scales with the step-off distance (car seat to kerb ~1.9 m
+      // used to peak at 5.7 m/s in a fixed 0.5 s).
+      p.rideDur = Math.min(1.0, Math.max(0.4, Math.hypot(p.rideTo.x - p.x, p.rideTo.z - p.z) / 3.4));
       if (p.rideVeh.down) { p.reactKind = 'surprised'; p.reactMax = p.reactT = REACT_DUR.surprised; }
     }
     if (p.rideState === 'off') {
-      p.rideT += dt / 0.5;
+      p.rideT += dt / (p.rideDur || 0.5);
       const k = Math.min(1, p.rideT), e = k * k * (3 - 2 * k);
       p.x = p.rideFrom.x + (p.rideTo.x - p.rideFrom.x) * e;
       p.z = p.rideFrom.z + (p.rideTo.z - p.rideFrom.z) * e;
@@ -1098,7 +1101,11 @@ export class Crowd {
         return;
       }
       if (p.rideState === 'blend' && p.rideVeh === v) {
-        p.rideT += dt / 0.55;
+        // The start point rides with the vehicle if the player pulls away
+        // mid-boarding, instead of the blend stretching after the seat.
+        if (p.rideVehPrev) { p.rideFrom.x += v.x - p.rideVehPrev.x; p.rideFrom.z += v.z - p.rideVehPrev.z; }
+        p.rideVehPrev = { x: v.x, z: v.z };
+        p.rideT += dt / (p.rideDur || 0.55);
         const k = Math.min(1, p.rideT), e = k * k * (3 - 2 * k);
         p.x = p.rideFrom.x + (sw.x - p.rideFrom.x) * e;
         p.z = p.rideFrom.z + (sw.z - p.rideFrom.z) * e;
@@ -1137,16 +1144,18 @@ export class Crowd {
           p.rideStuckT = 0; p.ridePrevD = null;
           if (v.two && p.rideStage === 0) { p.rideStage = 1; p.rideSide = -(p.rideSide ?? 1); }
           else if (v.two && Math.abs(v.v ?? 0) < 4.5 && Math.hypot(sw.x - p.x, sw.z - p.z) < 3.5) {
-            p.rideState = 'blend'; p.rideVeh = v; p.rideT = 0;
+            p.rideState = 'blend'; p.rideVeh = v; p.rideT = 0; p.rideVehPrev = null;
             p.rideFrom = { x: p.x, y: p.y, z: p.z };
+            p.rideDur = Math.min(1.1, Math.max(0.45, Math.hypot(sw.x - p.x, sw.z - p.z) / 3.4));
           } else { p.x = mp.x; p.z = mp.z; p.y = this.groundAt(mp.x, mp.z, v.y + 1); }
         }
         return;
       }
       p.rideStuckT = 0; p.ridePrevD = null;
       if (Math.abs(v.v ?? 0) < 4.5) {
-        p.rideState = 'blend'; p.rideVeh = v; p.rideT = 0;
+        p.rideState = 'blend'; p.rideVeh = v; p.rideT = 0; p.rideVehPrev = null;
         p.rideFrom = { x: p.x, y: p.y, z: p.z };
+        p.rideDur = Math.min(1.1, Math.max(0.45, Math.hypot(sw.x - p.x, sw.z - p.z) / 3.4));
       } else { p.speed = 0; p.sway += dt; p.facing += wrapAngle(Math.atan2(v.x - p.x, v.z - p.z) - p.facing) * Math.min(1, dt * 4); }
       return;
     }
