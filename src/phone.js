@@ -107,7 +107,7 @@ export function createPhone(deps) {
     const rows = Object.entries(state.friends).sort((a, b) => b[1] - a[1]).slice(0, 14);
     if (!rows.length) return `<p class="gp-note">No friends yet. ${touchMode() ? 'Tap Interact' : 'Press F'} near a student and talk.</p>`;
     return rows.map(([name, f]) => `<div class="gp-row"><span>${esc(name.replace(/\|.*$/, ''))}</span><span>${'●'.repeat(Math.max(0, Math.round(f / 20)))}${'○'.repeat(Math.max(0, 5 - Math.round(f / 20)))} ${f}</span></div>`).join('')
-      + `<p class="gp-note">Friends at 12+ will hang out, follow you, and join a group lunch (talk menu, 8) — you treat, friendship grows. Sharing food helps a lot.</p>`;
+      + `<p class="gp-note">Friends at 12+ will hang out, follow you, and join a group lunch (talk menu, 8); at 20+ they will say yes to coffee (9) — you treat, friendship grows. Sharing food helps a lot.</p>`;
   }
   function cheatsHtml() {
     return CHEATS.map(c => `<button data-cheat="${c.code}">
@@ -127,6 +127,8 @@ export function createPhone(deps) {
       row('Space', 'Swing the bat (cricket) · A/D side · W loft · S block'),
       touchMode() ? row('Sit in the auditorium, then Seminar', 'Guest talk: tap Note when a point lands, then Q&A for knowledge + XP')
         : row('Sit in MRD Auditorium, then F', 'Guest talk: F takes notes when a point lands, then Q&A for knowledge + XP'),
+      touchMode() ? row('Talk, then Ask out for coffee', 'Coffee date with a friend (20+): walk together, three conversation rounds, chemistry pays friendship')
+        : row('F, then 9', 'Coffee date with a friend (20+): walk together, three conversation rounds, chemistry pays friendship'),
       touchMode() ? row('Talk, then Plan group lunch', 'Treat a friend (12+) and nearby students at the nearest food spot')
         : row('F, then 8', 'Plan group lunch: treat a friend (12+) and nearby students at the nearest food spot'),
       row('ZOMBIEPES', 'Zombie outbreak cheat: fetch antidote coffee, do not get tagged'),
@@ -245,9 +247,9 @@ export function createPhone(deps) {
     }
     if (api.panelOpen) {
       // Number keys drive the talk menu; letters keep feeding cheat codes over panels.
-      const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8'].indexOf(e.code);
+      const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'].indexOf(e.code);
       if (n >= 0 && api.panelKind === 'talk' && api._talkTarget) {
-        api.social?.actOn(api._talkTarget, ['talk', 'notes', 'directions', 'compliment', 'give', 'invite', 'selfie', 'lunch'][n]);
+        api.social?.actOn(api._talkTarget, ['talk', 'notes', 'directions', 'compliment', 'give', 'invite', 'selfie', 'lunch', 'date'][n]);
       } else if (/^[a-zA-Z]$/.test(e.key)) feedCheat(e.key);
       return;
     }

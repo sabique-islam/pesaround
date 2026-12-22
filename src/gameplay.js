@@ -11,6 +11,7 @@ import { createZombie } from './zombie.js';
 import { createAcademics } from './academics.js';
 import { createLunch } from './lunch.js';
 import { createSeminar } from './seminar.js';
+import { createDating } from './dating.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -32,6 +33,7 @@ function freshState() {
     attention: 0, fines: 0, stunts: 0, meals: 0, talks: 0,
     academics: { know: {}, exams: 0, bestGrade: null },
     seminars: { attended: 0, best: 0, nextAt: 0 }, lunchCd: {}, lunches: 0,
+    dating: { dates: 0, best: 0 }, dateCd: {},
   };
 }
 function cleanState(raw) {
@@ -66,6 +68,15 @@ function cleanState(raw) {
     else s.lunchCd[k] = Math.min(until, Date.now() + 600000);
   }
   s.lunches = clamp(Math.floor(+s.lunches || 0), 0, 9999);
+  if (!s.dating || typeof s.dating !== 'object') s.dating = { dates: 0, best: 0 };
+  s.dating.dates = clamp(Math.floor(+s.dating.dates || 0), 0, 9999);
+  s.dating.best = clamp(Math.floor(+s.dating.best || 0), 0, 6);
+  if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
+  for (const k of Object.keys(s.dateCd)) {
+    const until = +s.dateCd[k];
+    if (!Number.isFinite(until) || until <= Date.now()) delete s.dateCd[k];
+    else s.dateCd[k] = Math.min(until, Date.now() + 600000);
+  }
   return s;
 }
 
@@ -443,6 +454,7 @@ export function createGameplay(ctx) {
   api.register('zombie', createZombie(deps));
   api.register('academics', createAcademics(deps));
   api.register('seminar', createSeminar(deps));
+  api.register('dating', createDating(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

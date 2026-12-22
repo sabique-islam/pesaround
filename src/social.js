@@ -125,6 +125,7 @@ export function createSocial(deps) {
       <button data-act="invite"><span>${follower === p ? 'Ask to head back' : 'Invite to hang out'}</span><small>6</small></button>
       <button data-act="selfie"><span>Selfie</span><small>7</small></button>
       <button data-act="lunch"><span>${api.lunch?.has?.(p) ? 'Call off lunch' : 'Plan group lunch'}</span><small>8</small></button>
+      <button data-act="date"><span>${api.dating?.has?.(p) ? 'Call off the date' : 'Ask out for coffee'}</span><small>9</small></button>
       <button data-act="close"><span>Bye</span><small>Esc</small></button>`);
     const panel = document.querySelector('.gp-panel');
     panel.onclick = e => {
@@ -193,6 +194,12 @@ export function createSocial(deps) {
       if (follower === p) {
         follower = null; crowd?.unfollow?.(p);
         dialogue(p.name, 'Okay, see you around campus!', 3.4);
+      } else if (api.dating?.has?.(p)) {
+        // Same rule as lunch below: a date partner who becomes the
+        // follower would fight the beside-you formation, and mounting
+        // a bike would put them pillion and cancel the date.
+        dialogue(p.name, 'We are already heading for coffee together — coffee first, hang out after.', 4);
+        crowd?.react?.(p, 'wave');
       } else if (api.lunch?.has?.(p)) {
         // A lunch member cannot also be the follower: the follow step
         // outranks the group formation, and mounting a bike would put the
@@ -210,13 +217,15 @@ export function createSocial(deps) {
       }
     } else if (act === 'lunch') {
       api.lunch?.plan?.(p);
+    } else if (act === 'date') {
+      api.dating?.ask?.(p);
     } else if (act === 'selfie') {
       const a = player.facing;
       // Step beside the player only if they are free to move: a seated
       // student teleported out of their seat sat in mid-air beside you,
       // a queue member lost their place, a lunch member left the group
       // formation (run 42). Those take the selfie where they are.
-      if (p.mode !== 'sit' && !p.queue && !p.lunch && !p.poseKind) {
+      if (p.mode !== 'sit' && !p.queue && !p.lunch && !p.date && !p.poseKind) {
         p.x = player.pos.x + Math.sin(a) * 0.55 + Math.cos(a) * 0.55;
         p.z = player.pos.z + Math.cos(a) * 0.55 - Math.sin(a) * 0.55;
         p.y = crowd?.groundAt?.(p.x, p.z, player.pos.y + 1) ?? p.y;
@@ -298,7 +307,7 @@ export function createSocial(deps) {
       return follower;
     },
     update(dt, mode) {
-      if (markerClearT > 0 && (markerClearT -= dt) <= 0 && !api.missions?.active && !api.lunch?.active) api.setMarker(null);
+      if (markerClearT > 0 && (markerClearT -= dt) <= 0 && !api.missions?.active && !api.lunch?.active && !api.dating?.active) api.setMarker(null);
       if (crowd) {
         crowd.hour = deps.getHour?.() ?? crowd.hour;
         crowd.playerSpeed = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);

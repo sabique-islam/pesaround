@@ -648,7 +648,10 @@ export class Crowd {
     }
     if (hit && this.playerSpeed > 3.4) {
       const p = hit.p;
-      if ((p.mode === 'walk' || p.mode === 'stand') && !p.vendor && !p.engaged && p !== this.follower && p.shoveCd <= 0) {
+      // Companions are not barged: the follower was excluded but a date
+      // partner / lunch member walking beside you got the annoyed stumble
+      // every time a sprint turn clipped them (run 44 probe).
+      if ((p.mode === 'walk' || p.mode === 'stand') && !p.vendor && !p.engaged && p !== this.follower && !p.date && !p.lunch && p.shoveCd <= 0) {
         const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz) || 1;
         p.goto = { x: p.x + (dx / d) * 0.85, z: p.z + (dz / d) * 0.85, facing: Math.atan2(-dx, -dz), speed: 3.2, hold: 0.9 };
         p.stumbleT = 0.9; p.reactKind = 'annoyed'; p.reactMax = p.reactT = REACT_DUR.annoyed;
@@ -910,7 +913,7 @@ export class Crowd {
       const sim = p.asleep ? 240 * 240 : 260 * 260;
       // The companion, whoever is mid-conversation / mid-step, and cast/vendors/queues near the
       // player never sleep, even when the camera bubble has moved on without them.
-      let keep = p === this.follower || p.engaged || !!p.goto || p.lunch;
+      let keep = p === this.follower || p.engaged || !!p.goto || p.lunch || p.date;
       if (!keep && player && (p.vendor || p.cast || p.queue)) {
         const pdx = p.x - player.x, pdz = p.z - player.z;
         keep = pdx * pdx + pdz * pdz < 1600;
@@ -941,7 +944,7 @@ export class Crowd {
           p.facing = Math.atan2(pdx, pdz); p.waveMax = p.waveT = 1.5; p.vendorGreetT = 25;
         } else if (pd > 8 && p.home) p.facing += wrapAngle(p.home.facing - p.facing) * Math.min(1, dt * 2);
       }
-      if (p.vacated && player && p !== this.follower && !p.engaged && !p.down && !p.lunch) {
+      if (p.vacated && player && p !== this.follower && !p.engaged && !p.down && !p.lunch && !p.date) {
         // Seat the player took is free again: its owner comes back.
         const s = p.vacated, dSeat = Math.hypot(p.x - s.x, p.z - s.z);
         const playerClear = Math.hypot(player.x - s.x, player.z - s.z) > 0.65 || Math.abs((player.y ?? 0) - s.y) > 1.2;
@@ -1036,7 +1039,11 @@ export class Crowd {
   /** Short directed step (step-back, selfie shuffle, return home, unfollow). Collides like walking. */
   #gotoStep(p, dt) {
     const g = p.goto, ex = g.x - p.x, ez = g.z - p.z, d = Math.hypot(ex, ez);
-    if (d < 0.14) {
+    // Chasing a moving player (lunch/dating escort): reaching the slot is
+    // not arrival — zeroing speed there sawtoothed the gait (catch slot,
+    // stop, fall behind, sprint back, run 44 probe). Keep stepping; the
+    // escort clears the goto itself once the player stops.
+    if (d < 0.14 && !(g.chase && (g.chaseSpeed ?? 0) > 0.3)) {
       p.speed = 0; if (g.facing != null) p.facing = g.facing;
       p.holdT = Math.max(p.holdT, g.hold ?? 0); p.goto = null; p.stuck = 0;
       if (p.restoreMode) { p.mode = p.restoreMode; p.restoreMode = null; p.homeMode = p.mode; }
@@ -1048,10 +1055,28 @@ export class Crowd {
     // past 40 rad, run 38 probe). A chase target (lunch formation, zombie
     // ring) moves, so it gets a higher floor or the follower equilibrium
     // sits metres behind the slot at walking pace.
-    let want = Math.min(g.speed ?? 2, g.chase ? 1.2 + d * 3.2 : 0.35 + d * 1.9);
+    // A chase goto may carry chaseSpeed/chaseDir (the player's pace and
+    // heading, tracked by lunch/dating): want = pace + signed longitudinal
+    // error holds the slot at any speed, and eases off when ahead of it
+    // instead of speeding up. The fixed 1.2 floor equilibrated 1.6 m behind
+    // the slot at a sprint — a date partner trailing behind-right instead
+    // of walking beside you (run 44 probe: slotErr 1.63, dist 2.24).
+    let want;
+    if (g.chase && g.chaseSpeed != null && g.chaseDir != null) {
+      const lag = ex * Math.sin(g.chaseDir) + ez * Math.cos(g.chaseDir);
+      // Longitudinal term holds the slot; the distance term covers a slot
+      // far off to the side (player teleported/turned): lag alone read ~0
+      // for a slot 25 m sideways and the group never came (economy probe).
+      want = Math.max(0, Math.min(g.speed ?? 2, Math.max(g.chaseSpeed + lag * 3.2, d * 1.6)));
+    } else {
+      want = Math.min(g.speed ?? 2, g.chase ? 1.2 + d * 3.2 : 0.35 + d * 1.9);
+    }
     if (!g.chase && d < 0.7) want = Math.min(want, d * 1.4); // no speed floor inside the slot: pursuit orbit otherwise
     p.speed += (want - p.speed) * Math.min(1, dt * 6);
-    p.facing += wrapAngle(Math.atan2(ex, ez) - p.facing) * Math.min(1, dt * (d < 1 ? 14 : 8));
+    // Glued to a moving slot, the error direction is noise: face the way
+    // the player faces instead of wobbling around it.
+    const faceWant = g.chase && g.chaseDir != null && d < 0.35 ? g.chaseDir : Math.atan2(ex, ez);
+    p.facing += wrapAngle(faceWant - p.facing) * Math.min(1, dt * (d < 1 ? 14 : 8));
     const ox = p.x, oz = p.z;
     p.x += Math.sin(p.facing) * p.speed * dt; p.z += Math.cos(p.facing) * p.speed * dt;
     this.#separate(p, dt);
@@ -1413,7 +1438,7 @@ export class Crowd {
     // Standing students cycle through idle gestures on their own phase: checking a phone, arms folded,
     // gesturing mid-chat. Smooth in/out envelopes blend the limb angles; walk/sit/wave are untouched.
     let armZL = 0, armZR = 0, headPitch = 0, headYaw = null, hop = 0;
-    if (p.mode === 'stand' && !(p.waveT > 0) && !p.engaged && !(p.reactT > 0) && !p.goto && !p.lunchEat) {
+    if (p.mode === 'stand' && !(p.waveT > 0) && !p.engaged && !(p.reactT > 0) && !p.goto && !p.lunchEat && !p.dateChat) {
       const u = (p.sway + p.phase * 13.7) % 26;
       const env = (a, b) => { const t = Math.max(0, Math.min(1, (u - a) / 0.9, (b - u) / 0.9)); return t * t * (3 - 2 * t); };
       const mix = (cur, target, e) => cur + (target - cur) * e;
@@ -1492,6 +1517,17 @@ export class Crowd {
       mixTo('armR', -0.6 - 0.42 * c, 0.9); mixTo('elbowR', -0.95 - 1.35 * c, 0.9);
       mixTo('armL', -0.68, 0.85); mixTo('elbowL', -1.28, 0.85);
       headPitch += 0.2 * c;
+    }
+    if (p.dateChat && !walk && !(p.reactT > 0)) { // coffee date: cup in the left hand, sip + talk with the right
+      // Without this the partner cycled the idle phone-check / folded-arms
+      // gestures through the whole chat — checking their phone at you while
+      // the panel scores you for listening (run 44).
+      const c = 0.5 - 0.5 * Math.cos((this.time + p.phase * 7) / 2.6 * Math.PI * 2);
+      const w = Math.sin(p.sway * 2.3 + p.phase * 5);
+      mixTo('armL', -0.62, 0.85); mixTo('elbowL', -1.35, 0.85); // cup held up
+      mixTo('armR', -0.55 - 0.35 * c + w * 0.08 * (1 - c), 0.9);
+      mixTo('elbowR', -1.0 - 1.25 * c, 0.9); // hand to mouth on the sip
+      headPitch += 0.16 * c;
     }
     if (p.zombie) { // arms out front, elbows slack, head lolling, torso pitched into the shamble
       const loll = Math.sin(this.time * 1.7 + p.phase * 9);

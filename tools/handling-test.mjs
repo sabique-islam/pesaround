@@ -1226,6 +1226,123 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     `clipNpc ${clipNpc} clipSolid ${clipSolid} minHead ${minHead.toFixed(2)} defaultDist ${pd.distNow.toFixed(2)} (was 0.16) standingBehind ${ps.distNow.toFixed(2)} benchDist ${pb.distNow.toFixed(2)}`);
 }
 
+// Run 44 (date motion/interplay hunt): escort holds the beside slot at walk
+// and sprint without gait sawtooth, chat pose flag + drink act span, arrival
+// height gate, companions not barged by pushOut. Real Crowd + dating/lunch.
+{
+  const { createDating } = await import('../src/dating.js');
+  const { createLunch } = await import('../src/lunch.js');
+  globalThis.document = { querySelector: () => ({}) };
+  const sp = { groundAt: () => 0, heightAt: () => 0, solidAt: () => -1, collide: () => 0, camBlocked: () => false };
+  const mkCrowd = () => {
+    const nodes = [], edges = [];
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) nodes.push([i * 10 - 100, j * 10 - 100]);
+    const idx = (i, j) => i * 20 + j;
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) {
+      if (i < 19) edges.push([idx(i, j), idx(i + 1, j), 3]);
+      if (j < 19) edges.push([idx(i, j), idx(i, j + 1), 3]);
+    }
+    const spots = [];
+    for (let i = 0; i < 30; i++) spots.push({ k: 'stand', x: (i % 6) * 3 - 7, z: Math.floor(i / 6) * 3 - 6, y: 0, f: 0 });
+    return new Crowd(new THREE.Scene(), { nav: { nodes, edges }, spots, places: [], spawn: { x: 0, z: 0 }, canopies: [] }, sp);
+  };
+  const camAt = p => ({ position: { x: p.x, y: 3, z: p.z - 8 }, getWorldDirection(v) { v.set(0, 0, 1); return v; } });
+  const mkDate = shop => {
+    const crowd = mkCrowd(), acts = [];
+    const player = { pos: { x: 0, y: 0, z: 0 }, facing: 0, vehicle: null, flying: false, creative: false, time: 0,
+      act: (k, s) => acts.push([k, s]), stopAct: () => acts.push(['stop', 0]) };
+    const api = { esc: s => s, inr: n => '' + n, panelOpen: false, panelKind: null, setObjective() {}, setMarker() {},
+      shops: { shops: [shop] }, onPanelClose() {},
+      social: { friendship: () => 50, identity() {}, friendKey: p => p.name, follower: null, setFollower() {}, befriend() {} },
+      rewardsOff: () => false, spend: () => true, gainXp() {}, refreshHud() {} };
+    const dating = createDating({ api, state: { cash: 9999, hunger: 50, thirst: 50, energy: 50 },
+      save() {}, say() {}, dialogue() {}, banner() {},
+      openPanel: k => { api.panelOpen = true; api.panelKind = k; },
+      closePanel: () => { api.panelOpen = false; api.panelKind = null; },
+      player, crowd, sound: null });
+    const partner = crowd.list.find(p => p.mode === 'stand');
+    partner.x = 1.3; partner.z = -0.2;
+    dating.ask(partner);
+    return { crowd, player, dating, partner, acts, api };
+  };
+  const dt = 1 / 60;
+  { // escort: beside slot held at walk + sprint, steady gait, settles on stop
+    const { crowd, player, dating, partner } = mkDate({ name: 'Far', x: 0, z: 400, r: 10 });
+    let walkErr = 0, sprintErr = 0, walkMin = 9, sprintMin = 9;
+    for (let t = 0; t < 24; t += dt) {
+      player.pos.z += (t < 8 ? 2.6 : t < 20 ? 6.4 : 0) * dt;
+      crowd.update(dt, camAt(player.pos), player.pos);
+      dating.update(dt, 'play');
+      const err = Math.hypot(partner.x - (player.pos.x + 1.3), partner.z - (player.pos.z - 0.2));
+      if (t > 4 && t < 8) { walkErr = Math.max(walkErr, err); walkMin = Math.min(walkMin, partner.speed); }
+      if (t > 16 && t < 20) { sprintErr = Math.max(sprintErr, err); sprintMin = Math.min(sprintMin, partner.speed); }
+    }
+    // Slot far off to the side (player teleports 25 m): partner must come,
+    // not read longitudinal lag ~0 and stand still (economy probe catch).
+    player.pos.x += 25;
+    for (let t = 0; t < 5; t += dt) {
+      crowd.update(dt, camAt(player.pos), player.pos);
+      dating.update(dt, 'play');
+    }
+    const tpNear = Math.hypot(partner.x - player.pos.x, partner.z - player.pos.z);
+    ok('date escort holds beside slot at walk/sprint, no gait sawtooth',
+      walkErr < 0.35 && sprintErr < 0.35 && walkMin > 2 && sprintMin > 5.5 && tpNear < 2.5,
+      `walkErr ${walkErr.toFixed(2)} sprintErr ${sprintErr.toFixed(2)} (was 0.54/1.63) minSpeed walk ${walkMin.toFixed(2)} sprint ${sprintMin.toFixed(2)} afterTp25 near ${tpNear.toFixed(2)}`);
+  }
+  { // chat: dateChat pose flag on, drink act spans, height gate blocks through-floor coffee
+    const a = mkDate({ name: 'Here', x: 0, z: 2, r: 10 });
+    for (let t = 0; t < 3; t += dt) { a.crowd.update(dt, camAt(a.player.pos), a.player.pos); a.dating.update(dt, 'play'); }
+    const chatOk = a.dating.state?.phase === 'chat' && a.partner.dateChat === true &&
+      a.acts.some(([k, s]) => k === 'drink' && s >= 30);
+    const b = mkDate({ name: 'Here', x: 0, z: 2, r: 10 });
+    b.player.pos.y = 8; // roof above the shop, partner below in 2D
+    for (let t = 0; t < 2; t += dt) { b.crowd.update(dt, camAt(b.player.pos), b.player.pos); b.dating.update(dt, 'play'); }
+    ok('date chat pose + drink span; no coffee through a floor',
+      chatOk && b.dating.state?.phase === 'escort',
+      `phase ${a.dating.state?.phase} dateChat ${!!a.partner.dateChat} acts ${JSON.stringify(a.acts)} heightPhase ${b.dating.state?.phase} (was chat)`);
+  }
+  { // pushOut: companions not barged, strangers still stumble
+    const crowd = mkCrowd();
+    crowd.playerSpeed = 6.4;
+    const [a, b, c, d] = crowd.list.filter(p => p.mode === 'stand').slice(0, 4);
+    a.date = true; b.lunch = true; crowd.follower = c;
+    const shoved = {};
+    for (const [p, label, x] of [[a, 'date', 200], [b, 'lunch', 250], [c, 'follower', 300], [d, 'stranger', 350]]) {
+      p.x = x; p.z = 0; p.shoveCd = 0; p.stumbleT = 0;
+      shoved[label] = crowd.pushOut({ x: x + 0.3, y: 0, z: 0 }, 0.32)?.shoved;
+    }
+    ok('pushOut spares date/lunch/follower, still barges strangers',
+      !shoved.date && !shoved.lunch && !shoved.follower && shoved.stranger,
+      JSON.stringify(shoved));
+  }
+  { // lunch escort with feed-forward: formation tighter than run 38, settles
+    const crowd = mkCrowd();
+    const player = { pos: { x: 0, y: 0, z: 0 }, facing: 0, vehicle: null, flying: false, creative: false,
+      act() {}, stopAct() {} };
+    const api = { esc: s => s, inr: n => '' + n, panelOpen: false, setObjective() {}, setMarker() {},
+      shops: { shops: [{ name: 'Far', x: 0, z: 400, r: 10 }] },
+      social: { friendship: () => 50, identity() {}, friendKey: p => p.name, follower: null, befriend() {} },
+      rewardsOff: () => false, spend: () => true, gainXp() {}, refreshHud() {} };
+    const lunch = createLunch({ api, state: { cash: 9999, hunger: 50, thirst: 50, energy: 50 },
+      save() {}, say() {}, dialogue() {}, banner() {}, player, crowd, sound: null });
+    const lead = crowd.list.find(p => p.mode === 'stand'); lead.x = 1; lead.z = 1;
+    lunch.plan(lead);
+    const members = crowd.list.filter(p => p.lunch);
+    let walkLag = 0, sprintLag = 0;
+    for (let t = 0; t < 22; t += dt) {
+      player.pos.z += (t < 6 ? 2.6 : t < 18 ? 6.4 : 0) * dt;
+      crowd.update(dt, camAt(player.pos), player.pos);
+      lunch.update(dt, 'play');
+      const lag = Math.max(...members.map(p => Math.hypot(p.x - player.pos.x, p.z - player.pos.z)));
+      if (t > 5 && t < 6) walkLag = Math.max(walkLag, lag);
+      if (t > 17 && t < 18) sprintLag = Math.max(sprintLag, lag);
+    }
+    ok('lunch escort feed-forward holds formation, settles',
+      members.length === 3 && walkLag < 3.8 && sprintLag < 4.6 && members.every(p => p.speed === 0),
+      `walkLag ${walkLag.toFixed(2)} (run 38: 4.14) sprintLag ${sprintLag.toFixed(2)} (run 38: 5.22)`);
+  }
+}
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

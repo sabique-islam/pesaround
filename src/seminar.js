@@ -59,7 +59,7 @@ export function createSeminar(deps) {
     ? { x: sign.x, z: sign.z, name: 'MRD Auditorium', r: 58, y0: 1.5, y1: 5.6 }
     : place ? { x: place.x, z: place.z, name: 'MRD Auditorium', r: 58, y0: -2, y1: 4.5 } : null;
   const busy = () => api.missions?.active || api.cricket?.active || api.zombie?.active
-    || api.lunch?.active || api.academics?.studying || api.academics?.exam;
+    || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.dating?.active;
   const rewardsOff = () => api.rewardsOff?.();
   const stats = () => { // saves replace state wholesale; re-attach each use
     if (!state.seminars || typeof state.seminars !== 'object') state.seminars = { attended: 0, best: 0, nextAt: 0 };

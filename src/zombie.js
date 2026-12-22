@@ -53,7 +53,7 @@ export function createZombie(deps) {
   // re-recruited one by one in a single retarget tick — a 3 ms frame spike
   // (run 35 probe). Keys are computed once, and replacements batch.
   function eligibleD2(p) {
-    if (p.down || p.vendor || p.queue || p.smoke || p.engaged || p.poseKind || p.following || p.lunch || p.zombie) return -1;
+    if (p.down || p.vendor || p.queue || p.smoke || p.engaged || p.poseKind || p.following || p.lunch || p.date || p.zombie) return -1;
     if (p === crowd?.follower || (p.mode !== 'walk' && p.mode !== 'stand')) return -1;
     if (Math.abs(p.y - player.pos.y) > 4) return -1;
     const dx = p.x - player.pos.x, dz = p.z - player.pos.z, d2 = dx * dx + dz * dz;
@@ -76,7 +76,7 @@ export function createZombie(deps) {
       for (const p of crowd?.list ?? []) {
         if (cands.length >= n) break;
         if (chosen.has(p) || p.down || p.vendor || p.queue || p.smoke || p.engaged || p.poseKind ||
-          p.following || p.lunch || p.zombie || p === crowd?.follower ||
+          p.following || p.lunch || p.date || p.zombie || p === crowd?.follower ||
           (p.mode !== 'walk' && p.mode !== 'stand')) continue;
         const a = Math.random() * Math.PI * 2, r = 48 + Math.random() * 24;
         const spot = freeSpot(player.pos.x + Math.cos(a) * r, player.pos.z + Math.sin(a) * r);
@@ -159,8 +159,8 @@ export function createZombie(deps) {
 
   function start() {
     if (active) return true;
-    if (api.missions?.active || api.cricket?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active) {
-      say(api.cricket?.active ? 'Finish the innings first — the outbreak can wait' : api.lunch?.active ? 'Finish lunch first — the outbreak can wait' : api.seminar?.active ? 'Finish the guest talk first — the outbreak can wait' : api.academics?.studying || api.academics?.exam ? 'Finish studying first — the outbreak can wait' : 'Finish or abandon the mission first (phone, P)');
+    if (api.missions?.active || api.cricket?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active) {
+      say(api.cricket?.active ? 'Finish the innings first — the outbreak can wait' : api.lunch?.active ? 'Finish lunch first — the outbreak can wait' : api.dating?.active ? 'Finish the coffee date first — the outbreak can wait' : api.seminar?.active ? 'Finish the guest talk first — the outbreak can wait' : api.academics?.studying || api.academics?.exam ? 'Finish studying first — the outbreak can wait' : 'Finish or abandon the mission first (phone, P)');
       api.cheats.delete('ZOMBIEPES'); api.refreshHud(true); // refused: don't leave the cheat lit with no outbreak
       return false;
     }

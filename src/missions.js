@@ -139,7 +139,7 @@ export function createMissions(deps) {
     return pts;
   }
   function refreshObjective() {
-    if (api.cricket?.active || api.zombie?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active) return; // the innings / outbreak / lunch / books / talk own the objective HUD
+    if (api.cricket?.active || api.zombie?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active) return; // the innings / outbreak / lunch / books / talk own the objective HUD
     if (!active) {
       api.setMarker(null);
       const next = nextStory();
@@ -167,6 +167,7 @@ export function createMissions(deps) {
     if (api.lunch?.active) { say('Finish lunch first — missions can wait'); return false; }
     if (api.academics?.studying || api.academics?.exam) { say('Finish studying first — missions can wait'); return false; }
     if (api.seminar?.active) { say('Finish the guest talk first — missions can wait'); return false; }
+    if (api.dating?.active) { say('Finish the coffee date first — missions can wait'); return false; }
     // Story chain is in order and pays once: the phone lists every mission, so
     // without this gate a finished (or locked) story mission could be re-run
     // from the phone for its reward again and again.

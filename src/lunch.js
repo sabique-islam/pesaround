@@ -40,7 +40,7 @@ export function createLunch(deps) {
       if (!(+state.lunchCd[k] > now)) delete state.lunchCd[k];
     return state.lunchCd;
   };
-  const busy = () => api.missions?.active || api.cricket?.active || api.zombie?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active;
+  const busy = () => api.missions?.active || api.cricket?.active || api.zombie?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active;
   const keyOf = p => api.social?.friendKey?.(p) ?? p.name;
   const dist = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 
@@ -81,7 +81,7 @@ export function createLunch(deps) {
 
   function eligible(p, lead) {
     return p !== lead && !p.down && !p.asleep && !p.vendor && !p.zombie && !p.engaged &&
-      !p.queue && !p.poseKind && !p.following && !p.lunch && p.mode !== 'sit' &&
+      !p.queue && !p.poseKind && !p.following && !p.lunch && !p.date && p.mode !== 'sit' &&
       Math.abs(p.y - player.pos.y) < 2.2 && dist(p, player.pos.x, player.pos.z) <= RECRUIT_R;
   }
 
@@ -132,7 +132,8 @@ export function createLunch(deps) {
       if (p.mode !== 'stand') { p.homeMode = p.mode; p.mode = 'stand'; }
       if (p.engaged) crowd?.disengage?.(p);
     }
-    group = { lead, members, shop, phase: 'escort', t: 0, waitT: 0, chatT: 2, chatI: 0, centre: null, cost, hudT: 0 };
+    group = { lead, members, shop, phase: 'escort', t: 0, waitT: 0, chatT: 2, chatI: 0, centre: null, cost, hudT: 0,
+      pSpeed: 0, lastX: player.pos.x, lastZ: player.pos.z };
     api.setMarker(shop.x, shop.z, shop.name);
     objective();
     dialogue(lead.name, extras.length
@@ -204,12 +205,12 @@ export function createLunch(deps) {
         return;
       }
       const slotD = dist(p, tx, tz);
-      if (slotD < 0.5) { p.goto = null; p.speed = Math.max(0, p.speed - dt * 4); p.sway += dt; return; }
-      // Chase speeds must beat the player's own pace at formation distance:
-      // the old 2.4 cap at d<5 is below walking speed (2.6), so the group
-      // trailed ~4.7 m behind instead of holding its slots, and 5.2 could
-      // never close on a sprint (22 m lag after 12 s, run 38 probe).
-      p.goto = { x: tx, z: tz, speed: slotD > 1.2 ? 7.4 : 3.8, hold: 0, chase: true };
+      if (slotD < 0.5 && group.pSpeed < 0.3) { p.goto = null; p.speed = Math.max(0, p.speed - dt * 4); p.sway += dt; return; }
+      // Chase feed-forward (run 44): the goto carries your pace, so members
+      // hold their slots at walk and sprint alike instead of equilibrating
+      // behind them (fixed chase floor: 1.6 m of slot error at a sprint).
+      p.goto = { x: tx, z: tz, speed: slotD > 6 ? 7.4 : Math.min(7.4, Math.max(3.8, group.pSpeed + 1.2)),
+        hold: 0, chase: true, chaseSpeed: group.pSpeed, chaseDir: a };
     });
   }
   function eatStep(dt) {
@@ -267,6 +268,9 @@ export function createLunch(deps) {
         if (group.phase === 'escort') api.setMarker(group.shop.x, group.shop.z, group.shop.name);
       }
       if (group.phase === 'escort') {
+        const rawSpeed = dt > 0 ? Math.min(15, Math.hypot(player.pos.x - group.lastX, player.pos.z - group.lastZ) / dt) : 0;
+        group.pSpeed += (rawSpeed - group.pSpeed) * Math.min(1, dt * 8);
+        group.lastX = player.pos.x; group.lastZ = player.pos.z;
         group.t += dt;
         if (group.t > ESCORT_MAX_S) { cancel(null, 'We have been walking forever. Lunch is off — plan it again when you mean it.'); return; }
         if (dist(group.lead, player.pos.x, player.pos.z) > 80) {
@@ -280,7 +284,8 @@ export function createLunch(deps) {
         }
         escortStep(dt);
         const arriveR = Math.max(7, Math.min(group.shop.r ?? 10, 12));
-        if (dist(player.pos, group.shop.x, group.shop.z) <= arriveR) {
+        // Height gate, same as dating (run 44): no lunch through a floor.
+        if (Math.abs(group.lead.y - player.pos.y) < 2.5 && dist(player.pos, group.shop.x, group.shop.z) <= arriveR) {
           if (dist(group.lead, player.pos.x, player.pos.z) <= 7) { startEating(); return; }
           // Near-enough rule: a lead stuck on a wall must not soft-lock the
           // table — after a wait, start if they are at least in the area.

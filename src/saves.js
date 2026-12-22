@@ -88,6 +88,7 @@ export function createSaves(deps) {
     api.academics?.quit?.();
     api.lunch?.quit?.();
     api.seminar?.quit?.();
+    api.dating?.quit?.();
     api.missions?.abandon?.(true);
     const clean = deps.cleanState ? deps.cleanState(snap.state) : snap.state;
     for (const k of Object.keys(state)) delete state[k];
@@ -147,6 +148,7 @@ export function createSaves(deps) {
     api.academics?.quit?.();
     api.lunch?.quit?.();
     api.seminar?.quit?.();
+    api.dating?.quit?.();
     api.missions?.abandon?.(true);
     if (player.vehicle) player.dismount();
     api.social?.setFollower?.(null);

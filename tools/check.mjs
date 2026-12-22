@@ -992,6 +992,107 @@ const checkEconomy = async pg => {
         cdPersisted, rotationBlocked, sitterTalk, sitterMoved,
         sitterMode: sitter.mode };
     }
+    // Run 43 (god-mode feature): coffee date end to end through real
+    // input — F talk, 9 asks (friendship 20+ gate, creative/broke
+    // refused), partner walks beside you, mission/zombie refuse over
+    // it, arrival pays Rs120 and opens three conversation rounds,
+    // warm picks land chemistry 6/6 for friendship/XP, cooldown
+    // blocks the re-ask, and Esc mid-chat cuts it short for partial
+    // credit with the cooldown still set.
+    {
+      const D = G.dating;
+      const type43 = word => { for (const ch of word) key('Key' + ch, ch.toLowerCase()); };
+      if (P.seat) { key('KeyE'); pes.sim(0.3); }
+      if (P.vehicle) P.dismount();
+      P.creative = false; S.attention = 0; S.cash = 1000; S.xp = 0;
+      S.hunger = 40; S.thirst = 40; S.energy = 50;
+      const partner = pes.crowd.cast[9], partner2 = pes.crowd.cast[10], partner3 = pes.crowd.cast[11];
+      const stage43 = p => { p.x = P.pos.x + 1.2; p.z = P.pos.z + 0.5;
+        p.y = pes.crowd.groundAt(p.x, p.z, P.pos.y + 1);
+        p.down = false; p.asleep = false; p.zombie = false; p.lunch = false; p.date = false;
+        p.mode = 'walk'; p.poseKind = null; p.queue = false; p.wait = Math.max(p.wait || 0, 3);
+        for (const q of pes.crowd.list)
+          if (q !== p && Math.hypot(q.x - P.pos.x, q.z - P.pos.z) < 8) { q.x += 40; q.z += 40; } };
+      const ask43 = p => { stage43(p); key('KeyF'); pes.sim(0.15);
+        const opened = panel.textContent.includes(p.name) && panel.textContent.includes('coffee');
+        key('Digit9', '9'); pes.sim(0.2); return opened; };
+      pes.tp(-60, 220, 0); pes.sim(0.3);
+      // Gate: friendship 12 (lunch level) is not enough for a date.
+      S.friends[partner.name] = 12;
+      const menu43 = ask43(partner);
+      const gateRefused = !D.active && !partner.date;
+      // Cancel path first (no cooldown): ask at 20, then call it off.
+      S.friends[partner.name] = 20;
+      ask43(partner);
+      const planned = D.active && D.state.phase === 'escort' && partner.date;
+      const objectiveShown = document.querySelector('.gp-objective').textContent.includes('COFFEE DATE');
+      ask43(partner);
+      const cancelled = !D.active && !partner.date && S.cash === 1000;
+      // Plan again for real; mission/zombie/invite must refuse over it.
+      ask43(partner);
+      const missionRefused = G.missions.start('side-photo') === false && !G.missions.active;
+      type43('ZOMBIEPES'); pes.sim(0.3);
+      const zombieRefused = !G.zombie.active && !G.cheats.has('ZOMBIEPES');
+      stage43(partner); partner.date = true; // stage43 clears it; the date is the state under test
+      key('KeyF'); pes.sim(0.15); key('Digit6', '6'); pes.sim(0.2);
+      const inviteRefused = D.active && partner.date && G.social.follower !== partner && !partner.following;
+      // Beside-you formation: teleport the player 25 m off; the partner
+      // must come to them and settle near, not stack on the player.
+      const partnerFrom = { x: partner.x, z: partner.z };
+      pes.tp(P.pos.x + 25, P.pos.z, 0); pes.sim(5);
+      const partnerMoved = Math.hypot(partner.x - partnerFrom.x, partner.z - partnerFrom.z);
+      const partnerNear = Math.hypot(partner.x - P.pos.x, partner.z - P.pos.z);
+      // Arrive at the food spot with the partner pinned near (staged
+      // precondition); coffee is paid and the chat panel opens.
+      const shop43 = G.shops.shops.find(sh => sh.name === D.state?.shop) ?? G.shops.shops[0];
+      partner.x = shop43.x + 3; partner.z = shop43.z + 3;
+      partner.y = pes.crowd.groundAt(partner.x, partner.z, P.pos.y + 1); partner.asleep = false;
+      pes.tp(shop43.x + 2, shop43.z + 2, 0); pes.sim(1);
+      const chatting = D.active && D.state.phase === 'chat' && G.panelKind === 'date';
+      const cashAfterCoffee = S.cash;
+      // Three warm rounds through real number keys (bestPick is the
+      // staged knowledge; the keys and panel are the real path).
+      for (let round = 0; round < 3 && D.active; round++) {
+        key('Digit' + (D.state.bestPick + 1), String(D.state.bestPick + 1)); pes.sim(0.2);
+        key('Digit1', '1'); pes.sim(0.2); // next round / finish
+      }
+      const completed = !D.active && !partner.date && !G.panelOpen;
+      const after = { hunger: S.hunger, thirst: S.thirst, energy: S.energy, xp: S.xp,
+        friend: S.friends[partner.name], dates: S.dating?.dates ?? 0, best: S.dating?.best ?? 0 };
+      // Cooldown: same partner cannot be farmed straight back to coffee.
+      pes.tp(-60, 220, 0); pes.sim(0.3);
+      ask43(partner);
+      const cooldownBlocks = !D.active;
+      const cdPersisted = Object.values(S.dateCd ?? {}).some(v => v > Date.now());
+      partner.x += 40; partner.wait = 30; // park: F must talk to partner2 next
+      // Creative refusal (fresh partner, so it is the rewards gate).
+      S.friends[partner2.name] = 25;
+      P.creative = true; ask43(partner2);
+      const creativeRefused = !D.active;
+      P.creative = false;
+      // Unaffordable coffee refused up front, wallet untouched.
+      S.cash = 50; ask43(partner2);
+      const brokeRefused = !D.active && S.cash === 50;
+      // Cut short: one warm round, then Esc — partial friendship, the
+      // coffee money is gone, cooldown still set.
+      S.cash = 1000; S.friends[partner3.name] = 25;
+      partner2.x += 40; partner2.wait = 30;
+      ask43(partner3);
+      const shop43b = G.shops.shops.find(sh => sh.name === D.state?.shop) ?? G.shops.shops[0];
+      partner3.x = shop43b.x + 3; partner3.z = shop43b.z + 3;
+      partner3.y = pes.crowd.groundAt(partner3.x, partner3.z, P.pos.y + 1); partner3.asleep = false;
+      pes.tp(shop43b.x + 2, shop43b.z + 2, 0); pes.sim(1);
+      const chatting2 = D.active && D.state.phase === 'chat';
+      key('Digit' + (D.state.bestPick + 1), String(D.state.bestPick + 1)); pes.sim(0.2);
+      key('Escape'); pes.sim(0.3);
+      const cutShort = !D.active && !partner3.date && !G.panelOpen;
+      R.date43 = { menu43, gateRefused, planned, objectiveShown, cancelled,
+        missionRefused, zombieRefused, inviteRefused,
+        partnerMoved: +partnerMoved.toFixed(1), partnerNear: +partnerNear.toFixed(2),
+        chatting, cashAfterCoffee, completed, ...after,
+        cooldownBlocks, cdPersisted, creativeRefused, brokeRefused,
+        chatting2, cutShort, cutFriend: S.friends[partner3.name], cashEnd: S.cash };
+    }
     return R;
   });
   console.log('economy diag', JSON.stringify(r));
@@ -1054,6 +1155,16 @@ const checkEconomy = async pg => {
     r42.cheatFriend === 12 && r42.cleanFriendAfter === 14 && r42.lunchDone42 &&
     r42.cdPersisted && r42.rotationBlocked && r42.sitterTalk && r42.sitterMoved < 0.3,
     `run42 social rewards pause with cheats/creative (creative friend ${r42.creativeFriend}, cheat ${r42.cheatFriend}, clean talk -> ${r42.cleanFriendAfter}), lunch cooldown covers everyone who ate and persists (mate ${r42.mate}, rotation blocked ${r42.rotationBlocked}), seated selfie stays seated (moved ${r42.sitterMoved} m) (${JSON.stringify(r42)})`);
+  const d43 = r.date43 ?? {};
+  check(d43.menu43 && d43.gateRefused && d43.planned && d43.objectiveShown && d43.cancelled &&
+    d43.missionRefused && d43.zombieRefused && d43.inviteRefused &&
+    d43.partnerMoved > 5 && d43.partnerNear < 4 && d43.partnerNear > 0.4 &&
+    d43.chatting && d43.cashAfterCoffee === 880 && d43.completed &&
+    d43.friend === 30 && d43.xp >= 40 && d43.dates === 1 && d43.best === 6 &&
+    d43.hunger >= 53 && d43.thirst >= 63 && d43.energy >= 56 &&
+    d43.cooldownBlocks && d43.cdPersisted && d43.creativeRefused && d43.brokeRefused &&
+    d43.chatting2 && d43.cutShort && d43.cutFriend === 27 && d43.cashEnd === 880,
+    `run43 coffee date playable: gate/cancel/objective, mission+zombie+invite refuse, partner walks beside (moved ${d43.partnerMoved} m, settled ${d43.partnerNear} m), Rs120 coffee, 3 warm rounds chemistry 6/6 -> friend ${d43.friend} XP ${d43.xp}, cooldown persists, creative/broke refused, Esc cut-short partial (${JSON.stringify(d43)})`);
 };
 
 // Performance/load: per-frame HUD DOM churn, same-size resize churn, quality-switch ground

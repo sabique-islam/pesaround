@@ -114,6 +114,15 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   never overlaps a mission, innings, outbreak, study session or exam, and none of those
   start over it; no lunch while cheats/creative pause rewards. A lunch member cannot also
   be the hangout follower.
+- **Coffee date** is the one-on-one hangout: from a friend's talk menu (friendship 20+,
+  key 9) you ask them out, walk together to the nearest real food spot, pay ₹120 for
+  coffee for two, and three conversation rounds decide the chemistry — listening beats
+  bragging or checking your phone. Finishing grows friendship and XP scaled by chemistry
+  and restores thirst, hunger and energy; cutting the chat short keeps a little of it.
+  The partner will not date again for ten minutes. A date owns the objective HUD, so it
+  never overlaps a mission, innings, outbreak, lunch, study session, exam or guest talk,
+  and none of those start over it; no date while cheats/creative pause rewards, and the
+  partner cannot also be the hangout follower.
 - Security attention is the wanted system, campus-appropriate: reckless driving, crashes,
   near misses and barging through students raise ★; warnings become fines, and at three stars
   security escorts you to the gate. No weapons or violence systems, ever.
