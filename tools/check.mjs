@@ -479,6 +479,44 @@ const checkPerf = async pg => {
   const r = await pg.evaluate(async () => {
     const pes = window.pes, R = {};
     pes.frames(3, true);
+    // Run 26: objective HUD timer churn + cricket per-frame/long-session cost.
+    // setObjective rewrote identical innerHTML on every refresh (next-mission
+    // 1/s idle, cricket 4/s: 6 rewrites/6 idle s, 33/8 s of innings measured).
+    // Guarded now: idle must be 0, cricket only real score changes. Repeated
+    // innings start/walk-off must not grow scene/DOM (ball/bat/listeners once).
+    {
+      const G = pes.gameplay, C = G.cricket, obj = document.querySelector('.gp-objective');
+      const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code })); };
+      const countObj = async fn => {
+        let n = 0;
+        const obs = new MutationObserver(ms => { for (const m of ms) if (m.type === 'childList') n++; });
+        obs.observe(obj, { childList: true, subtree: true });
+        fn();
+        await new Promise(res => setTimeout(res, 60));
+        obs.disconnect();
+        return n;
+      };
+      pes.sim(1.2); // settle: next-mission text written once
+      R.idleObj6s = await countObj(() => pes.sim(6));
+      const census = () => {
+        let objs = 0, balls = 0;
+        pes.scene.traverse(o => { objs++; if (o.name === 'cricket-ball') balls++; });
+        return { objs, balls, dom: document.querySelectorAll('*').length };
+      };
+      const g = C.ground;
+      pes.tp(g.x, g.z, 0); pes.sim(0.3);
+      R.cricketObj8s = await countObj(() => { key('KeyF', 'f'); pes.sim(8); });
+      R.cricketStarted = C.active; R.cricketBalls = C.score.balls + C.score.wkts;
+      if (C.active) { key('KeyE', 'e'); pes.sim(0.3); }
+      R.inningsBefore = census();
+      for (let i = 0; i < 10; i++) {
+        pes.tp(g.x, g.z, 0); pes.sim(0.2); key('KeyF', 'f'); pes.sim(0.2);
+        if (C.active) { key('KeyE', 'e'); pes.sim(0.2); }
+      }
+      R.inningsAfter = census();
+      R.inningsActiveAfter = C.active;
+      const s = pes.world.spawn; pes.tp(s.x, s.z, s.yaw ?? 0); pes.sim(0.3); pes.frames(3, true);
+    }
     const counts = {};
     const obs = new MutationObserver(ms => { for (const m of ms) {
       const k = (m.target.id || m.target.className || m.target.tagName) + ':' + m.type + (m.attributeName ? ':' + m.attributeName : '');
@@ -571,6 +609,11 @@ const checkPerf = async pg => {
     return R;
   });
   console.log('perf diag', JSON.stringify(r));
+  check(r.idleObj6s === 0 && r.cricketStarted && r.cricketObj8s <= 10,
+    `objective HUD writes only on change (idle ${r.idleObj6s} rewrites/6 s, cricket ${r.cricketObj8s}/8 s incl. score changes)`);
+  check(!r.inningsActiveAfter && r.inningsAfter.objs === r.inningsBefore.objs &&
+    r.inningsAfter.dom === r.inningsBefore.dom && r.inningsAfter.balls === 1,
+    `repeated innings do not grow scene/DOM (objs ${r.inningsBefore.objs}->${r.inningsAfter.objs}, dom ${r.inningsBefore.dom}->${r.inningsAfter.dom} over 10 start/walk-off)`);
   check(r.hot === 0, `no per-frame HUD DOM churn standing still (hot mutations ${r.hot} in 60 frames)`);
   check(r.glSets === 0, `same-size resize burst does not reset the GL canvas (${r.glSets} attribute sets)`);
   check(!r.gtaoAtLow && r.gtaoAtHigh, `GTAO built lazily on High only (low ${r.gtaoAtLow}, high ${r.gtaoAtHigh})`);
@@ -864,6 +907,125 @@ const checkSystems = async pg => {
         endY: +P.pos.y.toFixed(2), endDist: +Math.hypot(P.pos.x - 38, P.pos.z + 21.3).toFixed(1),
         inside: P.pos.x < 38 && P.pos.z > -21.3 };
     }
+    // Run 24 (playable cricket): F at the pitch takes guard, then lofted
+    // Space swings timed off the ball's real position chase the target.
+    // Real key input throughout; W held for the loft.
+    reset();
+    {
+      const C = G.cricket, g24 = C.ground;
+      const cash0 = G.state.cash;
+      pes.tp(g24.x, g24.z, 0); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const started = C.active && P.held === 'bat';
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));
+      let swings = 0;
+      for (let ball = 0; ball < 24 && C.active; ball++) {
+        for (let i = 0; i < 600 && C.phase !== 'delivery' && C.active; i++) pes.sim(1 / 60);
+        if (!C.active) break;
+        // Swing as the ball reaches the crease (v ~ 8.2 in pitch frame).
+        for (let i = 0; i < 300 && C.phase === 'delivery'; i++) {
+          const bp = C.ballPos();
+          const v = (bp.x - g24.x) * Math.sin(0.041) + (bp.z - g24.z) * Math.cos(0.041);
+          if (v >= 7.9) { key('Space', ' '); swings++; break; }
+          pes.sim(1 / 60);
+        }
+        for (let i = 0; i < 900 && (C.phase === 'shot' || C.phase === 'delivery') && C.active; i++) pes.sim(1 / 60);
+        if (C.score.runs >= C.score.target) break;
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+      for (let i = 0; i < 900 && C.active; i++) pes.sim(1 / 60); // innings-over linger, then control returns
+      R.cricket24 = { started, swings, ...C.score, activeAfter: C.active, held: P.held,
+        best: G.state.best.cricket ?? null, cashDelta: G.state.cash - cash0 };
+    }
+    // Run 25 (economy/missions/social depth, cricket interplay): a mission and
+    // an innings must not overlap (objective HUD fight, timer running while
+    // pinned, photo objective auto-completing at the crease); Space/F must not
+    // swing behind the phone; food must not eat the bat; a 3-star escort, a
+    // save load and creative mode must all treat the innings sanely.
+    reset();
+    {
+      const C = G.cricket, g25 = C.ground, panel25 = document.querySelector('.gp-panel');
+      const obj25 = document.querySelector('.gp-objective');
+      const startCricket = () => { pes.tp(g25.x, g25.z, 0); pes.sim(0.3); key('KeyF', 'f'); pes.sim(0.3); return C.active; };
+      const walkOff = () => { if (C.active) { key('KeyE', 'e'); pes.sim(0.3); } };
+      // Mission active -> F at the pitch must not start an innings.
+      key('KeyP', 'p'); pes.sim(0.2);
+      panel25.querySelector('[data-mission="side-photo"]')?.click(); pes.sim(0.2);
+      const missionFirst = G.missions.active?.def.id ?? null;
+      const cricketDuringMission = startCricket();
+      walkOff();
+      if (G.missions.active) G.missions.abandon(true);
+      pes.sim(0.3);
+      // Innings active -> starting a mission from the phone must refuse, and
+      // the next-mission HUD must not clobber the cricket objective.
+      const innings = startCricket();
+      key('KeyP', 'p'); pes.sim(0.2);
+      panel25.querySelector('[data-mission="side-race"]')?.click(); pes.sim(0.2);
+      const missionDuringCricket = G.missions.active?.def.id ?? null;
+      if (G.panelOpen) { key('Escape', 'Escape'); pes.sim(0.2); }
+      if (G.missions.active) G.missions.abandon(true);
+      let objClobber = false;
+      for (let i = 0; i < 25; i++) { pes.sim(0.1); if (/Next mission/.test(obj25.textContent)) objClobber = true; }
+      // Phone open mid-delivery: Space must not swing, F closes the panel.
+      for (let i = 0; i < 1800 && C.active; i++) {
+        if (C.phase === 'delivery') {
+          const bp = C.ballPos();
+          const v = (bp.x - g25.x) * Math.sin(0.041) + (bp.z - g25.z) * Math.cos(0.041);
+          const u = (bp.x - g25.x) * Math.cos(0.041) - (bp.z - g25.z) * Math.sin(0.041);
+          if (v >= 7.6 && Math.abs(u - 0.45) < 0.9) break; // a wide is unreachable: wait for a hittable ball
+        }
+        pes.sim(1 / 60);
+      }
+      key('KeyP', 'p'); pes.sim(0.2);
+      key('Space', ' '); pes.sim(0.2);
+      const phaseAfterPanelSpace = C.phase;
+      key('KeyF', 'f'); pes.sim(0.2);
+      const panelAfterF = G.panelOpen, phaseAfterPanelF = C.phase;
+      if (G.panelOpen) { key('Escape', 'Escape'); pes.sim(0.2); }
+      walkOff();
+      // Eating from the bag must not replace (or later clear) the bat.
+      startCricket();
+      G.state.inventory.water = 1; G.state.thirst = 40;
+      key('KeyI', 'i'); pes.sim(0.2);
+      const heldAfterEat = P.held, thirstAfterEat = G.state.thirst;
+      pes.sim(6.5); // past the food held-prop timer
+      const heldAfterTimer = P.held, activeAfterTimer = C.active;
+      walkOff();
+      // 3 stars mid-innings: fine + escort to the gate ends the innings
+      // (the crease pin used to teleport the student straight back).
+      startCricket();
+      G.state.cash = 1000; G.state.attention = 3;
+      pes.sim(6);
+      const escort = { active: C.active, cash: G.state.cash,
+        distGround: Math.round(Math.hypot(P.pos.x - g25.x, P.pos.z - g25.z)), held: P.held };
+      walkOff(); G.state.attention = 0;
+      // Loading a save mid-innings ends it (missions already abandon; the
+      // innings used to run on over the restored state, pin and all).
+      pes.tp(-60, 220, 0); pes.sim(0.3); G.saves.save('3', true);
+      startCricket();
+      key('KeyP', 'p'); pes.sim(0.2);
+      panel25.querySelector('[data-tab="save"]')?.click(); pes.sim(0.2);
+      panel25.querySelector('[data-saves]')?.click(); pes.sim(0.2);
+      panel25.querySelector('[data-load="3"]')?.click(); pes.sim(0.5);
+      const loadMid = { active: C.active, held: P.held,
+        distSave: Math.round(Math.hypot(P.pos.x + 60, P.pos.z - 220)) };
+      walkOff();
+      // Creative: rewards already pause; the needs cost must too.
+      pes.tp(g25.x, g25.z, 0); pes.sim(0.3);
+      if (!P.creative) { key('KeyG', 'g'); pes.sim(0.2); }
+      key('KeyF', 'f'); pes.sim(0.3);
+      const creativeInnings = C.active;
+      G.state.energy = 50; G.state.thirst = 50; G.state.cash = 1000;
+      for (let i = 0; i < 180 && C.active; i++) pes.sim(1); // leave every ball
+      const creative = { started: creativeInnings, activeAfter: C.active,
+        energy: Math.round(G.state.energy), thirst: Math.round(G.state.thirst), cash: G.state.cash };
+      if (P.creative) { key('KeyG', 'g'); pes.sim(0.2); }
+      walkOff();
+      R.cricket25 = { missionFirst, cricketDuringMission, innings, missionDuringCricket,
+        objClobber, phaseAfterPanelSpace, panelAfterF, phaseAfterPanelF,
+        heldAfterEat, thirstAfterEat: Math.round(thirstAfterEat), heldAfterTimer, activeAfterTimer,
+        escort, loadMid, creative };
+    }
     reset(); pes.time(10); document.body.classList.remove('touch-active');
     pes.tp(-60, 220, 0); pes.sim(0.3);
     return R;
@@ -924,6 +1086,22 @@ const checkSystems = async pg => {
     r.entrance23.maxY - r.entrance23.startY > 1.3 && r.entrance23.endY - r.entrance23.startY > 1.3 &&
     r.entrance23.inside),
     `main block entrance elevated with stairs, no circular garden, doors full width (${JSON.stringify(r.entrance23)})`);
+  check(r.cricket24?.started && r.cricket24.runs >= r.cricket24.target && !r.cricket24.activeAfter &&
+    r.cricket24.held === null && r.cricket24.best >= r.cricket24.target && r.cricket24.cashDelta > 0,
+    `cricket chase playable end to end: F takes guard, timed lofted swings chase ${r.cricket24?.target}, best + cash banked, control returned (${JSON.stringify(r.cricket24)})`);
+  const c25 = r.cricket25 ?? {};
+  check(c25.missionFirst === 'side-photo' && !c25.cricketDuringMission && c25.innings && !c25.missionDuringCricket && !c25.objClobber,
+    `mission and innings never overlap, objective HUD stays cricket's (${JSON.stringify({ m: c25.missionFirst, cdm: c25.cricketDuringMission, mdc: c25.missionDuringCricket, clobber: c25.objClobber })})`);
+  check(c25.phaseAfterPanelSpace === 'delivery' && !c25.panelAfterF && c25.phaseAfterPanelF !== 'shot',
+    `Space/F behind the phone do not swing; F closes the panel (space ${c25.phaseAfterPanelSpace}, panel ${c25.panelAfterF}, F ${c25.phaseAfterPanelF})`);
+  check(c25.heldAfterEat === 'bat' && c25.thirstAfterEat > 90 && (!c25.activeAfterTimer || c25.heldAfterTimer === 'bat'),
+    `eating mid-innings keeps the bat in hand (held ${c25.heldAfterEat} -> ${c25.heldAfterTimer}, thirst ${c25.thirstAfterEat})`);
+  check(c25.escort && !c25.escort.active && c25.escort.cash === 700 && c25.escort.distGround > 50 && c25.escort.held === null,
+    `3-star escort ends the innings at the gate (${JSON.stringify(c25.escort)})`);
+  check(c25.loadMid && !c25.loadMid.active && c25.loadMid.held === null && c25.loadMid.distSave < 3,
+    `save load mid-innings ends it at the saved spot (${JSON.stringify(c25.loadMid)})`);
+  check(c25.creative?.started && !c25.creative.activeAfter && c25.creative.energy === 50 && c25.creative.thirst === 50 && c25.creative.cash === 1000,
+    `creative innings costs no needs and pays nothing (${JSON.stringify(c25.creative)})`);
 };
 
 if (only) {

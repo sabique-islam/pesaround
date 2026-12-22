@@ -236,6 +236,7 @@ async function boot() {
   const studentTraffic = new StudentTraffic(scene, world, heightAt);
   const crowd = settings.npcs ? new Crowd(scene, world, spatial) : null;
   garage.crowd = crowd;
+  garage.traffic = traffic; garage.studentTraffic = studentTraffic; // crash bodies for the driven vehicle
   await tick();
 
   sky = createSky(scene, renderer);
@@ -464,12 +465,14 @@ async function boot() {
       if (st) gameplay.fuel.open();
       return;
     }
-    if (metro?.interact(player)) return;
     if (gameplay.panelOpen) { gameplay.closePanel(); return; }
+    if (gameplay.cricket?.active) { gameplay.cricket.swing(); return; }
+    if (metro?.interact(player)) return;
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
     if (giver) { gameplay.missions.start(giver.def.id); return; }
+    if (gameplay.cricket?.nearest()) { gameplay.cricket.start(); return; }
     const student = gameplay.social.nearestStudent();
     if (student) { gameplay.social.openTalk(student.p); return; }
     ui.say?.('Nothing here — F near a canteen, student or mission marker');
@@ -482,12 +485,15 @@ async function boot() {
       if (gameplay.fuel.filling) return `Fuelling at ${st.name}…`;
       return Math.abs(player.vehicle.v) < 3 ? `<kbd>F</kbd>Refuel at ${st.name}` : `Stop at ${st.name} to refuel`;
     }
-    const mp = metro?.prompt(player); if (mp) return mp;
     if (gameplay.panelOpen) return '<kbd>Esc</kbd>Close';
+    if (gameplay.cricket?.active) return gameplay.cricket.phase === 'delivery'
+      ? '<kbd>Space</kbd>Swing · A/D side · W loft · S block' : '<kbd>E</kbd>Walk off';
+    const mp = metro?.prompt(player); if (mp) return mp;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
     if (giver) return `<kbd>F</kbd>Start mission: ${giver.def.title}`;
+    if (gameplay.cricket?.nearest()) return '<kbd>F</kbd>Play cricket — chase 36 off 12';
     const student = gameplay.social.nearestStudent();
     if (student) return `<kbd>F</kbd>Talk to ${student.p.name}`;
     return '';
@@ -495,9 +501,11 @@ async function boot() {
   function gameplayInteractLabel() {
     if (mode !== 'play' || player.flying || gameplay.panelOpen) return '';
     if (player.vehicle) return gameplay.fuel?.nearest() && Math.abs(player.vehicle.v) < 3 && !gameplay.fuel.filling ? 'Refuel' : '';
+    if (gameplay.cricket?.active) return 'Swing';
     if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
+    if (gameplay.cricket?.nearest()) return 'Cricket';
     const student = gameplay.social.nearestStudent(); if (student) return `Talk · ${student.p.name.split(' ')[0]}`;
     return '';
   }
@@ -508,6 +516,7 @@ async function boot() {
   let nearHit = null, rideLabel = '';
   function interact() {
     if (mode !== 'play') return;
+    if (gameplay.cricket?.active) { gameplay.cricket.quit('You walked off. The dugout boos, gently.'); return; }
     if (player.vehicle) { if (player.creative || Math.abs(player.vehicle.v) < 3) { player.dismount(); } return; }
     if (player.seat) { player.standUp(); return; }
     if (lifts.interact(player.pos, player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))) return;
@@ -782,6 +791,10 @@ async function boot() {
     garage.lod(camera.position, dt);
     traffic?.update(dt, camera.position, mode === 'play' ? [{ x: player.pos.x, z: player.pos.z, y: player.pos.y }] : []);
     studentTraffic.update(dt, mode === 'play' ? player : null, crowd);
+    // On foot, traffic is solid from the side too (it already brakes head-on).
+    if (mode === 'play' && !player.vehicle && !player.flying && !player.creative) {
+      traffic?.pushOut(player.pos); studentTraffic.pushOut(player.pos);
+    }
     interiors.userData.update(dt, camera.position);
     if (mode !== 'title') lifts.update(dt, mode === 'play' ? player : null);
     renderer.info.reset();

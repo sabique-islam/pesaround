@@ -102,6 +102,33 @@ const MIX = {
   other: [['bus', 0.03], ['auto', 0.24], ['scooter', 0.26], ['sedan', 0.12], ['suv', 0.1]],
 };
 
+/** Push a point (the on-foot player, radius r) out of a vehicle's OBB in plan view.
+ *  Height-gated like the crash solver; deep-inside points are left alone (the
+ *  spatial world owns those) so this can never eject anyone through a wall. */
+function pushOutOf(pos, r, x, z, y, heading, hw, hl, top) {
+  if (pos.y > y + top - 0.25 || y > pos.y + 1.7) return false;
+  const dx = pos.x - x, dz = pos.z - z;
+  if (dx * dx + dz * dz > (hl + r + 0.5) ** 2) return false;
+  const c = Math.cos(heading), s = Math.sin(heading);
+  const px = dx * c - dz * s, pz = dx * s + dz * c;
+  const qx = Math.max(-hw, Math.min(hw, px)), qz = Math.max(-hl, Math.min(hl, pz));
+  const ex = px - qx, ez = pz - qz, d2 = ex * ex + ez * ez;
+  let lnx, lnz, pen;
+  if (d2 > 1e-9) {
+    const d = Math.sqrt(d2);
+    if (d >= r) return false;
+    pen = r - d; lnx = ex / d; lnz = ez / d;
+  } else {
+    const fx = hw - Math.abs(px), fz = hl - Math.abs(pz);
+    if (Math.min(fx, fz) > 0.5) return false;
+    if (fx < fz) { pen = r + fx; lnx = Math.sign(px) || 1; lnz = 0; }
+    else { pen = r + fz; lnx = 0; lnz = Math.sign(pz) || 1; }
+  }
+  pos.x += (lnx * c + lnz * s) * pen;
+  pos.z += (-lnx * s + lnz * c) * pen;
+  return true;
+}
+
 export class Traffic {
   constructor(scene, world, heightAt) {
     this.lanes = []; this.cars = []; this.meshes = {};
@@ -174,6 +201,15 @@ export class Traffic {
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._p = new THREE.Vector3(); this._one = new THREE.Vector3(1, 1, 1);
     this.update(0);
   }
+  /** On-foot solidity: nobody walks through the side of a traffic car. */
+  pushOut(pos, r = 0.35) {
+    for (const car of this.cars) {
+      const M = MODELS[car.m];
+      const hw = M ? M.hull[0][2] / 2 : 0.66, hl = M ? M.hull[0][3] / 2 : 1.33;
+      const top = M ? M.hull.reduce((t, b) => Math.max(t, b[5]), 0) : 1.8;
+      pushOutOf(pos, r, car.x + (car.shoveX ?? 0), car.z + (car.shoveZ ?? 0), car.y, car.heading, hw, hl, top);
+    }
+  }
   // obstacles: [{x, z, y}] the player (on foot or in a vehicle). Cars brake
   // for someone in their lane and queue behind a braking leader instead of
   // driving through both; far lanes just advance and recover to lane speed.
@@ -216,6 +252,15 @@ export class Traffic {
           if (gap < c.v * 1.15 + 6) emergency = true;
         }
       }
+      // A crash (Garage #collideVehicles): the driver stops for a moment, then
+      // pulls away; the shudder offset from the shove decays back to the lane.
+      if (c.hitT > 0) { c.hitT -= dt; want = 0; emergency = true; }
+      if (c.shoveX || c.shoveZ) {
+        const k = Math.exp(-dt * 2.2);
+        c.shoveX *= k; c.shoveZ *= k;
+        if (Math.abs(c.shoveX) < 0.005) c.shoveX = 0;
+        if (Math.abs(c.shoveZ) < 0.005) c.shoveZ = 0;
+      }
       const accel = want > c.v ? 2.0 : emergency ? 8 : 4.5;
       c.v += Math.max(-accel * dt, Math.min(accel * dt, want - c.v));
       c.s = (c.s + c.v * dt) % L.len;
@@ -227,7 +272,7 @@ export class Traffic {
       const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, y = L.ys[lo] + (L.ys[hi] - L.ys[lo]) * t;
       c.x = x; c.y = y; c.z = z; c.heading = Math.atan2(b[0] - a[0], b[1] - a[1]);
       e.set(Math.atan2(L.ys[lo] - L.ys[hi], seg) * 0.6, c.heading, 0, 'YXZ'); q.setFromEuler(e);
-      m.compose(p.set(x, y, z), q, one); c.im.setMatrixAt(c.i, m); dirty.add(c.im);
+      m.compose(p.set(x + (c.shoveX ?? 0), y, z + (c.shoveZ ?? 0)), q, one); c.im.setMatrixAt(c.i, m); dirty.add(c.im);
     }
     for (const im of dirty) im.instanceMatrix.needsUpdate = true;
   }
@@ -331,6 +376,14 @@ export class StudentTraffic {
     this._s = new THREE.Vector3(); this._c = new THREE.Color(); this.night = 0;
     this.update(0, null, null);
   }
+  /** On-foot solidity, same as ambient traffic. */
+  pushOut(pos, r = 0.35) {
+    for (const a of this.agents) {
+      const M = MODELS[a.key];
+      pushOutOf(pos, r, a.x + (a.shoveX ?? 0), a.z + (a.shoveZ ?? 0), a.y, a.heading,
+        M.hull[0][2] / 2, M.hull[0][3] / 2, M.hull.reduce((t, b) => Math.max(t, b[5]), 0));
+    }
+  }
   at(a, s) {
     const ss = Math.max(0, Math.min(a.len, s));
     let lo = 0, hi = a.cum.length - 1;
@@ -399,6 +452,15 @@ export class StudentTraffic {
         if (endDist < 16) { want = Math.min(want, Math.max(0, endDist * 0.35)); a.indicator = 1; }
         if (endDist < 1.2 && a.v < 0.6) { a.state = 'turn'; a.stateT = 2.2; }
       }
+      // A crash (Garage #collideVehicles): stop, brake lamps on, then carry on;
+      // the shudder offset decays back to the lane line.
+      if (a.hitT > 0 && a.state === 'run') { a.hitT -= dt; want = 0; a.braking = true; a.emergency = true; }
+      if (a.shoveX || a.shoveZ) {
+        const k = Math.exp(-dt * 2.2);
+        a.shoveX *= k; a.shoveZ *= k;
+        if (Math.abs(a.shoveX) < 0.005) a.shoveX = 0;
+        if (Math.abs(a.shoveZ) < 0.005) a.shoveZ = 0;
+      }
       const accel = want > a.v ? 1.6 : a.emergency ? 7.5 : 3.2;
       a.v += Math.max(-accel * dt, Math.min(accel * dt, want - a.v));
       if (a.state === 'run') a.s = Math.max(0, Math.min(a.len, a.s + a.dir * a.v * dt));
@@ -413,7 +475,7 @@ export class StudentTraffic {
       // --- draw (distance-gated) ---
       const far = player?.pos && Math.hypot(player.pos.x - a.x, player.pos.z - a.z) > 340;
       this._e.set(0, a.heading, a.lean, 'YXZ'); this._q.setFromEuler(this._e);
-      this._m.compose(this._p.set(a.x, a.y, a.z), this._q, far ? this._zero : this._one);
+      this._m.compose(this._p.set(a.x + (a.shoveX ?? 0), a.y, a.z + (a.shoveZ ?? 0)), this._q, far ? this._zero : this._one);
       a.im.setMatrixAt(0, this._m); a.im.instanceMatrix.needsUpdate = true;
       const M = MODELS[a.key], hl = (M.len ?? 4) / 2, hw = (M.width ?? 1.8) / 2;
       const fx = Math.sin(a.heading), fz = Math.cos(a.heading), rx = fz, rz = -fx;
@@ -428,7 +490,7 @@ export class StudentTraffic {
         const on = !far && (indicating || (li >= 2 && a.braking) || nightLights);
         const scale = on ? 1 : 0.001;
         this._m.compose(
-          this._p.set(a.x + rx * ox + fx * oz, a.y + (a.isCar ? 0.72 : 0.95), a.z + rz * ox + fz * oz),
+          this._p.set(a.x + (a.shoveX ?? 0) + rx * ox + fx * oz, a.y + (a.isCar ? 0.72 : 0.95), a.z + (a.shoveZ ?? 0) + rz * ox + fz * oz),
           this._q, this._s.set(scale, scale, scale));
         this.lamps.setMatrixAt(ai * 4 + li, this._m);
         this.lamps.setColorAt(ai * 4 + li, this._c.set(

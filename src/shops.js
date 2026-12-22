@@ -82,8 +82,8 @@ export function createShops(deps) {
     state.energy = Math.max(0, Math.min(100, state.energy + (it.energy || 0)));
     if (it.boost) api.boost(it.boost[0], it.boost[1]);
     state.meals = (state.meals || 0) + 1;
-    player.held = it.held;
-    heldT = 6;
+    // A mid-innings drink is fine; swapping the bat for a cup is not.
+    if (player.held !== 'bat') { player.held = it.held; heldT = 6; }
     player.act?.(it.kind === 'smoke' ? 'smoke' : it.kind === 'drink' ? 'drink' : 'eat', it.kind === 'smoke' ? 8 : 2.6);
     sound?.blip?.(it.kind === 'drink' ? 'drink' : 'eat');
     if (!quiet) say(it.kind === 'smoke' ? 'Sutta break. Chai next?' : `${it.name} · ${it.kind === 'drink' ? 'thirst' : 'hunger'} restored${it.boost ? ' · boost!' : ''}`);
@@ -148,7 +148,9 @@ export function createShops(deps) {
   return {
     shops, ITEMS, nearest, open, buy, consume, quickConsume,
     update(dt, mode) {
-      if (heldT > 0 && (heldT -= dt) <= 0) player.held = null;
+      // Only clear our own food prop: a timer armed before taking guard used
+      // to delete the bat mid-innings when it expired.
+      if (heldT > 0 && (heldT -= dt) <= 0 && player.held !== 'bat') player.held = null;
       if (mode !== 'play' || player.vehicle) return;
       for (const s of shops) {
         s.greetCd = Math.max(0, s.greetCd - dt);

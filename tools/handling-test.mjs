@@ -1,7 +1,7 @@
 // Handling checks without a browser: the game's own Garage and Vehicle stepping on flat ground with one wall at
 // z = 120, driven by the same input the keyboard and gamepad produce (see src/physics/handling.js).
 // Usage: node tools/handling-test.mjs   (exits 1 if any check fails)
-import { Garage, Vehicle, MODELS, MODEL_KEYS, tidyParking, footprintsOverlap, modelGeometry } from '../src/vehicles.js';
+import { Garage, Vehicle, MODELS, MODEL_KEYS, tidyParking, footprintsOverlap, modelGeometry, hullPrisms } from '../src/vehicles.js';
 import { steerLockFor, indicatorStep } from '../src/physics/handling.js';
 import { makeAdaptive, stepAdaptive } from '../src/adaptive.js';
 import { loadAround } from '../src/world/stream.js';
@@ -588,6 +588,169 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     key20('KeyW', false); key20('ArrowDown', false);
     ok('first-person eye stays with the head in a wheelie', saw && worst < 0.15,
       `eye-head ${worst.toFixed(3)} m at wh ${v.wh.toFixed(2)} (was 0.69 m)`);
+  }
+}
+
+
+// Run 27 (vehicle crashes): live-vs-live, traffic and student vehicles were not
+// solid at all (centre distance 0.00 driving through a traffic sedan, no impact,
+// no damage); a parked live car was an immovable, undentable wall. Now two-body
+// OBB impulses: shove/spin/dent both, traffic stops then pulls away, a hard hit
+// converts a baked parked car to live, noclip and deck lanes still pass.
+{
+  const { Spatial } = await import('../src/world/spatial.js');
+  const mkG = () => {
+    const world = { vehicles: [], areas: [], places: [], bounds: [-2000, -2000, 2000, 2000], roads: [] };
+    return new Garage(new THREE.Scene(), world, new Spatial(world, () => 0, []));
+  };
+  const rider = (g, key, x, z, vz = 0) => {
+    const v = new Vehicle(key, '#c33', x, z, 0, 0);
+    v.id = 'rider'; v.ridden = true; v.grounded = true; v.vz = vz; g.live.push(v); return v;
+  };
+  const runC = (g, v, secs, inp = {}, fps = 60, probe) => {
+    let mi = 0;
+    for (let t = 0; t < secs; t += 1 / fps) {
+      g.drive(v, 1 / fps, inp); g.lod({ x: v.x, z: v.z }, 1 / fps);
+      mi = Math.max(mi, v.impact); probe?.(v, t);
+    }
+    return mi;
+  };
+  { // head-on into a parked live car: both dent, it shoves ahead and re-parks solid
+    const g = mkG(), parked = g.spawn('hatch', 0, 30, 0), v = rider(g, 'hatch', 0, 0, 12);
+    const mi = runC(g, v, 2.5);
+    runC(g, v, 7, { brk: 1 }); // driver brakes; the shoved car rolls on and re-parks
+    ok('crash into parked live car shoves and dents both, then re-parks',
+      v.z < parked.z - 3.4 && parked.z > 34 && v.damage > 0.1 && parked.damage > 0.1 && mi > 0.4 &&
+      !!parked.solids && !parked._coast && Math.abs(parked.heading) < 0.05,
+      `player z ${v.z.toFixed(1)} dmg ${v.damage.toFixed(2)}, other z ${parked.z.toFixed(1)} dmg ${parked.damage.toFixed(2)} solids ${!!parked.solids} heading ${parked.heading.toFixed(2)}`);
+  }
+  { // glancing hit spins the other car and deflects the player past it
+    const g = mkG(), parked = g.spawn('hatch', 0.9, 30, 0), v = rider(g, 'hatch', 0, 0, 14);
+    runC(g, v, 4, { thr: 0.4 });
+    ok('glancing crash spins the other car, player deflects past',
+      Math.abs(parked.heading) > 0.5 && v.z > 34 && v.damage > 0.05 && parked.damage > 0.05,
+      `other heading ${parked.heading.toFixed(2)}, player x ${v.x.toFixed(1)} z ${v.z.toFixed(1)} speed ${v.v.toFixed(1)}`);
+  }
+  { // mass decides: bus shrugs off a hatch, hatch into bus stops dead, bike rider thrown
+    const g1 = mkG(), h1 = g1.spawn('hatch', 0, 30, 0), bus = rider(g1, 'bus', 0, 0, 12);
+    runC(g1, bus, 5);
+    const g2 = mkG(), b2 = g2.spawn('bus', 0, 30, 0), hatch = rider(g2, 'hatch', 0, 0, 12);
+    runC(g2, hatch, 5);
+    const g3 = mkG(); g3.spawn('hatch', 0, 30, 0);
+    const duke = rider(g3, 'duke', 0, 0, 12);
+    runC(g3, duke, 5);
+    ok('crash outcome follows mass (bus/hatch/bike)',
+      bus.damage === 0 && h1.damage > 0.3 && h1.z > 40 && hatch.v < 0.5 && hatch.damage > 0.3 &&
+      Math.hypot(b2.x, b2.z - 30) < 1.5 && duke.crash,
+      `bus dmg ${bus.damage} hatch moved to ${h1.z.toFixed(0)}; hatch v ${hatch.v.toFixed(2)} dmg ${hatch.damage.toFixed(2)} bus moved ${Math.hypot(b2.x, b2.z - 30).toFixed(2)}; duke crash ${duke.crash}`);
+  }
+  { // ambient traffic: rear-ending it registers, never interpenetrates, it stops then recovers
+    const g = mkG();
+    const tr = new Traffic(new THREE.Scene(),
+      { traffic: { lanes: [{ pts: [[0, -200], [0, 400]], v: 12, every: 60, kind: 'trunk', y: 0 }] } }, () => 0);
+    g.traffic = tr;
+    const car = tr.cars[0]; car.s = 230; car.v = 12; tr.update(0, { x: 0, z: 0 }, []);
+    const v = rider(g, 'hatch', 0, 0);
+    let minD = 1e9, stopped = false;
+    const mi = runC(g, v, 10, { thr: 1 }, 60, () => {
+      tr.update(1 / 60, { x: v.x, z: v.z }, [{ x: v.x, z: v.z, y: v.y }]);
+      minD = Math.min(minD, Math.hypot(v.x - car.x, v.z - car.z));
+      if (car.hitT > 0) stopped = true;
+    });
+    ok('crash into ambient traffic registers without interpenetration',
+      minD > 3.9 && mi > 0.4 && v.damage > 0.05 && stopped && v.z < car.z,
+      `min centre dist ${minD.toFixed(2)} (was 0.00), impact ${mi.toFixed(2)}, dmg ${v.damage.toFixed(2)}, driver stopped ${stopped}, end gap ${(car.z - v.z).toFixed(1)}`);
+  }
+  { // student-traffic car: same solidity, the student stops and is shoved along
+    const g = mkG();
+    const st = new StudentTraffic(new THREE.Scene(),
+      { roads: [{ campus: true, kind: 'service', w: 7, pts: [[0, -100], [0, 300]] }] }, () => 0);
+    g.studentTraffic = st;
+    const a = st.agents.find(q => q.isCar);
+    a.dir = 1; a.s = 130; a.v = 0; a.state = 'parked'; a.stateT = 999; a.park = false; a.lateral = 0;
+    st.update(0, null, null);
+    const z0 = a.z, v = rider(g, 'hatch', a.x, a.z - 25);
+    let minD = 1e9;
+    const mi = runC(g, v, 8, { thr: 1 }, 60, () => {
+      st.update(1 / 60, { pos: { x: v.x, y: v.y, z: v.z } }, null);
+      minD = Math.min(minD, Math.hypot(v.x - a.x, v.z - a.z));
+    });
+    ok('crash into student-traffic car registers without interpenetration',
+      minD > 3.1 && mi > 0.4 && v.damage > 0.05 && a.z > z0 + 2 && v.z < a.z,
+      `min centre dist ${minD.toFixed(2)} (was 0.03), impact ${mi.toFixed(2)}, student car ${z0.toFixed(0)} -> ${a.z.toFixed(1)}`);
+  }
+  { // baked parked car: a hard hit converts it live and shoves it; a gentle brush stays a wall
+    const baked = g => {
+      const rec = { key: 'hatch', x: 0, z: 30, h: 0, y: 0, color: '#888', id: 'p1', taken: false,
+        im: { setMatrixAt() {}, instanceMatrix: {} } };
+      rec.solids = hullPrisms(MODELS.hatch, 0, 0, 30, 0)
+        .map(([pts, y0, y1]) => g.spatial.cw.add(pts, y0, y1, 'vehicle', { id: 'p1' }));
+      g.parked.push(rec); return rec;
+    };
+    const g1 = mkG(), rec1 = baked(g1), v1 = rider(g1, 'hatch', 0, 0, 12);
+    runC(g1, v1, 5);
+    const q = g1.live.find(q => q !== v1);
+    const g2 = mkG(), rec2 = baked(g2), v2 = rider(g2, 'hatch', 0, 24, 1.2);
+    runC(g2, v2, 4, { thr: 0.15 });
+    ok('hard hit converts a baked parked car, gentle brush does not',
+      rec1.taken && q.z > 34 && q.damage > 0.1 && !rec2.taken && v2.z < 27,
+      `hard: taken ${rec1.taken} other z ${q.z.toFixed(1)} dmg ${q.damage.toFixed(2)}; gentle: taken ${rec2.taken} player z ${v2.z.toFixed(1)}`);
+  }
+  { // noclip and a deck lane overhead both pass clean through
+    const g = mkG(), parked = g.spawn('hatch', 0, 30, 0), v = rider(g, 'hatch', 0, 0, 14);
+    v.noclip = true;
+    const mi = runC(g, v, 4, { thr: 0.5 });
+    const g2 = mkG();
+    const tr = new Traffic(new THREE.Scene(),
+      { traffic: { lanes: [{ pts: [[0, -50], [0, 150]], v: 0.001, every: 500, kind: 'deck', y: 8 }] } }, () => 0);
+    g2.traffic = tr;
+    const car = tr.cars[0]; car.s = 80; car.v = 0; tr.update(0, { x: 0, z: 0 }, []);
+    const v2 = rider(g2, 'hatch', 0, 0, 14);
+    let mi2 = 0;
+    for (let t = 0; t < 4; t += 1 / 60) {
+      g2.drive(v2, 1 / 60, {}); tr.update(1 / 60, { x: v2.x, z: v2.z }, [{ x: v2.x, z: v2.z, y: v2.y }]);
+      mi2 = Math.max(mi2, v2.impact);
+    }
+    ok('noclip and deck-lane traffic pass through crash solidity',
+      v.z > 40 && mi === 0 && Math.hypot(parked.x, parked.z - 30) < 0.01 && v2.z > 40 && mi2 === 0,
+      `noclip z ${v.z.toFixed(0)} impact ${mi}; deck car y ${car.y.toFixed(0)} player z ${v2.z.toFixed(0)} impact ${mi2}`);
+  }
+  { // frame-rate invariance of the same head-on crash
+    const at = fps => {
+      const g = mkG(), parked = g.spawn('hatch', 0, 30, 0), v = rider(g, 'hatch', 0, 0, 12);
+      runC(g, v, 5, {}, fps);
+      return { dmg: v.damage, moved: parked.z - 30 };
+    };
+    const a = at(30), b = at(120);
+    ok('crash outcome is frame-rate invariant',
+      Math.abs(a.dmg - b.dmg) < 0.01 && Math.abs(a.moved - b.moved) < 0.25,
+      `30 fps dmg ${a.dmg.toFixed(3)} moved ${a.moved.toFixed(2)}; 120 fps dmg ${b.dmg.toFixed(3)} moved ${b.moved.toFixed(2)}`);
+  }
+  { // chain shove A into B, and a knocked-over bike settles and re-parks solid
+    const g = mkG(), A = g.spawn('hatch', 0, 30, 0), B = g.spawn('hatch', 0, 36.5, 0);
+    const v = rider(g, 'hatch', 0, 0, 16);
+    runC(g, v, 6);
+    const g2 = mkG(), bike = g2.spawn('duke', 0, 30, 0), car = rider(g2, 'hatch', 0, 0, 10);
+    runC(g2, car, 14);
+    ok('chain shove dents the second car; knocked bike re-parks',
+      B.z > 38 && B.damage > 0.02 && A.z > 32 && !bike.down && !!bike.solids && !bike._coast &&
+      Math.hypot(bike.x, bike.z - 30) > 3,
+      `A z ${A.z.toFixed(1)} B z ${B.z.toFixed(1)} dmg ${B.damage.toFixed(2)}; bike down ${bike.down} solids ${!!bike.solids} moved ${Math.hypot(bike.x, bike.z - 30).toFixed(1)}`);
+  }
+  { // on foot: the side of a traffic car is solid, a deck car overhead is not
+    const tr = new Traffic(new THREE.Scene(),
+      { traffic: { lanes: [{ pts: [[0, -50], [0, 150]], v: 0.001, every: 500, kind: 'trunk', y: 0 }] } }, () => 0);
+    const car = tr.cars[0]; car.s = 80; car.v = 0; tr.update(0, { x: 0, z: 0 }, []);
+    const side = { x: car.x + 0.4, y: 0, z: car.z };
+    tr.pushOut(side);
+    const deck = new Traffic(new THREE.Scene(),
+      { traffic: { lanes: [{ pts: [[0, -50], [0, 150]], v: 0.001, every: 500, kind: 'deck', y: 8 }] } }, () => 0);
+    const dcar = deck.cars[0]; dcar.s = 80; dcar.v = 0; deck.update(0, { x: 0, z: 0 }, []);
+    const under = { x: dcar.x + 0.4, y: 0, z: dcar.z };
+    deck.pushOut(under);
+    ok('on-foot push-out of a traffic car side, not under a deck',
+      Math.abs(side.x - car.x) > 1.1 && Math.abs(under.x - dcar.x) < 0.41,
+      `side x ${side.x.toFixed(2)} (car ${car.x.toFixed(2)}), under-deck x ${under.x.toFixed(2)}`);
   }
 }
 

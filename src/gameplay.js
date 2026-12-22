@@ -6,6 +6,7 @@ import { createSocial } from './social.js';
 import { createMissions } from './missions.js';
 import { createPhone } from './phone.js';
 import { createSaves } from './saves.js';
+import { createCricket } from './cricket.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -244,6 +245,12 @@ export function createGameplay(ctx) {
   }
 
   el.panel.addEventListener('click', e => { if (e.target.closest('.gp-close')) closePanel(); });
+  // Objective refreshers run on timers (next-mission 1/s, mission/cricket
+  // 4/s) and usually rebuild the identical string; rewriting innerHTML each
+  // time is pure DOM churn/layout invalidation on a tablet (run 26: 6
+  // identical rewrites in 6 idle seconds, 33 in 8 s of cricket). Guard here
+  // so every caller benefits; a changed string (distance, score) still writes.
+  let objectiveHtml;
   const api = {
     state, cheats, rewardsOff, earn, spend, gainXp, say, dialogue, banner, setMarker,
     place: name => placePoint(world, name),
@@ -251,7 +258,13 @@ export function createGameplay(ctx) {
     get panelOpen() { return !!panelKind; },
     get panelKind() { return panelKind; },
     openPanel, closePanel, save, refreshHud, esc, inr,
-    setObjective(html) { el.objective.hidden = !html; el.objective.innerHTML = html ?? ''; },
+    setObjective(html) {
+      const next = html ?? '';
+      if (next === objectiveHtml) return;
+      objectiveHtml = next;
+      el.objective.hidden = !next;
+      el.objective.innerHTML = next;
+    },
     modules: [],
     register(name, mod) { api[name] = mod; api.modules.push(mod); return mod; },
     boost(seconds, power) { boostT = Math.max(boostT, seconds); boostPower = Math.max(boostPower, power); },
@@ -399,6 +412,7 @@ export function createGameplay(ctx) {
   api.register('social', createSocial(deps));
   api.register('missions', createMissions(deps));
   api.register('saves', createSaves({ ...deps, cleanState, freshState }));
+  api.register('cricket', createCricket(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

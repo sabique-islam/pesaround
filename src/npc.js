@@ -398,7 +398,7 @@ export class Crowd {
     }
     const cricket = this.places.find(pl => /cricket/i.test(pl.name));
     if (cricket) {
-      const spots = [[0.4, 9.2, Math.PI], [0.8, -11.5, 0], [3.2, 10.8, Math.PI], [-14, 6, 1.9], [16, -4, -1.4],
+      const spots = [[0.4, 13.2, Math.PI], [0.8, -11.5, 0], [5.6, 10.2, Math.PI], // keeper + slip clear of the crease (the player bats there) [-14, 6, 1.9], [16, -4, -1.4],
         [-24, -18, 0.8], [22, 20, -2.4], [-8, 30, 3.0], [10, -32, 0.2], [-34, 12, 1.7], [30, 2, -1.57]];
       for (const [dx, dz, f] of spots) {
         const x = cricket.x + dx, z = cricket.z + dz;

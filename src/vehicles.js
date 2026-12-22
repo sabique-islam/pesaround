@@ -666,6 +666,16 @@ function hullCircles(m) {
   for (let i = 1; i < nx; i++) { const x = -hw + (2 * hw * i) / nx; out.push([x, -hd], [x, hd]); }
   return { r, pts: out };
 }
+/** OBB of a model's main hull box for vehicle-vs-vehicle crashes, cached on the model. */
+function bodyDims(m) {
+  if (!m._bd) {
+    const [cx, cz, w, d] = m.hull[0];
+    m._bd = { cx, cz, hw: w / 2, hl: d / 2, top: m.hull.reduce((t, b) => Math.max(t, b[5]), 0), rad: Math.hypot(w, d) / 2 };
+  }
+  return m._bd;
+}
+// Ambient traffic's auto-rickshaw has no MODELS entry; its box/mass for crashes.
+const AUTO_BODY = { cx: 0, cz: 0, hw: 0.66, hl: 1.33, top: 1.8, rad: 1.49, mass: 450 };
 
 let _blobMat = null;
 /** Shared contact-shadow material; a plain dark disc where there is no canvas (headless tests). */
@@ -1271,6 +1281,7 @@ function busLiveryPlanes() {
 export class Garage {
   constructor(scene, world, spatial) {
     this.scene = scene; this.spatial = spatial; this.live = []; this.inst = {}; this.parked = []; this.crowd = null;
+    this.traffic = null; this.studentTraffic = null; // wired by main; crash bodies (see #collideVehicles)
     this._spawnN = 0;
     this.tyreSmoke = new Puffs(scene, 160, 0.55, 0.3);
     this.engineSmoke = new Puffs(scene, 140, 1.05, 0.26);
@@ -1456,6 +1467,22 @@ export class Garage {
         // one got v.night from main, so a car left at night with auto lights
         // kept its headlight cone and lit lamps through the next day.
         if (this.night != null) { v.night = this.night; if (v.lightsAuto) v.lightsOn = v.night > 0.35; }
+        // A shoved vehicle (crash) slides on its handbrake, then re-parks solid
+        // where it stops; a knocked-over two-wheeler falls, settles, stands up.
+        // Its clock also runs while parked, so applyImpact's damage cooldown
+        // is real time, not frozen until someone drives it again.
+        if (v._coast && dt > 0) {
+          v._coastT = (v._coastT ?? 0) + dt;
+          this.drive(v, dt, { rear: 1 });
+          v.events.length = 0; // unridden stunts pay nobody
+          const sp = Math.hypot(v.vx, v.vz);
+          if (v.down) {
+            const drag = Math.exp(-dt * 1.1); v.vx *= drag; v.vz *= drag; // a fallen bike grinds to a stop
+            const fall = Math.sign(v.roll || 1) * 1.15;
+            v.roll += (sp < 0.6 && v._coastT > 0.7 ? -v.roll : fall - v.roll) * Math.min(1, dt * (sp < 0.6 && v._coastT > 0.7 ? 2.2 : 4));
+            if (sp < 0.6 && v._coastT > 0.7 && Math.abs(v.roll) < 0.08) { v.down = false; v.roll = 0; v.lean = 0; this.park(v); }
+          } else if ((sp < 0.12 && Math.abs(v.w) < 0.05 && v._coastT > 0.4) || (sp < 0.3 && v._coastT > 1.5) || (v._coastT > 8 && sp < 0.5)) this.park(v);
+        } else v._clock += dt;
         indicatorStep(v, dt, 0); v.sync();
         if (v.damage > 0.55) this.#smoke(v, dt);
       }
@@ -1575,7 +1602,8 @@ export class Garage {
     return v;
   }
   park(v) {
-    v.ridden = false; v.fly = false; v.noclip = false; v.vx = v.vz = v.w = 0; v.lean = v.leanV = 0; v.wh = v.whV = 0; v.wt = 0; v.gear = 1; v.steer *= 0.3;
+    v.ridden = false; v.fly = false; v.noclip = false; v._coast = false; v._coastT = 0;
+    v.vx = v.vz = v.w = 0; v.lean = v.leanV = 0; v.wh = v.whV = 0; v.wt = 0; v.gear = 1; v.steer *= 0.3;
     v.screech = 0; v.drifting = false; v._inp = { thr: 0, brk: 0, rear: 0, steer: 0 };
     v.sync(); // blob contact shadow back on (sync shows it while unridden)
     if (v.blob) v.blob.visible = true;
@@ -1783,6 +1811,9 @@ export class Garage {
   #collide(v, h) {
     const m = v.m, S = this.spatial, { r, pts } = v.circles;
     const c = Math.cos(v.heading), s = Math.sin(v.heading);
+    // Vehicle-vs-vehicle first: a live vehicle it touches is unsolidified and
+    // shoved (below), so the spatial pass after must not also treat it as a wall.
+    this.#collideVehicles(v, r, v.two ? (v._samples ??= [...pts, [0, m.wb / 2], [0, -m.wb / 2]]) : pts);
     const clear = v.two ? 0.25 : 0.22, top = m.hull.reduce((t, b) => Math.max(t, b[5]), 0);
     const e = v.two ? 0.12 : 0.22, mu = 0.35;
     let px = 0, pz = 0, pd = 0;
@@ -1816,6 +1847,193 @@ export class Garage {
     if (pd > 0) { v.x += px; v.z += pz; }
     // Students in the way get bumped aside; the vehicle feels it a little.
     this.crowd?.bump(v);
+  }
+  /** Vehicle crashes: the driven vehicle's hull circles against the OBB of every other live
+   *  vehicle, nearby ambient traffic car and student-traffic agent. Two-body impulse at the
+   *  deepest contact (mass and yaw inertia both sides, so a bus barely notices a hatchback,
+   *  a clipped corner spins both, and a bike into a car throws its rider through the usual
+   *  impact path), positional split by inverse mass, dents on both live vehicles. A parked
+   *  live vehicle is unsolidified on contact and coasts to a stop where it was shoved (lod
+   *  steps it, then re-parks it solid) — chain shoves included. Traffic/student drivers are
+   *  lane-bound: their share arrives as a speed change, a shudder offset and a stopped
+   *  moment after the hit instead of a sideways slide. Height-gated (deck lanes, jumping a
+   *  bonnet, flying over); noclip never reaches here (#step skips #collide). Distance-gated
+   *  before any trig, so ~277 traffic cars cost a squared-distance check each. */
+  #collideVehicles(v, r, samples) {
+    if (v.fly) return;
+    const vd = bodyDims(v.m), reach = vd.rad + r;
+    for (const o of this.live) {
+      if (o === v || o.ridden) continue; // exactly one vehicle is ridden; the rest are bodies
+      const od = bodyDims(o.m), dx = o.x - v.x, dz = o.z - v.z, lim = reach + od.rad;
+      if (dx * dx + dz * dz > lim * lim) continue;
+      this.#crashBody(v, r, samples, vd, {
+        x: o.x, z: o.z, y: o.y, heading: o.heading, dims: od, mass: o.mass,
+        vx: o.vx, vz: o.vz, w: o.w, inertia: o.inertia, live: o,
+      });
+    }
+    if (this.traffic) for (const car of this.traffic.cars) {
+      const M = MODELS[car.m], od = M ? bodyDims(M) : AUTO_BODY;
+      const dx = car.x - v.x, dz = car.z - v.z, lim = reach + od.rad;
+      if (dx * dx + dz * dz > lim * lim) continue;
+      const sh = Math.sin(car.heading), ch = Math.cos(car.heading);
+      this.#crashBody(v, r, samples, vd, {
+        x: car.x + (car.shoveX ?? 0), z: car.z + (car.shoveZ ?? 0), y: car.y, heading: car.heading,
+        dims: od, mass: M ? M.mass : AUTO_BODY.mass, vx: sh * car.v, vz: ch * car.v, w: 0, inertia: Infinity, traffic: car,
+      });
+    }
+    if (this.studentTraffic) for (const a of this.studentTraffic.agents) {
+      const M = MODELS[a.key], od = bodyDims(M);
+      const dx = a.x - v.x, dz = a.z - v.z, lim = reach + od.rad;
+      if (dx * dx + dz * dz > lim * lim) continue;
+      const sh = Math.sin(a.heading), ch = Math.cos(a.heading);
+      this.#crashBody(v, r, samples, vd, {
+        x: a.x + (a.shoveX ?? 0), z: a.z + (a.shoveZ ?? 0), y: a.y, heading: a.heading,
+        dims: od, mass: M.mass, vx: sh * a.v, vz: ch * a.v, w: 0, inertia: Infinity, student: a,
+      });
+    }
+    // Baked parked vehicles are spatial walls until a real crash: hit one hard
+    // and it becomes a live vehicle that shoves, spins and dents like any other
+    // (take() unsolidifies it, so the spatial pass does not double-collide).
+    // A gentle brush stays a wall, so tight parking does not convert the lot.
+    if (Math.hypot(v.vx, v.vz) > 2 || v.vy < -2) for (const rec of this.parked) {
+      if (rec.taken) continue;
+      const od = bodyDims(MODELS[rec.key]);
+      const dx = rec.x - v.x, dz = rec.z - v.z, lim = reach + od.rad;
+      if (dx * dx + dz * dz > lim * lim) continue;
+      const body = { x: rec.x, z: rec.z, y: rec.y, heading: rec.h, dims: od };
+      const hit = this.#penProbe(v, r, samples, vd, body);
+      if (!hit) continue;
+      const vn = v.vx * hit.nx + v.vz * hit.nz;
+      if (vn > -2.2 && hit.pen < 0.18) continue;
+      const q = this.take({ parked: rec });
+      this.#crashBody(v, r, samples, vd, {
+        x: q.x, z: q.z, y: q.y, heading: q.heading, dims: od, mass: q.mass,
+        vx: q.vx, vz: q.vz, w: q.w, inertia: q.inertia, live: q,
+      });
+    }
+  }
+  /** Penetration of v's hull circles into body o's OBB, or null: max depth, the
+   *  penetration-weighted contact centroid and its normal (o -> v). Height-gated
+   *  with a little grace for kerbs/ramps: a deck lane overhead, a jump clearing
+   *  the roof, or the flyover above never touches. */
+  #penProbe(v, r, samples, vd, o) {
+    if (v.y > o.y + o.dims.top - 0.25 || o.y > v.y + vd.top - 0.25) return null;
+    const oc = Math.cos(o.heading), os = Math.sin(o.heading);
+    const ox = o.x + o.dims.cx * oc + o.dims.cz * os, oz = o.z - o.dims.cx * os + o.dims.cz * oc;
+    const vc = Math.cos(v.heading), vs = Math.sin(v.heading);
+    // Hull-circle penetrations into the other OBB. The contact is the
+    // penetration-weighted centroid of every penetrating sample, not the
+    // single deepest: flat-on-flat, the deepest sample is a corner by tie
+    // and a centred hit spun the other car 55 degrees.
+    let pen = 0, nx = 0, nz = 0, cxp = 0, czp = 0, wsum = 0;
+    for (const [lx, lz] of samples) {
+      const wx = v.x + lx * vc + lz * vs, wz = v.z - lx * vs + lz * vc;
+      const dx = wx - ox, dz = wz - oz;
+      const px = dx * oc - dz * os, pz = dx * os + dz * oc; // into the other frame
+      const qx = Math.max(-o.dims.hw, Math.min(o.dims.hw, px));
+      const qz = Math.max(-o.dims.hl, Math.min(o.dims.hl, pz));
+      const ex = px - qx, ez = pz - qz, d2 = ex * ex + ez * ez;
+      let p, lnx, lnz;
+      if (d2 > 1e-9) {
+        const d = Math.sqrt(d2);
+        if (d >= r) continue;
+        p = r - d; lnx = ex / d; lnz = ez / d;
+      } else { // sample centre inside the box: out through the nearest face
+        const fx = o.dims.hw - Math.abs(px), fz = o.dims.hl - Math.abs(pz);
+        if (fx < fz) { p = r + fx; lnx = Math.sign(px) || 1; lnz = 0; }
+        else { p = r + fz; lnx = 0; lnz = Math.sign(pz) || 1; }
+      }
+      pen = Math.max(pen, p);
+      const wnx = lnx * oc + lnz * os, wnz = -lnx * os + lnz * oc; // normal, other -> v
+      nx += wnx * p; nz += wnz * p;
+      cxp += (wx - wnx * r) * p; czp += (wz - wnz * r) * p;
+      wsum += p;
+    }
+    if (pen <= 0) return null;
+    const nl = Math.hypot(nx, nz) || 1;
+    return { pen, nx: nx / nl, nz: nz / nl, cxp: cxp / wsum, czp: czp / wsum, oc, os };
+  }
+  #crashBody(v, r, samples, vd, o) {
+    const hit = this.#penProbe(v, r, samples, vd, o);
+    if (!hit) return;
+    const { pen, nx, nz, cxp, czp, oc, os } = hit;
+    const vc = Math.cos(v.heading), vs = Math.sin(v.heading);
+    const r1x = cxp - v.x, r1z = czp - v.z, r2x = cxp - o.x, r2z = czp - o.z;
+    const relVx = (v.vx + v.w * r1z) - (o.vx + o.w * r2z);
+    const relVz = (v.vz - v.w * r1x) - (o.vz - o.w * r2x);
+    const vn = relVx * nx + relVz * nz; // < 0: closing
+    const inv1 = 1 / v.mass, inv2 = 1 / o.mass;
+    // Lane-bound bodies take only part of the positional split (the rest is a
+    // shudder); a live vehicle takes its full share and rolls with it.
+    const inv2Pos = o.live ? inv2 : inv2 * 0.35;
+    // The driven vehicle takes most of the positional correction: the other
+    // body moves by impulse and coasting, and a body that cannot move (wedged
+    // against a wall, lane-bound traffic) must not let the player creep
+    // through it a half-penetration per substep while holding the throttle.
+    const share1 = Math.max(0.82, inv1 / (inv1 + inv2Pos), Math.min(1, pen / 0.12)), share2 = 1 - share1;
+    v.x += nx * pen * share1; v.z += nz * pen * share1;
+    const pushX = -nx * pen * share2, pushZ = -nz * pen * share2;
+    if (vn >= 0 && pen < 0.02) { this.#shoveOther(o, pushX, pushZ, 0, 0, 0, 0, 0); return; }
+    let dv1 = 0, dv2 = 0, jx = 0, jz = 0, jtx = 0, jtz = 0, angJ = 0;
+    if (vn < 0) {
+      const e = v.two ? 0.08 : 0.1, mu = 0.45; // crumple absorbs; walls bounce more
+      const k1 = r1z * nx - r1x * nz, k2 = r2z * nx - r2x * nz;
+      const denom = inv1 + (k1 * k1) / v.inertia + inv2 + (k2 * k2) / o.inertia;
+      const j = (-(1 + e) * vn) / denom;
+      jx = j * nx; jz = j * nz;
+      v.vx += jx * inv1; v.vz += jz * inv1; v.w += (j * k1) / v.inertia;
+      // Friction along the panel: scraping past slows and twists both.
+      const tx = -nz, tz = nx;
+      const vt = ((v.vx + v.w * r1z) - (o.vx + o.w * r2z)) * tx + ((v.vz - v.w * r1x) - (o.vz - o.w * r2x)) * tz;
+      const kt1 = r1z * tx - r1x * tz, kt2 = r2z * tx - r2x * tz;
+      const jt = THREE.MathUtils.clamp(-vt / (inv1 + (kt1 * kt1) / v.inertia + inv2 + (kt2 * kt2) / o.inertia), -mu * j, mu * j);
+      jtx = jt * tx; jtz = jt * tz;
+      v.vx += jtx * inv1; v.vz += jtz * inv1; v.w += (jt * kt1) / v.inertia;
+      dv1 = j * inv1; dv2 = j * inv2; angJ = j * k2 + jt * kt2;
+      v.impact = Math.max(v.impact, (dv1 / 10) * (v.two ? 1.35 : 1)); // a rider feels the same dv harder; throw threshold is impact > 1.3
+      // Dents where it actually struck, scaled by each body's own velocity change
+      // (equal cars share the hit; a wall would have taken it all on one panel).
+      // Sustained shoving (throttle held against a rolling car) re-contacts at
+      // low closing speed; that grinds paint, it does not keep denting panels.
+      if (vn < -2.2) {
+        const l1x = r1x * vc - r1z * vs, l1z = r1x * vs + r1z * vc;
+        v.applyImpact(dv1 * 1.15, { x: l1x, z: l1z });
+      }
+      if (o.live && vn < -2.2) {
+        const l2x = r2x * oc - r2z * os, l2z = r2x * os + r2z * oc;
+        o.live.applyImpact(dv2 * 1.15, { x: l2x, z: l2z });
+      }
+    }
+    this.#shoveOther(o, pushX, pushZ, -(jx + jtx), -(jz + jtz), dv2, vn, -angJ);
+  }
+  /** Deliver the other body's share: a live vehicle unsolidifies and coasts (a hard hit
+   *  knocks a two-wheeler over); traffic/student drivers change speed along their lane,
+   *  shudder sideways and stop for a moment after a real hit. */
+  #shoveOther(o, pushX, pushZ, jx, jz, dv2, vn, angJ) {
+    if (o.live) {
+      const q = o.live;
+      if (q.solids) { this.#unsolidify(q.solids); q.solids = null; }
+      q.x += pushX; q.z += pushZ;
+      q.vx += jx / q.mass; q.vz += jz / q.mass; q.w += angJ / q.inertia;
+      q._coast = true; if (dv2 > 0.5) q._coastT = 0; // gentle nudges must not keep it rolling forever
+      if (q.two && !q.down && dv2 > 3.2) {
+        q.down = true; q.downT = 0;
+        const oc = Math.cos(q.heading), os = Math.sin(q.heading);
+        q.roll = Math.sign((jx * oc - jz * os) || 1) * 0.35;
+      }
+      q.sync();
+      return;
+    }
+    const car = o.traffic ?? o.student;
+    const sh = Math.sin(o.heading), ch = Math.cos(o.heading);
+    const dvAlong = (jx * sh + jz * ch) / o.mass;
+    car.v = Math.max(0, car.v + dvAlong); // never shoved backwards into its own lane wrap
+    const ds = pushX * sh + pushZ * ch;
+    if (o.traffic) car.s = ((car.s + ds) % car.lane.len + car.lane.len) % car.lane.len;
+    else car.s = Math.max(0, Math.min(car.len, car.s + car.dir * ds));
+    car.shoveX = THREE.MathUtils.clamp((car.shoveX ?? 0) + pushX - ds * sh + (jx / o.mass) * 0.12, -0.7, 0.7);
+    car.shoveZ = THREE.MathUtils.clamp((car.shoveZ ?? 0) + pushZ - ds * ch + (jz / o.mass) * 0.12, -0.7, 0.7);
+    if (vn < -3) car.hitT = Math.max(car.hitT ?? 0, vn < -7 ? 2.2 : 1.2);
   }
   #ground(v, h) {
     const m = v.m, S = this.spatial, c = Math.cos(v.heading), s = Math.sin(v.heading);

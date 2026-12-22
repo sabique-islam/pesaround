@@ -139,6 +139,7 @@ export function createMissions(deps) {
     return pts;
   }
   function refreshObjective() {
+    if (api.cricket?.active) return; // the innings owns the objective HUD; restored on walk-off
     if (!active) {
       api.setMarker(null);
       const next = nextStory();
@@ -161,6 +162,7 @@ export function createMissions(deps) {
     const def = all.find(m => m.id === id) ?? nextStory();
     if (!def) { say(`Story complete — side activities in your phone ${hint('P', '· Phone')}`); return false; }
     if (active) { say(`Finish or abandon “${active.def.title}” first (phone, P)`); return false; }
+    if (api.cricket?.active) { say('Finish the innings first — E walks off'); return false; }
     // Story chain is in order and pays once: the phone lists every mission, so
     // without this gate a finished (or locked) story mission could be re-run
     // from the phone for its reward again and again.

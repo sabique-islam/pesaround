@@ -232,9 +232,16 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
   const heldAmt = o.held ? clamp01(o.heldAmt ?? 1) : 0;
   if (heldAmt > 0.01 && !kind && aim < 0.5) {
     const k = heldAmt * (1 - aim * 2);
-    armR = mix(armR, o.held === 'plate' ? -0.72 : -0.55, k);
-    elbowR = mix(elbowR, o.held === 'plate' ? -1.32 : -1.22, k);
+    armR = mix(armR, o.held === 'plate' ? -0.72 : o.held === 'bat' ? -0.34 : -0.55, k);
+    elbowR = mix(elbowR, o.held === 'plate' ? -1.32 : o.held === 'bat' ? -0.42 : -1.22, k);
     if (o.held === 'plate') { armL = mix(armL, -0.62, k * 0.8); elbowL = mix(elbowL, -1.25, k * 0.8); }
+    if (o.held === 'bat') { // batting stance: both hands down on the handle, side-on crouch
+      armL = mix(armL, -0.3, k); elbowL = mix(elbowL, -0.5, k);
+      armZL = mix(armZL, -0.3, k); armZR = mix(armZR, 0.3, k);
+      torsoY += 0.35 * k; torsoX += 0.16 * k; hipDrop += 0.07 * k;
+      thighL = mix(thighL, -0.32, k); kneeL = mix(kneeL, 0.5, k);
+      thighR = mix(thighR, 0.14, k); kneeR = mix(kneeR, 0.34, k);
+    }
   }
   // One-shot gestures, blended over idle/walk/sit by their envelope.
   const actAmt = o.act ? clamp01(o.actAmt ?? 1) : 0;
@@ -277,6 +284,13 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
       const c = Math.min(1, at * 2.4);
       armR = mix(armR, -1.18, k * c); elbowR = mix(elbowR, -0.12, k * c);
       torsoX += 0.13 * k * c; headX += 0.08 * k;
+    } else if (o.act === 'bat') {
+      const u = Math.min(1, at / 0.55);
+      const sweep = u < 0.3 ? -u / 0.3 : -1 + ((u - 0.3) / 0.7) * 2.6; // backlift, then through
+      armR = mix(armR, -0.34 + sweep * 0.85, k); elbowR = mix(elbowR, -0.42 - Math.max(0, sweep) * 0.5, k);
+      armL = mix(armL, -0.3 + sweep * 0.8, k); elbowL = mix(elbowL, -0.5 - Math.max(0, sweep) * 0.45, k);
+      torsoY += (0.35 - Math.max(0, sweep) * 0.75) * k; torsoX += 0.16 * k;
+      hipDrop += 0.07 * k;
     } else if (o.act === 'cheer') {
       const bounce = Math.abs(Math.sin(at * 6.4));
       armL = mix(armL, -2.72 + Math.sin(at * 6.4) * 0.2, k);
@@ -582,6 +596,7 @@ export function makeStudent(look) {
     cup: M('#e8e2d4', 0.55), sleeve: M('#a9743f', 0.8), lid: M('#3a3a3c', 0.45),
     plate: M('#f0ece2', 0.4), food: M('#c98a3d', 0.85), food2: M('#7a9a3d', 0.85),
     phone: M('#17181a', 0.3, 0.8), screen: M('#9fc4d8', 0.12, 1.0),
+    batWood: M('#d9b77c', 0.7), batGrip: M('#23262a', 0.9), batSticker: M('#1d3f7d', 0.5),
   };
   const props = {};
   {
@@ -610,6 +625,16 @@ export function makeStudent(look) {
     screen.position.z = -0.006; // screen faces the student
     phone.add(slab, screen); phone.position.set(0, 0.055, 0.03); phone.rotation.x = -0.25;
     props.phone = phone;
+    const bat = new THREE.Group();
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.3, 8), propMats.batGrip);
+    handle.position.y = 0.05;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.6, 0.05), propMats.batWood);
+    blade.position.y = -0.38;
+    const sticker = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 0.048), propMats.batSticker);
+    sticker.position.y = -0.34;
+    bat.add(handle, blade, sticker);
+    bat.position.set(0.17, 0.02, 0.02); bat.rotation.set(0.3, 0, -0.22); // toe outboard of the leg, visible from behind
+    props.bat = bat;
     for (const g of Object.values(props)) {
       g.visible = false;
       g.traverse(m => { if (m.isMesh) m.castShadow = true; });

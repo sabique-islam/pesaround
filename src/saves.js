@@ -81,7 +81,9 @@ export function createSaves(deps) {
     }
     // An active mission belongs to the timeline it was started in: loading
     // (or a new game) used to keep it running over the restored state, so a
-    // fresh game could finish mission 5 and collect its reward.
+    // fresh game could finish mission 5 and collect its reward. An innings
+    // is the same: it kept the crease pin and could pay into the new state.
+    api.cricket?.quit?.();
     api.missions?.abandon?.(true);
     const clean = deps.cleanState ? deps.cleanState(snap.state) : snap.state;
     for (const k of Object.keys(state)) delete state[k];
@@ -136,6 +138,7 @@ export function createSaves(deps) {
     Object.assign(state, fresh);
     deps.save?.(true);
     delete data.slots.auto; persist();
+    api.cricket?.quit?.();
     api.missions?.abandon?.(true);
     if (player.vehicle) player.dismount();
     api.social?.setFollower?.(null);
