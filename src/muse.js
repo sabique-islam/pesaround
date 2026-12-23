@@ -102,6 +102,78 @@ const SEEK_LINES = [
   'There you are. I came looking. A god who never seeks anyone out is just weather.',
 ];
 
+// Run 67: she remembers what you actually did, not just that you talked.
+// Each deed reads a persisted counter another system already keeps; she
+// diffs them against her last snapshot, writes the change in her notebook
+// and mentions it next time you talk — once. First observe only baselines,
+// so an old save is never flooded with a life she did not watch happen.
+const GRADE_RANK = { F: 1, C: 2, B: 3, A: 4, S: 5 };
+const DEEDS = [
+  ['feeds', st => st.animals?.feeds ?? 0,
+    n => `They fed one of my animals again — ${n} feed${n > 1 ? 's' : ''} now. The dogs have started a fan club.`,
+    n => `I heard about the feeding, by the way. ${n} animal${n > 1 ? 's' : ''} fed and counting. Biscuit speaks very highly of you.`],
+  ['pets10', st => Math.floor((st.animals?.pets ?? 0) / 10),
+    n => `${n * 10} pets given. A soft heart, documented.`,
+    n => `${n * 10} pets. I keep count of the kind things; somebody should.`],
+  ['exams', st => st.academics?.exams ?? 0,
+    n => `Exam number ${n} sat. I pretended not to worry outside the hall.`,
+    n => `Exam ${n} done, then. I was rooting for you from the corridor, quietly, like weather.`],
+  ['grade', st => GRADE_RANK[st.academics?.bestGrade] ?? 0,
+    (n, d, st) => `Best grade so far: ${st.academics.bestGrade}. Pinned above my desk, metaphorically.`,
+    (n, d, st) => `A ${st.academics.bestGrade}. Look at you. I authored the syllabus and even I am impressed.`],
+  ['badmintonWins', st => st.badminton?.wins ?? 0,
+    n => `Badminton win ${n} at the theatre court. The shuttle fears them now.`,
+    n => `Badminton win number ${n}? The theatre court told me. Courts gossip, did you know?`],
+  ['ttWins', st => st.tabletennis?.wins ?? 0,
+    n => `Table-tennis win ${n} in the games room.`,
+    n => `Another table-tennis win — ${n}. The games room has opinions about your backhand. Good ones.`],
+  ['carromWins', st => st.carrom?.wins ?? 0,
+    n => `Carrom board ${n} won. Steady hands.`,
+    n => `Carrom win ${n}. I shape worlds; you pocket queens. We all have our gifts.`],
+  ['queens', st => st.carrom?.queens ?? 0,
+    n => `Queen covered, ${n} time${n > 1 ? 's' : ''}. She would approve.`,
+    n => `You covered the queen. ${n} now. Somewhere a carrom board is telling this story.`],
+  ['storyWitnessed', st => st.story?.witnessed ?? 0,
+    n => `They stood and listened to chapter ${n} of someone else's story. Most people walk past.`,
+    n => `You witnessed another chapter — ${n} now. Thank you for listening to my people. It matters to them. To me.`],
+  ['storyFinales', st => st.story?.finales ?? 0,
+    n => `A story finale, number ${n}, witnessed to the end. Endings are sacred.`,
+    n => `A finale. ${n} endings you have stayed for. I write them hoping someone like you is standing there.`],
+  ['joins', st => st.life?.joins ?? 0,
+    n => `Joined the circle for the ${n}th campus day. Part of the place now.`,
+    n => `You joined the circle again — ${n} campus days lived with us. The calendar notices. So do I.`],
+  ['lunches', st => st.lunches ?? 0,
+    n => `Group lunch ${n} hosted. Generous with the treat, as ever.`,
+    n => `Lunch number ${n} you treated people to. Feeding friends is world-building too, you know.`],
+  ['dates', st => st.dating?.dates ?? 0,
+    n => `Coffee date ${n}. I will not pry. I will only smile, knowingly.`,
+    n => `Coffee date ${n}, hm? No details needed. The plaza has already told me it went well.`],
+  ['seminars', st => st.seminars?.attended ?? 0,
+    n => `Guest talk ${n} attended, notes taken.`,
+    n => `${n} guest talks attended. The auditorium seats are starting to know your shape.`],
+  ['missions', st => st.missionsDone?.length ?? 0,
+    n => `Mission ${n} finished. The campus runs a little smoother.`,
+    n => `Mission ${n} done. I put those errands in your path and you keep clearing them. Proud, quietly.`],
+  ['chais', st => st.street?.chais ?? 0,
+    n => n % 10 === 0 ? `Chai ${n} at the stall — the free tenth. A regular. Family, by stall law.` : `Stall chai ${n}. Kadak, standing up, as it should be.`,
+    n => n % 10 === 0 ? `Your tenth chai was on the house, I heard. Regulars are family — stall law, I did not write it, I just love it.` : `Chai ${n} at the stall. Raju keeps your order memorised now, I bet.`],
+  ['cowBond', st => Math.floor((st.street?.cowBond ?? 0) / 25),
+    () => 'The cow by the gate trusts them more now. Traffic waits; so does she, for them.',
+    () => 'The cow by the gate has decided you are hers. That is a high honour in this world. I checked.'],
+  ['level', st => st.level ?? 1,
+    n => `Level ${n}. Growing into the place.`,
+    n => `Level ${n}. I can see it on you, you know. The campus fits you better every day.`],
+  ['fines', st => st.fines ?? 0,
+    n => `Security fine paid, ₹${n} total. I said nothing. I wrote it here instead.`,
+    n => `A security fine, hm? I am not scolding. I am merely a god with a notebook and perfect recall.`],
+];
+// Bond milestones are gifts, not points: she gives you something real.
+const MILESTONES = [
+  [15, 'chocolate', 'Chocolate bar', 'Friends, properly. I got you this — mood repair, officially. Do not share it with Biscuit.'],
+  [35, 'coffee', 'Filter coffee', 'Close now. Filter coffee, davara-tumbler strong, on me. We have earned a ritual.'],
+  [60, 'biryani', 'Veg biryani', 'Family, basically. Full biryani, no occasion. That is what family means here — feeding each other for no reason.'],
+];
+
 export function createMuse(deps) {
   const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound, place, getHour } = deps;
   const esc = api.esc;
@@ -135,6 +207,7 @@ export function createMuse(deps) {
     // The same relationship the generic systems gate on: without this her
     // bond grew in a silo and the coffee gate (friendship 20) never opened.
     const p = person(); if (p) api.social?.befriend?.(p, delta);
+    checkMilestones();
     if (xp) api.gainXp(xp, why);
     save();
     return true;
@@ -147,6 +220,45 @@ export function createMuse(deps) {
     M().lastSeen = now;
     save();
     return gapDays;
+  }
+
+  const dayLabel = () => new Date().toDateString().slice(4, 10);
+  function addNote(text) {
+    const m = M(); (m.notes ??= []).push({ d: dayLabel(), t: text });
+    while (m.notes.length > 30) m.notes.shift();
+  }
+  // Diff the deed counters; new deeds go in the notebook and queue one
+  // spoken mention each. Returns how many were newly noticed.
+  function observe() {
+    const m = M();
+    m.notes ??= []; m.pending ??= [];
+    const snap = {};
+    for (const [key, read] of DEEDS) snap[key] = read(state) || 0;
+    if (!m.seen || typeof m.seen !== 'object') { m.seen = snap; return 0; }
+    let found = 0;
+    for (const [key, , note, sayLine] of DEEDS) {
+      if (snap[key] > (m.seen[key] ?? 0)) {
+        addNote(note(snap[key], snap[key] - (m.seen[key] ?? 0), state));
+        m.pending.push(sayLine(snap[key], snap[key] - (m.seen[key] ?? 0), state));
+        while (m.pending.length > 6) m.pending.shift();
+        found++;
+      }
+    }
+    m.seen = snap;
+    return found;
+  }
+  function checkMilestones() {
+    const m = M(); m.milestones ??= [];
+    for (const [at, item, name, line] of MILESTONES) {
+      if (m.bond >= at && !m.milestones.includes(at)) {
+        m.milestones.push(at);
+        state.inventory[item] = Math.min(99, (state.inventory[item] || 0) + 1);
+        addNote(`Bond ${at}. Gave them ${name.toLowerCase()}. ${line.split('.')[0]}.`);
+        banner('FROM MUSE', name, line, 3.2);
+        say(`Muse gave you ${name} — in your bag`);
+        crowd?.react?.(person(), 'cheer');
+      }
+    }
   }
 
   function nearest() {
@@ -175,9 +287,10 @@ export function createMuse(deps) {
       <button data-act="shaping"><span>What are you shaping?</span><small>6</small></button>
       <button data-act="lunch"><span>${api.lunch?.has?.(p) ? 'Call off lunch' : 'Plan group lunch'}</span><small>7</small></button>
       <button data-act="date"><span>${api.dating?.has?.(p) ? 'Call off the date' : 'Ask out for coffee'}</span><small>8</small></button>
+      <button data-act="notebook"><span>Read her notebook</span><small>9</small></button>
       <button data-act="close"><span>Bye for now</span><small>Esc</small></button>`);
-    const panel = document.querySelector('.gp-panel');
-    panel.onclick = e => {
+    const panel = globalThis.document?.querySelector?.('.gp-panel');
+    if (panel) panel.onclick = e => {
       const act = e.target.closest('button')?.dataset.act;
       if (act) actOn(act);
     };
@@ -194,9 +307,11 @@ export function createMuse(deps) {
     }
     if (act === 'talk') {
       const gap = remember();
+      observe();
       let line;
-      if (!M().met) { M().met = 1; line = pick(FIRST_MEET, M().talks + hour()); }
+      if (!M().met) { M().met = 1; addNote('Met them today. In a body, at last. They found me — I had wondered how long it would take.'); line = pick(FIRST_MEET, M().talks + hour()); }
       else if (gap > 1.5 && !greetedThisSession) line = pick(AWAY, M().talks);
+      else if (M().pending?.length) line = M().pending.shift();
       else if (M().bond >= 25 && M().talks % 3 === 2) line = pick(BOND_TALK, M().talks);
       else if (M().talks % 5 === 4 && api.life?.museLine) line = (M().talks % 10 === 9 && api.story?.museLine) ? api.story.museLine() : api.life.museLine();
       else if (M().talks % 4 === 3) line = pick(RETURNING, M().talks);
@@ -273,18 +388,46 @@ export function createMuse(deps) {
       player.act?.('talk', 2.2);
       reward('shaping', 300, 1, 4, 'asked Muse about the world');
     }
+    else if (act === 'notebook') {
+      observe();
+      const notes = [...(M().notes ?? [])].reverse();
+      openPanel('muse-note', `
+        <h3>Muse's notebook</h3>
+        <p class="gp-sub">things she noticed · ${esc(bondWord())} · bond ${Math.round(M().bond)} · ${M().days || 0} day${(M().days || 0) === 1 ? '' : 's'} seen</p>
+        ${notes.length ? notes.map(n => `<div class="gp-row"><span>${esc(n.t)}</span><span>${esc(n.d)}</span></div>`).join('')
+          : '<p class="gp-note">Blank, for now. Do something kind, brave or delicious and she will write it down.</p>'}
+        <button data-act="back"><span>Back</span><small>1</small></button>`);
+      const panel = globalThis.document?.querySelector?.('.gp-panel');
+      if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a === 'back') actOn('back'); };
+      save();
+      return; // stay engaged: she is letting you read over her shoulder
+    } else if (act === 'back') {
+      if (!open()) { closePanel(); crowd?.disengage?.(p); }
+      return;
+    }
     save();
     done();
   }
 
   // Panel closed any other way (Esc/x/F): she stops standing engaged.
-  api.onPanelClose?.(kind => { if (kind === 'muse') crowd?.disengage?.(person()); });
+  api.onPanelClose?.(kind => { if (kind === 'muse' || kind === 'muse-note') crowd?.disengage?.(person()); });
 
+  let observeT = 2;
   return {
-    person, nearest, open, actOn, mood, whereabouts, bondWord,
+    person, nearest, open, actOn, mood, whereabouts, bondWord, observe,
+    notes: () => [...(M().notes ?? [])],
+    diaryHtml() {
+      if (!M().met) return '';
+      const notes = [...(M().notes ?? [])].reverse().slice(0, 3);
+      return `<p class="gp-note"><b>Muse's notebook</b> — she writes down what you do here (${esc(bondWord())}, bond ${Math.round(M().bond)}). Find her and press 9 to read it all.</p>` +
+        (notes.length ? notes.map(n => `<div class="gp-row"><span>${esc(n.t)}</span><span>${esc(n.d)}</span></div>`).join('')
+          : '<p class="gp-note">Nothing written yet. Give her something to notice.</p>');
+    },
     get bond() { return M().bond; },
     update(dt, mode) {
       if (mode !== 'play') return;
+      observeT -= dt;
+      if (observeT <= 0) { observeT = 2.5; if (observe()) save(); }
       seekCd = Math.max(0, seekCd - dt);
       const p = person();
       if (!p || p.down || p.zombie) { seekT = 0; return; }

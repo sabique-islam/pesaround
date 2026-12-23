@@ -2844,7 +2844,30 @@ const checkMuse = async pg => {
     key('Digit7', '7'); pes.sim(0.4);
     lunch59.callOffLabel = callOffLabel59;
     lunch59.activeAfterCallOff = G.lunch.active;
-    return { roster58, near58, panel58, afterTalk, afterShare, follower58, walk58, seek58, lunch59,
+    // Run 67: she notices deeds, notebooks them, mentions one in talk,
+    // and bond 15 pays a real gift — all through F + digit keys.
+    G.state.muse.bond = 14; G.state.muse.milestones = [];
+    delete G.state.inventory.chocolate;
+    G.state.animals.feeds = (G.state.animals.feeds || 0) + 1;
+    MU.observe();
+    const pendingBefore = (G.state.muse.pending ?? []).length;
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    const noteBtn = [...document.querySelectorAll('.gp-panel button')].some(b => /notebook/i.test(b.textContent));
+    key('Digit9', '9'); pes.sim(0.3);
+    const notePanel = { kind: G.panelKind, text: document.querySelector('.gp-panel')?.textContent ?? '' };
+    key('Digit1', '1'); pes.sim(0.3);
+    const backKind = G.panelKind;
+    key('Digit1', '1'); pes.sim(0.3);
+    const deedTalk = { pendingBefore, pendingAfter: (G.state.muse.pending ?? []).length,
+      dialogue: document.querySelector('.gp-dialogue')?.textContent ?? '' };
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    key('Digit5', '5'); pes.sim(0.3); // selfie +3 bond crosses 15
+    const gift67 = { chocolate: G.state.inventory.chocolate ?? 0, milestones: G.state.muse.milestones ?? [],
+      notes: (G.state.muse.notes ?? []).map(n => n.t) };
+    const notebook67 = { noteBtn, notePanel, backKind, deedTalk, gift67 };
+    return { roster58, near58, panel58, afterTalk, afterShare, follower58, walk58, seek58, lunch59, notebook67,
       memory: { talks: G.state.muse.talks, walks: G.state.muse.walks, days: G.state.muse.days } };
   });
   console.log('muse diag', JSON.stringify(r));
@@ -2860,7 +2883,14 @@ const checkMuse = async pg => {
     r.lunch59?.buttons?.some(t => /Plan group lunch/.test(t)) &&
     r.lunch59?.buttons?.some(t => /Ask out for coffee/.test(t)) &&
     r.lunch59?.active && r.lunch59?.members?.includes('Muse') && r.lunch59?.friendship > 0 &&
-    r.lunch59?.callOffLabel && !r.lunch59?.activeAfterCallOff,
+    r.lunch59?.callOffLabel && !r.lunch59?.activeAfterCallOff &&
+    r.notebook67?.noteBtn && r.notebook67?.notePanel?.kind === 'muse-note' &&
+    /notebook/i.test(r.notebook67?.notePanel?.text ?? '') &&
+    r.notebook67?.backKind === 'muse' &&
+    r.notebook67?.deedTalk?.pendingBefore > 0 &&
+    r.notebook67?.deedTalk?.pendingAfter === r.notebook67.deedTalk.pendingBefore - 1 &&
+    r.notebook67?.gift67?.chocolate === 1 && r.notebook67?.gift67?.milestones?.includes(15) &&
+    r.notebook67?.gift67?.notes?.some(t => /fed one of my animals/.test(t)),
     `Muse embodied: cast resident, F panel, talk/share bond+memory, walk follows, bonded she seeks you (${JSON.stringify(r)})`);
 };
 

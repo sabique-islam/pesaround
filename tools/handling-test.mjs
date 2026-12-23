@@ -2067,6 +2067,79 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       JSON.stringify(m.rec.banner)); }
 }
 
+// Run 67: Muse remembers your deeds — notebook, talk mentions, bond gifts.
+{
+  const mk = (over = {}) => {
+    const p = { name: 'Muse', x: 0, y: 0, z: 0, mode: 'stand', cast: true };
+    const rec = { dialogue: [], banner: [], say: [], panel: null, xp: 0 };
+    const state = { muse: { met: 1, talks: 3, walks: 0, gifts: 0, selfies: 0, bond: 10, days: 2, lastSeen: Date.now() },
+      inventory: {}, level: 2, fines: 0, lunches: 0, missionsDone: [],
+      animals: { bonds: {}, pets: 0, feeds: 0 }, street: { chais: 0, cowBond: 0, cowPets: 0 },
+      academics: { know: {}, exams: 0, bestGrade: null }, badminton: { matches: 0, wins: 0, bestRally: 0 },
+      tabletennis: { matches: 0, wins: 0, bestRally: 0 }, carrom: { boards: 0, wins: 0, queens: 0 },
+      story: { arcs: {}, witnessed: 0, finales: 0 }, life: { joins: 0, joined: {}, lastDay: '' },
+      dating: { dates: 0, best: 0 }, seminars: { attended: 0, best: 0, nextAt: 0 }, ...over.state };
+    const player = { pos: { x: 1.6, y: 0, z: 0 }, facing: 0, time: 0, vehicle: null, flying: false, seat: null, act() {} };
+    const api = { esc: s => String(s).replace(/</g, '&lt;'), rewardsOff: () => !!over.rewardsOff,
+      gainXp(x) { rec.xp += x; }, panelOpen: false,
+      social: { follower: null, setFollower() {}, befriend() {} },
+      lunch: { active: false, has: () => false, plan() {} }, dating: { active: false, has: () => false, ask() {} },
+      missions: { active: false }, zombie: { active: false },
+      setMarker() {}, onPanelClose() {} };
+    const mu = createMuse({ api, state, save() {}, say: t => rec.say.push(t),
+      banner: (...a) => rec.banner.push(a), dialogue: (who, line) => rec.dialogue.push(line),
+      openPanel: (kind, html) => { rec.panel = { kind, html }; }, closePanel: () => { rec.panel = null; },
+      player, crowd: { cast: [p], engage() {}, disengage() {}, react() {}, groundAt: () => 0 },
+      sound: { blip() {} }, place: n => n === 'Plaza' ? { x: 1, z: 2, name: n } : null, getHour: () => 10 });
+    return { mu, p, rec, state, player, api };
+  };
+  { const { mu, state } = mk(); state.animals.feeds = 5; state.academics.exams = 2; // pre-existing deeds
+    mu.observe?.();
+    ok('first observe baselines old deeds, no flood (run 67)',
+      Array.isArray(state.muse.notes) && state.muse.notes.length === 0 && state.muse.seen && typeof state.muse.seen === 'object',
+      `notes ${JSON.stringify(state.muse.notes)} pending ${JSON.stringify(state.muse.pending)}`); }
+  { const { mu, state, rec } = mk(); mu.observe?.();
+    state.animals.feeds = 1; state.badminton.wins = 1; mu.observe?.();
+    const noted = (state.muse.notes ?? []).length;
+    mu.actOn('talk');
+    const spokeDeed = rec.dialogue.some(l => /dog|animal|fed|badminton|match/i.test(l));
+    mu.actOn('talk');
+    ok('new deeds are noted and she mentions one per talk, once each (run 67)',
+      noted === 2 && spokeDeed && (state.muse.pending ?? []).length === 0,
+      `notes ${noted} lines ${JSON.stringify(rec.dialogue)} pending ${JSON.stringify(state.muse.pending)}`); }
+  { const { mu, state } = mk(); mu.observe?.();
+    for (let i = 1; i <= 40; i++) { state.animals.feeds = i; mu.observe?.(); }
+    ok('notebook is capped, pending queue is capped (run 67)',
+      (state.muse.notes ?? []).length === 30 && (state.muse.pending ?? []).length === 6,
+      `notes ${state.muse.notes?.length} pending ${state.muse.pending?.length}`); }
+  { const { mu, state, rec } = mk(); mu.observe?.(); state.muse.bond = 14;
+    mu.actOn('talk'); // +2 bond crosses 15
+    const got = (state.inventory.chocolate ?? 0) === 1 && (state.muse.milestones ?? []).includes(15);
+    mu.actOn('talk'); mu.actOn('talk');
+    ok('bond 15 gift: chocolate once, never farmed (run 67)',
+      got && state.inventory.chocolate === 1 && rec.banner.length >= 1,
+      `inv ${JSON.stringify(state.inventory)} milestones ${JSON.stringify(state.muse.milestones)} banner ${JSON.stringify(rec.banner)}`); }
+  { const over = { rewardsOff: true }; const { mu, state } = mk(over); mu.observe?.(); state.muse.bond = 14;
+    mu.actOn('talk');
+    ok('rewards-off talk crosses no milestone, gives no gift (run 67)',
+      state.muse.bond === 14 && !state.inventory.chocolate,
+      `bond ${state.muse.bond} inv ${JSON.stringify(state.inventory)}`); }
+  { const { mu, state, rec } = mk(); mu.observe?.(); state.story.finales = 1; mu.observe?.();
+    mu.actOn('notebook');
+    const html = rec.panel?.html ?? '';
+    ok('notebook panel lists her notes, back route exists (run 67)',
+      rec.panel?.kind === 'muse-note' && /notebook/i.test(html) && /finale|story/i.test(html) && /data-act="back"/.test(html),
+      `panel ${rec.panel?.kind} html ${html.slice(0, 160)}`);
+    const diary = mu.diaryHtml?.() ?? '';
+    ok('phone today diary teases the notebook (run 67)', /notebook/i.test(diary), diary.slice(0, 160)); }
+  { const { mu, state } = mk({ state: { muse: { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 } } });
+    mu.observe?.(); mu.actOn('talk');
+    ok('first meeting is written in the notebook (run 67)',
+      (state.muse.notes ?? []).some(n => /met/i.test(n.t ?? n.text ?? '')),
+      JSON.stringify(state.muse.notes)); }
+}
+
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

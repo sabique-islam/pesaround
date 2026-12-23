@@ -202,6 +202,16 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   is a person in the systems, not above them: lunch, dates and games
   can recruit her like any cast student, and her whereabouts/show lines
   name the campus she is actually on (RR lounge/lawn, not EC library).
+  She remembers what you did, not just that you talked (run 67): she
+  notices persisted deeds across systems — animals fed, exams and grades,
+  match wins and queens covered, story chapters and finales witnessed,
+  circles joined, lunches hosted, stall chais (the free tenth), the cow's
+  trust, levels, even security fines — writes them in her notebook
+  (9 in her panel, latest three in the phone today tab) and mentions the
+  newest when you talk, once each. First sight of an old save only
+  baselines, never floods. At bond 15/35/60 she gives a real gift
+  (chocolate, filter coffee, biryani) into your bag, once, rewards-gated
+  like the bond itself.
 - **Campus animals** are fellow residents, not decoration: eight named dogs
   and four named cats per campus live at real places (Biscuit begs at Mini
   Canteen, Raja guards the EC gate, Mittu sleeps at the library), each with

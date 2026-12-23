@@ -48,7 +48,7 @@ function freshState() {
     tabletennis: { matches: 0, wins: 0, bestRally: 0 },
     carrom: { boards: 0, wins: 0, queens: 0 },
     animals: { bonds: {}, pets: 0, feeds: 0 },
-    muse: { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 },
+    muse: { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0, notes: [], pending: [], milestones: [] },
     life: { joins: 0, joined: {}, lastDay: '' },
     street: { chais: 0, cowBond: 0, cowPets: 0 },
     story: { arcs: {}, witnessed: 0, finales: 0 },
@@ -113,6 +113,16 @@ function cleanState(raw) {
   s.muse.bond = clamp(+s.muse.bond || 0, 0, 100);
   s.muse.lastSeen = Number.isFinite(+s.muse.lastSeen) ? clamp(+s.muse.lastSeen, 0, Date.now()) : 0;
   if (typeof s.muse._day !== 'string') delete s.muse._day;
+  // Run 67 notebook: bounded, strings only — a corrupt save must not inject markup or grow forever.
+  s.muse.notes = (Array.isArray(s.muse.notes) ? s.muse.notes : [])
+    .filter(n => n && typeof n.t === 'string').slice(-30)
+    .map(n => ({ d: typeof n.d === 'string' ? n.d.slice(0, 12) : '', t: n.t.slice(0, 200) }));
+  s.muse.pending = (Array.isArray(s.muse.pending) ? s.muse.pending : [])
+    .filter(t => typeof t === 'string').slice(-6).map(t => t.slice(0, 240));
+  s.muse.milestones = (Array.isArray(s.muse.milestones) ? s.muse.milestones : [])
+    .filter(t => [15, 35, 60].includes(t));
+  if (!s.muse.seen || typeof s.muse.seen !== 'object') delete s.muse.seen;
+  else for (const k of Object.keys(s.muse.seen)) s.muse.seen[k] = clamp(Math.floor(+s.muse.seen[k] || 0), 0, 999999);
   if (!s.life || typeof s.life !== 'object') s.life = { joins: 0, joined: {}, lastDay: '' };
   s.life.joins = clamp(Math.floor(+s.life.joins || 0), 0, 99999);
   if (!s.life.joined || typeof s.life.joined !== 'object') s.life.joined = {};
