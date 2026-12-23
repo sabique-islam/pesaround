@@ -156,7 +156,7 @@ export function createCarrom(deps) {
       let best = null, bd2 = radius * radius;
       for (const p of crowd?.list ?? []) {
         if (p === crowd.follower || p.down || p.vendor || p.queue || p.engaged || p.poseKind ||
-          p.following || p.lunch || p.date || p.zombie || p.badminton || p.tt || p.carrom ||
+          p.following || p.lunch || p.date || p.zombie || p.life || p.story || p.badminton || p.tt || p.carrom ||
           p.mode === 'sit' || p.asleep) continue;
         if (sameFloor && Math.abs(p.y - bd.y) > 2.5) continue;
         const d = (p.x - bd.x) ** 2 + (p.z - bd.z) ** 2;

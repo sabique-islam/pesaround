@@ -81,7 +81,7 @@ export function createLunch(deps) {
 
   function eligible(p, lead) {
     return p !== lead && !p.down && !p.asleep && !p.vendor && !p.zombie && !p.engaged &&
-      !p.queue && !p.poseKind && !p.following && !p.lunch && !p.date && p.mode !== 'sit' &&
+      !p.queue && !p.poseKind && !p.following && !p.lunch && !p.date && !p.life && !p.story && p.mode !== 'sit' &&
       Math.abs(p.y - player.pos.y) < 2.2 && dist(p, player.pos.x, player.pos.z) <= RECRUIT_R;
   }
 
@@ -96,6 +96,7 @@ export function createLunch(deps) {
       return false;
     }
     if (busy()) { dialogue(lead.name, 'Finish what you are doing first — lunch can wait.', 4); return false; }
+    if (lead.life) { dialogue(lead.name, 'I am in the circle right now — lunch after? The campus is having a day.', 4.4); crowd?.react?.(lead, 'wave'); return false; }
     if (!((api.social?.friendship?.(lead) ?? 0) >= 12 || lead.cast)) {
       dialogue(lead.name, 'Group lunch? We barely know each other. Talk to me more first.', 4.4);
       crowd?.react?.(lead, 'shrug');

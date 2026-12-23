@@ -19,6 +19,9 @@ import { createTableTennis } from './tabletennis.js';
 import { createCarrom } from './carrom.js';
 import { createAnimals } from './animals.js';
 import { createMuse } from './muse.js';
+import { createLife } from './life.js';
+import { createStreet } from './street.js';
+import { createStory, ARCS as STORY_ARCS } from './story.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -46,6 +49,9 @@ function freshState() {
     carrom: { boards: 0, wins: 0, queens: 0 },
     animals: { bonds: {}, pets: 0, feeds: 0 },
     muse: { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 },
+    life: { joins: 0, joined: {}, lastDay: '' },
+    street: { chais: 0, cowBond: 0, cowPets: 0 },
+    story: { arcs: {}, witnessed: 0, finales: 0 },
   };
 }
 function cleanState(raw) {
@@ -107,6 +113,27 @@ function cleanState(raw) {
   s.muse.bond = clamp(+s.muse.bond || 0, 0, 100);
   s.muse.lastSeen = Number.isFinite(+s.muse.lastSeen) ? clamp(+s.muse.lastSeen, 0, Date.now()) : 0;
   if (typeof s.muse._day !== 'string') delete s.muse._day;
+  if (!s.life || typeof s.life !== 'object') s.life = { joins: 0, joined: {}, lastDay: '' };
+  s.life.joins = clamp(Math.floor(+s.life.joins || 0), 0, 99999);
+  if (!s.life.joined || typeof s.life.joined !== 'object') s.life.joined = {};
+  for (const k of Object.keys(s.life.joined)) if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || typeof s.life.joined[k] !== 'string') delete s.life.joined[k];
+  if (typeof s.life.lastDay !== 'string') s.life.lastDay = '';
+  if (!s.street || typeof s.street !== 'object') s.street = { chais: 0, cowBond: 0, cowPets: 0 };
+  s.street.chais = clamp(Math.floor(+s.street.chais || 0), 0, 99999);
+  s.street.cowPets = clamp(Math.floor(+s.street.cowPets || 0), 0, 99999);
+  s.street.cowBond = clamp(+s.street.cowBond || 0, 0, 100);
+  if (!s.story || typeof s.story !== 'object') s.story = { arcs: {}, witnessed: 0, finales: 0 };
+  if (!s.story.arcs || typeof s.story.arcs !== 'object') s.story.arcs = {};
+  for (const k of Object.keys(s.story.arcs)) {
+    const arc = STORY_ARCS.find(a => a.id === k), p = s.story.arcs[k];
+    if (!arc || !p || typeof p !== 'object') { delete s.story.arcs[k]; continue; }
+    p.chapter = clamp(Math.floor(+p.chapter || 0), 0, arc.chapters.length - 1);
+    p.warmth = clamp(+p.warmth || 0, 0, 8);
+    p.season = clamp(Math.floor(+p.season || 1), 1, 999);
+    if (!['a', 'b', 'bridge', ''].includes(p.lastChoice)) p.lastChoice = '';
+  }
+  s.story.witnessed = clamp(Math.floor(+s.story.witnessed || 0), 0, 99999);
+  s.story.finales = clamp(Math.floor(+s.story.finales || 0), 0, 9999);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -254,6 +281,7 @@ export function createGameplay(ctx) {
     state.level = clamp(1 + Math.floor(state.xp / 250), 1, 99);
     if (state.level > before) { banner('LEVEL UP', `Student level ${state.level}`, why); sound?.sting?.('level'); }
     save();
+    return state.level > before; // callers whose own banner overwrites this one can carry the news
   }
   let boostT = 0, boostPower = 0;
   function applyNeeds(dt) {
@@ -518,6 +546,9 @@ export function createGameplay(ctx) {
   api.register('carrom', createCarrom(deps));
   api.register('animals', createAnimals(deps));
   api.register('muse', createMuse(deps));
+  api.register('life', createLife(deps));
+  api.register('street', createStreet(deps));
+  api.register('story', createStory(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

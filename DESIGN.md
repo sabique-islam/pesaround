@@ -192,10 +192,16 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   friendship). F near her opens her own panel — talk (first-meet, returning
   and been-away lines, time-of-day voice), walk with me (companion),
   share food/chai, show me something (a real place, marked, with her
-  reason), selfie, and "what are you shaping?" — never a help menu. When
-  the bond is real she seeks the player out: waves, calls, walks over.
-  She is a person in the systems, not above them: lunch, dates and games
-  can recruit her like any cast student.
+  reason), selfie, "what are you shaping?", plan group lunch and ask out
+  for coffee (with call-off labels) — never a help menu. Her bond feeds
+  the same generic friendship the lunch/date gates read, so coffee opens
+  as the bond grows. When the bond is real she seeks the player out:
+  waves, calls, tracks the player (not a snapshot) and greets on arrival
+  — but never into a match, exam, lunch, date or other busy system, and
+  never by stealing herself out of a queue, seat or opponent slot. She
+  is a person in the systems, not above them: lunch, dates and games
+  can recruit her like any cast student, and her whereabouts/show lines
+  name the campus she is actually on (RR lounge/lawn, not EC library).
 - **Campus animals** are fellow residents, not decoration: eight named dogs
   and four named cats per campus live at real places (Biscuit begs at Mini
   Canteen, Raja guards the EC gate, Mittu sleeps at the library), each with
@@ -206,10 +212,77 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   animal darts out of a vehicle's lane. F pets (walk up to cats — charging
   scatters them); carrying food in your bag turns F into feeding, which
   builds a persistent bond: a fond dog follows you, a devoted one spots you
-  across its territory and comes to greet you. Pigeon flocks peck at the
-  plaza/lawn and food court and scatter, circle and resettle when you charge
-  through. Bonds, pets and feeds persist in the save; XP pays through the
-  rewards gate, on cooldowns so affection cannot be farmed.
+  across its territory and comes to greet you — but never into a mission,
+  outbreak, match, lunch or date, and the escort ends the moment you mount
+  up, swim or teleport away (a shadow dog likewise drops a student who sits
+  down). Pigeon flocks peck at the plaza/lawn and food court and scatter,
+  circle and resettle when you charge through; at night they roost up high
+  and return at dawn. Bonds, pets and feeds persist in the save; XP pays
+  through the rewards gate, on cooldowns so affection cannot be farmed —
+  and while an animal is on cooldown it yields F to the shop, student or
+  mission giver behind it, feeding always takes the cheapest food in the
+  bag, creative/cheats petting builds no bond and consumes nothing, and
+  every animal darts out of ambient traffic's lane, not just yours.
+- **The campus calendar** (run 61, living world): every real day the campus
+  is having a particular day, deterministically — fest prep, club day, match
+  day, a birthday, placements joy, exam dread, notes-sharing hour, golden-
+  evening adda, quiet Sunday, the dogs' court, and First-Bun Friday, Muse's
+  invented tradition (the first bun of the weekend is shared, never eaten
+  alone). In its window a circle of the recurring cast gathers at a real
+  place and talks about its day; stand in the circle a few seconds and you
+  are part of it — once a day, XP, energy and friendship with the circle,
+  rewards-gated, persisted as campus days lived. The phone's today tab is
+  the campus diary (what, where, when, weather mood, marker on request) and
+  Muse mentions the day when you talk. Nobody is stolen into a gathering:
+  engaged/following/queued/seated/mid-activity cast are never recruited,
+  anyone who becomes busy is handed back, and no gathering forms during an
+  outbreak — and nobody is stolen out of one either: lunch extras, coffee
+  dates, sport opponents and hangout invites skip circle members, and the
+  match-day circle dissolves for an innings rather than standing on the
+  pitch. Weather has moods by season — monsoon drizzle (visible rain,
+  outdoors only; a roof keeps it out),
+  overcast grey, golden light, clear blue — and small kindnesses surface
+  near you between gatherings, never over a system that owns the moment.
+- **Student story arcs** (run 65, living world): the recurring cast have
+  authored lives that unfold in chapters — a rivalry softening into an
+  opening pair, a crush conducted through library seats, a senior handing
+  the campus down to a junior, a fest banner, a secret recipe, a hackathon
+  team of two. Six arcs, four chapters each, staging as real scenes at real
+  places in the day (featured arc rotates daily): the pair walk there, talk
+  where you can hear them, and at the turn you may back one, back the other,
+  or say the kind true thing. Choices warm the arc and shape the finale's
+  ending; progress, warmth and seasons persist, a finished arc begins a new
+  season a little older, and word of a witnessed chapter travels as gossip.
+  The phone's today tab carries the story diary. Scene members are never
+  stolen by lunch/dates/sports/invites, busy cast are never summoned, an
+  unwitnessed scene dissolves without progress, and rewards pause under
+  cheats/creative while the story itself goes on. The pair are held in the
+  scene for as long as it plays (routed arrivals included — holdT alone
+  holds nobody), a scene released under its choice panel closes the panel,
+  stuck summons and long-held lines dissolve instead of locking the cast,
+  and a scene never stages on top of a calendar gathering at the same
+  place, nor a gathering on top of a scene (run 66).
+- **Street life beyond the gate** (run 63, world expansion): the baked world
+  already reaches past the fence, so now it is inhabited out there. Street
+  districts at real places — Beratena Agrahara and Electronic City metro
+  entrances and the campus gate on EC; Sutta Galli, the admission gate and
+  Vidyanagara Park on RR — have commuters who stream at peak hour, thin out
+  at night, check their phones and step out of a fast vehicle's way. The
+  chai stall at the station (Raju's on EC, Manju's on RR) sells kadak chai
+  and bun nippat standing up, shutter down at night; every tenth chai is on
+  the house, because regulars are family, and the count persists. Lakshmi
+  the cow (Gowri on RR) grazes the verge by the gate and ambles across the
+  road when she feels like it — sometimes stopping in the middle to think —
+  while ambient traffic brakes and waits, the way Bengaluru traffic does.
+  F greets or feeds her (cheapest food in the bag, persistent bond,
+  rewards-gated, yields F on cooldown like the campus animals). Stalls and
+  waypoints are searched clear of solids and carriageways at boot, never
+  eyeballed into a road. Street life is solid (run 64): you walk around
+  the cow, the counter and commuters, your vehicle stops for her like
+  traffic does, commuters step out of ambient traffic too, a bun is not a
+  chai (only chai counts toward the tenth-free regulars' rule, and the
+  free tenth is clickable with an empty wallet), and the vendor goes home
+  when the shutter drops.
 - **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
   mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
   faster after food and drink, and low comfort drags sprint like the other needs. F inside a

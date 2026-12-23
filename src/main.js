@@ -373,7 +373,7 @@ async function boot() {
     applyQuality(); store.set('settings', settings);
   };
   const gameplay = createGameplay({
-    scene, world, player, crowd, garage, spatial, store, sound, ui, settings, applyQuality, cleanSettings, syncSettings,
+    scene, world, player, crowd, garage, spatial, store, sound, ui, settings, applyQuality, cleanSettings, syncSettings, traffic,
     getMode: () => mode,
     getHour: () => settings.clock === 'real' ? localHour() : hour,
     setHour: h => { settings.clock = 'fixed'; hour = h; },
@@ -491,6 +491,7 @@ async function boot() {
     if (metro?.interact(player)) return;
     if (gameplay.animals?.nearest()) { gameplay.animals.interact(); return; } // at your feet beats a 9-18 m shop/giver radius
     if (gameplay.muse?.nearest()) { gameplay.muse.open(); return; } // Muse is a person, not a generic student menu
+    if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -541,6 +542,10 @@ async function boot() {
     const animal = gameplay.animals?.nearest();
     if (animal) return `<kbd>F</kbd>${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name} — ${animal.a.kind === 'cat' ? 'campus cat' : 'campus dog'}, ${animal.a.placeName}`;
     if (gameplay.muse?.nearest()) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
+    const streetHit = gameplay.street?.nearest();
+    if (streetHit) return streetHit.kind === 'cow'
+      ? `<kbd>F</kbd>Greet ${gameplay.street.cow.name} — the road is hers`
+      : `<kbd>F</kbd>${gameplay.street.stall.name} — kadak chai, bun nippat`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -574,6 +579,8 @@ async function boot() {
     const animal = gameplay.animals?.nearest();
     if (animal) return `${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name}`;
     if (gameplay.muse?.nearest()) return 'Talk · Muse';
+    const streetLabel = gameplay.street?.nearest();
+    if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';
@@ -894,11 +901,11 @@ async function boot() {
     trees.userData.updateLOD(camera.position);
     cover.userData.update(camera.position);
     garage.lod(camera.position, dt);
-    traffic?.update(dt, camera.position, mode === 'play' ? [{ x: player.pos.x, z: player.pos.z, y: player.pos.y }] : []);
+    traffic?.update(dt, camera.position, mode === 'play' ? [{ x: player.pos.x, z: player.pos.z, y: player.pos.y }, ...(gameplay.street?.obstacles() ?? [])] : (gameplay.street?.obstacles() ?? [])); // traffic brakes for the cow too
     studentTraffic.update(dt, mode === 'play' ? player : null, crowd);
     // On foot, traffic is solid from the side too (it already brakes head-on).
     if (mode === 'play' && !player.vehicle && !player.flying && !player.creative) {
-      traffic?.pushOut(player.pos); studentTraffic.pushOut(player.pos); garage.pushOut(player.pos);
+      traffic?.pushOut(player.pos); studentTraffic.pushOut(player.pos); garage.pushOut(player.pos); gameplay.street?.pushOut(player.pos); // cow, stall counter, commuters are solid too
     }
     interiors.userData.update(dt, camera.position);
     if (mode !== 'title') lifts.update(dt, mode === 'play' ? player : null);

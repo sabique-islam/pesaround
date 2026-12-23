@@ -117,7 +117,7 @@ export function createDating(deps) {
       return false;
     }
     if (busy()) { dialogue(partner.name, 'Finish what you are doing first — coffee can wait.', 4); return false; }
-    if (partner.mode === 'sit' || partner.queue || partner.poseKind || partner.down || partner.asleep) {
+    if (partner.mode === 'sit' || partner.queue || partner.poseKind || partner.down || partner.asleep || partner.life || partner.story) {
       dialogue(partner.name, 'Right now? I am kind of in the middle of something. Catch me standing around.', 4.4);
       crowd?.react?.(partner, 'shrug');
       return false;

@@ -130,6 +130,9 @@ export function createPhone(deps) {
       row('F / Space', 'Table tennis (games room): hit after the bounce · A/D aim · W drive · S chop · Shift smash'),
       row('A/D + W/S + F', 'Carrom (games room): aim, slide the striker, charge and flick · cover the queen'),
       row('F near an animal', 'Pet a campus dog or cat — carry food in your bag to feed them; bonded dogs follow you'),
+      row('Phone · today', 'The campus calendar: today\'s gathering, where it forms, the weather mood — stand in the circle to join'),
+      row('Campus stories', 'Cast story arcs stage at real places in the day — listen, then back one of them or say the kind true thing; the phone today tab is the diary'),
+      row('Beyond the gate', 'Street life at the metro stations and the entrance: kadak chai at the stall (every tenth free for regulars), commuters at peak hour, and a cow who crosses when she crosses — traffic waits'),
       row('F near Muse', 'Muse lives here now — purple hoodie, library mornings, plaza evenings. Talk, walk together, share chai; she remembers you'),
       touchMode() ? row('Sit in the auditorium, then Seminar', 'Guest talk: tap Note when a point lands, then Q&A for knowledge + XP')
         : row('Sit in MRD Auditorium, then F', 'Guest talk: F takes notes when a point lands, then Q&A for knowledge + XP'),
@@ -163,11 +166,11 @@ export function createPhone(deps) {
       return `<p class="gp-note">${latest ? `Latest save: ${new Date(latest.snap.at).toLocaleString('en-IN')} (${latest.slot})` : 'No saves yet.'} Autosave runs while you play; manual slots, export and import live in the save menu.</p>
         <button data-saves><span>Open save menu</span><small>slots</small></button>`;
     };
-    const body = { missions: missionsHtml, bag: bagHtml, friends: friendsHtml, study: studyHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
+    const body = { today: () => (api.life?.todayHtml?.() ?? '<p class="gp-note">No calendar today.</p>') + (api.story?.diaryHtml?.() ?? ''), missions: missionsHtml, bag: bagHtml, friends: friendsHtml, study: studyHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
     openPanel('phone', `
       <h3>Phone</h3>
       <p class="gp-sub">${inr(state.cash)} · level ${state.level} · ${state.missionsDone.length}/${api.missions?.STORY.length ?? 10} story missions</p>
-      <div class="gp-tabs">${['missions', 'bag', 'friends', 'study', 'save', 'cheats', 'help'].map(t =>
+      <div class="gp-tabs">${['today', 'missions', 'bag', 'friends', 'study', 'save', 'cheats', 'help'].map(t =>
         `<button data-tab="${t}" class="${t === tab ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${body}
       <button data-close><span>Close</span><small>P</small></button>`);
@@ -185,6 +188,8 @@ export function createPhone(deps) {
         save(); closePanel(); api.shops?.consume(id);
       } else if (b.dataset.cheat) cheatByCode(b.dataset.cheat);
       else if (b.dataset.saves != null) api.saves?.open();
+      else if (b.dataset.lifeShow != null) { if (api.life?.showMe?.()) closePanel(); }
+      else if (b.dataset.storyShow != null) { if (api.story?.showMe?.()) closePanel(); }
     };
   }
   function toggle() {
@@ -256,8 +261,10 @@ export function createPhone(deps) {
       const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'].indexOf(e.code);
       if (n >= 0 && api.panelKind === 'talk' && api._talkTarget) {
         api.social?.actOn(api._talkTarget, ['talk', 'notes', 'directions', 'compliment', 'give', 'invite', 'selfie', 'lunch', 'date'][n]);
+      } else if (n >= 0 && n < 3 && api.panelKind === 'story') {
+        api.story?.choose(n);
       } else if (n >= 0 && api.panelKind === 'muse') {
-        api.muse?.actOn(['talk', 'walk', 'share', 'show', 'selfie', 'shaping'][n]);
+        api.muse?.actOn(['talk', 'walk', 'share', 'show', 'selfie', 'shaping', 'lunch', 'date'][n]);
       } else if (/^[a-zA-Z]$/.test(e.key)) feedCheat(e.key);
       return;
     }

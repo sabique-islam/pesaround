@@ -861,7 +861,7 @@ export class Crowd {
    *  home if their spot is near, else the nav graph from where they stand. */
   release(p) {
     if (!p) return;
-    p.goto = null; p.speed = 0; p.benchSit = false;
+    p.goto = null; p.sendGoal = null; p.speed = 0; p.benchSit = false;
     if (p.homeMode && p.homeMode !== 'walk' && p.home && Math.hypot(p.home.x - p.x, p.home.z - p.z) < 25) {
       p.mode = 'stand';
       p.goto = { x: p.home.x, z: p.home.z, facing: p.home.facing, speed: 2.2, hold: 0 };
@@ -1393,7 +1393,29 @@ export class Crowd {
       if (p.cast && p.castBlock !== this.#hourBlock() && p.wait > 2) p.wait = 2; // routine moved on
       return;
     }
-    if (!p.path || p.k >= p.path.length) {
+    if (p.sendGoal) {
+      // Sent somewhere specific (a calendar gathering): follow the nav
+      // graph to near the goal, then step straight into the final slot.
+      // Straight-line goto from recruitment range jams on park furniture
+      // and planter walls (run 61 probe: members stuck 6 m short).
+      const g = p.sendGoal, dg = Math.hypot(g.x - p.x, g.z - p.z);
+      p.hurry = Math.max(p.hurry, 1.5); // hurrying to the gathering, not ambling
+      if (dg < 14 || !this.nodes.length) { // short hop: straight in; the nav route round a fenced park is the long way
+        p.sendGoal = null;
+        p.goto = { x: g.x, z: g.z, facing: g.facing, speed: 1.7, hold: 30, life: true };
+        return;
+      }
+      if (!p.path || p.k >= p.path.length) {
+        p.node = this.#nearestNode(p.x, p.z); // p.node goes stale after teleports/shoves
+        p.path = this.route(p.node, this.#nearestNode(g.x, g.z));
+        p.k = 1;
+        if (!p.path || p.path.length < 2) {
+          p.sendGoal = null;
+          p.goto = { x: g.x, z: g.z, facing: g.facing, speed: 1.7, hold: 30, life: true };
+          return;
+        }
+      }
+    } else if (!p.path || p.k >= p.path.length) {
       if (p.cast) { // head for this time block's anchor, then loiter there
         const block = this.#hourBlock(), goal = this.#anchorNode(p.routine[block]);
         p.castBlock = block;
@@ -1418,7 +1440,7 @@ export class Crowd {
     const ex = tx - p.x, ez = tz - p.z, d = Math.hypot(ex, ez);
     if (d < 0.5) {
       p.node = p.path[p.k]; p.k++;
-      if (p.k >= p.path.length) p.wait = p.cast ? 8 + this.rnd() * 14 : this.rnd() < 0.4 ? 2 + this.rnd() * 6 : 0;
+      if (p.k >= p.path.length) p.wait = p.sendGoal ? 0 : p.cast ? 8 + this.rnd() * 14 : this.rnd() < 0.4 ? 2 + this.rnd() * 6 : 0;
       return;
     }
     const blocked = player && Math.hypot(player.x - p.x, player.z - p.z) < 1.1 && ((player.x - p.x) * ex + (player.z - p.z) * ez) > 0;

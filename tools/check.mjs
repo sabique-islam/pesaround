@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -2534,8 +2534,9 @@ const checkSystems = async pg => {
       const xp0 = G.state.xp;
       key('KeyF', 'f'); pes.sim(0.3);
       const bondAfterPet = AN.bond(brownie), petsAfter = G.state.animals.pets, xpAfterPet = G.state.xp - xp0;
-      key('KeyF', 'f'); pes.sim(0.3); // immediate re-pet: cooldown, no farm
+      key('KeyF', 'f'); pes.sim(0.3); // cooldown: F yields to the plaza giver instead of re-petting
       const bondAfterFarm = AN.bond(brownie);
+      if (G.missions.active) G.missions.abandon(true);
       G.state.inventory.bun = 1; brownie.petCd = 0; // staged: cooldown expired, food in bag
       pes.tp(brownie.x + 1.3, brownie.z, 0); pes.sim(0.3);
       key('KeyF', 'f'); pes.sim(0.3);
@@ -2828,7 +2829,22 @@ const checkMuse = async pg => {
     const seek58 = { moved: +Math.hypot(muse.x - seekStart.x, muse.z - seekStart.z).toFixed(1),
       dist: +Math.hypot(muse.x - P.pos.x, muse.z - P.pos.z).toFixed(1),
       dialogue: document.querySelector('.gp-dialogue')?.textContent ?? '' };
-    return { roster58, near58, panel58, afterTalk, afterShare, follower58, walk58, seek58,
+    // Run 59 interplay: her panel plans/calls off group lunch through the
+    // real F + digit path (the objective says F on the lead calls it off).
+    G.state.cash = 5000;
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    const buttons59 = [...document.querySelectorAll('.gp-panel button')].map(b => b.textContent);
+    key('Digit7', '7'); pes.sim(0.4);
+    const lunch59 = { buttons: buttons59, active: G.lunch.active, members: G.lunch.state?.members ?? [],
+      friendship: G.social.friendship(muse) };
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    const callOffLabel59 = [...document.querySelectorAll('.gp-panel button')].some(b => /Call off lunch/.test(b.textContent));
+    key('Digit7', '7'); pes.sim(0.4);
+    lunch59.callOffLabel = callOffLabel59;
+    lunch59.activeAfterCallOff = G.lunch.active;
+    return { roster58, near58, panel58, afterTalk, afterShare, follower58, walk58, seek58, lunch59,
       memory: { talks: G.state.muse.talks, walks: G.state.muse.walks, days: G.state.muse.days } };
   });
   console.log('muse diag', JSON.stringify(r));
@@ -2840,8 +2856,182 @@ const checkMuse = async pg => {
     r.afterShare?.teaLeft === 0 && r.afterShare?.gifts === 1 && r.afterShare?.bond === 8 &&
     r.follower58 === 'Muse' && r.walk58?.moved > 6 && r.walk58?.dist < 6 &&
     r.seek58?.moved > 3 && r.seek58?.dist < 18 && /Muse/.test(r.seek58?.dialogue ?? '') &&
-    r.memory?.walks === 1 && r.memory?.days >= 1,
+    r.memory?.walks === 1 && r.memory?.days >= 1 &&
+    r.lunch59?.buttons?.some(t => /Plan group lunch/.test(t)) &&
+    r.lunch59?.buttons?.some(t => /Ask out for coffee/.test(t)) &&
+    r.lunch59?.active && r.lunch59?.members?.includes('Muse') && r.lunch59?.friendship > 0 &&
+    r.lunch59?.callOffLabel && !r.lunch59?.activeAfterCallOff,
     `Muse embodied: cast resident, F panel, talk/share bond+memory, walk follows, bonded she seeks you (${JSON.stringify(r)})`);
+};
+
+// Animals interplay (run 60), standalone subset: real-F pet, F yields on
+// cooldown to the next system, cheapest food fed, pigeons roost at night.
+const checkAnimals = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, P = pes.player, G = pes.gameplay, AN = G.animals;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    pes.time(10);
+    const brownie = AN.list.find(a => a.name === 'Brownie') ?? AN.list[0];
+    G.state.animals = { bonds: {}, pets: 0, feeds: 0 };
+    for (const id of Object.keys(G.state.inventory)) delete G.state.inventory[id];
+    brownie.state = 'idle'; brownie.t = 30; brownie.petCd = 0; brownie.followT = 0;
+    pes.tp(brownie.x + 1.3, brownie.z, 0); pes.sim(0.4);
+    key('KeyF', 'f'); pes.sim(0.3);
+    const afterPet = { bond: AN.bond(brownie), nearestOnCd: AN.nearest()?.a.name ?? null };
+    key('KeyF', 'f'); pes.sim(0.3); // must NOT re-pet: yields to giver/shop/student
+    const afterYield = { bond: AN.bond(brownie), mission: !!G.missions.active, panel: G.panelKind };
+    if (G.missions.active) G.missions.abandon(true);
+    if (G.panelOpen) G.closePanel();
+    G.state.inventory.biryani = 1; G.state.inventory.puff = 1;
+    brownie.petCd = 0; brownie.state = 'idle'; brownie.t = 30;
+    pes.tp(brownie.x + 1.3, brownie.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    const fed = { puff: G.state.inventory.puff ?? 0, biryani: G.state.inventory.biryani ?? 0, bond: AN.bond(brownie) };
+    pes.time(23.5); pes.tp(AN.birds[0].home.x, AN.birds[0].home.z, 0);
+    for (let i = 0; i < 20; i++) pes.sim(0.5);
+    const night = { pecking: AN.birds.filter(b => b.state === 'peck').length,
+      roosted: AN.birds.filter(b => b.state === 'roost').length };
+    pes.time(10);
+    return { afterPet, afterYield, fed, night, roster: AN.list.length, birds: AN.birds.length };
+  });
+  console.log('animals diag', JSON.stringify(r));
+  check(r.afterPet?.bond === 2.5 && r.afterPet?.nearestOnCd === null &&
+    r.afterYield?.bond === 2.5 && r.fed?.puff === 0 && r.fed?.biryani === 1 && r.fed?.bond === 11.5 &&
+    r.night?.pecking === 0 && r.night?.roosted > 0,
+    `animals interplay: F pets, yields on cooldown, cheapest food fed, pigeons roost (${JSON.stringify(r)})`);
+};
+
+// Living world (run 61), standalone subset: today's gathering forms at a
+// real place, standing in the circle joins it once, phone today tab reads.
+const checkLife = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, P = pes.player, G = pes.gameplay, LF = G.life;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.life = { joins: 0, joined: {}, lastDay: '' };
+    G.state.muse.bond = 0;
+    if (G.social.follower) G.social.setFollower(null);
+    LF.debugForce('golden');
+    pes.time(17.2);
+    const spot = G.place('Plaza');
+    // Stage cast within honest walking distance of the circle (goto is
+    // straight-line; recruitment only takes cast within 70 m).
+    pes.crowd.cast.slice(0, 6).forEach((p, i) => {
+      p.x = spot.x + 5 + i * 1.2; p.z = spot.z + 4; p.y = pes.crowd.groundAt(p.x, p.z);
+      p.goto = null; p.path = null; p.engaged = false; p.mode = 'walk'; p.wait = 0; p.life = false;
+    });
+    const xp0 = G.state.xp;
+    pes.tp(spot.x, spot.z, 0);
+    for (let i = 0; i < 100; i++) pes.sim(0.5);
+    const gathered = { ...LF.gathering, pos: pes.crowd.cast.filter(p => p.life).map(p => [p.name, +p.x.toFixed(1), +p.z.toFixed(1), !!p.goto]) };
+    const joined = { today: LF.joinedToday(), joins: G.state.life.joins, xp: G.state.xp - xp0,
+      dialogue: document.querySelector('.gp-dialogue')?.textContent ?? '' };
+    key('KeyP', 'p'); pes.sim(0.3);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    if (G.panelOpen) G.closePanel();
+    return { today: LF.today().event.id, weather: LF.today().weather, gathered, joined,
+      phoneHasToday: /Golden-evening adda/.test(phone) && /Campus days lived/.test(phone) };
+  });
+  console.log('life diag', JSON.stringify(r));
+  check(r.today === 'golden' && (r.gathered?.members.length ?? 0) >= 3 && (r.gathered?.arrived ?? 0) >= 2 &&
+    r.joined?.today && r.joined?.joins === 1 && r.joined?.xp === 12 && r.phoneHasToday,
+    `living world: gathering forms at the Plaza, standing in circle joins once (+12 XP), phone today tab (${JSON.stringify(r)})`);
+};
+
+
+// Street life beyond the gate (run 63), standalone subset: districts form
+// at real places, real F at the chai stall buys a chai, the cow crosses
+// with traffic obstacles up.
+const checkStreet = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, P = pes.player, G = pes.gameplay, ST = G.street;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.street = { chais: 0, cowBond: 0, cowPets: 0 };
+    G.state.cash = 500;
+    pes.time(9.2); // peak hour
+    const roster = { districts: ST.districts.map(d => d.place), commuters: ST.commuters.length,
+      stall: ST.stall?.name, vendor: ST.stall?.vendor?.p?.name, cow: ST.cow?.name,
+      cowA: ST.cow && [Math.round(ST.cow.a.x), Math.round(ST.cow.a.z)],
+      cowB: ST.cow && [Math.round(ST.cow.b.x), Math.round(ST.cow.b.z)] };
+    // Real F at the stall counter, then Digit1 buys the chai.
+    pes.tp(ST.stall.front.x, ST.stall.front.z, 0); pes.sim(0.5);
+    const nearKind = ST.nearest()?.kind;
+    key('KeyF', 'f'); pes.sim(0.3);
+    const panel = G.panelKind;
+    const cash0 = G.state.cash;
+    key('Digit1', '1'); pes.sim(0.3);
+    const bought = { cash: cash0 - G.state.cash, chais: G.state.street.chais, panel: G.panelKind };
+    if (G.panelOpen) G.closePanel();
+    // Cow crosses: obstacles up while she is on the road, she reaches far verge.
+    const cow = ST.cow, start = { x: cow.x, z: cow.z };
+    ST.debugCross();
+    pes.tp(cow.x + 25, cow.z, 0);
+    let sawObstacle = false;
+    for (let i = 0; i < 160; i++) { pes.sim(0.5); if (ST.obstacles().length) sawObstacle = true; if (cow.state === 'graze' && i > 4) break; }
+    const crossed = { state: cow.state, moved: +Math.hypot(cow.x - start.x, cow.z - start.z).toFixed(1), sawObstacle };
+    // Greet her with real F.
+    cow.petCd = 0;
+    pes.tp(cow.x + 1.6, cow.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    const greeted = { bond: G.state.street.cowBond, pets: G.state.street.cowPets, yields: ST.nearest() === null };
+    return { roster, nearKind, panel, bought, crossed, greeted, peak: ST.peak() };
+  });
+  console.log('street diag', JSON.stringify(r));
+  check(r.roster.districts.length === 3 && r.roster.commuters === 16 && !!r.roster.stall &&
+    r.roster.cow === 'Lakshmi' && r.peak && r.nearKind === 'stall' && r.panel === 'street' &&
+    r.bought.cash === 15 && r.bought.chais === 1 && r.crossed.sawObstacle && r.crossed.moved > 8 &&
+    r.greeted.bond === 2 && r.greeted.yields,
+    `street life: districts, peak commuters, F buys chai, cow crosses, greet bonds (${JSON.stringify(r)})`);
+};
+
+// Student story arcs (run 65), standalone subset: a chapter stages at a
+// real place, lines play, Digit3 bridges, progress + diary persist.
+const checkStory = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, ST = G.story;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.story = { arcs: {}, witnessed: 0, finales: 0 };
+    if (G.social.follower) G.social.setFollower(null);
+    pes.time(16.5);
+    const spot = G.place('PES Cricket Ground');
+    // Stage the pair within honest walking distance of the scene spot.
+    for (const name of ['Kabir Singh', 'Aditya Verma']) {
+      const p = pes.crowd.cast.find(q => q.name === name);
+      p.x = spot.x + 6; p.z = spot.z + 5; p.y = pes.crowd.groundAt(p.x, p.z);
+      p.goto = null; p.path = null; p.engaged = false; p.mode = 'walk'; p.wait = 0;
+      p.life = false; p.story = false; p.queue = null; p.poseKind = null;
+    }
+    const xp0 = G.state.xp;
+    pes.tp(spot.x + 3, spot.z + 3, 0);
+    ST.debugForce('rivalry');
+    let phase = null;
+    for (let i = 0; i < 160; i++) { pes.sim(0.5); phase = ST.scene?.phase ?? phase;
+      if (ST.scene?.phase === 'choice') break; }
+    const atChoice = { phase: ST.scene?.phase, panel: G.panelKind,
+      dialogue: document.querySelector('.gp-dialogue')?.textContent ?? '' };
+    // Run 66: a slow reader leaves the choice panel open 20 s; the routed
+    // pair must still be standing in their scene, not resumed routine.
+    for (let i = 0; i < 40; i++) pes.sim(0.5);
+    const sc = ST.scene;
+    const held = sc ? ['Kabir Singh', 'Aditya Verma'].map(name => {
+      const p = pes.crowd.cast.find(q => q.name === name);
+      return Math.round(Math.hypot(p.x - sc.x, p.z - sc.z) * 10) / 10;
+    }) : null;
+    key('Digit3', '3'); pes.sim(0.3); // say the kind true thing
+    const after = { scene: ST.scene, prog: ST.progress('rivalry'), witnessed: G.state.story.witnessed,
+      xp: G.state.xp - xp0, panel: G.panelKind };
+    key('KeyP', 'p'); pes.sim(0.3);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    if (G.panelOpen) G.closePanel();
+    return { atChoice, held, after, diary: /Campus stories/.test(phone) && /The Rivalry/.test(phone) };
+  });
+  console.log('story diag', JSON.stringify(r));
+  check(r.atChoice?.phase === 'choice' && r.atChoice?.panel === 'story' &&
+    r.held?.every(d => d < 3) &&
+    r.after?.scene === null && r.after?.prog?.chapter === 1 && r.after?.prog?.warmth === 2 &&
+    r.after?.witnessed === 1 && r.after?.xp === 10 && r.diary,
+    `story arcs: chapter stages, lines play, Digit3 bridges, diary reads (${JSON.stringify(r)})`);
 };
 
 if (only) {
@@ -2852,6 +3042,10 @@ if (only) {
   else if (only === 'perf') await checkPerf(page);
   else if (only === 'systems') await checkSystems(page);
   else if (only === 'muse') await checkMuse(page);
+  else if (only === 'animals') await checkAnimals(page);
+  else if (only === 'life') await checkLife(page);
+  else if (only === 'street') await checkStreet(page);
+  else if (only === 'story') await checkStory(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

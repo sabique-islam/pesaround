@@ -121,7 +121,7 @@ function buildBody(def) {
 }
 
 export function createAnimals(deps) {
-  const { scene, world, player, crowd, spatial, api, state, save, say, dialogue, place, sound, getHour } = deps;
+  const { scene, world, player, crowd, spatial, api, state, save, say, dialogue, place, sound, getHour, traffic } = deps;
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
   let seed = campusId === 'rr' ? 777 : 4242;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -194,8 +194,9 @@ export function createAnimals(deps) {
   for (const im of [birdBody, birdHead, birdWing]) if (im.instanceColor) im.instanceColor.needsUpdate = true;
 
   const bond = a => state.animals.bonds[a.id] ?? 0;
-  const foodInBag = () => Object.keys(state.inventory).find(id =>
-    ITEMS[id]?.kind === 'food' && id !== 'chocolate' && state.inventory[id] > 0) ?? null;
+  const foodInBag = () => Object.keys(state.inventory)
+    .filter(id => ITEMS[id]?.kind === 'food' && id !== 'chocolate' && state.inventory[id] > 0)
+    .sort((a, b) => ITEMS[a].price - ITEMS[b].price)[0] ?? null;
   const hour = () => getHour?.() ?? 10;
   // Daily rhythm: deep night and midday heat are for sleeping; dawn and
   // evening are patrol/adda hours. Sleepers sleep through almost everything.
@@ -211,6 +212,7 @@ export function createAnimals(deps) {
     if (player.vehicle || player.flying || player.seat) return null;
     let best = null;
     for (const a of animals) {
+      if (a.petCd > 0) continue; // just petted/fed: F belongs to the shop/Muse/student now
       const d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z);
       if (d < 2.6 && Math.abs(a.y - player.pos.y) < 2.2 && (!best || d < best.d)) best = { a, d };
     }
@@ -221,6 +223,11 @@ export function createAnimals(deps) {
     const hit = nearest();
     if (!hit) return false;
     const a = hit.a, food = foodInBag();
+    if (api.rewardsOff?.()) { // creative/cheats: affection yes, bond farming no
+      a.state = 'idle'; a.t = Math.max(a.t, 4); a.petCd = 20;
+      say(`${a.name} accepts the attention. (Rewards paused — no bond, nothing fed.)`);
+      sound?.blip?.('talk'); return true;
+    }
     a.followWho = null;
     if (a.state === 'sleep') { a.state = 'idle'; a.t = 6; }
     if (food && a.petCd <= 0) {
@@ -272,29 +279,41 @@ export function createAnimals(deps) {
     return d - step;
   }
 
+  let threatVehicles = [];
   function updateAnimal(a, dt, px, pz, pSpeed) {
     a.t -= dt; a.petCd = Math.max(0, a.petCd - dt);
     a.greetCd = Math.max(0, a.greetCd - dt); a.barkCd = Math.max(0, a.barkCd - dt);
     const dPlayer = Math.hypot(a.x - px, a.z - pz);
-    const v = player.vehicle;
-    // Traffic sense: a fast vehicle bearing down sends any animal darting
-    // sideways out of the lane — campus dogs are road-wise, never roadkill.
-    if (v && Math.abs(v.v ?? 0) > 4) {
+    // Traffic sense: a fast vehicle bearing down — yours or ambient traffic —
+    // sends any animal darting sideways out of the lane. Road-wise, never roadkill.
+    for (const v of threatVehicles) {
+      if (Math.abs(v.v ?? 0) <= 4) continue;
       const dv = Math.hypot(a.x - v.x, a.z - v.z);
-      if (dv < 9 && Math.abs(a.y - v.y) < 2) {
-        if (a.pers === 'guard' && a.barkCd <= 0 && dv > 5) {
-          a.barkCd = 14; a.state = 'idle'; a.t = 2.5;
-          a.yaw = Math.atan2(v.x - a.x, v.z - a.z);
-          if (dv < 16) say(`${a.name} barks at the ${v.m.name} — gate security, self-appointed.`);
-        } else if (dv < 6) {
-          a.state = 'flee'; a.t = 1.6;
-          const side = ((a.x - v.x) * Math.cos(v.yaw ?? 0) - (a.z - v.z) * Math.sin(v.yaw ?? 0)) >= 0 ? 1 : -1;
-          a.tx = a.x + Math.cos(v.yaw ?? 0) * side * 7; a.tz = a.z - Math.sin(v.yaw ?? 0) * side * 7;
-        }
+      if (dv >= 9 || Math.abs(a.y - (v.y ?? a.y)) >= 2) continue;
+      const yaw = v.yaw ?? v.heading ?? 0;
+      if (v === player.vehicle && a.pers === 'guard' && a.barkCd <= 0 && dv > 5) {
+        a.barkCd = 14; a.state = 'idle'; a.t = 2.5;
+        a.yaw = Math.atan2(v.x - a.x, v.z - a.z);
+        say(`${a.name} barks at the ${v.m.name} — gate security, self-appointed.`);
+      } else if (dv < 6) {
+        a.state = 'flee'; a.t = 1.6;
+        const side = ((a.x - v.x) * Math.cos(yaw) - (a.z - v.z) * Math.sin(yaw)) >= 0 ? 1 : -1;
+        a.tx = a.x + Math.cos(yaw) * side * 7; a.tz = a.z - Math.sin(yaw) * side * 7;
       }
+      break;
+    }
+    // Charging a cat scatters it whatever it was doing — walk, don't charge.
+    if (a.kind === 'cat' && a.state !== 'flee' && dPlayer < 2.2 && pSpeed > 3.2 && bond(a) < 40 && !player.vehicle) {
+      a.state = 'flee'; a.t = 1.4;
+      a.tx = a.x + (a.x - px) * 3; a.tz = a.z + (a.z - pz) * 3;
+      say(`${a.name} vanishes like a rumour. Walk, don't charge, for cats.`);
     }
     // A bonded dog who spots you comes to say hello, once in a while.
-    if (a.kind === 'dog' && bond(a) >= 50 && dPlayer < 26 && dPlayer > 3 &&
+    const playerBusy = api.panelOpen || api.zombie?.active || api.missions?.active ||
+      api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
+      api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+      api.seminar?.active || api.academics?.studying || api.academics?.exam;
+    if (a.kind === 'dog' && bond(a) >= 50 && dPlayer < 26 && dPlayer > 3 && !playerBusy &&
         a.greetCd <= 0 && a.followT <= 0 && !player.vehicle && !sleepy(a)) {
       a.greetCd = 240; a.followT = 60;
       say(`${a.name} spots you across ${a.placeName} and comes trotting over.`);
@@ -319,6 +338,13 @@ export function createAnimals(deps) {
       }
       case 'follow': {
         const who = a.followWho;
+        // Left behind is left behind: mounting up, teleporting away, or the
+        // adopted student sitting down / going down ends the escort at once
+        // instead of a 30 s trek after a vehicle or into a classroom seat.
+        if ((!who && (player.vehicle || player.swimming || dPlayer > 70)) ||
+            (who && (who.mode !== 'walk' || who.down))) {
+          a.state = 'idle'; a.t = 4; a.followWho = null; a.followT = 0; a.speed = 0; break;
+        }
         const tx = who ? who.x : px, tz = who ? who.z : pz;
         const d = Math.hypot(tx - a.x, tz - a.z);
         if (d > 2.2) moveToward(a, tx + Math.sin(a.phase) * 1.2, tz + Math.cos(a.phase) * 1.2,
@@ -330,12 +356,6 @@ export function createAnimals(deps) {
       default: { // idle: sit/stand, watch the world, decide what's next
         a.speed = 0;
         if (dPlayer < 7 && !player.vehicle) a.yaw = lerpAngle(a.yaw, Math.atan2(px - a.x, pz - a.z), dt * 3);
-        if (a.kind === 'cat' && dPlayer < 2.2 && pSpeed > 3.2 && bond(a) < 40) {
-          a.state = 'flee'; a.t = 1.4;
-          a.tx = a.x + (a.x - px) * 3; a.tz = a.z + (a.z - pz) * 3;
-          say(`${a.name} vanishes like a rumour. Walk, don't charge, for cats.`);
-          break;
-        }
         if (a.t > 0) break;
         if (sleepy(a) && Math.hypot(a.x - a.home.x, a.z - a.home.z) < 14) { a.state = 'sleep'; a.t = 25 + rnd() * 40; break; }
         const roll = rnd();
@@ -386,9 +406,13 @@ export function createAnimals(deps) {
   }
   function pickWander(a) {
     const r = a.kind === 'cat' ? 9 : a.pers === 'guard' ? 13 : 20;
-    const ang = rnd() * Math.PI * 2, dist = 3 + rnd() * r;
-    a.tx = a.home.x + Math.sin(ang) * dist;
-    a.tz = a.home.z + Math.cos(ang) * dist;
+    for (let i = 0; i < 6; i++) { // territory yes, carriageway no
+      const ang = rnd() * Math.PI * 2, dist = 3 + rnd() * r;
+      a.tx = a.home.x + Math.sin(ang) * dist;
+      a.tz = a.home.z + Math.cos(ang) * dist;
+      if (roadClearance(world, a.tx, a.tz).clearance > 0.4) break;
+      if (i === 5) { a.tx = a.home.x; a.tz = a.home.z; }
+    }
     a.t = 14 + rnd() * 10;
   }
 
@@ -397,13 +421,22 @@ export function createAnimals(deps) {
     birds.forEach((b, i) => {
       const dPlayer = Math.hypot(b.x - px, b.z - pz);
       const v = player.vehicle;
+      const h = hour(), night = h >= 22.5 || h < 5;
+      if (night && b.state !== 'roost') { b.state = 'roost'; }
+      else if (!night && b.state === 'roost') { b.state = 'land'; }
       const threat = (dPlayer < 3.4 && pSpeed > 2.6) || dPlayer < 1.7 ||
         (v && Math.hypot(b.x - v.x, b.z - v.z) < 5 && Math.abs(v.v ?? 0) > 3);
       if (b.state === 'peck' && threat) {
         b.state = 'fly'; b.t = 5 + rnd() * 4; b.orbit = rnd() * Math.PI * 2;
         if (i % 12 === 0) sound?.blip?.('talk');
       }
-      if (b.state === 'fly') {
+      if (b.state === 'roost') {
+        // Night: up on the ledges, out of the plaza — they return at dawn.
+        const tx = b.home.x + Math.sin(b.phase * 7) * 6, tz = b.home.z + Math.cos(b.phase * 7) * 6;
+        const k = Math.min(1, dt * 1.4);
+        b.x += (tx - b.x) * k; b.z += (tz - b.z) * k;
+        b.y += (b.home.y + 8 + Math.sin(b.phase * 3) * 1.5 - b.y) * Math.min(1, dt * 1.8);
+      } else if (b.state === 'fly') {
         b.t -= dt; b.orbit += dt * 0.85;
         const R = 9 + Math.sin(b.phase) * 3;
         const tx = b.home.x + Math.sin(b.orbit) * R, tz = b.home.z + Math.cos(b.orbit) * R;
@@ -432,7 +465,7 @@ export function createAnimals(deps) {
         }
         b.y = spatial.groundAt(b.x, b.z);
       }
-      const flying = b.state === 'fly' || b.state === 'land';
+      const flying = b.state === 'fly' || b.state === 'land' || (b.state === 'roost' && b.y < b.home.y + 6); // settled roost: wings folded
       const peck = !flying && Math.max(0, Math.sin(t * 5 + b.phase * 9)) ** 3;
       _e.set(peck * 0.7, b.yaw, 0); _q.setFromEuler(_e);
       _v.set(b.x, b.y + 0.13, b.z); _s.set(0.85, 0.8, 1.35);
@@ -461,6 +494,9 @@ export function createAnimals(deps) {
       const px = player.pos.x, pz = player.pos.z;
       const pSpeed = player.vehicle ? Math.abs(player.vehicle.v ?? 0)
         : Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
+      threatVehicles = player.vehicle ? [player.vehicle] : [];
+      if (traffic?.cars) for (const c of traffic.cars)
+        if (Math.abs(c.x - px) < 140 && Math.abs(c.z - pz) < 140) threatVehicles.push(c);
       for (const a of animals) {
         const d = Math.hypot(a.x - px, a.z - pz);
         a.group.visible = d < 110;

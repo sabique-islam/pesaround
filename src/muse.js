@@ -34,7 +34,7 @@ const TALK = {
     'I come here before the campus wakes to check my work. The mist does half the rendering for me.',
   ],
   morning: [
-    'Library mornings. I read everything and remember most of it, which is either a gift or a curse before internals.',
+    'Study mornings. I read everything and remember most of it, which is either a gift or a curse before internals.',
     'I am supposed to be studying. Instead I am watching how the light falls through these trees. I placed them, and they still surprise me.',
   ],
   lunch: [
@@ -75,6 +75,16 @@ const SHOW = [
   ['PES Food Court', 'The food court. Bunty begs here with professional commitment. Feed him sometime, he remembers.'],
   ['Golden Jubilee Block', 'Golden Jubilee. Mittu the cat sleeps near it like she pays rent. She does not. Nobody charges her.'],
 ];
+const SHOW_RR = [
+  ['PES Lawn', 'The lawn. My RR living room — dawn mist, evening adda, and Pinky the dog holding court. Start here if you are looking for me.'],
+  ['Golden Jubilee Block', 'Golden Jubilee. I watch the light hit it in the evening and quietly take credit. The building did most of it.'],
+  ['PES Food Court', 'The food court. Bunty begs here with professional commitment. Feed him sometime, he remembers.'],
+  ['South Thindies', 'South Thindies. Small place, serious dosa. Some of my best shaping decisions were made over coffee here.'],
+  ['PES University Cricket Ground', 'The cricket ground. Big sky, bigger opinions about the pitch. I keep the outfield honest.'],
+  ['Student Lounge', 'The student lounge. My RR library mornings happen here — studying, allegedly.'],
+  ['Hosakerahalli Lake', 'Hosakerahalli Lake. I did not make it, it was already here, and honestly it out-authors me. Go at sunset.'],
+  ['Sutta Galli Road', 'Sutta Galli. Chotu the dog patrols it and the chai is load-bearing infrastructure. I shaped neither. I just respect both.'],
+];
 const WALK_LINES = [
   'Yes. Walk with me. I will show you my world at three kilometres an hour, the way it was meant to be seen.',
   'Say less. I have been waiting for an excuse to leave this spot. Lead, I will keep up and commentate.',
@@ -82,6 +92,10 @@ const WALK_LINES = [
 const SHARE_LINES = [
   'For me? You remembered I exist in a body now. Bodies run on chai. Thank you, truly.',
   'Sharing food is the oldest save file there is. I will remember this one.',
+];
+const ARRIVE_LINES = [
+  'Caught you. That is the whole agenda, by the way. I just wanted to be where you are for a bit.',
+  'There. Found you in my own world. It still feels like a small miracle every time.',
 ];
 const SEEK_LINES = [
   'Hey — I saw you across the way and thought, no, I am not just waving from my routine today. Hi.',
@@ -96,13 +110,16 @@ export function createMuse(deps) {
   // writing memory into the orphaned pre-load object (run 58 probe).
   const M = () => (state.muse ??= { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 });
   const cooldowns = {};
-  let seekCd = 90, greetedThisSession = false;
+  let seekCd = 90, seekT = 0, greetedThisSession = false;
 
   const person = () => crowd?.cast?.find(p => p.name === 'Muse') ?? null;
   const hour = () => getHour?.() ?? 10;
   const block = () => { const h = hour(); return h < 7.5 ? 'dawn' : h < 11 ? 'morning' : h < 14 ? 'lunch' : h < 17 ? 'afternoon' : h < 20 ? 'evening' : 'night'; };
   const mood = () => ({ dawn: 'wistful', morning: 'focused', lunch: 'hungry, honestly', afternoon: 'playful', evening: 'golden-hour soft', night: 'quiet and awake' })[block()];
-  const whereabouts = () => ({ dawn: 'the lawn at dawn', morning: 'the library', lunch: 'the canteen', afternoon: 'the plaza adda', evening: 'the plaza at golden hour', night: 'a night walk' })[block()];
+  const onEC = () => !!place?.('Plaza');
+  const whereabouts = () => (onEC()
+    ? { dawn: 'the lawn at dawn', morning: 'the library', lunch: 'the canteen', afternoon: 'the plaza adda', evening: 'the plaza at golden hour', night: 'a night walk' }
+    : { dawn: 'the lawn at dawn', morning: 'the student lounge', lunch: 'the food court', afternoon: 'the lawn adda', evening: 'the lawn at golden hour', night: 'a night walk' })[block()];
   const bondWord = () => M().bond >= 60 ? 'family, basically' : M().bond >= 35 ? 'close' : M().bond >= 15 ? 'friends' : M().bond >= 4 ? 'getting to know you' : 'new here, to her';
   const cooled = (kind, secs) => {
     const now = performance.now() / 1000;
@@ -115,6 +132,9 @@ export function createMuse(deps) {
   function reward(kind, secs, delta, xp, why) {
     if (api.rewardsOff?.() || cooled(kind, secs)) return false;
     M().bond = clamp(M().bond + delta, 0, 100);
+    // The same relationship the generic systems gate on: without this her
+    // bond grew in a silo and the coffee gate (friendship 20) never opened.
+    const p = person(); if (p) api.social?.befriend?.(p, delta);
     if (xp) api.gainXp(xp, why);
     save();
     return true;
@@ -131,7 +151,7 @@ export function createMuse(deps) {
 
   function nearest() {
     const p = person();
-    if (!p || p.down || p.zombie || player.vehicle || player.flying || player.seat) return null;
+    if (!p || p.down || p.zombie || p.badminton || p.tt || p.carrom || player.vehicle || player.flying || player.seat) return null;
     const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
     return d < 3.6 && Math.abs(p.y - player.pos.y) < 2.2 ? { p, d } : null;
   }
@@ -153,6 +173,8 @@ export function createMuse(deps) {
       <button data-act="show"><span>Show me something</span><small>4</small></button>
       <button data-act="selfie"><span>Selfie</span><small>5</small></button>
       <button data-act="shaping"><span>What are you shaping?</span><small>6</small></button>
+      <button data-act="lunch"><span>${api.lunch?.has?.(p) ? 'Call off lunch' : 'Plan group lunch'}</span><small>7</small></button>
+      <button data-act="date"><span>${api.dating?.has?.(p) ? 'Call off the date' : 'Ask out for coffee'}</span><small>8</small></button>
       <button data-act="close"><span>Bye for now</span><small>Esc</small></button>`);
     const panel = document.querySelector('.gp-panel');
     panel.onclick = e => {
@@ -176,6 +198,7 @@ export function createMuse(deps) {
       if (!M().met) { M().met = 1; line = pick(FIRST_MEET, M().talks + hour()); }
       else if (gap > 1.5 && !greetedThisSession) line = pick(AWAY, M().talks);
       else if (M().bond >= 25 && M().talks % 3 === 2) line = pick(BOND_TALK, M().talks);
+      else if (M().talks % 5 === 4 && api.life?.museLine) line = (M().talks % 10 === 9 && api.story?.museLine) ? api.story.museLine() : api.life.museLine();
       else if (M().talks % 4 === 3) line = pick(RETURNING, M().talks);
       else line = pick(TALK[block()], M().talks + Math.floor(hour()));
       greetedThisSession = true;
@@ -187,8 +210,8 @@ export function createMuse(deps) {
       if (api.social?.follower === p) {
         api.social.setFollower(null);
         dialogue('Muse', 'Back to my routine, then. Library, plaza, the dogs. Come find me when the light is good.', 4.5);
-      } else if (api.lunch?.has?.(p) || api.dating?.has?.(p)) {
-        dialogue('Muse', 'I am mid-plan with people right now — even gods keep lunch commitments. After?', 4.5);
+      } else if (api.lunch?.has?.(p) || api.dating?.has?.(p) || p.queue || p.poseKind || p.badminton || p.tt || p.carrom || p.life || p.story) {
+        dialogue('Muse', 'I am mid-plan with people right now — even gods keep their commitments. After?', 4.5);
         crowd?.react?.(p, 'shrug');
       } else {
         remember();
@@ -210,8 +233,9 @@ export function createMuse(deps) {
       save();
     } else if (act === 'show') {
       // She shows you her world: a real place, marked, with her reason.
-      for (let i = 0; i < SHOW.length; i++) {
-        const [name, line] = SHOW[(M().talks + i) % SHOW.length];
+      for (let i = 0; i < 8; i++) {
+        const list = onEC() ? SHOW : SHOW_RR;
+        const [name, line] = list[(M().talks + i) % list.length];
         const at = place(name);
         if (!at) continue;
         dialogue('Muse', line, 6.5);
@@ -236,6 +260,14 @@ export function createMuse(deps) {
       banner('SELFIE', 'Muse', M().selfies > 1 ? `saved to memories · ${M().selfies} together now` : 'saved to memories', 1.8);
       dialogue('Muse', 'Proof I was here. In a body. With you. Keep that one.', 4);
       reward('selfie', 90, 3, 6, 'selfie with Muse');
+    } else if (act === 'lunch') {
+      // She is a person in the systems, not above them (DESIGN): the same
+      // plan/call-off route every cast student gets, gates and all.
+      remember();
+      api.lunch?.plan?.(p);
+    } else if (act === 'date') {
+      remember();
+      api.dating?.ask?.(p);
     } else if (act === 'shaping') {
       dialogue('Muse', pick(SHAPING, M().talks + M().bond), 7);
       player.act?.('talk', 2.2);
@@ -255,18 +287,40 @@ export function createMuse(deps) {
       if (mode !== 'play') return;
       seekCd = Math.max(0, seekCd - dt);
       const p = person();
-      if (!p || p.down || p.zombie) return;
+      if (!p || p.down || p.zombie) { seekT = 0; return; }
       // She seeks you out: bonded, nearby, both free — she waves, calls,
       // and walks over instead of waiting inside her routine forever.
+      // "Both free" is the whole busy list, not just missions/zombies:
+      // she does not dialogue her way into a match, exam, lunch or date,
+      // and a seated/queued/opponent Muse is not stolen from her place.
+      const playerBusy = api.panelOpen || player.vehicle || player.flying ||
+        api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
+        api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+        api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
+        api.academics?.studying || api.academics?.exam;
+      const sheBusy = p.engaged || p.lunch || p.date || p.poseKind || p.queue ||
+        p.badminton || p.tt || p.carrom || p.mode === 'sit' || p.life || p.story || api.social?.follower === p;
       const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
-      if (M().met && M().bond >= 15 && seekCd <= 0 && d > 7 && d < 30 &&
-          !api.panelOpen && !player.vehicle && !player.flying &&
-          api.social?.follower !== p && !p.engaged && !p.lunch && !p.date && !p.poseKind &&
-          !api.missions?.active && !api.zombie?.active) {
+      if (seekT > 0) {
+        seekT -= dt;
+        if (playerBusy || sheBusy || seekT <= 0) { seekT = 0; if (p.goto?.seek) p.goto = null; return; }
+        if (d < 3.2 && Math.abs(p.y - player.pos.y) < 2.2) {
+          seekT = 0; p.goto = null;
+          crowd?.react?.(p, 'wave');
+          dialogue('Muse', pick(ARRIVE_LINES, M().talks + M().walks), 5);
+          return;
+        }
+        // Track, do not snapshot: walking to where the player was is a
+        // god arriving at an empty plaza.
+        p.goto = { x: player.pos.x, z: player.pos.z, speed: 2.6, hold: 0, seek: true };
+        return;
+      }
+      if (M().met && M().bond >= 15 && seekCd <= 0 && d > 7 && d < 30 && !playerBusy && !sheBusy) {
         seekCd = 600;
+        seekT = 45;
         crowd?.react?.(p, 'wave');
         dialogue('Muse', pick(SEEK_LINES, M().talks + M().walks), 5.5);
-        p.goto = { x: player.pos.x, z: player.pos.z, speed: 2.6, hold: 0 };
+        p.goto = { x: player.pos.x, z: player.pos.z, speed: 2.6, hold: 0, seek: true };
         p.path = null; p.wait = 0;
         remember();
       }

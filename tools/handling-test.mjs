@@ -10,6 +10,12 @@ import { StudentTraffic, Traffic } from '../src/world/traffic.js';
 import { Crowd } from '../src/npc.js';
 import { createSocial } from '../src/social.js';
 import { createMissions } from '../src/missions.js';
+import { createMuse } from '../src/muse.js';
+import { createAnimals } from '../src/animals.js';
+import { createLife, calendarFor, EVENTS } from '../src/life.js';
+import { createStreet, DISTRICTS } from '../src/street.js';
+import { createStory, ARCS } from '../src/story.js';
+import { roadClearance } from '../src/world/placement.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
 const wall = { x0: -50, x1: 50, z0: 120, z1: 121 };
@@ -1433,6 +1439,632 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   ok('nearestStudent seated past vendor, floor-gated, none fast-path (run 47)',
     hit?.p === seated && Math.abs(hit.dist - 1.5) < 1e-9 && none === null,
     `hit ${hit?.p.name} dist ${hit?.dist} none ${none} over ${list.length}`);
+}
+
+// Run 59: Muse interplay — lunch/coffee routing, friendship sync, seek
+// gating/tracking, walk guards, RR whereabouts/show.
+{
+  const RR = new Set(['BE Block','MRD Block','Golden Jubilee Block','PES Lawn','Sutta Galli Road','G Block','F Block','PES Boys Hostel','PES Food Court','South Thindies','Admission Enquiry','PES University Cricket Ground','Hosakerahalli Lake']);
+  const mk = (over = {}) => {
+    const p = { name: 'Muse', x: 0, y: 0, z: 0, mode: 'stand', cast: true, ...over.p };
+    const rec = { dialogue: [], befriend: [], follower: 'unset', lunch: null, date: null, marker: null };
+    const state = { muse: { met: 1, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 20, days: 1, lastSeen: Date.now() }, inventory: {} };
+    const player = { pos: { x: 18, y: 0, z: 0 }, facing: 0, time: 0, vehicle: null, flying: false, seat: null, act() {} };
+    const api = { esc: s => s, rewardsOff: () => false, gainXp() {}, panelOpen: false,
+      social: { follower: null, setFollower(q) { rec.follower = q; this.follower = q; }, befriend(q, d) { rec.befriend.push(d); } },
+      lunch: { active: false, has: () => false, plan(q) { rec.lunch = q; return true; } },
+      dating: { active: false, has: () => false, ask(q) { rec.date = q; return true; } },
+      missions: { active: false }, zombie: { active: false },
+      setMarker(x, z, name) { rec.marker = name; }, onPanelClose() {}, ...over.api };
+    const mu = createMuse({ api, state, save() {}, say() {}, banner() {},
+      dialogue: (who, line) => rec.dialogue.push(line), openPanel() {}, closePanel() {},
+      player, crowd: { cast: [p], engage() {}, disengage() {}, react() {}, groundAt: () => 0 },
+      sound: { blip() {} }, place: n => RR.has(n) ? { x: 1, z: 2, name: n } : null, getHour: () => 10 });
+    return { mu, p, rec, state, player, api };
+  };
+  { const { mu, p, rec } = mk(); mu.actOn('lunch'); mu.actOn('date');
+    ok('muse panel lunch/coffee route to systems (run 59)', rec.lunch === p && rec.date === p, `lunch ${rec.lunch?.name} date ${rec.date?.name}`); }
+  { const { mu, rec } = mk(); mu.actOn('talk');
+    ok('muse bond feeds generic friendship for dating gate (run 59)', rec.befriend.length === 1 && rec.befriend[0] === 2, `befriend ${rec.befriend}`); }
+  for (const [label, over] of [['badminton active', { api: { badminton: { active: true } } }],
+      ['lunch active', { api: { lunch: { active: true, has: () => false, plan() {} } } }],
+      ['seminar active', { api: { seminar: { active: true } } }],
+      ['she is queued', { p: { queue: {} } }], ['she is seated', { p: { mode: 'sit' } }],
+      ['she is sport opponent', { p: { badminton: true } }]]) {
+    const { mu, p, rec } = mk(over); mu.update(91, 'play');
+    ok(`muse seek gated: ${label} (run 59)`, !p.goto && rec.dialogue.length === 0, `goto ${JSON.stringify(p.goto)} lines ${rec.dialogue.length}`);
+  }
+  { const { mu, p, rec, player } = mk(); mu.update(91, 'play');
+    const sought = !!p.goto;
+    player.pos.x = 24; player.pos.z = 6; mu.update(0.5, 'play');
+    const tracked = p.goto && Math.hypot(p.goto.x - 24, p.goto.z - 6) < 0.01;
+    p.x = 22; p.z = 5; const before = rec.dialogue.length; mu.update(0.5, 'play');
+    const greeted = rec.dialogue.length === before + 1 && !p.goto;
+    mu.update(0.5, 'play');
+    ok('muse seek tracks moving player, greets on arrival once (run 59)',
+      sought && tracked && greeted && rec.dialogue.length === before + 1,
+      `sought ${sought} tracked ${tracked} greeted ${greeted} lines ${rec.dialogue.length}`); }
+  for (const [label, over] of [['queued', { queue: {} }], ['sport opponent', { tt: true }], ['poseKind', { poseKind: 'pillion' }]]) {
+    const { mu, rec } = mk({ p: over }); mu.actOn('walk');
+    ok(`muse walk refused while ${label} (run 59)`, rec.follower === 'unset', `follower ${rec.follower?.name ?? rec.follower}`);
+  }
+  { const { mu, rec } = mk(); const where = mu.whereabouts(); mu.actOn('show');
+    ok('muse RR whereabouts/show use RR places (run 59)',
+      !/library|plaza/.test(where) && RR.has(rec.marker) && !rec.dialogue.some(l => /Mittu|Biscuit|Rani|Sheru/.test(l)),
+      `where ${where} marker ${rec.marker} line ${rec.dialogue[0]}`); }
+}
+
+
+// Run 60: animals interplay — F yield on cooldown, rewards gate, cheapest
+// food, follow drop conditions, cat scatter states, pigeon roost, greet
+// gating, NPC traffic sense.
+{
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 10, n = 0;
+    const state = { animals: { bonds: {}, pets: 0, feeds: 0 }, inventory: { ...(over.inv ?? {}) } };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null };
+    const rec = { say: [] };
+    const api = { campus: 'ec', gainXp() {}, rewardsOff: () => !!over.rewardsOff,
+      zombie: { active: !!over.zombie }, missions: { active: false }, panelOpen: false };
+    const an = createAnimals({ scene: new THREE.Scene(), world: {}, player,
+      crowd: { list: over.crowd ?? [] },
+      spatial: { groundAt: () => 0, collide() {}, solidAt: () => -1 },
+      api, state, save() {}, say: m => rec.say.push(m), dialogue() {},
+      place: name => ({ x: (n += 60), z: 0, name }), sound: { blip() {} },
+      getHour: () => hour, traffic: over.traffic ?? null });
+    return { an, state, player, rec, api, setHour: h => { hour = h; } };
+  };
+  const at = (m, a, dx = 1.2) => { m.player.pos.x = a.x + dx; m.player.pos.z = a.z; m.player.pos.y = a.y; };
+  { const m = mk(), dog = m.an.list[0]; at(m, dog); dog.petCd = 10;
+    ok('animal on pet cooldown yields F to other systems (run 60)', m.an.nearest() === null, `near ${m.an.nearest()?.a.name}`);
+    dog.petCd = 0;
+    ok('animal claims F again off cooldown (run 60)', m.an.nearest()?.a === dog, `near ${m.an.nearest()?.a.name}`); }
+  { const m = mk({ rewardsOff: true, inv: { bun: 1 } }), dog = m.an.list[0]; at(m, dog);
+    m.an.interact();
+    ok('creative/cheats: no bond farm, food not consumed (run 60)',
+      m.an.bond(dog) === 0 && m.state.inventory.bun === 1 && m.state.animals.feeds === 0 && m.state.animals.pets === 0,
+      `bond ${m.an.bond(dog)} bun ${m.state.inventory.bun} feeds ${m.state.animals.feeds}`); }
+  { const m = mk({ inv: { biryani: 1, puff: 1, bun: 1 } });
+    ok('feeding picks cheapest food in bag (run 60)', m.an.foodInBag() === 'puff', `food ${m.an.foodInBag()}`); }
+  { const m = mk(), dog = m.an.list[0]; at(m, dog, 10);
+    dog.state = 'follow'; dog.t = 30; dog.followT = 30; dog.followWho = null;
+    m.player.vehicle = { x: m.player.pos.x, z: m.player.pos.z, y: 0, v: 0, yaw: 0, m: { name: 'car' } };
+    m.an.update(0.1, 'play');
+    ok('follow drops when player mounts vehicle (run 60)', dog.state !== 'follow', `state ${dog.state}`); }
+  { const m = mk(), dog = m.an.list[0]; at(m, dog, 90);
+    dog.state = 'follow'; dog.t = 30; dog.followT = 30; dog.followWho = null;
+    m.an.update(0.1, 'play');
+    ok('follow drops after player teleports away (run 60)', dog.state !== 'follow', `state ${dog.state}`); }
+  { const stu = { x: 0, y: 0, z: 0, mode: 'sit', down: false };
+    const m = mk({ crowd: [stu] }), dog = m.an.list.find(a => a.pers === 'shadow');
+    stu.x = dog.x + 3; stu.z = dog.z; at(m, dog, 8);
+    dog.state = 'follow'; dog.t = 30; dog.followWho = stu;
+    m.an.update(0.1, 'play');
+    ok('shadow dog drops a student who sat down (run 60)', dog.state !== 'follow' && !dog.followWho, `state ${dog.state}`); }
+  for (const st of ['wander', 'sleep']) {
+    const m = mk(), cat = m.an.list.find(a => a.kind === 'cat');
+    cat.state = st; cat.t = 30; at(m, cat, 1.8); m.player.vel = { x: 4, z: 0 };
+    m.an.update(0.1, 'play');
+    ok(`charging scatters a ${st} cat (run 60)`, cat.state === 'flee', `state ${cat.state}`); }
+  { const m = mk({ hour: 23.5 });
+    m.player.pos.x = m.an.birds[0].home.x; m.player.pos.z = m.an.birds[0].home.z;
+    for (let i = 0; i < 40; i++) m.an.update(0.25, 'play');
+    const grounded = m.an.birds.filter(b => b.state === 'peck').length;
+    const roosted = m.an.birds.filter(b => b.state === 'roost' || b.y > b.home.y + 3).length;
+    m.setHour(7);
+    for (let i = 0; i < 60; i++) m.an.update(0.25, 'play');
+    const back = m.an.birds.filter(b => b.state === 'peck' || b.state === 'land').length;
+    ok('pigeons roost at night, return at dawn (run 60)', grounded === 0 && roosted > 0 && back > 0,
+      `pecking ${grounded} roosted ${roosted} back ${back}`); }
+  { const m = mk({ zombie: true }), dog = m.an.list[0];
+    m.state.animals.bonds[dog.id] = 60; dog.state = 'idle'; dog.t = 30; dog.greetCd = 0; dog.followT = 0;
+    at(m, dog, 15); m.an.update(0.1, 'play');
+    ok('bonded greet does not fire during zombie outbreak (run 60)', dog.followT === 0 && m.rec.say.length === 0,
+      `followT ${dog.followT} say ${m.rec.say.length}`); }
+  { const car = { x: 0, y: 0, z: 0, v: 8, heading: 0, m: 'hatch' };
+    const m = mk({ traffic: { cars: [car] } }), dog = m.an.list[0];
+    car.x = dog.x + 4; car.z = dog.z; at(m, dog, 30);
+    dog.state = 'idle'; dog.t = 30;
+    m.an.update(0.1, 'play');
+    ok('animal darts from NPC traffic, not just player vehicle (run 60)', dog.state === 'flee', `state ${dog.state}`); }
+}
+
+
+// Run 61: living world — deterministic calendar, gathering join once/day,
+// rewards gate, busy members handed back, nobody stolen.
+{
+  const fri = calendarFor(new Date(2026, 11, 25)); // a Friday
+  const fri2 = calendarFor(new Date(2026, 11, 25));
+  ok('calendar is deterministic for a date (run 61)', fri.event.id === fri2.event.id && fri.weather === fri2.weather, `${fri.event.id}/${fri.weather}`);
+  const week = [0,1,2,3,4,5,6].map(d => calendarFor(new Date(2026, 11, 20 + d)).event);
+  ok('every weekday has a campus day in its pool (run 61)', week.every((e, d) => e.days.includes(d)), week.map(e => e.id).join(','));
+  const july = Array.from({length: 31}, (_, i) => calendarFor(new Date(2026, 6, i + 1)).weather);
+  ok('monsoon month drizzles sometimes (run 61)', july.includes('drizzle'), [...new Set(july)].join(','));
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 17;
+    const cast = ['Aarav Mehta','Diya Nair','Kabir Singh','Ananya Rao','Rohan Shetty','Priya Menon']
+      .map((name, i) => ({ name, x: 6 + i * 3, z: 4, y: 0, mode: 'walk', goto: null, path: null, wait: 0, holdT: 0 }));
+    if (over.busyFirst) cast[0].engaged = true;
+    const state = { life: { joins: 0, joined: {}, lastDay: '' }, energy: 50 };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null, flying: false, seat: null };
+    const rec = { xp: 0, befriended: [], released: [], dialogue: [] };
+    const api = { esc: x => x, panelOpen: false, rewardsOff: () => !!over.rewardsOff,
+      gainXp: n => { rec.xp += n; }, setMarker() {},
+      social: { follower: null, befriend: (p, d) => rec.befriended.push([p.name, d]) },
+      zombie: { active: !!over.zombie }, missions: { active: false } };
+    const crowd = { cast, release: p => { rec.released.push(p.name); p.mode = 'walk'; }, react() {} };
+    const life = createLife({ scene: new THREE.Scene(), player, crowd, api, state, save() {},
+      say() {}, dialogue: (w, t) => rec.dialogue.push([w, t]), banner() {},
+      place: name => ({ x: 0, z: 0, name }), sound: { blip() {} }, getHour: () => hour });
+    life.debugForce('golden');
+    return { life, cast, state, player, rec, api, setHour: h => { hour = h; } };
+  };
+  const step = (m, secs) => { for (let t = 0; t < secs; t += 0.25) {
+    // mock goto arrival: walk members toward their slots
+    for (const p of m.cast) if (p.goto) { const dx = p.goto.x - p.x, dz = p.goto.z - p.z, d = Math.hypot(dx, dz);
+      if (d < 0.4) { p.x = p.goto.x; p.z = p.goto.z; p.goto = null; } else { p.x += dx / d * 0.45; p.z += dz / d * 0.45; } }
+    m.life.update(0.25, 'play'); } };
+  { const m = mk(); step(m, 8);
+    ok('gathering forms with cast in a circle (run 61)', (m.life.gathering?.members.length ?? 0) >= 3 && m.life.gathering.arrived >= 3,
+      JSON.stringify(m.life.gathering)); }
+  { const m = mk({ busyFirst: true }); step(m, 2);
+    ok('engaged cast member is never recruited (run 61)', !m.life.gathering?.members.includes('Aarav Mehta'),
+      JSON.stringify(m.life.gathering?.members)); }
+  { const m = mk(); step(m, 14);
+    ok('standing in the circle joins once, pays XP+friendship (run 61)',
+      m.life.joinedToday() && m.state.life.joins === 1 && m.rec.xp === 12 && m.rec.befriended.length >= 3 && m.state.energy === 58,
+      `joins ${m.state.life.joins} xp ${m.rec.xp} friends ${m.rec.befriended.length} energy ${m.state.energy}`);
+    step(m, 14);
+    ok('joining does not farm a second time same day (run 61)', m.state.life.joins === 1 && m.rec.xp === 12,
+      `joins ${m.state.life.joins} xp ${m.rec.xp}`); }
+  { const m = mk({ rewardsOff: true }); step(m, 14);
+    ok('creative/cheats: moment happens, no rewards, not marked joined (run 61)',
+      !m.life.joinedToday() && m.rec.xp === 0 && m.rec.befriended.length === 0,
+      `joined ${m.life.joinedToday()} xp ${m.rec.xp}`); }
+  { const m = mk(); step(m, 6);
+    const member = m.cast.find(p => p.life); member.engaged = true; step(m, 1);
+    ok('member who becomes busy is handed back, circle keeps the rest (run 61)',
+      !member.life && !m.life.gathering?.members.includes(member.name) && (m.life.gathering?.members.length ?? 0) >= 2,
+      JSON.stringify(m.life.gathering?.members)); }
+  { const m = mk(); step(m, 4); m.setHour(20); step(m, 1);
+    ok('circle dissolves after its window, members released (run 61)',
+      m.life.gathering === null && m.cast.every(p => !p.life) && m.rec.released.length >= 3,
+      `released ${m.rec.released.length}`); }
+  { const m = mk({ zombie: true }); step(m, 4);
+    ok('no gathering during a zombie outbreak (run 61)', m.life.gathering === null, JSON.stringify(m.life.gathering)); }
+  { const m = mk(); m.player.pos.x = 30; step(m, 6);
+    ok('no join progress from outside the circle (run 61)', !m.life.joinedToday() && m.life.joinProgress === 0,
+      `progress ${m.life.joinProgress}`); }
+}
+
+
+// Run 62: life interplay — gathering members must not be stolen by other
+// recruiters, no circle on the pitch during an innings, no rain indoors,
+// rewards-off join does not repeat its dialogue.
+{
+  const { createLunch } = await import('../src/lunch.js');
+  const { createDating } = await import('../src/dating.js');
+  const { createBadminton } = await import('../src/badminton.js');
+  const { createTableTennis } = await import('../src/tabletennis.js');
+  const { createCarrom } = await import('../src/carrom.js');
+  const person = (name, x, z, over = {}) => ({ name, x, z, y: 0, mode: 'stand', goto: null, path: null, wait: 0, holdT: 0, cast: true, ...over });
+  const baseApi = () => ({ esc: s => s, inr: n => '' + n, panelOpen: false, setObjective() {}, setMarker() {},
+    shops: { shops: [{ name: 'Canteen', x: 0, z: 30, r: 10 }] },
+    social: { friendship: () => 50, identity() {}, friendKey: p => p.name, follower: null, setFollower() {}, befriend() {} },
+    rewardsOff: () => false, spend: () => true, gainXp() {}, refreshHud() {} });
+  const player = { pos: { x: 0, y: 0, z: 0 }, facing: 0, vehicle: null, flying: false, seat: null, creative: false,
+    place(x, z) { this.pos.x = x; this.pos.z = z; }, act() {}, stopAct() {} };
+  { // lunch extras: nearest students are gathering members — skip them
+    const lead = person('Lead', 1, 1);
+    const g1 = person('Gather One', 2, 0, { life: true }), g2 = person('Gather Two', -2, 0, { life: true });
+    const f1 = person('Free One', 6, 0), f2 = person('Free Two', -6, 0);
+    const crowd = { list: [lead, g1, g2, f1, f2], cast: [lead, g1, g2, f1, f2], react() {}, disengage() {} };
+    const lunch = createLunch({ api: baseApi(), state: { cash: 9999 }, save() {}, say() {}, dialogue() {}, banner() {}, player, crowd, sound: null });
+    lunch.plan(lead);
+    ok('lunch extras never steal gathering members (run 62)',
+      lunch.active && !g1.lunch && !g2.lunch && f1.lunch && f2.lunch,
+      `gather lunch ${!!g1.lunch}/${!!g2.lunch} free ${!!f1.lunch}/${!!f2.lunch}`); }
+  { // dating: a gathering member refuses coffee until the circle ends
+    const partner = person('Gather Date', 1, 0, { life: true });
+    const crowd = { list: [partner], cast: [partner], react() {}, disengage() {} };
+    const dating = createDating({ api: baseApi(), state: { cash: 9999 }, save() {}, say() {}, dialogue() {}, banner() {},
+      openPanel() {}, closePanel() {}, player, crowd, sound: null });
+    const asked = dating.ask(partner);
+    ok('coffee date never steals a gathering member (run 62)', !asked && !partner.date && !dating.active,
+      `asked ${asked} date ${!!partner.date}`); }
+  { // sports: nearest student is in a gathering — opponent is the free one
+    const mkSport = (create, extra) => {
+      const g = person('Gather Opp', 5.26, 0.21, { life: true });
+      const f = person('Free Opp', 8, 4);
+      const crowd = { list: [g, f], cast: [g, f], follower: null, react() {}, disengage() {} };
+      const api = { ...baseApi(), place: () => ({ x: 5.26, z: 0.21, name: 'Open-Air Theatre' }) };
+      const sport = create({ api, state: { cash: 9999 }, save() {}, say() {}, dialogue() {}, banner() {},
+        player: { ...player, pos: { x: 0, y: 0, z: 0 }, place(x, z) { this.pos.x = x; this.pos.z = z; } },
+        crowd, scene: new THREE.Scene(), sound: null, spatial: { heightAt: () => 0 }, ...extra });
+      return { sport, g, f };
+    };
+    const b = mkSport(createBadminton, {});
+    b.sport.start();
+    ok('badminton opponent never steals a gathering member (run 62)',
+      b.sport.score.opponent === 'Free Opp' && !b.g.badminton, `opp ${b.sport.score.opponent}`);
+    const furn = kind => ({ world: { interior: { furn: [[kind, 0, 0, 0, 0]] } } });
+    const t = mkSport(createTableTennis, furn('tt'));
+    t.g.x = 0.5; t.g.z = 0.5; t.f.x = 6; t.f.z = 6;
+    t.sport.start();
+    ok('table-tennis opponent never steals a gathering member (run 62)',
+      t.sport.score.opponent === 'Free Opp' && !t.g.tt, `opp ${t.sport.score.opponent}`);
+    const c = mkSport(createCarrom, furn('carrom'));
+    c.g.x = 0.5; c.g.z = 0.5; c.f.x = 6; c.f.z = 6;
+    c.sport.start();
+    ok('carrom opponent never steals a gathering member (run 62)',
+      c.sport.score.opponent === 'Free Opp' && !c.g.carrom, `opp ${c.sport.score.opponent}`); }
+  { // life vs cricket + rain indoors + rewards-off repeat
+    const mkLife = over => {
+      const cast = ['A One','B Two','C Three','D Four'].map((name, i) => person(name, 6 + i * 3, 4, { mode: 'walk' }));
+      const state = { life: { joins: 0, joined: {}, lastDay: '' }, energy: 50 };
+      const rec = { dialogue: [] };
+      const api = { esc: x => x, panelOpen: false, rewardsOff: () => !!over.rewardsOff, gainXp() {}, setMarker() {},
+        social: { follower: null, befriend() {} }, zombie: { active: false }, missions: { active: false },
+        cricket: { active: !!over.cricket } };
+      const scene = new THREE.Scene();
+      const life = createLife({ scene, player: { pos: { x: 0, y: 0, z: 0 }, vehicle: null, flying: false, seat: null },
+        crowd: { cast, release() {}, react() {} }, api, state, save() {}, say() {},
+        dialogue: (w, t) => rec.dialogue.push([w, t]), banner() {}, place: name => ({ x: 0, z: 0, name }),
+        sound: { blip() {} }, getHour: () => 17,
+        spatial: { groundAt: () => 0, solidAt: () => -1, ceilingAt: () => over.ceiling ?? Infinity } });
+      life.debugForce(over.event ?? 'golden', over.weather);
+      return { life, cast, rec, scene, api };
+    };
+    const step = (m, secs) => { for (let t = 0; t < secs; t += 0.25) {
+      for (const p of m.cast) if (p.goto) { const dx = p.goto.x - p.x, dz = p.goto.z - p.z, d = Math.hypot(dx, dz);
+        if (d < 0.4) { p.x = p.goto.x; p.z = p.goto.z; p.goto = null; } else { p.x += dx / d * 0.45; p.z += dz / d * 0.45; } }
+      m.life.update(0.25, 'play'); } };
+    { const m = mkLife({ event: 'match', cricket: true }); step(m, 4);
+      ok('no gathering on the pitch during an innings (run 62)', m.life.gathering === null,
+        JSON.stringify(m.life.gathering)); }
+    { const m = mkLife({ event: 'match' }); step(m, 4);
+      const formed = !!m.life.gathering; m.api.cricket.active = true; step(m, 1);
+      ok('innings starting dissolves the match-day circle (run 62)', formed && m.life.gathering === null && m.cast.every(p => !p.life),
+        `formed ${formed} after ${JSON.stringify(m.life.gathering)}`); }
+    { const m = mkLife({ rewardsOff: true }); step(m, 30);
+      const joins = m.rec.dialogue.filter(d => d[0] === 'Golden-evening adda').length;
+      ok('rewards-off join dialogue does not repeat every 6 s (run 62)', joins <= 1, `join dialogues ${joins}`); }
+    { const m = mkLife({ weather: 'drizzle', ceiling: 3.2 }); step(m, 1);
+      const rain = m.scene.getObjectByName('life-drizzle');
+      ok('monsoon drizzle does not rain indoors (run 62)', rain && !rain.visible, `visible ${rain?.visible}`); }
+    { const m = mkLife({ weather: 'drizzle' }); step(m, 1);
+      const rain = m.scene.getObjectByName('life-drizzle');
+      ok('monsoon drizzle still rains outdoors (run 62)', rain && rain.visible, `visible ${rain?.visible}`); }
+  }
+}
+
+
+
+// Run 63: street life beyond the gate — districts at real places, chai
+// stall + regulars, commuter rhythm, and a cow traffic brakes for.
+{
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 9;
+    const places = { 'Beratena Agrahara Metro': { x: 0, z: 0, name: 'Beratena Agrahara Metro' },
+      'Electronic City Metro': { x: 140, z: 0, name: 'Electronic City Metro' },
+      'Campus Entrance': { x: 0, z: 42, name: 'Campus Entrance' } };
+    const world = { roads: [{ kind: 'primary', w: 14, pts: [[-90, 20], [90, 20]] }] };
+    const state = { cash: 200, hunger: 50, thirst: 50, energy: 50, inventory: {},
+      street: { chais: 0, cowBond: 0, cowPets: 0 } };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null, flying: false, seat: null, held: null, act() {} };
+    const rec = { dialogue: [], say: [], vendors: [], xp: 0 };
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
+      rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+      boost() {}, refreshHud() {}, zombie: { active: false }, missions: { active: false } };
+    const crowd = { addVendor: o => { rec.vendors.push(o); return over.noVendor ? null : { p: { name: o.name }, ...o }; } };
+    const spatial = { groundAt: () => 0, solidAt: () => -1, collide() {} };
+    const street = createStreet({ scene: new THREE.Scene(), world, player, crowd, spatial, api, state,
+      save() {}, spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+      say: t => rec.say.push(t), dialogue: (w, t) => rec.dialogue.push([w, t]),
+      openPanel: (kind, html) => { api.panelKind = kind; api.panelOpen = true; rec.panelHtml = html; }, closePanel() {},
+      place: name => places[name] ?? null, sound: { blip() {} }, getHour: () => hour, traffic: over.traffic ?? null });
+    return { street, state, player, rec, api, world, setHour: h => { hour = h; } };
+  };
+  const step = (m, secs) => { for (let t = 0; t < secs; t += 0.1) m.street.update(0.1, 'play'); };
+  { const m = mk();
+    ok('street districts form at real places with commuters + vendor (run 63)',
+      m.street.districts.length === 3 && m.street.commuters.length === 16 && !!m.street.stall &&
+      m.rec.vendors.length === 1 && m.street.cow?.name === 'Lakshmi',
+      `districts ${m.street.districts.length} commuters ${m.street.commuters.length} cow ${m.street.cow?.name}`);
+    const pts = m.street.districts.flatMap(d => [d.centre, ...d.waypoints]);
+    ok('stall + commuter waypoints stand clear of the carriageway (run 63)',
+      pts.every(q => roadClearance(m.world, q.x, q.z).clearance > 0.5),
+      `min clearance ${Math.min(...pts.map(q => roadClearance(m.world, q.x, q.z).clearance)).toFixed(2)}`); }
+  { const m = mk({ noVendor: true });
+    ok('stall far from campus crowd still gets a vendor body (run 63)',
+      !!m.street.stall.vendorBody && m.street.stall.vendorName.includes('Raju'),
+      `vendorBody ${!!m.street.stall.vendorBody} name ${m.street.stall.vendorName}`); }
+  { const m = mk(); m.player.pos.x = m.street.stall.front.x; m.player.pos.z = m.street.stall.front.z;
+    const before = m.street.commuters.map(c => [c.x, c.z]); step(m, 6);
+    const moved = m.street.commuters.filter((c, i) => Math.hypot(c.x - before[i][0], c.z - before[i][1]) > 1).length;
+    ok('peak-hour commuters stream past the stall (run 63)', m.street.peak() && moved >= 3, `moved ${moved}`);
+    m.setHour(1); step(m, 0.2);
+    const visible = m.street.commuters.filter(c => c.group.visible).length;
+    ok('night thins the street out (run 63)', m.street.night() && visible <= 6, `visible ${visible}`); }
+  { const m = mk(); m.player.pos.x = m.street.stall.front.x; m.player.pos.z = m.street.stall.front.z;
+    ok('F at the stall counter opens the chai panel (run 63)',
+      m.street.nearest()?.kind === 'stall' && m.street.interact() && m.api.panelKind === 'street',
+      `panel ${m.api.panelKind}`);
+    const cash0 = m.state.cash, thirst0 = m.state.thirst;
+    ok('buying chai pays, restores thirst, counts the regular (run 63)',
+      m.street.buy('tea') && m.state.cash === cash0 - 15 && m.state.thirst > thirst0 && m.state.street.chais === 1,
+      `cash ${m.state.cash} thirst ${m.state.thirst} chais ${m.state.street.chais}`);
+    m.state.street.chais = 9; const cash1 = m.state.cash;
+    ok('tenth chai is on the house for a regular (run 63)',
+      m.street.buy('tea') && m.state.cash === cash1 && m.state.street.chais === 10,
+      `cash ${m.state.cash} chais ${m.state.street.chais}`);
+    m.setHour(1);
+    ok('stall shutter is down at night (run 63)', !m.street.buy('tea') && m.street.interact() &&
+      m.rec.dialogue.some(d => /Shutter down/.test(d[1])), JSON.stringify(m.rec.dialogue.at(-1))); }
+  { const m = mk(); const cow = m.street.cow;
+    m.player.pos.x = cow.x + 60; m.player.pos.z = cow.z;
+    m.street.debugCross(); step(m, 2);
+    const crossing = cow.state === 'cross' && m.street.obstacles().length === 1;
+    step(m, 90);
+    ok('cow ambles across the road and grazes the far verge (run 63)',
+      crossing && cow.state === 'graze' && Math.abs(cow.z - cow.b.z) < 2 && m.street.obstacles().length === 0,
+      `state ${cow.state} z ${cow.z.toFixed(1)} target ${cow.b.z.toFixed(1)}`); }
+  { const world = { traffic: { lanes: [{ pts: [[-90, 20], [90, 20]], v: 12, every: 200, kind: 'other' }] } };
+    const traffic = new Traffic(new THREE.Scene(), world, () => 0);
+    const car = traffic.cars[0]; car.s = 60; car.v = 12;
+    let minV = 99, maxX = -99;
+    for (let t = 0; t < 8; t += 1 / 30) {
+      traffic.update(1 / 30, { x: 0, z: 20 }, [{ x: 0, z: 20, y: 0 }]);
+      minV = Math.min(minV, car.v); maxX = Math.max(maxX, car.x);
+    }
+    ok('traffic brakes and waits for the cow (run 63)', minV < 2 && maxX < -3,
+      `minV ${minV.toFixed(1)} closest x ${maxX.toFixed(1)}`); }
+  { const m = mk(); const cow = m.street.cow;
+    m.player.pos.x = cow.x + 1.5; m.player.pos.z = cow.z;
+    m.state.inventory = { biryani: 1, puff: 1 };
+    ok('feeding the cow takes the cheapest food and builds bond (run 63)',
+      m.street.nearest()?.kind === 'cow' && m.street.interact() && m.state.street.cowBond === 8 &&
+      !m.state.inventory.puff && m.state.inventory.biryani === 1,
+      `bond ${m.state.street.cowBond} inv ${JSON.stringify(m.state.inventory)}`);
+    ok('greeted cow yields F on cooldown (run 63)', m.street.nearest() === null, `near ${m.street.nearest()?.kind}`); }
+  { const m = mk({ rewardsOff: true }); const cow = m.street.cow;
+    m.player.pos.x = cow.x + 1.5; m.player.pos.z = cow.z; m.state.inventory = { puff: 1 };
+    m.street.interact();
+    ok('creative/cheats: cow affection only, no bond, food kept (run 63)',
+      m.state.street.cowBond === 0 && m.state.inventory.puff === 1,
+      `bond ${m.state.street.cowBond} inv ${JSON.stringify(m.state.inventory)}`); }
+  { const m = mk(); m.player.pos.x = m.street.stall.front.x; m.player.pos.z = m.street.stall.front.z;
+    step(m, 1);
+    const c = m.street.commuters[0];
+    m.player.vehicle = { x: c.x - 3, z: c.z, v: 9 };
+    const before = Math.hypot(c.x - m.player.vehicle.x, c.z - m.player.vehicle.z);
+    step(m, 0.5);
+    const after = Math.hypot(c.x - m.player.vehicle.x, c.z - m.player.vehicle.z);
+    ok('commuter steps out of a fast vehicle way (run 63)', after > before + 0.5,
+      `dist ${before.toFixed(1)} -> ${after.toFixed(1)}`); }
+}
+
+// Run 64: street interplay — solidity, traffic sense, regulars' rules.
+{
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 9;
+    const places = { 'Beratena Agrahara Metro': { x: 0, z: 0, name: 'Beratena Agrahara Metro' },
+      'Electronic City Metro': { x: 140, z: 0, name: 'Electronic City Metro' },
+      'Campus Entrance': { x: 0, z: 42, name: 'Campus Entrance' } };
+    const world = { roads: [{ kind: 'primary', w: 14, pts: [[-90, 20], [90, 20]] }] };
+    const state = { cash: 200, hunger: 50, thirst: 50, energy: 50, inventory: {},
+      street: { chais: 0, cowBond: 0, cowPets: 0 } };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null, flying: false, seat: null, held: null, act() {} };
+    const rec = { dialogue: [], say: [], vendors: [], xp: 0, panelHtml: '' };
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
+      rewardsOff: () => false, gainXp: n => { rec.xp += n; },
+      boost() {}, refreshHud() {}, zombie: { active: false }, missions: { active: false } };
+    const crowd = { addVendor: o => { rec.vendors.push(o); return over.noVendor ? null : { p: { name: o.name }, ...o }; } };
+    const spatial = { groundAt: () => 0, solidAt: () => -1, collide() {} };
+    const street = createStreet({ scene: new THREE.Scene(), world, player, crowd, spatial, api, state,
+      save() {}, spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+      say: t => rec.say.push(t), dialogue: (w, t) => rec.dialogue.push([w, t]),
+      openPanel: (kind, html) => { api.panelKind = kind; api.panelOpen = true; rec.panelHtml = html; }, closePanel() {},
+      place: name => places[name] ?? null, sound: { blip() {} }, getHour: () => hour, traffic: over.traffic ?? null });
+    return { street, state, player, rec, api, world, setHour: h => { hour = h; } };
+  };
+  const step = (m, secs) => { for (let t = 0; t < secs; t += 0.1) m.street.update(0.1, 'play'); };
+  { const m = mk(); const cow = m.street.cow;
+    const pos = { x: cow.x + 0.2, y: 0, z: cow.z };
+    m.street.pushOut?.(pos);
+    const dCow = Math.hypot(pos.x - cow.x, pos.z - cow.z);
+    const pos2 = { x: m.street.stall.centre.x, y: 0, z: m.street.stall.centre.z };
+    m.street.pushOut?.(pos2);
+    const dStall = Math.hypot(pos2.x - m.street.stall.centre.x, pos2.z - m.street.stall.centre.z);
+    ok('cow and chai stall are solid on foot (run 64)', dCow >= 0.9 && dStall >= 1.1,
+      `cow ${dCow.toFixed(2)} stall ${dStall.toFixed(2)}`); }
+  { const m = mk(); const cow = m.street.cow;
+    m.player.pos.x = cow.x; m.player.pos.z = cow.z;
+    m.player.vehicle = { x: cow.x - 0.5, z: cow.z, y: 0, v: 9, yaw: Math.PI / 2 };
+    step(m, 0.3);
+    const d = Math.hypot(m.player.vehicle.x - cow.x, m.player.vehicle.z - cow.z);
+    ok('your vehicle stops for the cow, not through her (run 64)',
+      d >= 1.5 && Math.abs(m.player.vehicle.v) < 1, `dist ${d.toFixed(2)} v ${m.player.vehicle.v}`); }
+  { const car = { x: 0, z: 0, v: 10 };
+    const m = mk({ traffic: { cars: [car] } });
+    m.player.pos.x = m.street.stall.front.x; m.player.pos.z = m.street.stall.front.z;
+    step(m, 0.2);
+    const c = m.street.commuters[0];
+    car.x = c.x - 3; car.z = c.z;
+    const before = Math.hypot(c.x - car.x, c.z - car.z);
+    step(m, 0.5);
+    const after = Math.hypot(c.x - car.x, c.z - car.z);
+    ok('commuter steps out of ambient traffic too (run 64)', after > before + 0.5,
+      `dist ${before.toFixed(1)} -> ${after.toFixed(1)}`); }
+  { const m = mk(); m.state.street.chais = 9; const cash0 = m.state.cash;
+    const bun = m.street.buy('bun');
+    const afterBun = { cash: m.state.cash, chais: m.state.street.chais };
+    const tea = m.street.buy('tea');
+    ok('bun nippat is not a chai: paid, count kept, tenth chai still free (run 64)',
+      bun && afterBun.cash === cash0 - 25 && afterBun.chais === 9 &&
+      tea && m.state.cash === cash0 - 25 && m.state.street.chais === 10,
+      `afterBun ${JSON.stringify(afterBun)} cash ${m.state.cash} chais ${m.state.street.chais}`); }
+  { const m = mk(); m.state.street.chais = 9; m.state.cash = 0;
+    m.player.pos.x = m.street.stall.front.x; m.player.pos.z = m.street.stall.front.z;
+    m.street.openStall();
+    ok('tenth free chai is clickable with an empty wallet (run 64)',
+      /data-street-buy="tea"(?![^>]*disabled)/.test(m.rec.panelHtml) && /FREE|on the house/i.test(m.rec.panelHtml),
+      m.rec.panelHtml.slice(0, 200)); }
+  { const m = mk(); const cow = m.street.cow;
+    m.player.pos.x = cow.x + 60; m.player.pos.z = cow.z;
+    m.street.debugCross(); step(m, 0.2);
+    cow.midPause = true; cow.paused = false; // she will stop mid-road to think — once
+    step(m, 90);
+    ok('cow mid-road pause happens once, she still crosses (run 64)',
+      cow.state === 'graze' && Math.abs(cow.z - cow.b.z) < 2,
+      `state ${cow.state} z ${cow.z.toFixed(1)} target ${cow.b.z.toFixed(1)} paused ${cow.paused}`); }
+  { const m = mk({ noVendor: true });
+    m.player.pos.x = m.street.stall.front.x; m.player.pos.z = m.street.stall.front.z;
+    step(m, 0.2);
+    const dayVis = m.street.stall.vendorBody.group.visible;
+    m.setHour(1); step(m, 0.2);
+    ok('fallback vendor goes home when the shutter drops (run 64)',
+      dayVis && !m.street.stall.vendorBody.group.visible,
+      `day ${dayVis} night ${m.street.stall.vendorBody.group.visible}`); }
+}
+
+// Run 65: student story arcs — chapters stage, choices warm, finales read
+// differently, nobody is stolen, gossip travels.
+{
+  const person = (name, x, z) => ({ name, x, z, y: 0, mode: 'walk', facing: 0, speed: 0, holdT: 0, wait: 0, cast: true });
+  const mk = (over = {}) => {
+    const cast = ['Kabir Singh', 'Aditya Verma', 'Aarav Mehta', 'Diya Nair', 'Priya Menon', 'Arjun Patel',
+      'Ananya Rao', 'Sneha Kulkarni', 'Rohan Shetty', 'Meera Joshi', 'Ishita Sharma', 'Vikram Reddy', 'Muse']
+      .map((n, i) => person(n, 4 + i, 6));
+    const rec = { dialogue: [], xp: 0, befriended: [], panel: null, banner: null, released: [] };
+    let hour = over.hour ?? 17, panelKind = null; const closeHooks = [];
+    const state = { story: { arcs: {}, witnessed: 0, finales: 0 } };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null, flying: false, seat: null };
+    const crowd = { cast, react() {}, release: p => rec.released.push(p.name),
+      ...(over.route ? { route: () => [] } : {}) };
+    const api = { esc: s => String(s), get panelOpen() { return !!panelKind; },
+      get panelKind() { return panelKind; },
+      zombie: { get active() { return !!over.zombie; } },
+      missions: { get active() { return !!over.mission; } },
+      life: { get gathering() { return over.gathering ?? null; } },
+      rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; return !!over.levelUp; },
+      social: { follower: null, befriend: (p, d) => rec.befriended.push([p.name, d]) },
+      onPanelClose: fn => closeHooks.push(fn), setMarker() {} };
+    const story = createStory({ world: null, spatial: { groundAt: () => 0, solidAt: () => -1 },
+      player, crowd, api, state, save() {}, say() {},
+      dialogue: (who, text) => rec.dialogue.push([who, text]),
+      banner: (s, b, sub) => { rec.banner = [s, b, sub]; },
+      place: name => ({ x: 0, z: 0, name }), sound: { blip() {} }, getHour: () => hour,
+      openPanel: (kind, html) => { panelKind = kind; rec.panel = html; },
+      closePanel: () => { const k = panelKind; panelKind = null; closeHooks.forEach(fn => fn(k)); } });
+    const step = secs => { for (let t = 0; t < secs; t += 0.25) {
+      // Model the real crowd (npc.js): sendGoal converts to goto{life:true}
+      // for the final hop; a walker with no goto/sendGoal and no wait
+      // resumes routine — holdT alone does not hold anyone (run 66).
+      for (const p of cast) {
+        if (p.wait > 0) p.wait -= 0.25;
+        if (p.sendGoal && !p.stuckSim) { p.goto = { x: p.sendGoal.x, z: p.sendGoal.z, facing: p.sendGoal.facing, hold: 30, life: true }; p.sendGoal = null; }
+        const g = p.goto;
+        if (g && !p.stuckSim) { const d = Math.hypot(g.x - p.x, g.z - p.z);
+          if (d < 0.3) { p.x = g.x; p.z = g.z; p.holdT = Math.max(p.holdT, g.hold ?? 0); p.goto = null; }
+          else { p.x += (g.x - p.x) / d * 0.45; p.z += (g.z - p.z) / d * 0.45; } }
+        else if (p.story && !p.sendGoal && !(p.wait > 0) && !p.stuckSim) p.x += 0.45; // routine walks off
+      }
+      story.update(0.25, 'play'); } };
+    return { story, cast, state, player, rec, api, step, setHour: h => { hour = h; },
+      closePanel: () => { const k = panelKind; panelKind = null; closeHooks.forEach(fn => fn(k)); },
+      get panelKind() { return panelKind; } };
+  };
+  const playChapter = (m, choice) => { m.step(30); const ph = m.story.scene?.phase; m.story.choose(choice); return ph; };
+
+  { const m = mk(); m.story.debugForce('rivalry'); m.step(1);
+    ok('story chapter stages with the pair summoned (run 65)',
+      m.story.scene?.arc === 'rivalry' && m.cast[0].story && m.cast[1].story, JSON.stringify(m.story.scene)); }
+  { const m = mk(); m.cast[0].engaged = true; m.story.debugForce('rivalry'); m.step(6);
+    ok('engaged cast member is never summoned into a scene (run 65)', m.story.scene === null, JSON.stringify(m.story.scene)); }
+  { const m = mk(); m.story.debugForce('library');
+    const ph = playChapter(m, 2);
+    ok('witnessed chapter: lines, choice panel, bridge warms +2, XP + friendship (run 65)',
+      ph === 'choice' && m.rec.dialogue.length >= 4 && m.state.story.arcs.library.chapter === 1 &&
+      m.state.story.arcs.library.warmth === 2 && m.rec.xp === 10 && m.rec.befriended.length === 2 &&
+      !m.cast[2].story && m.story.scene === null,
+      `phase ${ph} lines ${m.rec.dialogue.length} prog ${JSON.stringify(m.state.story.arcs.library)} xp ${m.rec.xp}`); }
+  { const m = mk(); m.story.debugForce('library'); m.step(30);
+    m.story.choose(9); // invalid choice is ignored, scene waits
+    const stillChoice = m.story.scene?.phase === 'choice';
+    m.closePanel(); // Esc = let them sort it out: releases, no progress
+    ok('Esc lets them sort it out: no progress, pair released (run 65)',
+      stillChoice && m.story.scene === null && m.state.story.witnessed === 0 && !m.cast[2].story,
+      `stillChoice ${stillChoice} witnessed ${m.state.story.witnessed}`); }
+  { const m = mk(); // full arc: 4 chapters bridged -> warm finale, season 2
+    for (let c = 0; c < 4; c++) { m.story.debugForce('senior'); playChapter(m, 2); }
+    const pr = m.state.story.arcs.senior;
+    ok('full arc finale: warm ending, season rolls, finales counted (run 65)',
+      m.state.story.finales === 1 && pr.season === 2 && pr.chapter === 0 &&
+      /legacy/.test(m.rec.banner?.[2] ?? ''), `prog ${JSON.stringify(pr)} banner ${JSON.stringify(m.rec.banner)}`); }
+  { const m = mk(); // backing one side repeatedly -> cooler ending than bridging
+    for (let c = 0; c < 4; c++) { m.story.debugForce('banner'); playChapter(m, 0); }
+    ok('one-sided choices cool the ending (run 65)',
+      m.state.story.finales === 1 && !/bigger, brighter/.test(m.rec.banner?.[2] ?? ''),
+      `banner ${JSON.stringify(m.rec.banner)}`); }
+  { const m = mk({ rewardsOff: true }); m.story.debugForce('recipe'); playChapter(m, 2);
+    ok('rewards-off: story advances, no XP/friendship paid (run 65)',
+      m.state.story.arcs.recipe.chapter === 1 && m.rec.xp === 0 && m.rec.befriended.length === 0,
+      `xp ${m.rec.xp} friends ${m.rec.befriended.length}`); }
+  { const m = mk(); m.story.debugForce('code'); playChapter(m, 2);
+    m.cast[12].x = 3; m.cast[12].z = 3; // Muse near the player hears the gossip
+    m.step(140);
+    ok('gossip travels after a witnessed chapter (run 65)',
+      m.rec.dialogue.some(([, text]) => /Did you hear/.test(text)) && !m.rec.dialogue.some(([, text]) => /let the moment pass/.test(text)),
+      JSON.stringify(m.rec.dialogue.slice(-2))); }
+  { const m = mk({ hour: 23 }); m.step(6);
+    ok('no chapters stage at night (run 65)', m.story.scene === null, JSON.stringify(m.story.scene)); }
+  { const m = mk(); m.story.debugForce('rivalry'); m.step(2);
+    m.player.pos.x = 80; m.step(2); // walk away unwitnessed
+    ok('unwitnessed scene dissolves without progress (run 65)',
+      m.story.scene === null && (m.state.story.arcs.rivalry?.chapter ?? 0) === 0 && !m.cast[0].story,
+      `scene ${JSON.stringify(m.story.scene)}`); }
+  { const m = mk(); const html = m.story.diaryHtml();
+    ok('phone diary lists all six arcs with progress (run 65)',
+      (html.match(/gp-row/g) ?? []).length === 6 && /Campus stories/.test(html) && /data-story-show/.test(html),
+      html.slice(0, 120)); }
+
+  // Run 66 interplay: routed pair held in scene, panel orphan, timeouts,
+  // gathering overlap, finale/level-up banner.
+  { const m = mk({ route: true }); m.story.debugForce('library'); m.step(30);
+    const ph = m.story.scene?.phase;
+    const dA = Math.hypot(m.cast[2].x, m.cast[2].z), dB = Math.hypot(m.cast[3].x, m.cast[3].z);
+    m.step(30); // player reads the choice panel slowly; pair must stay put
+    const dA2 = Math.hypot(m.cast[2].x, m.cast[2].z), dB2 = Math.hypot(m.cast[3].x, m.cast[3].z);
+    ok('routed pair is held in the scene through lines and choice (run 66)',
+      ph === 'choice' && dA < 2.6 && dB < 2.6 && dA2 < 2.6 && dB2 < 2.6 && m.story.scene?.phase === 'choice',
+      `phase ${ph} d ${dA.toFixed(1)}/${dB.toFixed(1)} -> ${dA2.toFixed(1)}/${dB2.toFixed(1)}`); }
+  { const over = {}; const m = mk(over); m.story.debugForce('library'); m.step(30);
+    const wasChoice = m.story.scene?.phase === 'choice' && m.panelKind === 'story';
+    over.zombie = true; m.step(1); // zombie mode starts over the choice panel
+    ok('zombie start mid-choice closes the panel, no orphan (run 66)',
+      wasChoice && m.story.scene === null && m.panelKind === null && m.state.story.witnessed === 0,
+      `wasChoice ${wasChoice} panel ${m.panelKind} scene ${JSON.stringify(m.story.scene)}`); }
+  { const m = mk(); m.cast[1].stuckSim = true; // Aditya never arrives
+    m.story.debugForce('rivalry'); m.step(200);
+    ok('stuck summon dissolves instead of locking the cast forever (run 66)',
+      m.story.scene?.arc !== 'rivalry' && !m.cast[0].story && !m.cast[1].story,
+      `scene ${JSON.stringify(m.story.scene)} story ${m.cast[0].story}/${m.cast[1].story}`); }
+  { const over = {}; const m = mk(over); m.story.debugForce('library'); m.step(10);
+    const inLines = m.story.scene?.phase === 'lines';
+    over.mission = true; m.step(200); // player busy nearby for minutes
+    ok('lines held by a busy player dissolve, no progress (run 66)',
+      inLines && m.story.scene === null && (m.state.story.arcs.library?.chapter ?? 0) === 0 && !m.cast[2].story,
+      `inLines ${inLines} scene ${JSON.stringify(m.story.scene)}`); }
+  { const m = mk({ gathering: { x: 0, z: 0, members: [] } });
+    m.story.debugForce('library'); m.step(6);
+    ok('no scene stages on top of a gathering at the same place (run 66)',
+      m.story.scene === null, JSON.stringify(m.story.scene)); }
+  { const m = mk({ levelUp: true });
+    for (let c = 0; c < 4; c++) { m.story.debugForce('senior'); playChapter(m, 2); }
+    ok('finale banner still carries the level-up it overwrote (run 66)',
+      /STORY COMPLETE/.test(m.rec.banner?.[0] ?? '') && /level/i.test(m.rec.banner?.[2] ?? ''),
+      JSON.stringify(m.rec.banner)); }
 }
 
 console.log(out.join('\\n'));
