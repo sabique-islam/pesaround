@@ -15,6 +15,7 @@ import { createAnimals } from '../src/animals.js';
 import { createLife, calendarFor, EVENTS } from '../src/life.js';
 import { createStreet, DISTRICTS } from '../src/street.js';
 import { createStory, ARCS } from '../src/story.js';
+import { createLake, SPECIES as LAKE_SPECIES } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -2206,6 +2207,217 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       `banners ${JSON.stringify(rec.banner)} inv ${JSON.stringify(state.inventory)}`); }
 }
 
+
+// Run 69: lake life — walkers on the real shoreline, wading egrets that
+// flush when charged and settle again, species by hour, life list.
+{
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 7;
+    const ring = (cx, cz, r, n = 24) => Array.from({ length: n }, (_, i) => {
+      const a = i / n * Math.PI * 2; return [cx + Math.sin(a) * r, cz + Math.cos(a) * r]; });
+    const world = { spawn: { x: 0, z: 0 }, places: [
+      { name: 'Beratena Agrahara Lake', pts: ring(200, 0, 60) },
+      { name: 'Doddathogur Lake', pts: ring(-300, 200, 50) },
+      { name: 'Komapana Agrahara Lake', pts: ring(500, 400, 55) } ] };
+    const state = { cash: 100, inventory: {}, lake: { seen: {}, watches: 0, dawns: 0, lastDawn: '' } };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null };
+    const rec = { dialogue: [], banner: [], xp: 0 };
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
+      rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; }, refreshHud() {},
+      zombie: { active: false }, missions: { active: false } };
+    const lake = createLake({ scene: new THREE.Scene(), world, player,
+      spatial: { groundAt: () => 0 }, api, state, save() {},
+      say() {}, dialogue: (w, x) => rec.dialogue.push([w, x]), banner: x => rec.banner.push(x),
+      openPanel: (kind, html) => { api.panelKind = kind; api.panelOpen = true; rec.panelHtml = html; },
+      closePanel() { api.panelOpen = false; api.panelKind = null; },
+      sound: { blip() {} }, getHour: () => hour });
+    return { lake, state, player, rec, api, setHour: h => { hour = h; } };
+  };
+  const step = (m, secs) => { for (let t = 0; t < secs; t += 0.1) m.lake.update(0.1, 'play'); };
+  { const m = mk();
+    ok('lakes form at real baked polygons with walkers, waders, watcher (run 69)',
+      m.lake.lakes.length === 3 && m.lake.walkers.length === 14 && m.lake.waders.length === 18 &&
+      m.lake.watcher?.name.startsWith('Kamala') &&
+      Math.hypot(m.lake.watcher.x - 200, m.lake.watcher.z) > 60,
+      `lakes ${m.lake.lakes.length} walkers ${m.lake.walkers.length} waders ${m.lake.waders.length} watcher ${m.lake.watcher?.name} at ${Math.round(m.lake.watcher?.x)},${Math.round(m.lake.watcher?.z)}`); }
+  { const m = mk();
+    const dawn = m.lake.speciesNow().map(s => s.id);
+    m.setHour(13); const noon = m.lake.speciesNow().map(s => s.id);
+    m.setHour(19); const dusk = m.lake.speciesNow().map(s => s.id);
+    m.setHour(2); const night = m.lake.speciesNow().length;
+    ok('species keep real hours: kingfisher dawn, kite noon, stork+bats dusk, none at night (run 69)',
+      dawn.includes('kingfisher') && !dawn.includes('kite') && noon.includes('kite') &&
+      !noon.includes('kingfisher') && dusk.includes('stork') && dusk.includes('bat') && night === 0,
+      `dawn ${dawn} noon ${noon} dusk ${dusk} night ${night}`); }
+  { const m = mk(); // walkers: full at dawn, none at night, they move along shore
+    m.player.pos.x = 140; m.player.pos.z = 0;
+    const w0 = { x: m.lake.walkers[0].x, z: m.lake.walkers[0].z };
+    step(m, 10);
+    const moved = Math.hypot(m.lake.walkers[0].x - w0.x, m.lake.walkers[0].z - w0.z);
+    const dawnVisible = m.lake.walkers.filter(w => w.group.visible).length;
+    m.setHour(2); step(m, 0.5);
+    const nightVisible = m.lake.walkers.filter(w => w.group.visible).length;
+    ok('walkers do dawn rounds along the shoreline, gone at night (run 69)',
+      moved > 5 && dawnVisible >= 6 && nightVisible === 0,
+      `moved ${moved.toFixed(1)} dawn ${dawnVisible} night ${nightVisible}`); }
+  { const m = mk(); // charge the shore: flock flushes, circles, settles back
+    m.player.pos.x = 200 - 63.5; m.player.pos.z = 0; m.player.vel.x = 7;
+    step(m, 1);
+    const flying = m.lake.waders.filter(b => b.lake.main && b.mode === 'fly').length;
+    m.player.vel.x = 0; m.player.pos.x = 0;
+    step(m, 60);
+    const settled = m.lake.waders.filter(b => b.lake.main && b.mode === 'wade').length;
+    ok('charging the shore flushes the flock; it circles and settles (run 69)',
+      flying === 8 && settled === 8, `flying ${flying} settled ${settled}`); }
+  { const m = mk(); // quiet shore watch logs a new species + XP, cooldown yields F
+    const shore = m.lake.lakes[0].shore[0];
+    m.player.pos.x = shore.x; m.player.pos.z = shore.z;
+    const hit = m.lake.nearest();
+    m.lake.interact();
+    const seen = Object.keys(m.state.lake.seen).length;
+    ok('quiet shore watch logs a life-list bird with XP and yields F on cooldown (run 69)',
+      hit?.kind === 'shore' && seen === 1 && m.state.lake.watches === 1 && m.rec.xp === 8 &&
+      m.lake.nearest() === null,
+      `hit ${hit?.kind} seen ${seen} xp ${m.rec.xp}`); }
+  { const m = mk({ rewardsOff: true });
+    const shore = m.lake.lakes[0].shore[0];
+    m.player.pos.x = shore.x; m.player.pos.z = shore.z;
+    m.lake.interact();
+    ok('rewards-off watch shows the bird but logs nothing (run 69)',
+      Object.keys(m.state.lake.seen).length === 0 && m.rec.xp === 0 &&
+      /Rewards paused/.test(m.rec.dialogue[0]?.[1] ?? ''),
+      `seen ${JSON.stringify(m.state.lake.seen)} line ${m.rec.dialogue[0]?.[1]}`); }
+  { const m = mk(); // watcher panel + dawn chorus once
+    m.player.pos.x = m.lake.watcher.x + 1.5; m.player.pos.z = m.lake.watcher.z;
+    const hit = m.lake.nearest();
+    m.lake.interact();
+    const panel = m.api.panelKind, html = m.rec.panelHtml ?? '';
+    m.api.panelOpen = false;
+    step(m, 2); // 7:00 at the main lake shore
+    const dawns = m.state.lake.dawns;
+    step(m, 2);
+    ok('watcher panel lists the life list; dawn chorus fires once a day (run 69)',
+      hit?.kind === 'watcher' && panel === 'lake' && /life list 0\/8/.test(html) &&
+      dawns === 1 && m.state.lake.dawns === 1,
+      `hit ${hit?.kind} panel ${panel} dawns ${m.state.lake.dawns}`); }
+  { const m = mk(); // watcher asleep at night: no F, no body
+    m.setHour(23);
+    m.player.pos.x = m.lake.watcher.x + 1.5; m.player.pos.z = m.lake.watcher.z;
+    step(m, 0.5);
+    ok('birdwatcher goes home at night (run 69)',
+      m.lake.nearest() === null && !m.lake.watcher.group.visible,
+      `nearest ${JSON.stringify(m.lake.nearest())} visible ${m.lake.watcher.group.visible}`); }
+}
+
+
+// Run 70: lake interplay hunt — gaits vs flush, wader drift, concave-lake
+// geometry, shore F priority/y, ambient dialogue gates.
+{
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 7;
+    const ring = (cx, cz, r, n = 24) => Array.from({ length: n }, (_, i) => {
+      const a = i / n * Math.PI * 2; return [cx + Math.sin(a) * r, cz + Math.cos(a) * r]; });
+    // Concave lake: a C-shape whose centroid sits in the notch, so naive
+    // radial shore points land in the water (Doddathogur in the real bake).
+    const concave = [];
+    for (let i = 0; i <= 20; i++) { const a = -2.4 + i / 20 * 4.8;
+      concave.push([200 + Math.sin(a) * 60, Math.cos(a) * 60]); }
+    for (let i = 20; i >= 0; i--) { const a = -2.4 + i / 20 * 4.8;
+      concave.push([200 + Math.sin(a) * 34, Math.cos(a) * 34]); }
+    const world = { spawn: { x: 0, z: 0 },
+      buildings: [{ pts: [[118, -8], [132, -8], [132, 8], [118, 8]] }],
+      roads: [],
+      places: [
+        { name: 'Beratena Agrahara Lake', pts: over.concave ? concave : ring(200, 0, 60) },
+        { name: 'Doddathogur Lake', pts: ring(-300, 200, 50) },
+        { name: 'Komapana Agrahara Lake', pts: ring(500, 400, 55) } ] };
+    const state = { cash: 100, inventory: {}, lake: { seen: {}, watches: 0, dawns: 0, lastDawn: '' } };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null, swimming: false };
+    const rec = { dialogue: [], banner: [], xp: 0 };
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
+      rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; }, refreshHud() {},
+      zombie: { active: !!over.zombie }, missions: { active: false },
+      story: { scene: over.storyScene ?? null }, lunch: { active: false }, dating: { active: false } };
+    const lake = createLake({ scene: new THREE.Scene(), world, player,
+      spatial: { groundAt: () => 0 }, api, state, save() {},
+      say() {}, dialogue: (w, x) => rec.dialogue.push([w, x]), banner: x => rec.banner.push(x),
+      openPanel: (kind, html) => { api.panelKind = kind; api.panelOpen = true; rec.panelHtml = html; },
+      closePanel() { api.panelOpen = false; api.panelKind = null; },
+      sound: { blip() {} }, getHour: () => hour });
+    return { lake, state, player, rec, api, world, setHour: h => { hour = h; } };
+  };
+  const step = (m, secs) => { for (let t = 0; t < secs; t += 0.1) m.lake.update(0.1, 'play'); };
+  const inPoly = (x, z, pts) => { let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+    } return c; };
+  { const m = mk({ concave: true });
+    const lake = m.lake.lakes[0], pts = m.world.places[0].pts;
+    const shoreWet = lake.shore.filter(p => inPoly(p.x, p.z, pts)).length;
+    const shoreBldg = lake.shore.filter(p => inPoly(p.x, p.z, m.world.buildings[0].pts)).length;
+    const shalDry = lake.shallows.filter(p => !inPoly(p.x, p.z, pts)).length;
+    let segWet = 0, segBldg = 0;
+    lake.shore.forEach((p, i) => { const q = lake.shore[(i + 1) % lake.shore.length];
+      for (let t = 0.2; t < 1; t += 0.2) { const x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t;
+        if (inPoly(x, z, pts)) segWet++;
+        if (inPoly(x, z, m.world.buildings[0].pts)) segBldg++; } });
+    ok('concave lake: shore loop stays out of water/buildings, shallows in water (run 70)',
+      shoreWet === 0 && shoreBldg === 0 && shalDry === 0 && segWet === 0 && segBldg === 0,
+      `shoreWet ${shoreWet} shoreBldg ${shoreBldg} shalDry ${shalDry} segWet ${segWet} segBldg ${segBldg} shorePts ${lake.shore.length}`); }
+  { const m = mk(); // normal walk (2.6) and sneak (1.4) must not flush; sprint (6.4) must
+    const sp = m.lake.lakes[0].shore.reduce((a, b) => b.x < a.x ? b : a);
+    m.player.pos.x = sp.x; m.player.pos.z = sp.z; m.player.vel.x = 2.6;
+    step(m, 1);
+    const walkFly = m.lake.waders.filter(b => b.lake.main && b.mode === 'fly').length;
+    m.player.vel.x = 6.4; step(m, 1);
+    const sprintFly = m.lake.waders.filter(b => b.lake.main && b.mode === 'fly').length;
+    ok('walking the shore keeps the flock; sprinting flushes it (run 70)',
+      walkFly === 0 && sprintFly === 8, `walkFly ${walkFly} sprintFly ${sprintFly}`); }
+  { const m = mk({ hour: 23 }); // night: invisible waders must not flush
+    const sp = m.lake.lakes[0].shore.reduce((a, b) => b.x < a.x ? b : a);
+    m.player.pos.x = sp.x; m.player.pos.z = sp.z; m.player.vel.x = 7;
+    step(m, 1);
+    const fly = m.lake.waders.filter(b => b.mode === 'fly').length;
+    ok('no flushing the sleeping flock at night (run 70)', fly === 0, `fly ${fly}`); }
+  { const m = mk(); // waders drift but stay leashed to their shallows
+    m.player.pos.x = 140; m.player.pos.z = 0;
+    const homes = m.lake.waders.map(b => ({ x: b.x, z: b.z }));
+    step(m, 600);
+    const maxDrift = Math.max(...m.lake.waders.map((b, i) => Math.hypot(b.x - homes[i].x, b.z - homes[i].z)));
+    ok('waders stay leashed to their shallows over 10 min (run 70)',
+      maxDrift < 9, `maxDrift ${maxDrift.toFixed(1)}`); }
+  { const m = mk(); // shore F: not from a rooftop, not while swimming; watcher/shore split
+    const shore = m.lake.lakes[0].shore[0];
+    m.player.pos.x = shore.x; m.player.pos.z = shore.z; m.player.pos.y = 30;
+    const roof = m.lake.nearest();
+    m.player.pos.y = 0; m.player.swimming = true;
+    const swim = m.lake.nearest();
+    m.player.swimming = false;
+    const ground = m.lake.nearest();
+    const shoreOnly = m.lake.nearest('shore'), watcherOnly = m.lake.nearest('watcher');
+    ok('shore watch needs feet on the shore; watcher/shore F split (run 70)',
+      roof === null && swim === null && ground?.kind === 'shore' &&
+      shoreOnly?.kind === 'shore' && watcherOnly === null,
+      `roof ${roof?.kind} swim ${swim?.kind} ground ${ground?.kind} shoreOnly ${shoreOnly?.kind} watcherOnly ${watcherOnly?.kind}`); }
+  { const m = mk({ zombie: true }); // dawn chorus must not stomp an outbreak
+    m.player.pos.x = m.lake.watcher.x + 2; m.player.pos.z = m.lake.watcher.z;
+    step(m, 2);
+    ok('dawn chorus yields to a zombie outbreak (run 70)',
+      m.state.lake.dawns === 0 && m.rec.banner.length === 0,
+      `dawns ${m.state.lake.dawns} banners ${m.rec.banner.length}`); }
+  { const m = mk({ storyScene: { x: 140, z: 0 } }); // walker small-talk must not stomp a story scene
+    const w = m.lake.walkers[0];
+    for (let t = 0; t < 40; t++) { m.player.pos.x = w.x + 2; m.player.pos.z = w.z; step(m, 1); }
+    const lines = m.rec.dialogue.filter(d => d[0] === 'Lake walker').length;
+    ok('lake walker lines yield to a story scene (run 70)', lines === 0, `lines ${lines}`); }
+  { const m = mk({ rewardsOff: true }); // cheats at dawn must not consume the day's chorus
+    m.player.pos.x = m.lake.watcher.x + 2; m.player.pos.z = m.lake.watcher.z;
+    step(m, 2);
+    const consumed = m.state.lake.lastDawn !== '';
+    ok('rewards-off dawn does not consume the chorus (run 70)',
+      !consumed && m.state.lake.dawns === 0, `lastDawn ${JSON.stringify(m.state.lake.lastDawn)} dawns ${m.state.lake.dawns}`); }
+}
 
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;

@@ -237,6 +237,26 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   mission giver behind it, feeding always takes the cheapest food in the
   bag, creative/cheats petting builds no bond and consumes nothing, and
   every animal darts out of ambient traffic's lane, not just yours.
+- **Lake life** (run 69, world expansion): the neighbourhood lakes in the
+  baked world are inhabited — Beratena Agrahara, Doddathogur and Komapana
+  Agrahara around EC, Hosakerahalli beyond RR. Walkers do their dawn and
+  dusk rounds along the real shoreline (thin at noon, none at night,
+  stepping aside for fast vehicles); egrets and pond herons work the
+  shallows and the whole flock lifts, circles and resettles if you charge
+  the shore — walk slow and they stay. Species keep real hours (kingfisher
+  at dawn, black kites on the noon thermal, painted stork and flying foxes
+  at dusk): watch quietly from the shore, or through the birdwatcher's
+  binoculars (Kamala aunty at EC, Rao sir at RR, eleven years on that
+  shore), to grow a persistent life list of eight; be there at first light
+  for the dawn chorus, once a day. Rewards pause under cheats/creative
+  like everywhere else; the phone today tab carries the list. The shore
+  loop is repaired against the real bake (concave lakes put naive radial
+  points in the water; chords detour around shore sheds), waders are
+  leashed to their shallows, walking the bund keeps the flock — only a
+  sprint charge lifts it, and never at night — the ambient shore watch
+  yields F to students, shops and givers (the birdwatcher, a person,
+  does not), and lake small-talk and the dawn chorus yield to outbreaks,
+  missions and story scenes (run 70).
 - **The campus calendar** (run 61, living world): every real day the campus
   is having a particular day, deterministically — fest prep, club day, match
   day, a birthday, placements joy, exam dread, notes-sharing hour, golden-

@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -3064,6 +3064,48 @@ const checkStory = async pg => {
     `story arcs: chapter stages, lines play, Digit3 bridges, diary reads (${JSON.stringify(r)})`);
 };
 
+// Lake life (run 69), standalone subset: lakes form at real polygons,
+// real F at the watcher opens the life list, Digit1 logs a bird, charging
+// the shore flushes the flock.
+const checkLake = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, LK = G.lake;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.lake = { seen: {}, watches: 0, dawns: 0, lastDawn: 'probe' };
+    pes.time(7.5); // dawn rounds, kingfisher hours
+    const roster = { lakes: LK.lakes.map(l => l.place), walkers: LK.walkers.length,
+      waders: LK.waders.length, watcher: LK.watcher?.name,
+      watcherAt: LK.watcher && [Math.round(LK.watcher.x), Math.round(LK.watcher.z)],
+      species: LK.speciesNow().map(s => s.id) };
+    pes.tp(LK.watcher.x + 1.6, LK.watcher.z, 0); pes.sim(0.5);
+    const nearKind = LK.nearest()?.kind;
+    key('KeyF', 'f'); pes.sim(0.3);
+    const panel = G.panelKind;
+    const xp0 = G.state.xp;
+    key('Digit1', '1'); pes.sim(0.3); // watch through her binoculars
+    const watched = { seen: Object.keys(G.state.lake.seen), watches: G.state.lake.watches,
+      xp: G.state.xp - xp0, panel: G.panelKind };
+    // Charge the shore on foot: the flock lifts.
+    const main = LK.lakes.find(l => l.main);
+    const shore = main.shore[0];
+    pes.tp(shore.x, shore.z, 0);
+    pes.player.vel.x = 7; pes.sim(0.4);
+    const flying = LK.waders.filter(b => b.lake.main && b.mode === 'fly').length;
+    key('KeyP', 'p'); pes.sim(0.3);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    if (G.panelOpen) G.closePanel();
+    return { roster, nearKind, panel, watched, flying, diary: /Lake life/.test(phone) && /life list 1\/8/.test(phone) };
+  });
+  console.log('lake diag', JSON.stringify(r));
+  check(r.roster.lakes.length === 3 && r.roster.walkers === 14 && r.roster.waders === 18 &&
+    /Kamala/.test(r.roster.watcher) && r.roster.species.includes('kingfisher') &&
+    r.nearKind === 'watcher' && r.panel === 'lake' && r.watched.seen.length === 1 &&
+    r.watched.watches === 1 && r.watched.xp === 8 && r.flying === 8 && r.diary,
+    `lake life: real lakes, watcher F + Digit1 logs a bird, shore charge flushes flock, phone diary (${JSON.stringify(r)})`);
+};
+
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') await checkPhone(page);
@@ -3076,6 +3118,7 @@ if (only) {
   else if (only === 'life') await checkLife(page);
   else if (only === 'street') await checkStreet(page);
   else if (only === 'story') await checkStory(page);
+  else if (only === 'lake') await checkLake(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

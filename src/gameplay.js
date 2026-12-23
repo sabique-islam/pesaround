@@ -22,6 +22,7 @@ import { createMuse } from './muse.js';
 import { createLife } from './life.js';
 import { createStreet } from './street.js';
 import { createStory, ARCS as STORY_ARCS } from './story.js';
+import { createLake, SPECIES as LAKE_SPECIES } from './lake.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -52,6 +53,7 @@ function freshState() {
     life: { joins: 0, joined: {}, lastDay: '' },
     street: { chais: 0, cowBond: 0, cowPets: 0 },
     story: { arcs: {}, witnessed: 0, finales: 0 },
+    lake: { seen: {}, watches: 0, dawns: 0, lastDawn: '' },
   };
 }
 function cleanState(raw) {
@@ -143,6 +145,16 @@ function cleanState(raw) {
     if (!['a', 'b', 'bridge', ''].includes(p.lastChoice)) p.lastChoice = '';
   }
   s.story.witnessed = clamp(Math.floor(+s.story.witnessed || 0), 0, 99999);
+  if (!s.lake || typeof s.lake !== 'object') s.lake = { seen: {}, watches: 0, dawns: 0, lastDawn: '' };
+  if (!s.lake.seen || typeof s.lake.seen !== 'object') s.lake.seen = {};
+  for (const k of Object.keys(s.lake.seen)) {
+    if (!LAKE_SPECIES.some(sp => sp.id === k)) { delete s.lake.seen[k]; continue; }
+    s.lake.seen[k] = clamp(Math.floor(+s.lake.seen[k] || 0), 0, 99999);
+    if (!s.lake.seen[k]) delete s.lake.seen[k];
+  }
+  s.lake.watches = clamp(Math.floor(+s.lake.watches || 0), 0, 99999);
+  s.lake.dawns = clamp(Math.floor(+s.lake.dawns || 0), 0, 9999);
+  if (typeof s.lake.lastDawn !== 'string') s.lake.lastDawn = '';
   s.story.finales = clamp(Math.floor(+s.story.finales || 0), 0, 9999);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
@@ -559,6 +571,7 @@ export function createGameplay(ctx) {
   api.register('life', createLife(deps));
   api.register('street', createStreet(deps));
   api.register('story', createStory(deps));
+  api.register('lake', createLake(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

@@ -492,6 +492,7 @@ async function boot() {
     if (gameplay.animals?.nearest()) { gameplay.animals.interact(); return; } // at your feet beats a 9-18 m shop/giver radius
     if (gameplay.muse?.nearest()) { gameplay.muse.open(); return; } // Muse is a person, not a generic student menu
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
+    if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -503,6 +504,7 @@ async function boot() {
     if (gameplay.carrom?.nearest()) { gameplay.carrom.start(); return; }
     const student = gameplay.social.nearestStudent();
     if (student) { gameplay.social.openTalk(student.p); return; }
+    if (gameplay.lake?.nearest('shore')) { gameplay.lake.interact(); return; } // ambient shore yields to people/shops/givers
     ui.say?.(touchMode() ? 'Nothing here — Interact near a canteen, student or mission marker; sit down to study' : 'Nothing here — F near a canteen, student or mission marker; sit down (E) to study');
   }
   function gameplayPrompt() {
@@ -546,6 +548,8 @@ async function boot() {
     if (streetHit) return streetHit.kind === 'cow'
       ? `<kbd>F</kbd>Greet ${gameplay.street.cow.name} — the road is hers`
       : `<kbd>F</kbd>${gameplay.street.stall.name} — kadak chai, bun nippat`;
+    if (gameplay.lake?.nearest('watcher'))
+      return `<kbd>F</kbd>${gameplay.lake.watcher.name} — the lake's birds`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -558,6 +562,7 @@ async function boot() {
     if (gameplay.seminar?.atVenue()) return '<kbd>E</kbd>Sit — guest talk in the sem hall';
     const student = gameplay.social.nearestStudent();
     if (student) return `<kbd>F</kbd>Talk to ${student.p.name}`;
+    if (gameplay.lake?.nearest('shore')) return `<kbd>F</kbd>Watch the shore birds — quietly, now`;
     return '';
   }
   function gameplayInteractLabel() {
@@ -581,6 +586,7 @@ async function boot() {
     if (gameplay.muse?.nearest()) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
     if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
+    if (gameplay.lake?.nearest('watcher')) return 'Birdwatcher';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';
@@ -589,6 +595,7 @@ async function boot() {
     if (gameplay.tabletennis?.nearest()) return 'Table tennis';
     if (gameplay.carrom?.nearest()) return 'Carrom';
     const student = gameplay.social.nearestStudent(); if (student) return `Talk · ${student.p.name.split(' ')[0]}`;
+    if (gameplay.lake?.nearest('shore')) return 'Watch birds';
     return '';
   }
   const seatTaken = (x, z, y) => crowd?.occupied(x, z, y) ?? false;
@@ -905,7 +912,7 @@ async function boot() {
     studentTraffic.update(dt, mode === 'play' ? player : null, crowd);
     // On foot, traffic is solid from the side too (it already brakes head-on).
     if (mode === 'play' && !player.vehicle && !player.flying && !player.creative) {
-      traffic?.pushOut(player.pos); studentTraffic.pushOut(player.pos); garage.pushOut(player.pos); gameplay.street?.pushOut(player.pos); // cow, stall counter, commuters are solid too
+      traffic?.pushOut(player.pos); studentTraffic.pushOut(player.pos); garage.pushOut(player.pos); gameplay.street?.pushOut(player.pos); gameplay.lake?.pushOut(player.pos); // cow, stall, commuters, lake walkers are solid too
     }
     interiors.userData.update(dt, camera.position);
     if (mode !== 'title') lifts.update(dt, mode === 'play' ? player : null);
