@@ -208,10 +208,14 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   circles joined, lunches hosted, stall chais (the free tenth), the cow's
   trust, levels, even security fines — writes them in her notebook
   (9 in her panel, latest three in the phone today tab) and mentions the
-  newest when you talk, once each. First sight of an old save only
-  baselines, never floods. At bond 15/35/60 she gives a real gift
-  (chocolate, filter coffee, biryani) into your bag, once, rewards-gated
-  like the bond itself.
+  newest when you talk, once each, naming the campus she is on (Manju,
+  Bunty and Gowri at RR, not Raju and Biscuit). First sight of an old save
+  only baselines, never floods; deeds before you have met her and deeds
+  done under cheats/creative baseline the same way. At bond 15/35/60 she
+  gives a real gift (chocolate, filter coffee, biryani) into your bag,
+  once, rewards-gated like the bond itself — owed gifts arrive in one
+  banner, and a gift that cannot fit the bag is deferred with a word,
+  never silently swallowed at the cap.
 - **Campus animals** are fellow residents, not decoration: eight named dogs
   and four named cats per campus live at real places (Biscuit begs at Mini
   Canteen, Raja guards the EC gate, Mittu sleeps at the library), each with

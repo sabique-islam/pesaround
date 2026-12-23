@@ -11,6 +11,8 @@
 // you have been away, and when the bond is real she comes looking for you.
 // F near her opens her panel instead of the generic student menu.
 
+import { touchMode } from './touch.js';
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr, seed) => arr[Math.abs(Math.floor(seed)) % arr.length];
 
@@ -111,7 +113,7 @@ const GRADE_RANK = { F: 1, C: 2, B: 3, A: 4, S: 5 };
 const DEEDS = [
   ['feeds', st => st.animals?.feeds ?? 0,
     n => `They fed one of my animals again — ${n} feed${n > 1 ? 's' : ''} now. The dogs have started a fan club.`,
-    n => `I heard about the feeding, by the way. ${n} animal${n > 1 ? 's' : ''} fed and counting. Biscuit speaks very highly of you.`],
+    (n, d, st, ec) => `I heard about the feeding, by the way. ${n} animal${n > 1 ? 's' : ''} fed and counting. ${ec ? 'Biscuit' : 'Bunty'} speaks very highly of you.`],
   ['pets10', st => Math.floor((st.animals?.pets ?? 0) / 10),
     n => `${n * 10} pets given. A soft heart, documented.`,
     n => `${n * 10} pets. I keep count of the kind things; somebody should.`],
@@ -156,10 +158,10 @@ const DEEDS = [
     n => `Mission ${n} done. I put those errands in your path and you keep clearing them. Proud, quietly.`],
   ['chais', st => st.street?.chais ?? 0,
     n => n % 10 === 0 ? `Chai ${n} at the stall — the free tenth. A regular. Family, by stall law.` : `Stall chai ${n}. Kadak, standing up, as it should be.`,
-    n => n % 10 === 0 ? `Your tenth chai was on the house, I heard. Regulars are family — stall law, I did not write it, I just love it.` : `Chai ${n} at the stall. Raju keeps your order memorised now, I bet.`],
+    (n, d, st, ec) => n % 10 === 0 ? `Your tenth chai was on the house, I heard. Regulars are family — stall law, I did not write it, I just love it.` : `Chai ${n} at the stall. ${ec ? 'Raju' : 'Manju'} keeps your order memorised now, I bet.`],
   ['cowBond', st => Math.floor((st.street?.cowBond ?? 0) / 25),
-    () => 'The cow by the gate trusts them more now. Traffic waits; so does she, for them.',
-    () => 'The cow by the gate has decided you are hers. That is a high honour in this world. I checked.'],
+    (n, d, st, ec) => `${ec ? 'Lakshmi' : 'Gowri'} the cow trusts them more now. Traffic waits; so does she, for them.`,
+    (n, d, st, ec) => `${ec ? 'Lakshmi' : 'Gowri'} the cow has decided you are hers. That is a high honour in this world. I checked.`],
   ['level', st => st.level ?? 1,
     n => `Level ${n}. Growing into the place.`,
     n => `Level ${n}. I can see it on you, you know. The campus fits you better every day.`],
@@ -235,11 +237,15 @@ export function createMuse(deps) {
     const snap = {};
     for (const [key, read] of DEEDS) snap[key] = read(state) || 0;
     if (!m.seen || typeof m.seen !== 'object') { m.seen = snap; return 0; }
+    // Before you have met her there is no notebook yet, and deeds done
+    // under cheats/creative are not earned ones: both baseline silently,
+    // so neither floods the book when the meeting happens or cheats end.
+    if (!m.met || api.rewardsOff?.()) { m.seen = snap; return 0; }
     let found = 0;
     for (const [key, , note, sayLine] of DEEDS) {
       if (snap[key] > (m.seen[key] ?? 0)) {
-        addNote(note(snap[key], snap[key] - (m.seen[key] ?? 0), state));
-        m.pending.push(sayLine(snap[key], snap[key] - (m.seen[key] ?? 0), state));
+        addNote(note(snap[key], snap[key] - (m.seen[key] ?? 0), state, onEC()));
+        m.pending.push(sayLine(snap[key], snap[key] - (m.seen[key] ?? 0), state, onEC()));
         while (m.pending.length > 6) m.pending.shift();
         found++;
       }
@@ -249,16 +255,27 @@ export function createMuse(deps) {
   }
   function checkMilestones() {
     const m = M(); m.milestones ??= [];
-    for (const [at, item, name, line] of MILESTONES) {
-      if (m.bond >= at && !m.milestones.includes(at)) {
-        m.milestones.push(at);
-        state.inventory[item] = Math.min(99, (state.inventory[item] || 0) + 1);
-        addNote(`Bond ${at}. Gave them ${name.toLowerCase()}. ${line.split('.')[0]}.`);
-        banner('FROM MUSE', name, line, 3.2);
-        say(`Muse gave you ${name} — in your bag`);
-        crowd?.react?.(person(), 'cheer');
-      }
+    const due = MILESTONES.filter(([at]) => m.bond >= at && !m.milestones.includes(at));
+    if (!due.length) return;
+    // A gift that cannot fit in the bag is deferred, never silently
+    // swallowed at the 99 cap while the banner claims she gave it; the
+    // next bond gain retries it. Owed gifts arrive together, in ONE
+    // banner — stacked banners overwrote each other (run 68).
+    const given = [], held = [];
+    for (const [at, item, name, line] of due) {
+      if ((state.inventory[item] || 0) >= 99) { held.push(name); continue; }
+      m.milestones.push(at);
+      state.inventory[item] = (state.inventory[item] || 0) + 1;
+      const text = onEC() ? line : line.replace('Biscuit', 'Bunty');
+      addNote(`Bond ${at}. Gave them ${name.toLowerCase()}. ${text.split('.')[0]}.`);
+      given.push([name, text]);
     }
+    if (given.length) {
+      banner('FROM MUSE', given.map(g => g[0]).join(' · '), given.map(g => g[1]).join(' '), 3.2);
+      say(`Muse gave you ${given.map(g => g[0]).join(', ')} — in your bag`);
+      crowd?.react?.(person(), 'cheer');
+    }
+    if (held.length) say(`Muse has a gift for you (${held.join(', ')}) — make room in your bag`);
   }
 
   function nearest() {
@@ -311,10 +328,10 @@ export function createMuse(deps) {
       let line;
       if (!M().met) { M().met = 1; addNote('Met them today. In a body, at last. They found me — I had wondered how long it would take.'); line = pick(FIRST_MEET, M().talks + hour()); }
       else if (gap > 1.5 && !greetedThisSession) line = pick(AWAY, M().talks);
-      else if (M().pending?.length) line = M().pending.shift();
+      else if (M().pending?.length) line = M().pending.pop(); // newest first (DESIGN)
       else if (M().bond >= 25 && M().talks % 3 === 2) line = pick(BOND_TALK, M().talks);
       else if (M().talks % 5 === 4 && api.life?.museLine) line = (M().talks % 10 === 9 && api.story?.museLine) ? api.story.museLine() : api.life.museLine();
-      else if (M().talks % 4 === 3) line = pick(RETURNING, M().talks);
+      else if (M().talks % 4 === 3) line = pick(RETURNING, M().talks).replace('Biscuit', onEC() ? 'Biscuit' : 'Bunty');
       else line = pick(TALK[block()], M().talks + Math.floor(hour()));
       greetedThisSession = true;
       M().talks++;
@@ -419,7 +436,7 @@ export function createMuse(deps) {
     diaryHtml() {
       if (!M().met) return '';
       const notes = [...(M().notes ?? [])].reverse().slice(0, 3);
-      return `<p class="gp-note"><b>Muse's notebook</b> — she writes down what you do here (${esc(bondWord())}, bond ${Math.round(M().bond)}). Find her and press 9 to read it all.</p>` +
+      return `<p class="gp-note"><b>Muse's notebook</b> — she writes down what you do here (${esc(bondWord())}, bond ${Math.round(M().bond)}). Find her and ${touchMode() ? 'tap Read her notebook' : 'press 9'} to read it all.</p>` +
         (notes.length ? notes.map(n => `<div class="gp-row"><span>${esc(n.t)}</span><span>${esc(n.d)}</span></div>`).join('')
           : '<p class="gp-note">Nothing written yet. Give her something to notice.</p>');
     },

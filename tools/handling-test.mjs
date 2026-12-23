@@ -2140,6 +2140,73 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
 }
 
 
+// Run 68: interplay hunt on run 67's notebook — campus names, mention order,
+// pre-meeting deeds, cheated deeds, gift cap/stacking.
+{
+  const mk = (over = {}) => {
+    const p = { name: 'Muse', x: 0, y: 0, z: 0, mode: 'stand', cast: true };
+    const rec = { dialogue: [], banner: [], say: [], panel: null };
+    const flags = { rewardsOff: false };
+    const state = { muse: { met: 1, talks: 3, walks: 0, gifts: 0, selfies: 0, bond: 10, days: 2, lastSeen: Date.now() },
+      inventory: {}, level: 2, fines: 0, lunches: 0, missionsDone: [],
+      animals: { bonds: {}, pets: 0, feeds: 0 }, street: { chais: 0, cowBond: 0, cowPets: 0 },
+      academics: { know: {}, exams: 0, bestGrade: null }, badminton: { matches: 0, wins: 0, bestRally: 0 },
+      tabletennis: { matches: 0, wins: 0, bestRally: 0 }, carrom: { boards: 0, wins: 0, queens: 0 },
+      story: { arcs: {}, witnessed: 0, finales: 0 }, life: { joins: 0, joined: {}, lastDay: '' },
+      dating: { dates: 0, best: 0 }, seminars: { attended: 0, best: 0, nextAt: 0 }, ...over.state };
+    const player = { pos: { x: 1.6, y: 0, z: 0 }, facing: 0, time: 0, vehicle: null, flying: false, seat: null, act() {} };
+    const api = { esc: s2 => String(s2).replace(/</g, '&lt;'), rewardsOff: () => flags.rewardsOff,
+      gainXp() {}, panelOpen: false,
+      social: { follower: null, setFollower() {}, befriend() {} },
+      lunch: { active: false, has: () => false, plan() {} }, dating: { active: false, has: () => false, ask() {} },
+      missions: { active: false }, zombie: { active: false }, setMarker() {}, onPanelClose() {} };
+    const mu = createMuse({ api, state, save() {}, say: t => rec.say.push(t),
+      banner: (...a) => rec.banner.push(a), dialogue: (who, line) => rec.dialogue.push(line),
+      openPanel: (kind, html) => { rec.panel = { kind, html }; }, closePanel: () => { rec.panel = null; },
+      player, crowd: { cast: [p], engage() {}, disengage() {}, react() {}, groundAt: () => 0 },
+      sound: { blip() {} }, place: n => (over.ec === false ? null : (n === 'Plaza' ? { x: 1, z: 2, name: n } : null)), getHour: () => 10 });
+    return { mu, p, rec, state, flags };
+  };
+  { const { mu, state } = mk({ ec: false }); mu.observe();
+    state.street.chais = 1; state.animals.feeds = 1; state.street.cowBond = 25; mu.observe();
+    const said = (state.muse.pending ?? []).join(' | ');
+    ok('RR deed lines name RR people: Manju, Bunty, Gowri — not Raju/Biscuit (run 68)',
+      /Manju/.test(said) && /Bunty/.test(said) && /Gowri/.test(said) && !/Raju|Biscuit/.test(said), said); }
+  { const { mu, state, rec } = mk(); mu.observe();
+    state.animals.feeds = 1; mu.observe(); state.academics.exams = 1; mu.observe();
+    mu.actOn('talk');
+    ok('talk mentions the newest deed first, per DESIGN (run 68)',
+      /exam/i.test(rec.dialogue[0] ?? ''), JSON.stringify(rec.dialogue)); }
+  { const { mu, state } = mk({ state: { muse: { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 } } });
+    mu.observe(); state.animals.feeds = 3; mu.observe();
+    const before = (state.muse.notes ?? []).length + (state.muse.pending ?? []).length;
+    mu.actOn('talk'); state.animals.feeds = 4; mu.observe();
+    ok('no notebook entries before you have met her; deeds count after (run 68)',
+      before === 0 && (state.muse.notes ?? []).some(n => /fed|animal/i.test(n.t)), `before ${before} notes ${JSON.stringify(state.muse.notes)}`); }
+  { const { mu, state, flags } = mk(); mu.observe();
+    flags.rewardsOff = true; state.level = 9; mu.observe();
+    flags.rewardsOff = false; mu.observe();
+    const cheated = (state.muse.notes ?? []).length;
+    state.level = 10; mu.observe();
+    ok('cheats/creative deeds are baselined, not notebooked as earned (run 68)',
+      cheated === 0 && (state.muse.notes ?? []).some(n => /level 10/i.test(n.t)), `cheated ${cheated} notes ${JSON.stringify(state.muse.notes)}`); }
+  { const { mu, state, rec } = mk(); mu.observe(); state.muse.bond = 14; state.inventory.chocolate = 99;
+    mu.actOn('talk');
+    const deferred = !(state.muse.milestones ?? []).includes(15) && rec.banner.length === 0;
+    state.inventory.chocolate = 0; mu.actOn('selfie');
+    ok('bond gift at bag cap is deferred honestly, given when there is room (run 68)',
+      deferred && state.inventory.chocolate === 1 && (state.muse.milestones ?? []).includes(15),
+      `deferred ${deferred} inv ${JSON.stringify(state.inventory)} milestones ${JSON.stringify(state.muse.milestones)} banner ${JSON.stringify(rec.banner)}`); }
+  { const { mu, state, rec } = mk(); mu.observe(); state.muse.bond = 70;
+    mu.actOn('talk');
+    const b = rec.banner[0] ?? [];
+    ok('owed bond gifts arrive as one banner naming all three (run 68)',
+      rec.banner.length === 1 && /chocolate/i.test(b.join(' ')) && /coffee/i.test(b.join(' ')) && /biryani/i.test(b.join(' '))
+        && state.inventory.chocolate === 1 && state.inventory.coffee === 1 && state.inventory.biryani === 1,
+      `banners ${JSON.stringify(rec.banner)} inv ${JSON.stringify(state.inventory)}`); }
+}
+
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);
