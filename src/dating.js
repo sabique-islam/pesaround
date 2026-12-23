@@ -65,7 +65,7 @@ export function createDating(deps) {
     if (!state.dating || typeof state.dating !== 'object') state.dating = { dates: 0, best: 0 };
     return state.dating;
   };
-  const busy = () => api.missions?.active || api.cricket?.active || api.zombie?.active ||
+  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.zombie?.active ||
     api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active;
   const keyOf = p => api.social?.friendKey?.(p) ?? p.name;
   const dist = (p, x, z) => Math.hypot(p.x - x, p.z - z);
@@ -242,6 +242,7 @@ export function createDating(deps) {
     state.thirst = Math.min(100, state.thirst + 25);
     state.hunger = Math.min(100, state.hunger + 15);
     state.energy = Math.min(100, state.energy + 8);
+    state.comfort = Math.max(0, (state.comfort ?? 85) - 6); // coffee, run 45
     const st = stats();
     st.dates = (+st.dates || 0) + 1;
     st.best = Math.max(+st.best || 0, chem);

@@ -275,7 +275,7 @@ async function boot() {
   const rag = new Ragdoll(scene, spatial);
   player.rag = rag; if (crowd) crowd.rag = rag;
   player.garage = garage; player.crowd = crowd;
-  player.benches = props.userData.benches ?? (world.features?.prims ?? []).filter(p => p[0] === 'bench').map(p => p.slice(1, 5));
+  player.benches = [...(props.userData.benches ?? (world.features?.prims ?? []).filter(p => p[0] === 'bench').map(p => p.slice(1, 5)))]; // copy: interior seats push below must not pollute the props list the audit grounds against terrain (run 45 audit: 918/940 'benches' off-ground were classroom seats)
   // Baked interior seats (classroom, library, auditorium) are sittable too.
   // Spot y is the floor/tread level (bake writes y: floorY, raked rows
   // floorY + rise) and both the NPC sitter and the player seat root stand
@@ -478,15 +478,18 @@ async function boot() {
     }
     if (gameplay.panelOpen) { gameplay.closePanel(); return; }
     if (gameplay.cricket?.active) { gameplay.cricket.swing(); return; }
+    if (gameplay.hoops?.active) { gameplay.hoops.press(); return; }
     if (gameplay.seminar?.active) { gameplay.seminar.note(); return; }
     if (gameplay.academics?.studying) { gameplay.academics.refocus(); return; }
     if (player.seat) { if (gameplay.seminar?.near()) gameplay.seminar.open(); else gameplay.academics?.open(); return; }
+    if (gameplay.washroom?.active || gameplay.washroom?.nearest()) { gameplay.washroom.use(); return; }
     if (metro?.interact(player)) return;
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
     if (giver) { gameplay.missions.start(giver.def.id); return; }
     if (gameplay.cricket?.nearest()) { gameplay.cricket.start(); return; }
+    if (gameplay.hoops?.nearest()) { gameplay.hoops.start(); return; }
     const student = gameplay.social.nearestStudent();
     if (student) { gameplay.social.openTalk(student.p); return; }
     ui.say?.('Nothing here — F near a canteen, student or mission marker; sit down (E) to study');
@@ -503,15 +506,22 @@ async function boot() {
     if (gameplay.cricket?.active) return gameplay.cricket.phase === 'delivery'
       ? (touchMode() ? 'Swing · stick side/loft/block' : '<kbd>Space</kbd>Swing · A/D side · W loft · S block')
       : '<kbd>E</kbd>Walk off';
+    if (gameplay.hoops?.active) return gameplay.hoops.phase === 'charging'
+      ? (touchMode() ? 'Tap again to shoot' : '<kbd>F</kbd>Shoot — release on the power')
+      : gameplay.hoops.phase === 'ready' ? (gameplay.hoops.wait > 0 ? 'Settle at the spot…' : touchMode() ? 'Tap to charge the shot' : '<kbd>F</kbd>Charge the shot')
+      : '<kbd>E</kbd>Walk off';
     if (gameplay.seminar?.active) return gameplay.seminar.state?.noteWindow ? '<kbd>F</kbd>Write that down!' : 'Guest talk — listen for the point';
     if (gameplay.academics?.studying) return '<kbd>F</kbd>Refocus when distracted';
     if (player.seat) return gameplay.seminar?.near() ? '<kbd>F</kbd>Guest talk in the sem hall' : '<kbd>F</kbd>Study / sit an exam';
+    if (gameplay.washroom?.active) return 'Short break — freshening up…';
+    if (gameplay.washroom?.nearest()) return '<kbd>F</kbd>Washroom — short break, freshen up';
     const mp = metro?.prompt(player); if (mp) return mp;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
     if (giver) return `<kbd>F</kbd>Start mission: ${giver.def.title}`;
     if (gameplay.cricket?.nearest()) return '<kbd>F</kbd>Play cricket — chase 36 off 12';
+    if (gameplay.hoops?.nearest()) return '<kbd>F</kbd>Play hoops — ten shots, free throw to half-court';
     if (gameplay.seminar?.atVenue()) return '<kbd>E</kbd>Sit — guest talk in the sem hall';
     const student = gameplay.social.nearestStudent();
     if (student) return `<kbd>F</kbd>Talk to ${student.p.name}`;
@@ -521,13 +531,18 @@ async function boot() {
     if (mode !== 'play' || player.flying || gameplay.panelOpen) return '';
     if (player.vehicle) return gameplay.fuel?.nearest() && Math.abs(player.vehicle.v) < 3 && !gameplay.fuel.filling ? 'Refuel' : '';
     if (gameplay.cricket?.active) return 'Swing';
+    if (gameplay.hoops?.active) return gameplay.hoops.phase === 'charging' ? 'Shoot'
+      : gameplay.hoops.phase === 'ready' && gameplay.hoops.wait <= 0 ? 'Charge' : '';
     if (gameplay.seminar?.active) return 'Note';
     if (gameplay.academics?.studying) return 'Refocus';
     if (player.seat) return gameplay.seminar?.near() ? 'Seminar' : 'Study';
+    if (gameplay.washroom?.active) return 'Cut break short';
+    if (gameplay.washroom?.nearest()) return 'Washroom break';
     if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';
+    if (gameplay.hoops?.nearest()) return 'Hoops';
     const student = gameplay.social.nearestStudent(); if (student) return `Talk · ${student.p.name.split(' ')[0]}`;
     return '';
   }
@@ -535,10 +550,12 @@ async function boot() {
 
   // Ride / get off with E (or the on-screen button).
   const prompt = document.getElementById('prompt'), speedo = document.getElementById('speedo');
+  const panelEl = document.getElementById('panel'), bigmapEl = document.getElementById('bigmap');
   let nearHit = null, rideLabel = '';
   function interact() {
     if (mode !== 'play') return;
     if (gameplay.cricket?.active) { gameplay.cricket.quit('You walked off. The dugout boos, gently.'); return; }
+    if (gameplay.hoops?.active) { gameplay.hoops.quit('You walked off. The court regular keeps your spot warm.'); return; }
     if (player.vehicle) { if (player.creative || Math.abs(player.vehicle.v) < 3) { player.dismount(); } return; }
     if (player.seat) { player.standUp(); return; }
     if (lifts.interact(player.pos, player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))) return;
@@ -583,7 +600,7 @@ async function boot() {
       return;
     }
     setHud('speedoOn', false, () => speedo.classList.remove('on'));
-    if (gameplay.cricket?.active && mode === 'play') { setPrompt(gameplayPrompt(), true); setRide('Walk off', true, 'Walk off'); nearHit = null; return; }
+    if ((gameplay.cricket?.active || gameplay.hoops?.active) && mode === 'play') { setPrompt(gameplayPrompt(), true); setRide('Walk off', true, 'Walk off'); nearHit = null; return; }
     if (player.seat && mode === 'play') { setPrompt(gameplay.seminar?.active ? `${gameplayPrompt()} · <kbd>E</kbd>Slip out` : gameplay.academics?.studying ? '<kbd>F</kbd>Refocus · <kbd>E</kbd>Stand up' : gameplay.seminar?.near() ? '<kbd>F</kbd>Guest talk · <kbd>E</kbd>Stand up' : '<kbd>F</kbd>Study / exam · <kbd>E</kbd>Stand up', true); setRide('Stand', true, 'Stand'); nearHit = null; return; }
     const lift = mode === 'play' && !player.vehicle ? lifts.label(player.pos) : '';
     if (lift) { setPrompt(lift.includes('walk in') ? lift : `<kbd>E</kbd>${lift}`, true); setRide('Lift', true, 'Lift'); nearHit = null; return; }
@@ -848,11 +865,15 @@ async function boot() {
     }
     if (!forced) {
       ui.frame(dt, hour, mode); hudVehicle();
+      // The touch label re-runs every nearest() scan the prompt just ran;
+      // on keyboard/mouse the buttons are hidden, so only pay for it while
+      // touch is the live input (first touch flips touchMode, next frame
+      // labels correctly). Panel elements are cached, not looked up (run 47).
       touch.frame({
         dt, mode, vehicle: !!player.vehicle, bike: !!player.vehicle && player.vehicle.m.kind !== 'car',
         creative: player.creative, flying: player.flying,
-        panelOpen: gameplay.panelOpen || !document.getElementById('panel').hidden || !document.getElementById('bigmap').hidden,
-        interactLabel: gameplayInteractLabel(), rideLabel,
+        panelOpen: gameplay.panelOpen || !panelEl.hidden || !bigmapEl.hidden,
+        interactLabel: touchMode() ? gameplayInteractLabel() : '', rideLabel,
         impact: player.vehicle?.impact ?? player.hit ?? 0,
       });
     }

@@ -139,7 +139,7 @@ export function createMissions(deps) {
     return pts;
   }
   function refreshObjective() {
-    if (api.cricket?.active || api.zombie?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active) return; // the innings / outbreak / lunch / books / talk own the objective HUD
+    if (api.cricket?.active || api.hoops?.active || api.zombie?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active) return; // the innings / outbreak / lunch / books / talk own the objective HUD
     if (!active) {
       api.setMarker(null);
       const next = nextStory();
@@ -163,6 +163,7 @@ export function createMissions(deps) {
     if (!def) { say(`Story complete — side activities in your phone ${hint('P', '· Phone')}`); return false; }
     if (active) { say(`Finish or abandon “${active.def.title}” first (phone, P)`); return false; }
     if (api.cricket?.active) { say('Finish the innings first — E walks off'); return false; }
+    if (api.hoops?.active) { say('Finish the hoops round first — E walks off'); return false; }
     if (api.zombie?.active) { say('Survive the outbreak first — ZOMBIEPES ends it'); return false; }
     if (api.lunch?.active) { say('Finish lunch first — missions can wait'); return false; }
     if (api.academics?.studying || api.academics?.exam) { say('Finish studying first — missions can wait'); return false; }

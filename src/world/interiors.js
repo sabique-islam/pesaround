@@ -215,7 +215,7 @@ export function indoorLit(m, k) {
 }
 
 // Wall-mounted or overhead pieces that never block anyone.
-const NO_COLLIDE = new Set(['board', 'notice', 'screen', 'tv', 'curtain', 'backwall', 'ac', 'menuboard']);
+const NO_COLLIDE = new Set(['board', 'notice', 'screen', 'tv', 'curtain', 'backwall', 'ac', 'menuboard', 'mirror']);
 
 // ---------- furniture geometry (model +z faces the way a seated person looks) ----------
 function merged(parts) {
@@ -320,6 +320,18 @@ const FURN = {
   treadmill: () => merged([[0.8, 0.18, 1.9, 0, 0, 0, DARK], [0.6, 0.02, 1.5, 0, 0.18, 0.1, '#3a3a3a'], [0.06, 1.2, 0.06, -0.36, 0.18, -0.85, STEEL], [0.06, 1.2, 0.06, 0.36, 0.18, -0.85, STEEL], [0.8, 0.3, 0.12, 0, 1.25, -0.85, DARK]]),
   weights: () => merged([[1.6, 0.05, 0.5, 0, 0.0, 0, STEEL], [1.6, 0.05, 0.5, 0, 0.45, 0, STEEL], [1.6, 0.05, 0.5, 0, 0.9, 0, STEEL], [0.05, 1.0, 0.5, -0.78, 0, 0, STEEL], [0.05, 1.0, 0.5, 0.78, 0, 0, STEEL], [1.4, 0.12, 0.18, 0, 0.5, 0, DARK], [1.4, 0.12, 0.18, 0, 0.95, 0, DARK]]),
   bench2: () => merged([[0.35, 0.06, 1.25, 0, 0.42, 0, '#7a1f2a'], [0.06, 0.42, 0.06, 0, 0, -0.5, STEEL], [0.06, 0.42, 0.06, 0, 0, 0.5, STEEL], [0.06, 1.3, 0.06, -0.55, 0, -0.55, STEEL], [0.06, 1.3, 0.06, 0.55, 0, -0.55, STEEL], [1.4, 0.04, 0.04, 0, 1.25, -0.55, '#c9cdd0']]),
+  // Washroom cubicle (model +z faces out of the stall): partitions, a door
+  // standing ajar, cistern and bowl inside.
+  wcstall: () => { const P = '#7d8b91', p = [[0.04, 2.1, 1.6, -0.68, 0, 0, P], [0.04, 2.1, 1.6, 0.68, 0, 0, P],
+      [1.4, 0.06, 1.6, 0, 2.04, 0, '#6b787e'], [0.62, 1.9, 0.04, -0.36, 0.08, 0.78, '#93a3aa'],
+      [0.5, 0.55, 0.18, 0, 0.55, -0.68, '#e8ecec'], [0.42, 0.4, 0.55, 0, 0, -0.42, '#f2f4f4'],
+      [0.46, 0.05, 0.5, 0, 0.4, -0.4, '#dfe6e6']];
+    return merged(p); },
+  // Basin counter: stone top, two bowls, taps, cabinet below.
+  basin: () => { const p = [[1.8, 0.78, 0.52, 0, 0, 0, '#5d6a70'], [1.86, 0.05, 0.58, 0, 0.78, 0, '#e6e2d8']];
+    for (const x of [-0.45, 0.45]) p.push([0.5, 0.1, 0.38, x, 0.8, 0.02, '#f4f6f6'], [0.05, 0.22, 0.05, x, 0.83, -0.2, STEEL], [0.05, 0.04, 0.16, x, 1.02, -0.13, STEEL]);
+    return merged(p); },
+  mirror: () => merged([[1.7, 0.95, 0.03, 0, 1.05, 0, '#9fb6bd'], [1.76, 0.05, 0.04, 0, 2.0, 0, STEEL], [1.76, 0.05, 0.04, 0, 1.0, 0, STEEL]]),
   bed: () => merged([[2.05, 0.28, 0.95, 0, 0.15, 0, '#efeae2'], [1.9, 0.08, 0.82, 0, 0.43, 0, '#6a8fbe'], [0.06, 0.55, 0.95, -1.0, 0.15, 0, '#8a5a36'], [0.06, 0.28, 0.95, 1.0, 0.15, 0, '#8a5a36'], [0.35, 0.1, 0.55, -0.55, 0.5, 0, '#f7f4ee']]),
 };
 function fanGeometry() {

@@ -237,7 +237,7 @@ export class Player {
   }
   /** Gesture over idle/walk/sit: 'eat'|'drink'|'talk'|'phone'|'selfie'|'give'|'cheer'. Implied prop shows if hand empty. */
   act(kind, seconds = 2.4) {
-    if (!['eat', 'drink', 'talk', 'phone', 'selfie', 'give', 'cheer', 'smoke', 'bat'].includes(kind)) return false;
+    if (!['eat', 'drink', 'talk', 'phone', 'selfie', 'give', 'cheer', 'smoke', 'bat', 'shoot'].includes(kind)) return false;
     this._act = { kind, t: 0, dur: Math.max(0.4, seconds || 2.4) };
     return true;
   }

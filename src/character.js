@@ -235,6 +235,22 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
     armR = mix(armR, o.held === 'plate' ? -0.72 : o.held === 'bat' ? -0.34 : -0.55, k);
     elbowR = mix(elbowR, o.held === 'plate' ? -1.32 : o.held === 'bat' ? -0.42 : -1.22, k);
     if (o.held === 'plate') { armL = mix(armL, -0.62, k * 0.8); elbowL = mix(elbowL, -1.25, k * 0.8); }
+    if (o.held === 'ball') { // hoops stance: both hands forward on the ball, knees soft
+      armR = mix(armR, -0.85, k); elbowR = mix(elbowR, -0.55, k);
+      armL = mix(armL, -0.85, k); elbowL = mix(elbowL, -0.55, k);
+      armZL = mix(armZL, -0.18, k); armZR = mix(armZR, 0.18, k);
+      torsoX += 0.08 * k; hipDrop += 0.05 * k;
+      thighL = mix(thighL, -0.18, k); kneeL = mix(kneeL, 0.3, k);
+      thighR = mix(thighR, -0.18, k); kneeR = mix(kneeR, 0.3, k);
+    }
+    if (o.held === 'racket') { // badminton ready stance: racket up in front, knees soft, weight forward
+      armR = mix(armR, -0.95, k); elbowR = mix(elbowR, -0.55, k);
+      armL = mix(armL, -0.45, k); elbowL = mix(elbowL, -0.85, k);
+      armZL = mix(armZL, -0.22, k); armZR = mix(armZR, 0.14, k);
+      torsoX += 0.1 * k; hipDrop += 0.06 * k;
+      thighL = mix(thighL, -0.24, k); kneeL = mix(kneeL, 0.4, k);
+      thighR = mix(thighR, 0.16, k); kneeR = mix(kneeR, 0.3, k);
+    }
     if (o.held === 'bat') { // batting stance: both hands down on the handle, side-on crouch
       armL = mix(armL, -0.3, k); elbowL = mix(elbowL, -0.5, k);
       armZL = mix(armZL, -0.3, k); armZR = mix(armZR, 0.3, k);
@@ -295,6 +311,22 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
       armL = mix(armL, -0.3 + sweep * 0.8, k); elbowL = mix(elbowL, -0.5 - Math.max(0, sweep) * 0.45, k);
       torsoY += (0.35 - Math.max(0, sweep) * 0.75) * k; torsoX += 0.16 * k;
       hipDrop += 0.07 * k;
+    } else if (o.act === 'shoot') {
+      const u = Math.min(1, at / 0.8);
+      const rise = u < 0.25 ? -u / 0.25 * 0.3 : Math.min(1, (u - 0.25) / 0.3); // dip, then up
+      armR = mix(armR, -0.85 - rise * 1.85, k); elbowR = mix(elbowR, -0.55 + rise * 0.4, k);
+      armL = mix(armL, -0.85 - rise * 1.2, k); elbowL = mix(elbowL, -0.55 + rise * 0.2, k);
+      hipDrop += (u < 0.25 ? u / 0.25 * 0.09 : 0.09 - Math.min(1, (u - 0.25) / 0.3) * 0.16) * k;
+      headX -= 0.18 * Math.max(0, rise) * k;
+    } else if (o.act === 'racket') {
+      // Overhead badminton swing: contact resolves on the keypress, so the
+      // racket is through the hitting zone by u~0.3, then follows across.
+      const u = Math.min(1, at / 0.5);
+      const sweep = u < 0.18 ? -u / 0.18 * 0.7 : -0.7 + ((u - 0.18) / 0.82) * 3.4;
+      armR = mix(armR, -0.95 + sweep * 0.8, k); elbowR = mix(elbowR, -0.55 - Math.max(0, sweep) * 0.35, k);
+      armL = mix(armL, -0.45 - Math.max(0, sweep) * 0.5, k); elbowL = mix(elbowL, -0.85, k);
+      torsoY += (0.3 - Math.max(0, sweep) * 0.55) * k; torsoX += 0.08 * k;
+      hipDrop += 0.04 * k; headX -= 0.12 * Math.max(0, sweep) * k;
     } else if (o.act === 'cheer') {
       const bounce = Math.abs(Math.sin(at * 6.4));
       armL = mix(armL, -2.72 + Math.sin(at * 6.4) * 0.2, k);
@@ -601,6 +633,7 @@ export function makeStudent(look) {
     plate: M('#f0ece2', 0.4), food: M('#c98a3d', 0.85), food2: M('#7a9a3d', 0.85),
     phone: M('#17181a', 0.3, 0.8), screen: M('#9fc4d8', 0.12, 1.0),
     batWood: M('#d9b77c', 0.7), batGrip: M('#23262a', 0.9), batSticker: M('#1d3f7d', 0.5),
+    racketFrame: M('#c23b2e', 0.35, 0.7), racketString: M('#e8e6da', 0.6),
   };
   const props = {};
   {
@@ -639,6 +672,22 @@ export function makeStudent(look) {
     bat.add(handle, blade, sticker);
     bat.position.set(0.17, 0.02, 0.02); bat.rotation.set(0.3, 0, -0.22); // toe outboard of the leg, visible from behind
     props.bat = bat;
+    const racket = new THREE.Group();
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.2, 8), propMats.batGrip);
+    grip.position.y = 0.02;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.24, 6), propMats.racketFrame);
+    shaft.position.y = -0.24;
+    const head = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.006, 6, 24), propMats.racketFrame);
+    head.position.y = -0.46; head.scale.y = 1.28;
+    racket.add(grip, shaft, head);
+    for (let i = -2; i <= 2; i++) { // string bed, sparse enough to read at distance
+      const v = new THREE.Mesh(new THREE.BoxGeometry(0.0025, 0.25, 0.0025), propMats.racketString);
+      v.position.set(i * 0.038, -0.46, 0); racket.add(v);
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.0025, 0.0025), propMats.racketString);
+      h.position.set(0, -0.46 + i * 0.05, 0); racket.add(h);
+    }
+    racket.position.set(0.02, 0.02, 0.02); racket.rotation.set(0.5, 0, -0.15);
+    props.racket = racket;
     for (const g of Object.values(props)) {
       g.visible = false;
       g.traverse(m => { if (m.isMesh) m.castShadow = true; });

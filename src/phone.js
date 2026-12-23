@@ -33,8 +33,8 @@ export function createPhone(deps) {
       instant: () => deps.setHour?.(((deps.getHour?.() ?? 9) + 3) % 24) },
     { code: 'FOGGY', name: 'Bengaluru fog', desc: 'Thick morning haze',
       on: () => deps.setFog?.(3.2), off: () => deps.setFog?.(1) },
-    { code: 'FULLBELLY', name: 'Full belly', desc: 'Hunger, thirst, energy maxed',
-      instant: () => { state.hunger = state.thirst = state.energy = 100; save(); api.refreshHud(true); } },
+    { code: 'FULLBELLY', name: 'Full belly', desc: 'Hunger, thirst, energy, comfort maxed',
+      instant: () => { state.hunger = state.thirst = state.energy = state.comfort = 100; save(); api.refreshHud(true); } },
     { code: 'ZOMBIEPES', name: 'Zombie outbreak', desc: 'The horde shambles. Fetch antidote coffee, do not get tagged',
       on: () => api.zombie?.start(), off: () => api.zombie?.stop('The outbreak ends. Everyone is themselves again.') },
     { code: 'TOURPES', name: 'Campus tour', desc: 'Teleport to the next landmark',
@@ -121,10 +121,11 @@ export function createPhone(deps) {
       row('WASD + mouse', 'Move / look · Shift sprint · Space jump/vault'),
       row('Ctrl / X', 'Crouch / sneak'),
       row('Hold RMB / R', 'Aim shoulder camera · Z swap shoulder'),
-      row('F', 'Interact: shop, student, mission, cricket at the ground'),
+      row('F', 'Interact: shop, student, mission, cricket at the ground, hoops at the basketball court'),
       touchMode() ? row('Sit, then Study', 'Study a subject / sit its exam at 40% knowledge')
         : row('E then F', 'Sit, then study a subject / sit its exam at 40% knowledge'),
       row('Space', 'Swing the bat (cricket) · A/D side · W loft · S block'),
+      row('F / Space', 'Hoops: press to charge the shot, press again or release to shoot'),
       touchMode() ? row('Sit in the auditorium, then Seminar', 'Guest talk: tap Note when a point lands, then Q&A for knowledge + XP')
         : row('Sit in MRD Auditorium, then F', 'Guest talk: F takes notes when a point lands, then Q&A for knowledge + XP'),
       touchMode() ? row('Talk, then Ask out for coffee', 'Coffee date with a friend (20+): walk together, three conversation rounds, chemistry pays friendship')
@@ -139,7 +140,7 @@ export function createPhone(deps) {
       row(', . / B', 'Indicators / hazard lights'),
       row('G', 'Creative mode · double-tap Space flies'),
       row('Esc', 'Menu'),
-    ].join('') + `<p class="gp-note">Eat, drink, befriend students, run missions, do stunts. Watch hunger, thirst, energy, stamina — and security attention ★.</p>`;
+    ].join('') + `<p class="gp-note">Eat, drink, befriend students, run missions, do stunts. Watch hunger, thirst, energy, comfort (WC) and stamina — and security attention ★. Every corridor floor has a washroom: F inside for a short break.</p>`;
   }
   function studyHtml() {
     const A = api.academics;

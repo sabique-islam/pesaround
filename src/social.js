@@ -60,19 +60,29 @@ export function createSocial(deps) {
   }
   function nearestStudent(maxD = 3.4) {
     if (!crowd || player.vehicle || player.flying) return null;
-    const hit = crowd.nearest?.(player.pos.x, player.pos.z, maxD, { y: player.pos.y });
+    // includeSit: seated students are talkable, and crowd.nearest is
+    // frame-cached + axis-rejecting, so prompt + touch label share one
+    // scan. Without it the fallback below ran a full crowd scan twice a
+    // frame whenever nobody standing was in reach — 91 us/call measured
+    // in the browser perf check (run 47).
+    const hit = crowd.nearest?.(player.pos.x, player.pos.z, maxD, { y: player.pos.y, includeSit: true });
     if (hit) {
       const p = hit.p ?? hit;
       // Vendors belong to the shop menu (F opens that first); never offer them as a chat.
       if (p && !p.down && !p.vendor && !p.zombie) return { p: identity(p), dist: hit.dist ?? Math.hypot(p.x - player.pos.x, p.z - player.pos.z) };
-    }
-    let best = null, bd = maxD;
+    } else if (crowd.nearest) return null; // nobody talkable in reach (poseKind riders/eaters excluded by crowd.nearest)
+    // Fallback: nearest hit was a vendor/zombie, so find the next student
+    // past them (rare — only beside a stall or in the horde). Axis-reject
+    // before any hypot; also covers crowds with no nearest() in tests.
+    let best = null, bd = maxD * maxD;
     for (const p of crowd.list ?? []) {
       if (p.down || p.asleep || p.vendor || p.zombie) continue;
-      const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+      const dx = p.x - player.pos.x; if (dx > maxD || dx < -maxD) continue;
+      const dz = p.z - player.pos.z; if (dz > maxD || dz < -maxD) continue;
+      const d = dx * dx + dz * dz;
       if (d < bd && Math.abs(p.y - player.pos.y) < 2.2) { bd = d; best = p; }
     }
-    return best ? { p: identity(best), dist: bd } : null;
+    return best ? { p: identity(best), dist: Math.sqrt(bd) } : null;
   }
   const friendKey = p => p.cast || p.id == null ? p.name : `${p.name}|${api.campus}:${p.id}`;
   const friendship = p => state.friends[friendKey(p)] ?? state.friends[p.name] ?? 0; // legacy name keys still read

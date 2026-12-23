@@ -71,7 +71,7 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
 - Creative mode (the title menu, or G while walking) is a sandbox. Walls don't stop you, falls don't stagger you, and a crash won't throw you off a bike. Double-tap Space to fly, on foot or on whatever you're riding: Space climbs, C or Ctrl descends, Shift is fast. T puts you where you're looking. The map, and the place list in the pause menu, teleport anywhere, including indoors. G turns it off and the ordinary rules return.
 - Sound is procedural and stays quiet: footsteps, a soft engine, chatter when students are close, and a thud on a hard landing or a collision. No recorded samples. Settings can mute it or turn it down. It starts on the first click or key.
 - **Signature mechanic: campus life.** The sandbox runs on student systems, GTA-style in feel and
-  PES in identity: a rupee wallet, hunger/thirst/energy and sprint stamina, canteens and food
+  PES in identity: a rupee wallet, hunger/thirst/energy/comfort and sprint stamina, canteens and food
   stalls at their real spots (F to order, I to eat from your bag), named students you can talk
   to, borrow notes from, compliment, feed, invite along and take selfies with (friendship
   persists), a ten-mission story chain plus repeatable delivery/race/photo side activities
@@ -123,6 +123,21 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   never overlaps a mission, innings, outbreak, lunch, study session, exam or guest talk,
   and none of those start over it; no date while cheats/creative pause rewards, and the
   partner cannot also be the hangout follower.
+- **Hoops** is the basketball game at the EC court (the terracotta court north of Pixel
+  Park, hoops at both ends): F on the court starts a ten-shot round at the north hoop —
+  free throw, elbows, wings, top of the arc, corners, a deep three and a half-court
+  heave. Press F/Space to start the power meter (the spot's ideal is marked), press again
+  or release to shoot; the ball is a real projectile, so swish, rim-out, off-the-board
+  and airball come out of its flight. Three straight makes put you on fire (+1). Best
+  round persists; cash and XP pay through the rewards gate, and a round never overlaps a
+  mission, innings, outbreak, lunch, study session, exam, guest talk, date or short
+  break. RR has no baked court, so hoops is EC-only.
+- **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
+  mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
+  faster after food and drink, and low comfort drags sprint like the other needs. F inside a
+  washroom takes a five-second short break that restores comfort and a little energy; walking
+  off cancels it with nothing restored, and it never overlaps a mission, innings, outbreak,
+  lunch, study session, exam, guest talk or date.
 - Security attention is the wanted system, campus-appropriate: reckless driving, crashes,
   near misses and barging through students raise ★; warnings become fines, and at three stars
   security escorts you to the gate. No weapons or violence systems, ever.
@@ -168,5 +183,5 @@ Never import photos, map tiles or third-party models into the game. They are use
 ## Budgets
 
 - About 10 ms per frame at the spawn view on a recent laptop at dpr 2. The current build measures about 2.5–3.5 ms at 1600×900 on an Apple GPU, with about 770 students and 630 parked vehicles.
-- First load stays under 1.5 MB gzipped. Measured 2026-12-21 (EC): ~377 KB gzipped JS, ~510 KB gzipped world pack, ~450 KB gzipped models, ~5 KB CSS, plus the font (~1.35 MB total; ~5.7 MB decoded).
+- First load stays under 1.5 MB gzipped. Measured 2026-12-23 (EC): ~415 KB gzipped JS, ~503 KB gzipped world pack, ~450 KB gzipped models, ~5 KB CSS, plus the font (~1.38 MB total).
 - Any single change should cost at most about 0.5 ms per frame.

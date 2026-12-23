@@ -176,6 +176,7 @@ export class Crowd {
     const walkers = Math.min(110, Math.floor(nav.nodes.length / 3));
     for (let i = 0; i < walkers; i++) this.#spawnWalker(i);
     for (const s of world.spots ?? []) {
+      if (s.k === 'wc') continue; // washroom spots are the player's, not a student hangout
       if (roadClearance(world, s.x, s.z).clearance < 0.3) continue; // never stand/sit in a carriageway
       this.list.push(this.#npc({ mode: s.k === 'sit' ? 'sit' : 'stand', x: s.x, z: s.z, y: s.y, facing: s.f ?? rnd() * 6.28 }));
     }
@@ -913,7 +914,7 @@ export class Crowd {
       const sim = p.asleep ? 240 * 240 : 260 * 260;
       // The companion, whoever is mid-conversation / mid-step, and cast/vendors/queues near the
       // player never sleep, even when the camera bubble has moved on without them.
-      let keep = p === this.follower || p.engaged || !!p.goto || p.lunch || p.date;
+      let keep = p === this.follower || p.engaged || !!p.goto || p.lunch || p.date || p.badminton;
       if (!keep && player && (p.vendor || p.cast || p.queue)) {
         const pdx = p.x - player.x, pdz = p.z - player.z;
         keep = pdx * pdx + pdz * pdz < 1600;
@@ -928,6 +929,7 @@ export class Crowd {
       if (p.hurry > 0) p.hurry -= dt;
       if (p.reactT > 0) p.reactT -= dt;
       if (p.jumpT > 0) p.jumpT -= dt;
+      if (p.badmintonSwingT > 0) p.badmintonSwingT -= dt;
       if (p.stumbleT > 0) p.stumbleT -= dt;
       if (p.startleCd > 0) p.startleCd -= dt;
       if (p.shoveCd > 0) p.shoveCd -= dt;
@@ -1438,7 +1440,7 @@ export class Crowd {
     // Standing students cycle through idle gestures on their own phase: checking a phone, arms folded,
     // gesturing mid-chat. Smooth in/out envelopes blend the limb angles; walk/sit/wave are untouched.
     let armZL = 0, armZR = 0, headPitch = 0, headYaw = null, hop = 0;
-    if (p.mode === 'stand' && !(p.waveT > 0) && !p.engaged && !(p.reactT > 0) && !p.goto && !p.lunchEat && !p.dateChat) {
+    if (p.mode === 'stand' && !(p.waveT > 0) && !p.engaged && !(p.reactT > 0) && !p.goto && !p.lunchEat && !p.dateChat && !p.badminton) {
       const u = (p.sway + p.phase * 13.7) % 26;
       const env = (a, b) => { const t = Math.max(0, Math.min(1, (u - a) / 0.9, (b - u) / 0.9)); return t * t * (3 - 2 * t); };
       const mix = (cur, target, e) => cur + (target - cur) * e;
@@ -1528,6 +1530,14 @@ export class Crowd {
       mixTo('armR', -0.55 - 0.35 * c + w * 0.08 * (1 - c), 0.9);
       mixTo('elbowR', -1.0 - 1.25 * c, 0.9); // hand to mouth on the sip
       headPitch += 0.16 * c;
+    }
+    if (p.badminton) { // badminton opponent: ready stance, overhead swing on badmintonSwingT
+      const prog = p.badmintonSwingT > 0 ? Math.min(1, 1 - p.badmintonSwingT / 0.5) : 0;
+      const sw = Math.sin(Math.PI * Math.min(1, prog * 1.15));
+      mixTo('armR', -0.95 - sw * 1.2 + prog * 0.8, 0.92); mixTo('elbowR', -0.55 - sw * 0.3, 0.92);
+      mixTo('armL', -0.45 - sw * 0.4, 0.85); mixTo('elbowL', -0.85, 0.85);
+      P.torsoX += 0.1; P.torsoY += 0.25 - sw * 0.5;
+      headPitch -= 0.1;
     }
     if (p.zombie) { // arms out front, elbows slack, head lolling, torso pitched into the shamble
       const loll = Math.sin(this.time * 1.7 + p.phase * 9);

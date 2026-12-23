@@ -40,7 +40,7 @@ export function createLunch(deps) {
       if (!(+state.lunchCd[k] > now)) delete state.lunchCd[k];
     return state.lunchCd;
   };
-  const busy = () => api.missions?.active || api.cricket?.active || api.zombie?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active;
+  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.zombie?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active;
   const keyOf = p => api.social?.friendKey?.(p) ?? p.name;
   const dist = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 
@@ -168,6 +168,7 @@ export function createLunch(deps) {
     state.hunger = Math.min(100, state.hunger + 45);
     state.thirst = Math.min(100, state.thirst + 30);
     state.energy = Math.min(100, state.energy + 12);
+    state.comfort = Math.max(0, (state.comfort ?? 85) - 10); // full stomach, run 45
     state.lunches = (state.lunches || 0) + 1;
     const cdUntil = Date.now() + COOLDOWN_S * 1000;
     for (const p of present) cooldowns()[keyOf(p)] = cdUntil; // everyone who ate, not just the lead

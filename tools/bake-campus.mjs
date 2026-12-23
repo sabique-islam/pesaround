@@ -256,7 +256,7 @@ function buildStack(I, spec, b, ring, floorY0, node, edge, exclude = []) {
     else corridorLayout(I, sub, b, ring, floorY, ceilY, doorsS, nodeS, edgeS);
     I.skip = null; I.ring = null; I.core = null;
     // Every seated student is a live NPC; upper floors keep one in four so the crowd stays inside the frame budget.
-    if (s > 0) I.spots.splice(spot0, I.spots.length - spot0, ...I.spots.slice(spot0).filter((_, i) => i % 4 === 0));
+    if (s > 0) I.spots.splice(spot0, I.spots.length - spot0, ...I.spots.slice(spot0).filter((sp, i) => sp.k === 'wc' || i % 4 === 0)); // washroom spots are gameplay, never thinned
   }
   if (spec.sign) doorSign(I, spec, b._doors ?? [], floorY0);
   const [cx, cz] = C((la0 + la1) / 2, (lb0 + lb1) / 2);
@@ -419,7 +419,8 @@ const FURN_SIZE = { bench: [1.5, 1.0, 0.8], labdesk: [2.4, 1.55, 1.2], desk: [1.
   sofa: [2.0, 0.85, 0.92], shelf: [2.0, 0.5, 2.1], rtable: [2.4, 2.1, 0.8], table: [1.9, 1.9, 0.85], ctable: [1.1, 1.1, 0.85],
   seat: [0.6, 0.55, 1.0], bed: [2.1, 0.95, 0.6], tt: [2.74, 1.53, 0.8], treadmill: [0.8, 1.9, 1.55], stall: [4.8, 1.4, 3.18],
   counter: [3.3, 0.85, 1.65], plant: [0.7, 0.7, 1.4], cooler: [0.6, 0.55, 1.82], bin: [0.4, 0.4, 0.6], carrom: [0.98, 2.1, 0.75],
-  weights: [1.6, 0.5, 1.0], bench2: [1.4, 1.25, 1.3], net: [6.2, 0.05, 1.55], tdesk: [1.4, 1.35, 0.8] };
+  weights: [1.6, 0.5, 1.0], bench2: [1.4, 1.25, 1.3], net: [6.2, 0.05, 1.55], tdesk: [1.4, 1.35, 0.8],
+  wcstall: [1.4, 1.6, 2.1], basin: [1.8, 0.55, 0.95] };
 /** Incremental grid over I.walls so put() can test the walls built so far
  *  (skin, core, room dividers) without rescanning every wall per piece. */
 const wallGrid = (I) => {
@@ -496,6 +497,11 @@ function corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
   const ld = doors.map(d => ({ ...d, l: f.l(d.mid) }));
   const uses = spec.uses ?? ['class'];
   let k = 0;
+  // One washroom per corridor floor (run 45): the mid room of the first
+  // strip's first side, or the first eligible room after that if the mid
+  // room is the core/cross/passage. Every real floor has one; before this
+  // the campus had none at all.
+  let wcDone = false, wcMissed = false;
   const hubs = [];
   strips.forEach((st, si) => {
     const { vc } = st, ca = vc - cw / 2, cb = vc + cw / 2;
@@ -529,16 +535,23 @@ function corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
         if (passage) { gaps.push([ra - iu0, rb - iu0]); continue; }
         const doorU = side < 0 ? rb - 1.6 : ra + 1.6;
         gaps.push([doorU - iu0 - 0.6, doorU - iu0 + 0.6]);
+        const isWc = !wcDone && (wcMissed || (si === 0 && side === -1 && r >= Math.floor(n / 2)));
+        if (isWc) wcDone = true;
         // Curtains belong on the window wall: in a deep plate the inner strips'
         // far wall is the partition to the next strip, and every such classroom
         // baked red curtains on a solid internal wall (658 of 884 RR curtains
         // stood >1.2 m from the outline, worst 24 m, run 21).
         const farExterior = side < 0 ? st.v0 <= iv0 + 0.01 : st.v1 >= iv1 - 0.01;
-        furnishRoom(I, f, uses[k++ % uses.length], ra, va, rb, vb, floorY, ceilY, side, doorU, farExterior);
+        furnishRoom(I, f, isWc ? 'wc' : uses[k++ % uses.length], ra, va, rb, vb, floorY, ceilY, side, doorU, farExterior);
+        if (isWc) { // sign over the door, on the corridor face
+          const [sx, sz] = f.w(doorU, corridorWallV + (side < 0 ? 0.16 : -0.16));
+          I.signs.push({ text: 'WASHROOM', sub: '', x: sx, z: sz, rot: r2(f.rot(side < 0 ? 0 : Math.PI)), w: 2.0, h: 0.5, y: r2(floorY + 2.72), wall: true });
+        }
         const dn = node(...f.w(doorU, corridorWallV));
         if (cn.length) edge(dn, nearestC(doorU), 1.2);
       }
       wallLine(I, f, iu0, corridorWallV, iu1, corridorWallV, floorY, ceilY + 0.1, gaps, COL.corridor);
+      if (si === 0 && side === -1 && !wcDone) wcMissed = true;
     }
     // The back wall between this strip and the next, open where the cross corridor runs.
     if (si < strips.length - 1) {
@@ -635,6 +648,23 @@ function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU, farE
     put(I, f, 'bench2', cu - 2, far + inw * 4.8, Math.PI / 2, floorY);
     put(I, f, 'bench2', cu + 2, far + inw * 4.8, Math.PI / 2, floorY);
     I.fans.push([...f.w(cu, cv), r2(ceilY - 0.35)]);
+  } else if (use === 'wc') {
+    // Washroom: cubicles along the far wall, basins + mirrors flanking the
+    // door on the corridor wall, and the gameplay spot in the middle.
+    const far = side < 0 ? v0 : v1, near = side < 0 ? v1 : v0, inw = side < 0 ? 1 : -1;
+    for (let u = u0 + 1.0; u < u1 - 0.6; u += 1.5)
+      put(I, f, 'wcstall', u, far + inw * 0.85, side < 0 ? 0 : Math.PI, floorY);
+    for (const du of [-2.2, 2.2]) {
+      const bu = Math.max(u0 + 1.1, Math.min(u1 - 1.1, doorU + du));
+      if (put(I, f, 'basin', bu, near - inw * 0.35, side < 0 ? Math.PI : 0, floorY))
+        put(I, f, 'mirror', bu, near - inw * 0.08, side < 0 ? Math.PI : 0, floorY);
+    }
+    const [wx, wz] = f.w(cu, cv);
+    // Carry the room rect (frame angle + half extents): a centre-radius test
+    // leaked through the corridor wall wherever the room is shallow (27 of
+    // 128 washrooms had their door inside the radius, run 46), and missed the
+    // basins in deep rooms. Gameplay tests inside-the-rect instead.
+    I.spots.push({ x: wx, z: wz, y: floorY, f: r2(f.rot(side < 0 ? Math.PI : 0)), k: 'wc', a: r2(f.ang), hw: r2(W / 2), hd: r2(D / 2) });
   } else if (use === 'ward') {
     // General ward: beds head to the outside wall, 2.4 m apart, a nurses' table by the door.
     const far = side < 0 ? v0 : v1, inw = side < 0 ? 1 : -1;

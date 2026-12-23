@@ -12,6 +12,8 @@ import { createAcademics } from './academics.js';
 import { createLunch } from './lunch.js';
 import { createSeminar } from './seminar.js';
 import { createDating } from './dating.js';
+import { createWashroom } from './washroom.js';
+import { createHoops } from './hoops.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -28,7 +30,7 @@ const SAVE_KEY = 'gameplay-v1';
 function freshState() {
   return {
     cash: 500, xp: 0, level: 1,
-    hunger: 82, thirst: 78, energy: 90,
+    hunger: 82, thirst: 78, energy: 90, comfort: 85, breaks: 0,
     inventory: {}, friends: {}, missionsDone: [], best: {},
     attention: 0, fines: 0, stunts: 0, meals: 0, talks: 0,
     academics: { know: {}, exams: 0, bestGrade: null },
@@ -41,7 +43,8 @@ function cleanState(raw) {
   s.cash = clamp(+s.cash || 0, 0, 999999);
   s.xp = clamp(+s.xp || 0, 0, 999999);
   s.level = clamp(1 + Math.floor(s.xp / 250), 1, 99);
-  for (const k of ['hunger', 'thirst', 'energy']) s[k] = clamp(Number.isFinite(+s[k]) ? +s[k] : 80, 0, 100); // corrupt save must not NaN the bars
+  for (const k of ['hunger', 'thirst', 'energy', 'comfort']) s[k] = clamp(Number.isFinite(+s[k]) ? +s[k] : 80, 0, 100); // corrupt save must not NaN the bars
+  s.breaks = clamp(Math.floor(+s.breaks || 0), 0, 99999);
   if (!s.inventory || typeof s.inventory !== 'object') s.inventory = {};
   for (const k of Object.keys(s.inventory)) {
     s.inventory[k] = clamp(Math.floor(+s.inventory[k] || 0), 0, 99);
@@ -80,14 +83,26 @@ function cleanState(raw) {
   return s;
 }
 
-/** Centroid of a named place in the baked world, or null. Names come from world data only. */
+/** Centroid of a named place in the baked world, or null. Names come from world data only.
+ *  Cached per world+name: missions.blips() asks every frame for the minimap
+ *  key, and the uncached scan + centroid ran each time (run 47). A fresh
+ *  object is returned so callers can never mutate the cache. */
+const placeCache = new WeakMap();
 export function placePoint(world, name) {
-  const p = (world.places ?? []).find(q => q.name === name)
-    ?? (world.places ?? []).find(q => q.name.toLowerCase().includes(name.toLowerCase()));
-  if (!p?.pts?.length) return null;
-  let x = 0, z = 0;
-  for (const q of p.pts) { x += q[0]; z += q[1]; }
-  return { x: x / p.pts.length, z: z / p.pts.length, name: p.name, rank: p.rank };
+  let byName = placeCache.get(world);
+  if (!byName) placeCache.set(world, byName = new Map());
+  if (!byName.has(name)) {
+    const p = (world.places ?? []).find(q => q.name === name)
+      ?? (world.places ?? []).find(q => q.name.toLowerCase().includes(name.toLowerCase()));
+    if (!p?.pts?.length) byName.set(name, null);
+    else {
+      let x = 0, z = 0;
+      for (const q of p.pts) { x += q[0]; z += q[1]; }
+      byName.set(name, { x: x / p.pts.length, z: z / p.pts.length, name: p.name, rank: p.rank });
+    }
+  }
+  const hit = byName.get(name);
+  return hit ? { ...hit } : null;
 }
 
 export function createGameplay(ctx) {
@@ -112,6 +127,7 @@ export function createGameplay(ctx) {
         <label>HUN<i><u data-bar="hunger"></u></i></label>
         <label>THR<i><u data-bar="thirst"></u></i></label>
         <label>ENG<i><u data-bar="energy"></u></i></label>
+        <label>WC<i><u data-bar="comfort"></u></i></label>
         <label>STA<i><u data-bar="stamina"></u></i></label>
         <label data-fuel-row hidden>FUEL<i><u data-bar="fuel"></u></i></label>
       </div>
@@ -214,14 +230,20 @@ export function createGameplay(ctx) {
     state.hunger = clamp(state.hunger - dt * (0.045 + exert * 0.035), 0, 100);
     state.thirst = clamp(state.thirst - dt * (0.06 + exert * 0.05), 0, 100);
     state.energy = clamp(state.energy - dt * (0.028 + exert * 0.05), 0, 100);
+    // Comfort (run 45): empties in ~45 min, sooner after food/drink (shops
+    // knock it down as they fill the other bars). Washrooms restore it.
+    state.comfort = clamp(state.comfort - dt * (0.032 + exert * 0.012), 0, 100);
     if (player.seat) state.energy = clamp(state.energy + dt * 0.55, 0, 100); // sitting recovers
     boostT = Math.max(0, boostT - dt);
-    const low = Math.min(state.hunger, state.thirst, state.energy);
+    const low = Math.min(state.hunger, state.thirst, state.energy, state.comfort);
     const needMul = low < 12 ? 0.72 : low < 28 ? 0.86 : 1;
     player.statMul = player.statMul ?? { sprint: 1, drain: 1 };
     player.statMul.sprint = needMul * (boostT > 0 ? 1 + boostPower : 1);
     player.statMul.drain = (low < 28 ? 1.7 : 1) * (boostT > 0 ? 0.45 : 1);
-    if (low < 12 && Math.random() < dt * 0.08) say(state.hunger <= state.thirst ? `You are starving — find a canteen ${hint('F', '· Interact')}` : `You are parched — find a drink ${hint('F', '· Interact')}`);
+    if (low < 12 && Math.random() < dt * 0.08) say(
+      state.comfort <= Math.min(state.hunger, state.thirst, state.energy)
+        ? `You need a washroom — every corridor floor has one${api.washroom?.nearestAny() ? `, nearest ~${Math.round(api.washroom.nearestAny().dist)} m` : ''}, follow the WASHROOM signs ${hint('F', '· Freshen up')}`
+        : state.hunger <= state.thirst ? `You are starving — find a canteen ${hint('F', '· Interact')}` : `You are parched — find a drink ${hint('F', '· Interact')}`);
   }
 
   // refreshHud runs ~7x a second; writing identical DOM each time still invalidates layout on a tablet.
@@ -237,7 +259,7 @@ export function createGameplay(ctx) {
       el.bars[k].style.width = v.split('|')[0];
       el.bars[k].parentElement.parentElement.classList.toggle('low', low);
     }, `${pct.toFixed(0)}%|${low ? 1 : 0}`);
-    for (const k of ['hunger', 'thirst', 'energy']) bar(k, state[k], state[k] < 25);
+    for (const k of ['hunger', 'thirst', 'energy', 'comfort']) bar(k, state[k], state[k] < 25);
     const fv = player.vehicle;
     const fuelRow = root.querySelector('[data-fuel-row]');
     if (fuelRow) setHud('fuelRow', v => { fuelRow.hidden = v; }, !(fv && fv.tank));
@@ -295,6 +317,7 @@ export function createGameplay(ctx) {
     get panelKind() { return panelKind; },
     openPanel, closePanel, save, refreshHud, esc, inr,
     onPanelClose: fn => panelCloseHooks.push(fn),
+    get objective() { return objectiveHtml; },
     setObjective(html) {
       const next = html ?? '';
       if (next === objectiveHtml) return;
@@ -455,6 +478,8 @@ export function createGameplay(ctx) {
   api.register('academics', createAcademics(deps));
   api.register('seminar', createSeminar(deps));
   api.register('dating', createDating(deps));
+  api.register('washroom', createWashroom(deps));
+  api.register('hoops', createHoops(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

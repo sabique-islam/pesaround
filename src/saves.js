@@ -84,6 +84,7 @@ export function createSaves(deps) {
     // fresh game could finish mission 5 and collect its reward. An innings
     // is the same: it kept the crease pin and could pay into the new state.
     api.cricket?.quit?.();
+    api.hoops?.quit?.();
     api.zombie?.quit?.();
     api.academics?.quit?.();
     api.lunch?.quit?.();
@@ -144,6 +145,7 @@ export function createSaves(deps) {
     deps.save?.(true);
     delete data.slots.auto; persist();
     api.cricket?.quit?.();
+    api.hoops?.quit?.();
     api.zombie?.quit?.();
     api.academics?.quit?.();
     api.lunch?.quit?.();

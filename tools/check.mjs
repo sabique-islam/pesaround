@@ -149,7 +149,7 @@ const checkPlacement = async pg => {
       for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++)
         for (const j of grid.get(`${Math.floor(f[1]) + gx},${Math.floor(f[2]) + gz},${f[4]}`) ?? []) {
           const g = F[j];
-          if (Math.hypot(f[1] - g[1], f[2] - g[2]) < 0.35) { furnPairs++; if (ex.length < 3) ex.push(`${g[0]}/${f[0]}@${f[1]},${f[2]}`); }
+          if (f[0] !== 'mirror' && g[0] !== 'mirror' && Math.hypot(f[1] - g[1], f[2] - g[2]) < 0.35) { furnPairs++; if (ex.length < 3) /* mirror hangs over its basin on purpose */ ex.push(`${g[0]}/${f[0]}@${f[1]},${f[2]}`); }
         }
       const k = `${Math.floor(f[1])},${Math.floor(f[2])},${f[4]}`;
       if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i);
@@ -1093,6 +1093,56 @@ const checkEconomy = async pg => {
         cooldownBlocks, cdPersisted, creativeRefused, brokeRefused,
         chatting2, cutShort, cutFriend: S.friends[partner3.name], cashEnd: S.cash };
     }
+    // Run 45 (god-mode feature: washrooms + short breaks). Real F key at a
+    // baked washroom spot; walk-away cancels; no freshening through a slab;
+    // a drink knocks comfort down; already-fresh refuses (anti-farm).
+    {
+      const W = G.washroom;
+      if (P.seat) { key('KeyE'); pes.sim(0.3); }
+      if (P.vehicle) P.dismount();
+      P.creative = false; S.attention = 0;
+      const spot = W.spots.find(sp => Math.abs(sp.y) < 1) ?? W.spots[0];
+      const spots45 = W.spots.length;
+      pes.teleport(spot.x, spot.z, spot.y + 0.1); pes.sim(0.3);
+      const near45 = !!W.nearest();
+      S.comfort = 30; S.energy = 50;
+      const breaks0 = S.breaks | 0, xp0 = S.xp;
+      key('KeyF'); pes.sim(0.2);
+      const started45 = W.active && document.querySelector('.gp-objective').textContent.includes('SHORT BREAK');
+      pes.sim(5.5);
+      const done45 = !W.active && S.comfort > 98 && S.energy > 54 && (S.breaks | 0) === breaks0 + 1 && S.xp >= xp0 + 2;
+      // Already fresh: F refuses, no break starts.
+      key('KeyF'); pes.sim(0.2);
+      const freshRefused = !W.active;
+      // Walk away mid-break: cancelled, comfort not restored.
+      S.comfort = 30;
+      key('KeyF'); pes.sim(0.2);
+      const restarted = W.active;
+      pes.tp(spot.x + 25, spot.z, 0); pes.sim(0.5);
+      const walkAway = restarted && !W.active && S.comfort < 40;
+      // Through the slab: mid-slab height (washrooms stack floor over
+      // floor, so +3.5 is the next floor's washroom, legitimately near).
+      pes.teleport(spot.x, spot.z, spot.y + 1.75);
+      const throughFloor = !W.nearest();
+      pes.teleport(spot.x, spot.z, spot.y + 0.1); pes.sim(0.3);
+      // Run 46: inside is the room rect — a point beyond the wall (corridor
+      // side) within the old 3.4 m centre radius must not offer a break,
+      // and wandering in circles mid-break cancels it.
+      const c46 = Math.cos(spot.a), s46 = Math.sin(spot.a);
+      pes.teleport(spot.x - s46 * (spot.hd + 0.9), spot.z + c46 * (spot.hd + 0.9), spot.y + 0.1); pes.sim(0.3);
+      const throughWall = !W.nearest();
+      pes.teleport(spot.x, spot.z, spot.y + 0.1); pes.sim(0.3);
+      S.comfort = 30;
+      key('KeyF'); pes.sim(0.2);
+      const started46 = W.active;
+      pes.teleport(spot.x + 2.8, spot.z, spot.y + 0.1); pes.sim(0.5);
+      const wanderCancels = started46 && !W.active && S.comfort < 40;
+      // A litre of water has consequences.
+      S.comfort = 80; G.shops.consume('water', { quiet: true });
+      const drinkDrops = S.comfort < 72;
+      R.wc45 = { spots45, near45, started45, done45, freshRefused, walkAway, throughFloor, drinkDrops, throughWall, wanderCancels,
+        comfortEnd: +S.comfort.toFixed(1), breaks: S.breaks | 0 };
+    }
     return R;
   });
   console.log('economy diag', JSON.stringify(r));
@@ -1165,6 +1215,10 @@ const checkEconomy = async pg => {
     d43.cooldownBlocks && d43.cdPersisted && d43.creativeRefused && d43.brokeRefused &&
     d43.chatting2 && d43.cutShort && d43.cutFriend === 27 && d43.cashEnd === 880,
     `run43 coffee date playable: gate/cancel/objective, mission+zombie+invite refuse, partner walks beside (moved ${d43.partnerMoved} m, settled ${d43.partnerNear} m), Rs120 coffee, 3 warm rounds chemistry 6/6 -> friend ${d43.friend} XP ${d43.xp}, cooldown persists, creative/broke refused, Esc cut-short partial (${JSON.stringify(d43)})`);
+  const w45 = r.wc45 ?? {};
+  check(w45.spots45 > 20 && w45.near45 && w45.started45 && w45.done45 && w45.freshRefused &&
+    w45.walkAway && w45.throughFloor && w45.drinkDrops && w45.throughWall && w45.wanderCancels,
+    `run45/46 washrooms/short breaks: ${w45.spots45} baked washrooms, F starts break + objective, 5 s restores comfort/energy +XP, fresh refused, walk-away/wander cancels, no through-slab/wall, drink drops comfort (${JSON.stringify(w45)})`);
 };
 
 // Performance/load: per-frame HUD DOM churn, same-size resize churn, quality-switch ground
@@ -1247,6 +1301,15 @@ const checkPerf = async pg => {
     const us = fn => { const t = performance.now(); for (let i = 0; i < 2000; i++) fn(); return +(((performance.now() - t) / 2000) * 1000).toFixed(1); };
     R.nearestUs = us(() => pes.garage.nearest(P.pos.x, P.pos.z));
     R.crowdNearestUs = pes.crowd ? us(() => pes.crowd.nearest(P.pos.x, P.pos.z, 3.4)) : -1;
+    // Run 47: social fallback scan (nobody in reach = the per-frame common
+    // case) axis-rejects; placePoint cache cannot be mutated by callers.
+    { const sx = P.pos.x, sz = P.pos.z; P.pos.x = -2000; P.pos.z = -2000;
+      R.socialNearestUs = us(() => pes.gameplay.social.nearestStudent());
+      R.socialNone = pes.gameplay.social.nearestStudent() === null;
+      P.pos.x = sx; P.pos.z = sz;
+      const a = pes.gameplay.place('Pixel Park'); if (a) a.x = 99999;
+      const b = pes.gameplay.place('Pixel Park');
+      R.placeCacheSafe = !a || (b && b.x !== 99999); }
     for (let i = 0; i < 20; i++) { pes.tp(P.pos.x + 25, P.pos.z); pes.cheat('SPAWNCAR'); }
     R.spawnedLive = pes.garage.live.filter(v => typeof v.id === 'string' && v.id[0] === 's').length;
     const bus = pes.garage.spawn('bus', P.pos.x + 40, P.pos.z, 0);
@@ -1318,6 +1381,8 @@ const checkPerf = async pg => {
   check(r.spawnedLive <= 12, `cheat spawns capped (spawned live ${r.spawnedLive} after 20 SPAWNCARs)`);
   check(r.nearestBus.tries > 0 && r.nearestBus.agree === r.nearestBus.tries,
     `garage.nearest finds the bus from flank/end probes (${r.nearestBus.agree}/${r.nearestBus.tries}, scan ${r.nearestUs} us, crowd ${r.crowdNearestUs} us)`);
+  check(r.socialNone && r.socialNearestUs < 15 && r.placeCacheSafe,
+    `social nearest fallback cheap + place cache isolated (scan ${r.socialNearestUs} us, none ${r.socialNone}, cacheSafe ${r.placeCacheSafe})`);
   check(r.miniDrawsStill <= 1 && r.miniDrawsYaw >= 1,
     `minimap skips redraws standing still (${r.miniDrawsStill} draws/60 frames, ${r.miniDrawsYaw} after yaw)`);
   check(r.coverUpload <= r.coverPlaced && r.coverPlaced > 0 && r.coverCache <= 760,
@@ -1633,6 +1698,117 @@ const checkSystems = async pg => {
       R.cricket24 = { started, swings, ...C.score, activeAfter: C.active, held: P.held,
         best: G.state.best.cricket ?? null, cashDelta: G.state.cash - cash0 };
     }
+    // Run 48 (playable hoops): F on the EC basketball court starts the
+    // ten-shot round; each shot is charged with a real F press and released
+    // with a second F press as the meter reaches the spot's ideal. A mission
+    // must not start over the round, and E walks off a fresh one.
+    reset();
+    {
+      const H = G.hoops, panel48 = document.querySelector('.gp-panel');
+      const cash0 = G.state.cash;
+      pes.tp(62.2, -159, 0); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const started = H.active && P.held === 'ball';
+      // Mission from the phone refuses over the round.
+      key('KeyP', 'p'); pes.sim(0.2);
+      panel48.querySelector('[data-mission="side-race"]')?.click(); pes.sim(0.2);
+      const missionDuringHoops = G.missions.active?.def.id ?? null;
+      if (G.panelOpen) { key('Escape', 'Escape'); pes.sim(0.2); }
+      if (G.missions.active) G.missions.abandon(true);
+      let presses = 0;
+      for (let shot = 0; shot < 10 && H.active; shot++) {
+        for (let i = 0; i < 600 && H.phase !== 'charging' && H.active; i++) {
+          if (H.phase === 'ready') { key('KeyF', 'f'); presses++; }
+          pes.sim(1 / 60);
+        }
+        for (let i = 0; i < 600 && H.phase === 'charging'; i++) {
+          if (H.meter.power >= H.meter.ideal) { key('KeyF', 'f'); presses++; break; }
+          pes.sim(1 / 60);
+        }
+        for (let i = 0; i < 900 && (H.phase === 'flight' || H.phase === 'dead') && H.active; i++) pes.sim(1 / 60);
+      }
+      for (let i = 0; i < 600 && H.active; i++) pes.sim(1 / 60); // round-over linger
+      const round = { started, missionDuringHoops, presses, ...H.score,
+        activeAfter: H.active, held: P.held, best: G.state.best.hoops ?? null,
+        cashDelta: G.state.cash - cash0 };
+      // Fresh round, E walks off.
+      pes.tp(62.2, -159, 0); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const restarted = H.active;
+      key('KeyE', 'e'); pes.sim(0.3);
+      R.hoops48 = { ...round, restarted, activeAfterWalkOff: H.active, heldAfterWalkOff: P.held };
+    }
+    // Run 49 (hoops interplay/motion hunt): the same meter-perfect release
+    // must score at any frame rate (ball stepped once per frame made the
+    // ideal marker lie at 20-30 fps); between shots the student must stay
+    // at the spot just shot from (not pop to the next spot during the
+    // dead-ball linger, and a teleport/escort then must end the round, not
+    // be pinned back); releasing Space behind the phone must not shoot;
+    // the prompt must not say "charge" during the settle wait; a follower
+    // watches from beside the spot, not on it.
+    reset();
+    {
+      const H = G.hoops;
+      const startRound = () => { pes.tp(62.2, -159, 0); pes.sim(0.3); key('KeyF', 'f'); pes.sim(0.1); return H.active; };
+      const chargeToIdeal = () => {
+        for (let i = 0; i < 600 && H.phase !== 'charging' && H.active; i++) {
+          if (H.phase === 'ready') key('KeyF', 'f');
+          pes.sim(1 / 60);
+        }
+        for (let i = 0; i < 600 && H.phase === 'charging'; i++) {
+          if (H.meter.power >= H.meter.ideal) { key('KeyF', 'f'); break; }
+          pes.sim(1 / 60);
+        }
+      };
+      const fpsShots = [];
+      for (const fps of [20, 30, 120]) {
+        const started = startRound();
+        const promptWait = (() => { pes.frames(2, true); return document.getElementById('prompt').textContent; })();
+        chargeToIdeal();
+        const releasePower = +H.meter.power.toFixed(3), ideal = +H.meter.ideal.toFixed(3);
+        for (let i = 0; i < fps * 6 && H.phase === 'flight'; i++) H.update(1 / fps, 'play');
+        H.update(1 / 60, 'play'); // one dead-ball frame: where is the student pinned?
+        const deadDistSpot0 = +Math.hypot(P.pos.x - H.spots[0].x, P.pos.z - H.spots[0].z).toFixed(2);
+        const made = H.score.made;
+        pes.tp(0, 0, 0); pes.sim(0.3); // map teleport during the linger
+        const activeAfterDeadTp = H.active;
+        if (H.active) { key('KeyE', 'e'); pes.sim(0.3); }
+        fpsShots.push({ fps, started, promptWait, releasePower, ideal, made, deadDistSpot0, activeAfterDeadTp });
+      }
+      // Space charge, phone opens, Space released behind it: no shot.
+      startRound();
+      for (let i = 0; i < 600 && H.phase !== 'charging' && H.active; i++) {
+        if (H.phase === 'ready') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' })); // held, not tapped
+        pes.sim(1 / 60);
+      }
+      pes.sim(0.4); // meter past the tap threshold, Space still held
+      key('KeyP', 'p'); pes.sim(0.2);
+      const panelDuringCharge = G.panelOpen;
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ' }));
+      pes.sim(0.2);
+      const phaseAfterPanelRelease = H.phase;
+      if (G.panelOpen) { key('Escape', 'Escape'); pes.sim(0.2); }
+      key('KeyF', 'f'); pes.sim(0.1);
+      const phaseAfterCloseF = H.phase;
+      if (H.active) { key('KeyE', 'e'); pes.sim(0.3); }
+      // Follower at the court.
+      const mate = pes.crowd.cast[0];
+      pes.tp(62.2, -159, 0); pes.sim(0.3);
+      mate.x = P.pos.x + 3; mate.z = P.pos.z + 1;
+      mate.y = pes.crowd.groundAt(mate.x, mate.z, P.pos.y + 1);
+      G.social.setFollower(mate);
+      key('KeyF', 'f'); pes.sim(0.3);
+      let followerMin = 99;
+      for (let i = 0; i < 16; i++) {
+        pes.sim(0.5);
+        if (i >= 6) followerMin = Math.min(followerMin, Math.hypot(mate.x - P.pos.x, mate.z - P.pos.z));
+      }
+      const follower = { active: H.active, min: +followerMin.toFixed(2),
+        dist: +Math.hypot(mate.x - P.pos.x, mate.z - P.pos.z).toFixed(2) };
+      G.social.setFollower(null);
+      if (H.active) { key('KeyE', 'e'); pes.sim(0.3); }
+      R.hoops49 = { fpsShots, panelDuringCharge, phaseAfterPanelRelease, phaseAfterCloseF, follower };
+    }
     // Run 25 (economy/missions/social depth, cricket interplay): a mission and
     // an innings must not overlap (objective HUD fight, timer running while
     // pinned, photo objective auto-completing at the crease); Space/F must not
@@ -1820,6 +1996,17 @@ const checkSystems = async pg => {
   check(r.cricket24?.started && r.cricket24.runs >= r.cricket24.target && !r.cricket24.activeAfter &&
     r.cricket24.held === null && r.cricket24.best >= r.cricket24.target && r.cricket24.cashDelta > 0,
     `cricket chase playable end to end: F takes guard, timed lofted swings chase ${r.cricket24?.target}, best + cash banked, control returned (${JSON.stringify(r.cricket24)})`);
+  check(r.hoops48?.started && r.hoops48.made >= 8 && r.hoops48.points >= 20 && !r.hoops48.activeAfter &&
+    r.hoops48.held === null && r.hoops48.best >= r.hoops48.points && r.hoops48.cashDelta > 0 &&
+    !r.hoops48.missionDuringHoops && r.hoops48.restarted && !r.hoops48.activeAfterWalkOff &&
+    r.hoops48.heldAfterWalkOff === null,
+    `hoops playable end to end: F starts, meter-timed F releases make the shots, mission refused over the round, best + cash banked, E walks off (${JSON.stringify(r.hoops48)})`);
+  const h49 = r.hoops49 ?? {};
+  check(h49.fpsShots?.length === 3 && h49.fpsShots.every(s => s.started && s.made === 1 &&
+    s.deadDistSpot0 < 0.1 && !s.activeAfterDeadTp && /[Ss]ettle/.test(s.promptWait)) &&
+    h49.panelDuringCharge && h49.phaseAfterPanelRelease === 'charging' && h49.phaseAfterCloseF === 'flight' &&
+    h49.follower?.active && h49.follower.min > 0.55 && h49.follower.dist > 0.8 && h49.follower.dist < 4,
+    `hoops interplay: perfect release scores at 20/30/120 fps, dead-ball linger stays at the shot spot and a teleport ends it, Space release behind phone does not shoot, settle prompt honest, follower watches beside the spot (${JSON.stringify(h49)})`);
   const c25 = r.cricket25 ?? {};
   check(c25.missionFirst === 'side-photo' && !c25.cricketDuringMission && c25.innings && !c25.missionDuringCricket && !c25.objClobber,
     `mission and innings never overlap, objective HUD stays cricket's (${JSON.stringify({ m: c25.missionFirst, cdm: c25.cricketDuringMission, mdc: c25.missionDuringCricket, clobber: c25.objClobber })})`);

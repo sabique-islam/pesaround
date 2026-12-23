@@ -80,6 +80,8 @@ export function createShops(deps) {
     state.hunger = Math.max(0, Math.min(100, state.hunger + (it.hunger || 0)));
     state.thirst = Math.max(0, Math.min(100, state.thirst + (it.thirst || 0)));
     state.energy = Math.max(0, Math.min(100, state.energy + (it.energy || 0)));
+    // What goes in… comfort (run 45) falls as hunger/thirst are filled.
+    state.comfort = Math.max(0, Math.min(100, (state.comfort ?? 85) - Math.max(0, it.thirst || 0) * 0.16 - Math.max(0, it.hunger || 0) * 0.05));
     if (it.boost) api.boost(it.boost[0], it.boost[1]);
     state.meals = (state.meals || 0) + 1;
     // A mid-innings drink is fine; swapping the bat for a cup is not.

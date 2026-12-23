@@ -1343,6 +1343,98 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   }
 }
 
+// Run 46: washroom interplay. Inside = baked room rect, not centre radius
+// (corridor freshening through the wall, basin missed in deep rooms); a
+// system starting mid-break cancels it; cancel never wipes a foreign
+// objective; wandering in circles is not a break. Real EC baked data.
+{
+  const { createWashroom } = await import('../src/washroom.js');
+  const world = JSON.parse(fs.readFileSync('public/data/ec/world.json', 'utf8'));
+  const spots = world.spots.filter(sp => sp.k === 'wc');
+  const signs = world.interior.signs.filter(sg => sg.text === 'WASHROOM');
+  let door = null;
+  for (const sp of spots) for (const sg of signs) {
+    if (Math.abs(sg.y - 2.72 - sp.y) > 0.6) continue;
+    const d = Math.hypot(sg.x - sp.x, sg.z - sp.z);
+    if (!door || d < door.d) door = { sp, sg, d };
+  }
+  const rig = pos => {
+    const state = { comfort: 30, energy: 50, breaks: 0 };
+    const player = { pos: { ...pos }, vehicle: null, seat: null, act() {}, stopAct() {} };
+    const api = { panelOpen: false, objective: null, setObjective(h) { this.objective = h; },
+      gainXp() {}, refreshHud() {}, rewardsOff: () => false,
+      missions: {}, cricket: {}, zombie: { active: false }, lunch: {}, academics: {}, seminar: {}, dating: {} };
+    const wr = createWashroom({ api, state, save() {}, say() {}, player, world, sound: null });
+    return { state, player, api, wr };
+  };
+  const ux = (door.sg.x - door.sp.x) / door.d, uz = (door.sg.z - door.sp.z) / door.d;
+  const corr = rig({ x: door.sg.x + ux * 0.8, z: door.sg.z + uz * 0.8, y: door.sp.y });
+  const corridorRefused = !corr.wr.nearest() && !corr.wr.use() && !corr.wr.active;
+  // Deep room: at the basin wall, beyond the old 3.4 m radius, still inside.
+  const deep = spots.reduce((a, b) => (b.hd > a.hd ? b : a));
+  const basin = rig({ x: deep.x - Math.sin(deep.a) * (deep.hd - 0.4), z: deep.z + Math.cos(deep.a) * (deep.hd - 0.4), y: deep.y });
+  const basinInside = !!basin.wr.nearest();
+  const adj = rig({ x: deep.x + Math.cos(deep.a) * (deep.hw + 1), z: deep.z + Math.sin(deep.a) * (deep.hw + 1), y: deep.y });
+  const adjacentRefused = !adj.wr.nearest();
+  const zb = rig(door.sp); zb.wr.use(); zb.api.zombie.active = true; zb.api.setObjective('ZOMBIE WAVE 1');
+  for (let t = 0; t < 5.2; t += 0.1) zb.wr.update(0.1, 'play');
+  const zombieCancels = !zb.wr.active && zb.state.comfort === 30 && zb.api.objective === 'ZOMBIE WAVE 1';
+  const circ = rig(door.sp); circ.wr.use();
+  for (let t = 0; t < 5.2; t += 0.1) {
+    circ.player.pos.x = door.sp.x + Math.cos(t * 2.2) * 1.5;
+    circ.player.pos.z = door.sp.z + Math.sin(t * 2.2) * 1.5;
+    circ.player.vel = { x: -Math.sin(t * 2.2) * 3.3, z: Math.cos(t * 2.2) * 3.3 }; // sprint laps
+    circ.wr.update(0.1, 'play');
+  }
+  const circlesCancel = !circ.wr.active && circ.state.comfort === 30 && circ.state.breaks === 0;
+  const okRig = rig(door.sp); okRig.wr.use();
+  okRig.player.pos.x += 0.8; // shuffle to the basin, then stay
+  for (let t = 0; t < 5.2; t += 0.1) okRig.wr.update(0.1, 'play');
+  const completes = okRig.state.comfort === 100 && okRig.state.breaks === 1 && okRig.api.objective === null;
+  ok('washroom rect/busy/objective/stay-put (run 46)',
+    spots.every(sp => sp.hw > 0 && sp.hd > 0) && corridorRefused && basinInside && adjacentRefused &&
+    zombieCancels && circlesCancel && completes,
+    `door ${door.d.toFixed(2)} m from centre, deep hd ${deep.hd}, corridor ${corridorRefused}, basin ${basinInside}, adjacent ${adjacentRefused}, zombie ${zombieCancels}, circles ${circlesCancel}, completes ${completes}`);
+}
+
+// Run 47: nearestStudent fallback (seated/vendor-past search) ran a full
+// hypot scan of the crowd twice a frame whenever nobody standing was in
+// reach. Axis-reject + squared distance; semantics unchanged.
+{
+  const far = Array.from({ length: 1200 }, (_, i) => ({ name: `Far ${i}`, id: i + 10, x: 100 + i, z: 100, y: 0, mode: 'walk' }));
+  const seated = { name: 'Seated S.', id: 2, x: 1.5, z: 0, y: 0, mode: 'sit' };
+  const vendor = { name: 'Vendor V.', id: 3, x: 0.5, z: 0, y: 0, mode: 'stand', vendor: true };
+  const upstairs = { name: 'Up U.', id: 4, x: 0.2, z: 0, y: 3.4, mode: 'sit' };
+  const list = [...far, vendor, upstairs, seated];
+  const player = { pos: { x: 0, z: 0, y: 0 }, vel: { x: 0, z: 0 }, creative: false, vehicle: null, facing: 0, act() {} };
+  const api = { esc: x => x, inr: n => 'Rs' + n, campus: 'ec', rewardsOff: () => false,
+    earn() {}, gainXp() {}, setMarker() {}, refreshHud() {}, shops: { ITEMS: {} } };
+  // Fake crowd.nearest honouring the real contract (includeSit, height
+  // gate, down/asleep/poseKind excluded): nearest overall here is the
+  // vendor, so social must fall back to the seated student past them.
+  const fakeNearest = (x, z, maxD, opts = {}) => {
+    let best = null, bd = maxD * maxD;
+    for (const p of list) {
+      if (p.down || p.asleep || p.poseKind) continue;
+      if (p.mode === 'sit' && !opts.includeSit) continue;
+      if (opts.y != null && Math.abs(p.y - opts.y) > 2.2) continue;
+      const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best ? { p: best, dist: Math.sqrt(bd) } : null;
+  };
+  const soc = createSocial({ api, state: { friends: {}, talks: 0, attention: 0 }, save() {}, say() {},
+    dialogue() {}, banner() {}, openPanel() {}, closePanel() {}, player,
+    crowd: { list, nearest: fakeNearest, react() {}, disengage() {} },
+    sound: { blip() {}, sting() {} }, place: () => null });
+  const hit = soc.nearestStudent();
+  player.pos.x = -500; // nobody in reach: the common per-frame case
+  const none = soc.nearestStudent();
+  ok('nearestStudent seated past vendor, floor-gated, none fast-path (run 47)',
+    hit?.p === seated && Math.abs(hit.dist - 1.5) < 1e-9 && none === null,
+    `hit ${hit?.p.name} dist ${hit?.dist} none ${none} over ${list.length}`);
+}
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);
