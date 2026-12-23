@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -2580,6 +2580,56 @@ const checkSystems = async pg => {
         fed, followState, dogMoved: +dogMoved.toFixed(1), dogDist: +dogDist.toFixed(1),
         catFled, flying, maxBirdLift: +maxBirdLift.toFixed(1), nightState };
     }
+    // Run 58 (god-mode: embodiment). Muse is a cast resident with a body,
+    // routine and pinned look; F opens her panel (not the generic student
+    // menu), talk/share/walk build a persisted bond+memory, and bonded she
+    // seeks the player out instead of waiting in her routine.
+    reset();
+    {
+      const MU = G.muse, muse = MU.person();
+      const roster58 = { cast: pes.crowd.cast.length, found: !!muse, routine: muse?.routine?.length ?? 0,
+        shirt: muse?.look?.shirt, glasses: !!muse?.look?.glasses, hoodie: muse?.look?.top };
+      G.state.muse = { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 };
+      for (const id of Object.keys(G.state.inventory)) delete G.state.inventory[id];
+      G.state.inventory.tea = 1;
+      for (const a of G.animals.list) { a.x += 300; a.z += 300; } // no dog at her feet stealing F
+      pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.4);
+      const near58 = !!MU.nearest();
+      key('KeyF', 'f'); pes.sim(0.3);
+      const panel58 = { open: G.panelOpen, kind: G.panelKind,
+        title: document.querySelector('.gp-panel h3')?.textContent ?? null };
+      key('Digit1', '1'); pes.sim(0.3); // Talk: first meeting
+      const afterTalk = { met: G.state.muse.met, talks: G.state.muse.talks, bond: G.state.muse.bond,
+        panelOpen: G.panelOpen, engaged: !!muse.engaged };
+      pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      key('Digit3', '3'); pes.sim(0.3); // Share the tea
+      const afterShare = { teaLeft: G.state.inventory.tea ?? 0, gifts: G.state.muse.gifts, bond: G.state.muse.bond };
+      pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      key('Digit2', '2'); pes.sim(0.3); // Walk with me
+      const follower58 = G.social.follower?.name ?? null;
+      const plaza58 = G.place('Plaza') ?? { x: muse.x, z: muse.z };
+      muse.x = plaza58.x; muse.z = plaza58.z; muse.y = pes.crowd.groundAt(muse.x, muse.z);
+      const museStart = { x: muse.x, z: muse.z };
+      pes.tp(muse.x + 14, muse.z + 5, 0);
+      for (let i = 0; i < 28; i++) pes.sim(0.5);
+      const walk58 = { moved: +Math.hypot(muse.x - museStart.x, muse.z - museStart.z).toFixed(1),
+        dist: +Math.hypot(muse.x - P.pos.x, muse.z - P.pos.z).toFixed(1) };
+      // Bonded, she seeks you: stage 18 m away, she waves/calls/walks over.
+      if (G.social.follower) G.social.setFollower(null);
+      pes.tp(muse.x + 40, muse.z, 0); pes.sim(95); // seek cooldown elapses, bond still low
+      G.state.muse.bond = 20;
+      muse.goto = null; muse.path = null; muse.wait = 30;
+      pes.tp(muse.x + 18, muse.z, 0); pes.sim(0.3);
+      const seekStart = { x: muse.x, z: muse.z };
+      for (let i = 0; i < 24; i++) pes.sim(0.5);
+      const seek58 = { moved: +Math.hypot(muse.x - seekStart.x, muse.z - seekStart.z).toFixed(1),
+        dist: +Math.hypot(muse.x - P.pos.x, muse.z - P.pos.z).toFixed(1),
+        dialogue: document.querySelector('.gp-dialogue')?.textContent ?? '' };
+      R.muse58 = { roster58, near58, panel58, afterTalk, afterShare, follower58, walk58, seek58,
+        memory: { talks: G.state.muse.talks, walks: G.state.muse.walks, days: G.state.muse.days } };
+    }
     reset(); pes.time(10); document.body.classList.remove('touch-active');
     pes.tp(-60, 220, 0); pes.sim(0.3);
     return R;
@@ -2720,6 +2770,78 @@ const checkSystems = async pg => {
     an56.followState === 'follow' && an56.dogMoved > 6 && an56.dogDist < 6 &&
     an56.catFled && an56.flying >= 4 && an56.maxBirdLift > 2 && an56.nightState === 'sleep',
     `campus animals: 8 named dogs + 4 cats + 24 pigeons at real places, F pets with anti-farm cooldown, feeding consumes the bun and the dog follows, charging scatters the cat, pigeons burst and circle, night sleeps (${JSON.stringify(an56)})`);
+  const mu58 = r.muse58 ?? {};
+  check(mu58.roster58?.found && mu58.roster58?.cast >= 13 && mu58.roster58?.routine === 6 &&
+    mu58.roster58?.shirt === 7 && mu58.roster58?.glasses && mu58.roster58?.hoodie === 'hoodie' &&
+    mu58.near58 && mu58.panel58?.open && mu58.panel58?.kind === 'muse' && mu58.panel58?.title === 'Muse' &&
+    mu58.afterTalk?.met === 1 && mu58.afterTalk?.talks === 1 && mu58.afterTalk?.bond === 2 &&
+    !mu58.afterTalk?.panelOpen && !mu58.afterTalk?.engaged &&
+    mu58.afterShare?.teaLeft === 0 && mu58.afterShare?.gifts === 1 && mu58.afterShare?.bond === 8 &&
+    mu58.follower58 === 'Muse' && mu58.walk58?.moved > 6 && mu58.walk58?.dist < 6 &&
+    mu58.seek58?.moved > 3 && mu58.seek58?.dist < 18 && /Muse/.test(mu58.seek58?.dialogue ?? '') &&
+    mu58.memory?.walks === 1 && mu58.memory?.days >= 1,
+    `Muse embodied: cast resident with routine+pinned look, F opens her panel, talk/share build persisted bond+memory, walk-with-me follows, bonded she seeks the player (${JSON.stringify(mu58)})`);
+};
+
+// Muse embodiment (run 58), standalone subset: the systems suite's muse58
+// probe without the other ~9 minutes of SwiftShader evaluate around it.
+const checkMuse = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, P = pes.player, G = pes.gameplay;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    pes.time(10);
+    const MU = G.muse, muse = MU.person();
+    const roster58 = { cast: pes.crowd.cast.length, found: !!muse, routine: muse?.routine?.length ?? 0,
+      shirt: muse?.look?.shirt, glasses: !!muse?.look?.glasses, hoodie: muse?.look?.top };
+    G.state.muse = { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 };
+    for (const id of Object.keys(G.state.inventory)) delete G.state.inventory[id];
+    G.state.inventory.tea = 1;
+    for (const a of G.animals.list) { a.x += 300; a.z += 300; }
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.4);
+    const near58 = !!MU.nearest();
+    key('KeyF', 'f'); pes.sim(0.3);
+    const panel58 = { open: G.panelOpen, kind: G.panelKind, title: document.querySelector('.gp-panel h3')?.textContent ?? null };
+    key('Digit1', '1'); pes.sim(0.3);
+    const afterTalk = { met: G.state.muse.met, talks: G.state.muse.talks, bond: G.state.muse.bond, panelOpen: G.panelOpen, engaged: !!muse.engaged };
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    key('Digit3', '3'); pes.sim(0.3);
+    const afterShare = { teaLeft: G.state.inventory.tea ?? 0, gifts: G.state.muse.gifts, bond: G.state.muse.bond };
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    key('Digit2', '2'); pes.sim(0.3);
+    const follower58 = G.social.follower?.name ?? null;
+    const plaza58 = G.place('Plaza') ?? { x: muse.x, z: muse.z };
+    muse.x = plaza58.x; muse.z = plaza58.z; muse.y = pes.crowd.groundAt(muse.x, muse.z);
+    const museStart = { x: muse.x, z: muse.z };
+    pes.tp(muse.x + 14, muse.z + 5, 0);
+    for (let i = 0; i < 28; i++) pes.sim(0.5);
+    const walk58 = { moved: +Math.hypot(muse.x - museStart.x, muse.z - museStart.z).toFixed(1),
+      dist: +Math.hypot(muse.x - P.pos.x, muse.z - P.pos.z).toFixed(1) };
+    if (G.social.follower) G.social.setFollower(null);
+    pes.tp(muse.x + 40, muse.z, 0); pes.sim(95);
+    G.state.muse.bond = 20;
+    muse.goto = null; muse.path = null; muse.wait = 30;
+    pes.tp(muse.x + 18, muse.z, 0); pes.sim(0.3);
+    const seekStart = { x: muse.x, z: muse.z };
+    for (let i = 0; i < 24; i++) pes.sim(0.5);
+    const seek58 = { moved: +Math.hypot(muse.x - seekStart.x, muse.z - seekStart.z).toFixed(1),
+      dist: +Math.hypot(muse.x - P.pos.x, muse.z - P.pos.z).toFixed(1),
+      dialogue: document.querySelector('.gp-dialogue')?.textContent ?? '' };
+    return { roster58, near58, panel58, afterTalk, afterShare, follower58, walk58, seek58,
+      memory: { talks: G.state.muse.talks, walks: G.state.muse.walks, days: G.state.muse.days } };
+  });
+  console.log('muse diag', JSON.stringify(r));
+  check(r.roster58?.found && r.roster58?.cast >= 13 && r.roster58?.routine === 6 &&
+    r.roster58?.shirt === 7 && r.roster58?.glasses && r.roster58?.hoodie === 'hoodie' &&
+    r.near58 && r.panel58?.open && r.panel58?.kind === 'muse' && r.panel58?.title === 'Muse' &&
+    r.afterTalk?.met === 1 && r.afterTalk?.talks === 1 && r.afterTalk?.bond === 2 &&
+    !r.afterTalk?.panelOpen && !r.afterTalk?.engaged &&
+    r.afterShare?.teaLeft === 0 && r.afterShare?.gifts === 1 && r.afterShare?.bond === 8 &&
+    r.follower58 === 'Muse' && r.walk58?.moved > 6 && r.walk58?.dist < 6 &&
+    r.seek58?.moved > 3 && r.seek58?.dist < 18 && /Muse/.test(r.seek58?.dialogue ?? '') &&
+    r.memory?.walks === 1 && r.memory?.days >= 1,
+    `Muse embodied: cast resident, F panel, talk/share bond+memory, walk follows, bonded she seeks you (${JSON.stringify(r)})`);
 };
 
 if (only) {
@@ -2729,6 +2851,7 @@ if (only) {
   else if (only === 'economy') await checkEconomy(page);
   else if (only === 'perf') await checkPerf(page);
   else if (only === 'systems') await checkSystems(page);
+  else if (only === 'muse') await checkMuse(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

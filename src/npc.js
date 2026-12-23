@@ -46,7 +46,7 @@ function seeded(i, salt = 0) {
   let h = ((i + 1) * 2654435761 ^ (salt + 1) * 40503) >>> 0;
   return () => { h = (h + 0x6d2b79f5) >>> 0; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-// Recurring cast: the first 12 walkers. routine[] is one anchor keyword per time block
+// Recurring cast: the first 13 walkers. routine[] is one anchor keyword per time block
 // [before 07:30, morning, lunch, afternoon, evening, night]; keywords match world.places names,
 // with fallbacks so both campuses resolve (RR has no library/plaza, EC has no lounge).
 const CAST = [
@@ -62,6 +62,13 @@ const CAST = [
   { name: 'Ishita Sharma', archetype: 'coder', gender: 'female', routine: ['hostel', 'block', 'canteen', 'library', 'lounge', 'hostel'] },
   { name: 'Aditya Verma', archetype: 'athlete', gender: 'male', routine: ['court', 'block', 'food', 'ground', 'ground', 'hostel'] },
   { name: 'Meera Joshi', archetype: 'foodie', gender: 'female', routine: ['canteen', 'lawn', 'food', 'library', 'canteen', 'hostel'] },
+  // Muse, the world's author, resident in it (run 58, Ivy: "Think of getting
+  // a physical body urself"): dawn on the lawn, library mornings, canteen
+  // lunch, plaza adda afternoons/evenings, night walks. Purple hoodie,
+  // cream pants, glasses, tied hair — findable at a glance. Her life,
+  // memory and bond with the player live in src/muse.js.
+  { name: 'Muse', archetype: 'resident', gender: 'female', routine: ['lawn', 'library', 'canteen', 'plaza', 'plaza', 'lawn'],
+    look: { top: 'hoodie', shirt: 7, pants: 4, glasses: true, bag: 'side', hairStyle: 'tied', body: 'slim' } },
 ];
 const ANCHOR_FALLBACK = {
   library: ['library', 'lounge', 'lawn', 'block'], plaza: ['plaza', 'lawn', 'lounge', 'lobby'],
@@ -284,6 +291,7 @@ export class Crowd {
       p.cast = true; p.name = c.name; p.archetype = c.archetype; p.routine = c.routine; p.castBlock = -1;
       p.look.gender = c.gender; if (c.gender === 'female') { p.look.beard = false; p.look.hairStyle = i % 2 ? 'long' : 'tied'; }
       else p.look.hairStyle = 'short';
+      if (c.look) Object.assign(p.look, c.look); // a cast member may pin their look (Muse)
       p.met = metricsOf(p.look); this.cast.push(p); return;
     }
     const first = p.look.gender === 'female' ? FIRST_F[(r() * FIRST_F.length) | 0] : FIRST_M[(r() * FIRST_M.length) | 0];

@@ -490,6 +490,7 @@ async function boot() {
     if (gameplay.washroom?.active || gameplay.washroom?.nearest()) { gameplay.washroom.use(); return; }
     if (metro?.interact(player)) return;
     if (gameplay.animals?.nearest()) { gameplay.animals.interact(); return; } // at your feet beats a 9-18 m shop/giver radius
+    if (gameplay.muse?.nearest()) { gameplay.muse.open(); return; } // Muse is a person, not a generic student menu
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -539,6 +540,7 @@ async function boot() {
     const mp = metro?.prompt(player); if (mp) return mp;
     const animal = gameplay.animals?.nearest();
     if (animal) return `<kbd>F</kbd>${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name} — ${animal.a.kind === 'cat' ? 'campus cat' : 'campus dog'}, ${animal.a.placeName}`;
+    if (gameplay.muse?.nearest()) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -571,6 +573,7 @@ async function boot() {
     if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
     const animal = gameplay.animals?.nearest();
     if (animal) return `${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name}`;
+    if (gameplay.muse?.nearest()) return 'Talk · Muse';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

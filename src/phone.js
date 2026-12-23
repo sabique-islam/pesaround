@@ -130,6 +130,7 @@ export function createPhone(deps) {
       row('F / Space', 'Table tennis (games room): hit after the bounce · A/D aim · W drive · S chop · Shift smash'),
       row('A/D + W/S + F', 'Carrom (games room): aim, slide the striker, charge and flick · cover the queen'),
       row('F near an animal', 'Pet a campus dog or cat — carry food in your bag to feed them; bonded dogs follow you'),
+      row('F near Muse', 'Muse lives here now — purple hoodie, library mornings, plaza evenings. Talk, walk together, share chai; she remembers you'),
       touchMode() ? row('Sit in the auditorium, then Seminar', 'Guest talk: tap Note when a point lands, then Q&A for knowledge + XP')
         : row('Sit in MRD Auditorium, then F', 'Guest talk: F takes notes when a point lands, then Q&A for knowledge + XP'),
       touchMode() ? row('Talk, then Ask out for coffee', 'Coffee date with a friend (20+): walk together, three conversation rounds, chemistry pays friendship')
@@ -255,6 +256,8 @@ export function createPhone(deps) {
       const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'].indexOf(e.code);
       if (n >= 0 && api.panelKind === 'talk' && api._talkTarget) {
         api.social?.actOn(api._talkTarget, ['talk', 'notes', 'directions', 'compliment', 'give', 'invite', 'selfie', 'lunch', 'date'][n]);
+      } else if (n >= 0 && api.panelKind === 'muse') {
+        api.muse?.actOn(['talk', 'walk', 'share', 'show', 'selfie', 'shaping'][n]);
       } else if (/^[a-zA-Z]$/.test(e.key)) feedCheat(e.key);
       return;
     }

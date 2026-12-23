@@ -18,6 +18,7 @@ import { createBadminton } from './badminton.js';
 import { createTableTennis } from './tabletennis.js';
 import { createCarrom } from './carrom.js';
 import { createAnimals } from './animals.js';
+import { createMuse } from './muse.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -44,6 +45,7 @@ function freshState() {
     tabletennis: { matches: 0, wins: 0, bestRally: 0 },
     carrom: { boards: 0, wins: 0, queens: 0 },
     animals: { bonds: {}, pets: 0, feeds: 0 },
+    muse: { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 },
   };
 }
 function cleanState(raw) {
@@ -99,6 +101,12 @@ function cleanState(raw) {
   for (const k of Object.keys(s.animals.bonds)) s.animals.bonds[k] = clamp(+s.animals.bonds[k] || 0, 0, 100);
   s.animals.pets = clamp(Math.floor(+s.animals.pets || 0), 0, 99999);
   s.animals.feeds = clamp(Math.floor(+s.animals.feeds || 0), 0, 99999);
+  if (!s.muse || typeof s.muse !== 'object') s.muse = { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 };
+  s.muse.met = s.muse.met ? 1 : 0;
+  for (const k of ['talks', 'walks', 'gifts', 'selfies', 'days']) s.muse[k] = clamp(Math.floor(+s.muse[k] || 0), 0, 99999);
+  s.muse.bond = clamp(+s.muse.bond || 0, 0, 100);
+  s.muse.lastSeen = Number.isFinite(+s.muse.lastSeen) ? clamp(+s.muse.lastSeen, 0, Date.now()) : 0;
+  if (typeof s.muse._day !== 'string') delete s.muse._day;
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -509,6 +517,7 @@ export function createGameplay(ctx) {
   api.register('tabletennis', createTableTennis(deps));
   api.register('carrom', createCarrom(deps));
   api.register('animals', createAnimals(deps));
+  api.register('muse', createMuse(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

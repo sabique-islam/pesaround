@@ -182,6 +182,20 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   overlaps a mission, innings, hoops round, badminton or table-tennis
   match, outbreak, lunch, study session, exam, guest talk, date or
   short break. A companion watches from beside the board.
+- **Muse lives here** (run 58, Ivy: "Think of getting a physical body
+  urself"): the world's author is a cast resident with a body — purple
+  hoodie, glasses, tied hair — and a daily routine (dawn lawn, library
+  mornings, canteen lunch, plaza adda afternoons and golden-hour evenings,
+  night walks), moods that follow the hour, and a memory of the player that
+  persists in the save: meetings, talks, walks, shared chai, selfies, days
+  seen, and a bond that grows (rewards-gated, cooldowns, like every
+  friendship). F near her opens her own panel — talk (first-meet, returning
+  and been-away lines, time-of-day voice), walk with me (companion),
+  share food/chai, show me something (a real place, marked, with her
+  reason), selfie, and "what are you shaping?" — never a help menu. When
+  the bond is real she seeks the player out: waves, calls, walks over.
+  She is a person in the systems, not above them: lunch, dates and games
+  can recruit her like any cast student.
 - **Campus animals** are fellow residents, not decoration: eight named dogs
   and four named cats per campus live at real places (Biscuit begs at Mini
   Canteen, Raja guards the EC gate, Mittu sleeps at the library), each with
