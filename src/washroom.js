@@ -31,7 +31,7 @@ export function createWashroom(deps) {
   let brk = null; // {spot, t, from, x, z}
   let ownObjective = null; // last objective html we set, so we never wipe another system's
 
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.zombie?.active ||
+  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.zombie?.active ||
     api.lunch?.active || api.academics?.studying || api.academics?.exam ||
     api.seminar?.active || api.dating?.active;
 

@@ -14,6 +14,10 @@ import { createSeminar } from './seminar.js';
 import { createDating } from './dating.js';
 import { createWashroom } from './washroom.js';
 import { createHoops } from './hoops.js';
+import { createBadminton } from './badminton.js';
+import { createTableTennis } from './tabletennis.js';
+import { createCarrom } from './carrom.js';
+import { createAnimals } from './animals.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -36,6 +40,10 @@ function freshState() {
     academics: { know: {}, exams: 0, bestGrade: null },
     seminars: { attended: 0, best: 0, nextAt: 0 }, lunchCd: {}, lunches: 0,
     dating: { dates: 0, best: 0 }, dateCd: {},
+    badminton: { matches: 0, wins: 0, bestRally: 0 },
+    tabletennis: { matches: 0, wins: 0, bestRally: 0 },
+    carrom: { boards: 0, wins: 0, queens: 0 },
+    animals: { bonds: {}, pets: 0, feeds: 0 },
   };
 }
 function cleanState(raw) {
@@ -74,6 +82,23 @@ function cleanState(raw) {
   if (!s.dating || typeof s.dating !== 'object') s.dating = { dates: 0, best: 0 };
   s.dating.dates = clamp(Math.floor(+s.dating.dates || 0), 0, 9999);
   s.dating.best = clamp(Math.floor(+s.dating.best || 0), 0, 6);
+  if (!s.badminton || typeof s.badminton !== 'object') s.badminton = { matches: 0, wins: 0, bestRally: 0 };
+  s.badminton.matches = clamp(Math.floor(+s.badminton.matches || 0), 0, 9999);
+  s.badminton.wins = clamp(Math.floor(+s.badminton.wins || 0), 0, s.badminton.matches);
+  s.badminton.bestRally = clamp(Math.floor(+s.badminton.bestRally || 0), 0, 999);
+  if (!s.tabletennis || typeof s.tabletennis !== 'object') s.tabletennis = { matches: 0, wins: 0, bestRally: 0 };
+  s.tabletennis.matches = clamp(Math.floor(+s.tabletennis.matches || 0), 0, 9999);
+  s.tabletennis.wins = clamp(Math.floor(+s.tabletennis.wins || 0), 0, s.tabletennis.matches);
+  s.tabletennis.bestRally = clamp(Math.floor(+s.tabletennis.bestRally || 0), 0, 999);
+  if (!s.carrom || typeof s.carrom !== 'object') s.carrom = { boards: 0, wins: 0, queens: 0 };
+  s.carrom.boards = clamp(Math.floor(+s.carrom.boards || 0), 0, 9999);
+  s.carrom.wins = clamp(Math.floor(+s.carrom.wins || 0), 0, s.carrom.boards);
+  s.carrom.queens = clamp(Math.floor(+s.carrom.queens || 0), 0, 9999);
+  if (!s.animals || typeof s.animals !== 'object') s.animals = { bonds: {}, pets: 0, feeds: 0 };
+  if (!s.animals.bonds || typeof s.animals.bonds !== 'object') s.animals.bonds = {};
+  for (const k of Object.keys(s.animals.bonds)) s.animals.bonds[k] = clamp(+s.animals.bonds[k] || 0, 0, 100);
+  s.animals.pets = clamp(Math.floor(+s.animals.pets || 0), 0, 99999);
+  s.animals.feeds = clamp(Math.floor(+s.animals.feeds || 0), 0, 99999);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -480,6 +505,10 @@ export function createGameplay(ctx) {
   api.register('dating', createDating(deps));
   api.register('washroom', createWashroom(deps));
   api.register('hoops', createHoops(deps));
+  api.register('badminton', createBadminton(deps));
+  api.register('tabletennis', createTableTennis(deps));
+  api.register('carrom', createCarrom(deps));
+  api.register('animals', createAnimals(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

@@ -58,7 +58,7 @@ export function createSeminar(deps) {
     // where the talk prompt replaced studying.
     ? { x: sign.x, z: sign.z, name: 'MRD Auditorium', r: 58, y0: 1.5, y1: 5.6 }
     : place ? { x: place.x, z: place.z, name: 'MRD Auditorium', r: 58, y0: -2, y1: 4.5 } : null;
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.zombie?.active
+  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.zombie?.active
     || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.dating?.active;
   const rewardsOff = () => api.rewardsOff?.();
   const stats = () => { // saves replace state wholesale; re-attach each use

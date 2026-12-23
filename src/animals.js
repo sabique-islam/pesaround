@@ -1,0 +1,473 @@
+import * as THREE from 'three';
+import { ITEMS } from './shops.js';
+import { roadClearance } from './world/placement.js';
+
+// Campus animals (run 56, Ivy's god mandate: "animals as fellow residents").
+// Named dogs and cats live at real campus places — each has a territory, a
+// favourite sleeping spot, a daily rhythm (dawn patrol, midday shade-sleep,
+// evening adda, night curl-up), and a memory of the player: petting and
+// feeding build a bond that persists in the save, a bonded dog greets you
+// and trots beside you, and every dog occasionally adopts a passing student
+// for a while, the way real campus dogs do. Pigeon flocks peck at the plaza
+// and scatter when you charge through. Procedural low-poly bodies, simulated
+// only near the player, hidden past 110 m so they cost nothing from afar.
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerpAngle = (a, b, t) => {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * clamp(t, 0, 1);
+};
+
+// name, place (real baked place), offset from its centre, coat, personality.
+// Personalities: beggar (haunts food spots, sits up for your bag), guard
+// (gate territory, barks at fast vehicles), shadow (adopts students often),
+// sleeper (mostly asleep, unbothered), player (chases around open ground).
+const ROSTER = {
+  ec: [
+    { kind: 'dog', name: 'Biscuit', place: 'Mini Canteen', dx: 6, dz: 4, coat: '#b98a56', belly: '#e8dcc4', pers: 'beggar', size: 1 },
+    { kind: 'dog', name: 'Raja', place: 'Campus Entrance', dx: 4, dz: -6, coat: '#8a6a48', belly: '#d9c9a8', pers: 'guard', size: 1.08 },
+    { kind: 'dog', name: 'Chinnu', place: 'Boys Hostel', dx: 8, dz: 6, coat: '#d8cdb8', belly: '#f2ead8', pers: 'shadow', size: 0.92 },
+    { kind: 'dog', name: 'Kaalu', place: 'Parking Lot', dx: -6, dz: 8, coat: '#33302e', belly: '#5a554e', pers: 'sleeper', size: 1.02 },
+    { kind: 'dog', name: 'Brownie', place: 'Plaza', dx: 5, dz: 5, coat: '#9c6b3f', belly: '#e0cba6', pers: 'player', size: 0.97 },
+    { kind: 'dog', name: 'Moti', place: 'Vakula Canteen', dx: -5, dz: 5, coat: '#e3d9c2', belly: '#f6efdd', pers: 'beggar', size: 0.9 },
+    { kind: 'dog', name: 'Sheru', place: 'PES Cricket Ground', dx: 10, dz: -8, coat: '#a87c4c', belly: '#e6d3ae', pers: 'player', size: 1.1 },
+    { kind: 'dog', name: 'Rani', place: 'Pixel Park', dx: 7, dz: 7, coat: '#c4a06a', belly: '#efe0c2', pers: 'shadow', size: 0.95 },
+    { kind: 'cat', name: 'Mittu', place: 'PESU Library', dx: 6, dz: 3, coat: '#8d8578', belly: '#ddd5c4', pers: 'sleeper', size: 1 },
+    { kind: 'cat', name: 'Kaapi', place: 'Pixel Park Food Court', dx: -6, dz: 4, coat: '#4a4238', belly: '#8a7c66', pers: 'beggar', size: 0.95 },
+    { kind: 'cat', name: 'Simba', place: 'Boys Hostel', dx: -7, dz: -5, coat: '#c98d4e', belly: '#f0dcba', pers: 'shadow', size: 1.05 },
+    { kind: 'cat', name: 'Chikki', place: 'MRD Student Center', dx: 5, dz: -6, coat: '#e8e2d4', belly: '#faf5e8', pers: 'player', size: 0.9 },
+  ],
+  rr: [
+    { kind: 'dog', name: 'Tiger', place: 'Admission Enquiry', dx: 5, dz: 5, coat: '#a87c4c', belly: '#e6d3ae', pers: 'guard', size: 1.08 },
+    { kind: 'dog', name: 'Bunty', place: 'PES Food Court', dx: 7, dz: 4, coat: '#b98a56', belly: '#e8dcc4', pers: 'beggar', size: 0.98 },
+    { kind: 'dog', name: 'Chotu', place: 'Sutta Galli Road', dx: 4, dz: -5, coat: '#8a6a48', belly: '#d9c9a8', pers: 'shadow', size: 0.88 },
+    { kind: 'dog', name: 'Kaalu', place: 'PES Boys Hostel', dx: 8, dz: 6, coat: '#33302e', belly: '#5a554e', pers: 'sleeper', size: 1.02 },
+    { kind: 'dog', name: 'Pinky', place: 'PES Lawn', dx: 6, dz: 6, coat: '#d8cdb8', belly: '#f2ead8', pers: 'player', size: 0.94 },
+    { kind: 'dog', name: 'Rocky', place: 'PES University Cricket Ground', dx: 10, dz: -8, coat: '#9c6b3f', belly: '#e0cba6', pers: 'player', size: 1.1 },
+    { kind: 'dog', name: 'Lucky', place: 'Student Lounge', dx: -5, dz: 5, coat: '#c4a06a', belly: '#efe0c2', pers: 'beggar', size: 0.96 },
+    { kind: 'dog', name: 'Gunda', place: 'BE Block', dx: 7, dz: 7, coat: '#7a5c3e', belly: '#d9c9a8', pers: 'guard', size: 1.05 },
+    { kind: 'cat', name: 'Mittu', place: 'Golden Jubilee Block', dx: 6, dz: 3, coat: '#8d8578', belly: '#ddd5c4', pers: 'sleeper', size: 1 },
+    { kind: 'cat', name: 'Kaapi', place: 'South Thindies', dx: -6, dz: 4, coat: '#4a4238', belly: '#8a7c66', pers: 'beggar', size: 0.95 },
+    { kind: 'cat', name: 'Simba', place: 'PES Boys Hostel', dx: -7, dz: -5, coat: '#c98d4e', belly: '#f0dcba', pers: 'shadow', size: 1.05 },
+    { kind: 'cat', name: 'Chikki', place: 'MRD Block', dx: 5, dz: -6, coat: '#e8e2d4', belly: '#faf5e8', pers: 'player', size: 0.9 },
+  ],
+};
+const FLOCKS = {
+  ec: [{ place: 'Plaza', dx: -4, dz: -4 }, { place: 'Pixel Park Food Court', dx: 8, dz: 8 }],
+  rr: [{ place: 'PES Lawn', dx: -5, dz: -5 }, { place: 'PES Food Court', dx: 9, dz: 7 }],
+};
+
+const PET_LINES = [
+  n => `${n} leans into your hand, tail thumping the ground.`,
+  n => `${n} sighs happily and presents the other ear.`,
+  n => `${n} does a full-body wag. This is the best part of ${n}'s day.`,
+  n => `${n} flops onto one side — belly rub protocol initiated.`,
+];
+const CAT_LINES = [
+  n => `${n} permits exactly four strokes, then audits your technique.`,
+  n => `${n} purrs like a small auto-rickshaw.`,
+  n => `${n} headbutts your shin. You have been claimed.`,
+];
+const bondWord = b => b >= 75 ? 'your dog, basically' : b >= 50 ? 'devoted' : b >= 25 ? 'fond of you' : b >= 8 ? 'knows you' : 'campus regular';
+
+function buildBody(def) {
+  const dog = def.kind === 'dog';
+  const s = def.size * (dog ? 1 : 0.62);
+  const coat = new THREE.MeshLambertMaterial({ color: def.coat });
+  const belly = new THREE.MeshLambertMaterial({ color: def.belly });
+  const dark = new THREE.MeshLambertMaterial({ color: '#26221e' });
+  const g = new THREE.Group();
+  const body = new THREE.Group(); // pitches/rolls for sit/sleep/groom poses
+  g.add(body);
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.30, 10, 8), coat);
+  torso.scale.set(0.82, 0.78, 1.45); torso.position.y = 0.52; torso.castShadow = true;
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 7), belly);
+  chest.scale.set(0.8, 0.85, 1.0); chest.position.set(0, 0.47, 0.30);
+  body.add(torso, chest);
+  const head = new THREE.Group(); head.position.set(0, 0.72, 0.46);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.175, 10, 8), coat);
+  skull.scale.set(0.92, 0.9, 1.0); skull.castShadow = true;
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 6), belly);
+  snout.scale.set(0.78, 0.66, dog ? 1.5 : 0.9); snout.position.set(0, -0.045, 0.16);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), dark);
+  nose.position.set(0, -0.03, dog ? 0.30 : 0.24);
+  head.add(skull, snout, nose);
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 5), dark);
+    eye.position.set(side * 0.085, 0.045, 0.145); head.add(eye);
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.065, dog ? 0.17 : 0.13, 5), coat);
+    ear.position.set(side * 0.105, 0.16, -0.02);
+    ear.rotation.z = side * (dog ? 0.85 : 0.25); // dogs: floppy, cats: upright
+    head.add(ear);
+  }
+  body.add(head);
+  const tail = new THREE.Group(); tail.position.set(0, 0.58, -0.42);
+  const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.045, dog ? 0.42 : 0.55, 6), coat);
+  tailMesh.position.y = (dog ? 0.42 : 0.55) / 2; tailMesh.castShadow = true;
+  tail.add(tailMesh); tail.rotation.x = dog ? -0.7 : -0.25;
+  body.add(tail);
+  const legs = [];
+  for (const [lx, lz] of [[-0.15, 0.30], [0.15, 0.30], [-0.16, -0.30], [0.16, -0.30]]) {
+    const hip = new THREE.Group(); hip.position.set(lx, 0.42, lz);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.42, 6), coat);
+    leg.position.y = -0.21; leg.castShadow = true;
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), belly);
+    paw.scale.set(1, 0.55, 1.35); paw.position.set(0, -0.42, 0.03);
+    hip.add(leg, paw); body.add(hip); legs.push(hip);
+  }
+  g.scale.setScalar(s);
+  return { group: g, body, head, tail, legs };
+}
+
+export function createAnimals(deps) {
+  const { scene, world, player, crowd, spatial, api, state, save, say, dialogue, place, sound, getHour } = deps;
+  const campusId = api.campus === 'rr' ? 'rr' : 'ec';
+  let seed = campusId === 'rr' ? 777 : 4242;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  state.animals ??= { bonds: {}, pets: 0, feeds: 0 };
+
+  const animals = [];
+  for (const def of ROSTER[campusId]) {
+    const at = place(def.place);
+    if (!at) continue;
+    const home = { x: at.x + def.dx, z: at.z + def.dz };
+    // Nudge the home spot out of walls and off carriageways (Kaalu's first
+    // parking-lot spot was 3.2 m into the road): try a ring of offsets and
+    // keep the first clear of solids at animal height and off the road.
+    let spot = null;
+    for (let i = 0; i < 16 && !spot; i++) {
+      const a = i * 2.4, r = i === 0 ? 0 : 2 + i * 0.9;
+      const x = home.x + Math.sin(a) * r, z = home.z + Math.cos(a) * r;
+      const y = spatial.groundAt(x, z);
+      const probe = { x, z };
+      spatial.collide(probe, 0.3, y + 0.1, y + 0.8);
+      if (Math.hypot(probe.x - x, probe.z - z) < 0.05 && spatial.solidAt(x, z, y + 0.4) < 0 &&
+          roadClearance(world, x, z).clearance > 0.4) spot = { x, z, y };
+    }
+    if (!spot) continue;
+    const parts = buildBody(def);
+    parts.group.position.set(spot.x, spot.y, spot.z);
+    parts.group.visible = false;
+    scene.add(parts.group);
+    animals.push({
+      ...def, id: `${campusId}:${def.name}`, home: spot, placeName: at.name,
+      x: spot.x, z: spot.z, y: spot.y, yaw: rnd() * 6.28, speed: 0,
+      state: 'sleep', t: rnd() * 20, tx: spot.x, tz: spot.z,
+      followT: 0, followWho: null, petCd: 0, greetCd: 0, barkCd: 0, phase: rnd() * 6.28,
+      ...parts,
+    });
+  }
+
+  // Pigeons: three instanced meshes for every flock (body, head, wing pair
+  // as one flapping plane pair via two instances per bird).
+  const birds = [];
+  for (const f of FLOCKS[campusId]) {
+    const at = place(f.place);
+    if (!at) continue;
+    const home = { x: at.x + f.dx, z: at.z + f.dz };
+    home.y = spatial.groundAt(home.x, home.z);
+    for (let i = 0; i < 12; i++) {
+      birds.push({
+        home, x: home.x + (rnd() - 0.5) * 7, z: home.z + (rnd() - 0.5) * 7, y: home.y,
+        yaw: rnd() * 6.28, state: 'peck', t: rnd() * 4, phase: rnd() * 6.28,
+        tx: 0, tz: 0, orbit: 0, grey: 0.45 + rnd() * 0.35,
+      });
+    }
+  }
+  const birdMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const mkInst = (geo, n) => {
+    const im = new THREE.InstancedMesh(geo, birdMat, Math.max(1, n));
+    im.frustumCulled = false; im.castShadow = true; scene.add(im); return im;
+  };
+  const birdBody = mkInst(new THREE.SphereGeometry(0.11, 8, 6), birds.length);
+  const birdHead = mkInst(new THREE.SphereGeometry(0.055, 7, 5), birds.length);
+  const birdWing = mkInst(new THREE.BoxGeometry(0.34, 0.012, 0.16), birds.length * 2);
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(),
+    _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+  birds.forEach((b, i) => {
+    birdBody.setColorAt(i, _c.setHSL(0.6, 0.08, b.grey));
+    birdHead.setColorAt(i, _c.setHSL(0.55, 0.25, b.grey * 0.75));
+    birdWing.setColorAt(i * 2, _c.setHSL(0.6, 0.08, b.grey * 0.9));
+    birdWing.setColorAt(i * 2 + 1, _c.setHSL(0.6, 0.08, b.grey * 0.9));
+  });
+  for (const im of [birdBody, birdHead, birdWing]) if (im.instanceColor) im.instanceColor.needsUpdate = true;
+
+  const bond = a => state.animals.bonds[a.id] ?? 0;
+  const foodInBag = () => Object.keys(state.inventory).find(id =>
+    ITEMS[id]?.kind === 'food' && id !== 'chocolate' && state.inventory[id] > 0) ?? null;
+  const hour = () => getHour?.() ?? 10;
+  // Daily rhythm: deep night and midday heat are for sleeping; dawn and
+  // evening are patrol/adda hours. Sleepers sleep through almost everything.
+  function sleepy(a) {
+    const h = hour();
+    if (h >= 22.5 || h < 5) return true;
+    if (a.pers === 'sleeper') return !(h >= 6 && h < 9) && !(h >= 16.5 && h < 19.5);
+    if (h >= 12.5 && h < 15) return a.kind === 'cat' || a.pers !== 'player';
+    return false;
+  }
+
+  function nearest() {
+    if (player.vehicle || player.flying || player.seat) return null;
+    let best = null;
+    for (const a of animals) {
+      const d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z);
+      if (d < 2.6 && Math.abs(a.y - player.pos.y) < 2.2 && (!best || d < best.d)) best = { a, d };
+    }
+    return best;
+  }
+
+  function interact() {
+    const hit = nearest();
+    if (!hit) return false;
+    const a = hit.a, food = foodInBag();
+    a.followWho = null;
+    if (a.state === 'sleep') { a.state = 'idle'; a.t = 6; }
+    if (food && a.petCd <= 0) {
+      // Feeding beats petting when you carry food: one item, real bond.
+      state.inventory[food]--;
+      if (!state.inventory[food]) delete state.inventory[food];
+      const before = bond(a);
+      state.animals.bonds[a.id] = clamp(before + 9, 0, 100);
+      state.animals.feeds++;
+      a.petCd = 45; a.followT = a.kind === 'dog' ? 90 : 0; a.state = 'idle'; a.t = 5;
+      api.gainXp(4, `fed ${a.name}`);
+      dialogue(a.name, a.kind === 'cat'
+        ? `*accepts the ${ITEMS[food].name.toLowerCase()} like tribute*`
+        : `*wolfs the ${ITEMS[food].name.toLowerCase()}, then looks for seconds*`, 3.6);
+      say(`${a.name} — ${bondWord(bond(a))} · bond ${Math.round(bond(a))}`);
+      sound?.blip?.('eat');
+    } else {
+      const before = bond(a);
+      if (a.petCd <= 0) {
+        state.animals.bonds[a.id] = clamp(before + 2.5, 0, 100);
+        state.animals.pets++;
+        a.petCd = 20;
+        api.gainXp(2, `petted ${a.name}`);
+        if (bond(a) >= 25 && before < 25) dialogue(a.name, `*${a.name} has decided you are one of ${a.kind === 'cat' ? 'the staff' : 'the pack'} now*`, 4);
+      }
+      a.state = 'idle'; a.t = Math.max(a.t, 4);
+      const lines = a.kind === 'cat' ? CAT_LINES : PET_LINES;
+      say(lines[Math.floor(rnd() * lines.length)](a.name) +
+        (food ? '' : ` · ${a.name} is a ${bondWord(bond(a))} (${Math.round(bond(a))})`));
+      sound?.blip?.('talk');
+      if (a.kind === 'dog' && bond(a) >= 25) a.followT = Math.max(a.followT, 45);
+    }
+    save();
+    return true;
+  }
+
+  function moveToward(a, tx, tz, speed, dt) {
+    const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
+    if (d < 0.05) { a.speed = 0; return d; }
+    const want = Math.atan2(dx, dz);
+    a.yaw = lerpAngle(a.yaw, want, dt * 5);
+    const step = Math.min(d, speed * dt);
+    a.x += Math.sin(a.yaw) * step; a.z += Math.cos(a.yaw) * step;
+    a.speed = speed;
+    const probe = { x: a.x, z: a.z };
+    spatial.collide(probe, 0.28, a.y + 0.1, a.y + 0.8);
+    a.x = probe.x; a.z = probe.z;
+    a.y = spatial.groundAt(a.x, a.z, a.y + 1.0);
+    return d - step;
+  }
+
+  function updateAnimal(a, dt, px, pz, pSpeed) {
+    a.t -= dt; a.petCd = Math.max(0, a.petCd - dt);
+    a.greetCd = Math.max(0, a.greetCd - dt); a.barkCd = Math.max(0, a.barkCd - dt);
+    const dPlayer = Math.hypot(a.x - px, a.z - pz);
+    const v = player.vehicle;
+    // Traffic sense: a fast vehicle bearing down sends any animal darting
+    // sideways out of the lane — campus dogs are road-wise, never roadkill.
+    if (v && Math.abs(v.v ?? 0) > 4) {
+      const dv = Math.hypot(a.x - v.x, a.z - v.z);
+      if (dv < 9 && Math.abs(a.y - v.y) < 2) {
+        if (a.pers === 'guard' && a.barkCd <= 0 && dv > 5) {
+          a.barkCd = 14; a.state = 'idle'; a.t = 2.5;
+          a.yaw = Math.atan2(v.x - a.x, v.z - a.z);
+          if (dv < 16) say(`${a.name} barks at the ${v.m.name} — gate security, self-appointed.`);
+        } else if (dv < 6) {
+          a.state = 'flee'; a.t = 1.6;
+          const side = ((a.x - v.x) * Math.cos(v.yaw ?? 0) - (a.z - v.z) * Math.sin(v.yaw ?? 0)) >= 0 ? 1 : -1;
+          a.tx = a.x + Math.cos(v.yaw ?? 0) * side * 7; a.tz = a.z - Math.sin(v.yaw ?? 0) * side * 7;
+        }
+      }
+    }
+    // A bonded dog who spots you comes to say hello, once in a while.
+    if (a.kind === 'dog' && bond(a) >= 50 && dPlayer < 26 && dPlayer > 3 &&
+        a.greetCd <= 0 && a.followT <= 0 && !player.vehicle && !sleepy(a)) {
+      a.greetCd = 240; a.followT = 60;
+      say(`${a.name} spots you across ${a.placeName} and comes trotting over.`);
+    }
+    switch (a.state) {
+      case 'sleep': {
+        a.speed = 0;
+        if (dPlayer < 1.6 && pSpeed > 3.5) { a.state = 'idle'; a.t = 5; say(`${a.name} wakes with a start. Rude.`); }
+        else if (!sleepy(a) && a.t <= 0) { a.state = 'idle'; a.t = 3 + rnd() * 6; }
+        else if (a.t <= 0) a.t = 20 + rnd() * 30;
+        break;
+      }
+      case 'flee': {
+        moveToward(a, a.tx, a.tz, a.kind === 'cat' ? 5.2 : 4.6, dt);
+        if (a.t <= 0) { a.state = 'idle'; a.t = 4 + rnd() * 5; }
+        break;
+      }
+      case 'wander': {
+        const left = moveToward(a, a.tx, a.tz, a.kind === 'cat' ? 1.1 : 1.7, dt);
+        if (left < 0.4 || a.t <= 0) { a.state = 'idle'; a.t = 3 + rnd() * 8; }
+        break;
+      }
+      case 'follow': {
+        const who = a.followWho;
+        const tx = who ? who.x : px, tz = who ? who.z : pz;
+        const d = Math.hypot(tx - a.x, tz - a.z);
+        if (d > 2.2) moveToward(a, tx + Math.sin(a.phase) * 1.2, tz + Math.cos(a.phase) * 1.2,
+          clamp(d * 0.9, 1.6, 5.4), dt);
+        else { a.speed = 0; a.yaw = lerpAngle(a.yaw, Math.atan2(tx - a.x, tz - a.z), dt * 4); }
+        if (a.t <= 0) { a.state = 'idle'; a.t = 4; a.followWho = null; }
+        break;
+      }
+      default: { // idle: sit/stand, watch the world, decide what's next
+        a.speed = 0;
+        if (dPlayer < 7 && !player.vehicle) a.yaw = lerpAngle(a.yaw, Math.atan2(px - a.x, pz - a.z), dt * 3);
+        if (a.kind === 'cat' && dPlayer < 2.2 && pSpeed > 3.2 && bond(a) < 40) {
+          a.state = 'flee'; a.t = 1.4;
+          a.tx = a.x + (a.x - px) * 3; a.tz = a.z + (a.z - pz) * 3;
+          say(`${a.name} vanishes like a rumour. Walk, don't charge, for cats.`);
+          break;
+        }
+        if (a.t > 0) break;
+        if (sleepy(a) && Math.hypot(a.x - a.home.x, a.z - a.home.z) < 14) { a.state = 'sleep'; a.t = 25 + rnd() * 40; break; }
+        const roll = rnd();
+        if (a.kind === 'dog' && a.followT > 0 && !player.vehicle) { a.state = 'follow'; a.t = Math.min(a.followT, 30); }
+        else if (a.pers === 'shadow' && roll < 0.4 && crowd?.list) {
+          // Adopt a passing student for a bit — the defining campus-dog move.
+          const near = crowd.list.filter(p => p.mode === 'walk' && !p.down &&
+            Math.hypot(p.x - a.x, p.z - a.z) < 16 && Math.abs((p.y ?? a.y) - a.y) < 2);
+          if (near.length) { a.followWho = near[Math.floor(rnd() * near.length)]; a.state = 'follow'; a.t = 18 + rnd() * 22; }
+          else { a.state = 'wander'; pickWander(a); }
+        } else if (roll < (a.pers === 'sleeper' ? 0.25 : 0.65)) { a.state = 'wander'; pickWander(a); }
+        else if (sleepy(a)) { a.state = 'sleep'; a.t = 25 + rnd() * 40; }
+        else a.t = 3 + rnd() * 7;
+      }
+    }
+    if (a.followT > 0) {
+      a.followT -= dt;
+      if (a.state !== 'follow' && a.state !== 'flee' && a.kind === 'dog' && !player.vehicle && !sleepy(a)) {
+        a.state = 'follow'; a.t = Math.min(a.followT, 30); a.followWho = null;
+      }
+      if (player.vehicle || Math.hypot(a.x - px, a.z - pz) > 70) a.followT = 0; // left behind: goes home
+    }
+    // Pose: gait swing while moving, curl to sleep, sit to beg/idle, tail
+    // wag speed tells you how the animal feels about you right now.
+    const t = performance.now() / 1000 + a.phase;
+    const moving = a.speed > 0.1;
+    const wag = a.state === 'sleep' ? 0.4 : dPlayer < 6 ? 9 + bond(a) * 0.08 : 3.5;
+    a.tail.rotation.y = Math.sin(t * wag) * (a.state === 'sleep' ? 0.08 : 0.55);
+    a.tail.rotation.x = a.kind === 'cat' ? -0.25 + Math.sin(t * 1.7) * 0.3 : (moving ? -0.95 : -0.55);
+    const curl = a.state === 'sleep' ? 1 : 0;
+    a._curl = (a._curl ?? 0) + (curl - (a._curl ?? 0)) * Math.min(1, dt * 2.5);
+    const sit = !moving && a.state !== 'sleep' && (a.pers === 'beggar' && dPlayer < 8 || a.kind === 'cat') ? 1 : 0;
+    a._sit = (a._sit ?? 0) + (sit - (a._sit ?? 0)) * Math.min(1, dt * 4);
+    a.body.position.y = -0.30 * a._curl - 0.16 * a._sit + (a.state === 'sleep' ? Math.sin(t * 1.6) * 0.012 : 0);
+    a.body.rotation.x = -0.38 * a._sit + 0.12 * a._curl;
+    a.body.rotation.z = 0.5 * a._curl;
+    a.head.rotation.x = 0.55 * a._curl - 0.25 * a._sit + (a.state === 'idle' && a.kind === 'cat' ? Math.max(0, Math.sin(t * 0.9)) * 0.35 : 0);
+    a.head.rotation.y = moving || a.state === 'sleep' ? 0 : Math.sin(t * 0.6) * 0.35;
+    const stride = moving ? clamp(a.speed / 2.2, 0.4, 1.6) : 0;
+    a._gait = (a._gait ?? 0) + dt * (4 + a.speed * 2.6) * (moving ? 1 : 0);
+    a.legs.forEach((leg, i) => {
+      const diag = (i === 0 || i === 3) ? 0 : Math.PI; // trot: diagonal pairs
+      leg.rotation.x = moving ? Math.sin(a._gait + diag) * 0.55 * stride
+        : a._curl * (i < 2 ? -1.25 : 1.25) + a._sit * (i < 2 ? 0.12 : -1.35);
+    });
+    a.group.position.set(a.x, a.y, a.z);
+    a.group.rotation.y = a.yaw;
+  }
+  function pickWander(a) {
+    const r = a.kind === 'cat' ? 9 : a.pers === 'guard' ? 13 : 20;
+    const ang = rnd() * Math.PI * 2, dist = 3 + rnd() * r;
+    a.tx = a.home.x + Math.sin(ang) * dist;
+    a.tz = a.home.z + Math.cos(ang) * dist;
+    a.t = 14 + rnd() * 10;
+  }
+
+  function updateBirds(dt, px, pz, pSpeed) {
+    const t = performance.now() / 1000;
+    birds.forEach((b, i) => {
+      const dPlayer = Math.hypot(b.x - px, b.z - pz);
+      const v = player.vehicle;
+      const threat = (dPlayer < 3.4 && pSpeed > 2.6) || dPlayer < 1.7 ||
+        (v && Math.hypot(b.x - v.x, b.z - v.z) < 5 && Math.abs(v.v ?? 0) > 3);
+      if (b.state === 'peck' && threat) {
+        b.state = 'fly'; b.t = 5 + rnd() * 4; b.orbit = rnd() * Math.PI * 2;
+        if (i % 12 === 0) sound?.blip?.('talk');
+      }
+      if (b.state === 'fly') {
+        b.t -= dt; b.orbit += dt * 0.85;
+        const R = 9 + Math.sin(b.phase) * 3;
+        const tx = b.home.x + Math.sin(b.orbit) * R, tz = b.home.z + Math.cos(b.orbit) * R;
+        const ty = b.home.y + 6.5 + Math.sin(t * 0.9 + b.phase) * 1.6;
+        const k = Math.min(1, dt * 1.6);
+        b.yaw = lerpAngle(b.yaw, Math.atan2(tx - b.x, tz - b.z), dt * 3);
+        b.x += (tx - b.x) * k; b.z += (tz - b.z) * k; b.y += (ty - b.y) * Math.min(1, dt * 2.2);
+        if (b.t <= 0 && dPlayer > 7) { b.state = 'land'; }
+      } else if (b.state === 'land') {
+        b.tx = b.home.x + Math.sin(b.phase * 7) * 3.4; b.tz = b.home.z + Math.cos(b.phase * 7) * 3.4;
+        const k = Math.min(1, dt * 1.8);
+        b.yaw = lerpAngle(b.yaw, Math.atan2(b.tx - b.x, b.tz - b.z), dt * 3);
+        b.x += (b.tx - b.x) * k; b.z += (b.tz - b.z) * k;
+        b.y += (spatial.groundAt(b.x, b.z) - b.y) * Math.min(1, dt * 2.4);
+        if (Math.abs(b.y - spatial.groundAt(b.x, b.z)) < 0.06) { b.state = 'peck'; b.t = rnd() * 3; }
+      } else {
+        b.t -= dt;
+        if (b.t <= 0) {
+          b.t = 1.5 + rnd() * 3.5;
+          b.tx = b.home.x + (rnd() - 0.5) * 8; b.tz = b.home.z + (rnd() - 0.5) * 8;
+        }
+        const d = Math.hypot(b.tx - b.x, b.tz - b.z);
+        if (d > 0.25) {
+          b.yaw = lerpAngle(b.yaw, Math.atan2(b.tx - b.x, b.tz - b.z), dt * 6);
+          b.x += Math.sin(b.yaw) * dt * 0.55; b.z += Math.cos(b.yaw) * dt * 0.55;
+        }
+        b.y = spatial.groundAt(b.x, b.z);
+      }
+      const flying = b.state === 'fly' || b.state === 'land';
+      const peck = !flying && Math.max(0, Math.sin(t * 5 + b.phase * 9)) ** 3;
+      _e.set(peck * 0.7, b.yaw, 0); _q.setFromEuler(_e);
+      _v.set(b.x, b.y + 0.13, b.z); _s.set(0.85, 0.8, 1.35);
+      _m.compose(_v, _q, _s); birdBody.setMatrixAt(i, _m);
+      _v.set(b.x + Math.sin(b.yaw) * 0.13, b.y + 0.21 - peck * 0.09, b.z + Math.cos(b.yaw) * 0.13);
+      _s.set(1, 1, 1); _m.compose(_v, _q, _s); birdHead.setMatrixAt(i, _m);
+      const flap = flying ? Math.sin(t * 17 + b.phase * 7) * 0.95 : 0.06;
+      for (const side of [-1, 1]) {
+        _e.set(0, b.yaw, side * flap); _q.setFromEuler(_e);
+        _v.set(b.x + Math.cos(b.yaw) * side * 0.17, b.y + 0.17, b.z - Math.sin(b.yaw) * side * 0.17);
+        _s.set(flying ? 1 : 0.45, 1, 1);
+        _m.compose(_v, _q, _s); birdWing.setMatrixAt(i * 2 + (side + 1) / 2, _m);
+      }
+    });
+    birdBody.instanceMatrix.needsUpdate = true;
+    birdHead.instanceMatrix.needsUpdate = true;
+    birdWing.instanceMatrix.needsUpdate = true;
+    const anyNear = birds.some(b => Math.hypot(b.x - px, b.z - pz) < 110);
+    birdBody.visible = birdHead.visible = birdWing.visible = anyNear;
+  }
+
+  return {
+    list: animals, birds, nearest, interact, bond, foodInBag,
+    update(dt, mode) {
+      if (mode === 'title') return;
+      const px = player.pos.x, pz = player.pos.z;
+      const pSpeed = player.vehicle ? Math.abs(player.vehicle.v ?? 0)
+        : Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
+      for (const a of animals) {
+        const d = Math.hypot(a.x - px, a.z - pz);
+        a.group.visible = d < 110;
+        if (d < 130) updateAnimal(a, dt, px, pz, pSpeed);
+        else if (a.state === 'follow') { a.state = 'idle'; a.followWho = null; a.followT = 0; }
+      }
+      updateBirds(dt, px, pz, pSpeed);
+    },
+  };
+}

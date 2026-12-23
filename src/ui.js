@@ -1,5 +1,6 @@
 import { LOOKS, normalizeLook } from './player.js';
 import { CAMPUS, CAMPUSES } from './campus.js';
+import { touchMode } from './touch.js';
 
 const $ = id => document.getElementById(id);
 
@@ -14,11 +15,13 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
 
   // ---------- title ----------
   const scripted = new URLSearchParams(location.search).has('step') || new URLSearchParams(location.search).has('shot');
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  /** Full screen, and the mouse steers the camera. Needs the click that started play. */
+  /** Full screen, and the mouse steers the camera. Needs the click that started play.
+      Live input decides, not the pointer the device booted with: an iPad with a
+      mouse/keyboard attached pointer-locks like a laptop (drag-look remains the
+      fallback where the browser refuses); finger play never locks. */
   function immerse() {
     if (scripted) return;
-    if (coarse) { // tablet: fullscreen where supported (Android yes, iPad Safari no-op), never pointer lock
+    if (touchMode()) { // finger play: fullscreen where supported (Android yes, iPad Safari no-op), never pointer lock
       try { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()?.catch?.(() => {}); } catch { /* refused */ }
       return;
     }
@@ -231,7 +234,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     if (on) {
       releaseLook(); if (mode === 'play') { setMode('paused'); mode = 'paused'; }
       const cap = $('bigmap').querySelector('p');
-      if (cap) cap.textContent = coarse ? (player.creative ? 'Tap anywhere to teleport' : 'Tap the map to walk there') : (player.creative ? 'Click anywhere to teleport · M to close' : 'Click the map to walk there · M to close');
+      if (cap) cap.textContent = touchMode() ? (player.creative ? 'Tap anywhere to teleport' : 'Tap the map to walk there') : (player.creative ? 'Click anywhere to teleport · M to close' : 'Click the map to walk there · M to close');
       drawBig();
     }
     else if (mode === 'paused' && !panelKind) { setMode('play'); mode = 'play'; }
@@ -412,8 +415,9 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     },
     frame(dt, hour, m) {
       if (m === 'title') return;
-      // Riding hints change with what you're on.
-      const vk = player.vehicle && !player.vehicle.fly ? player.vehicle.m.kind : '';
+      // Riding hints change with what you're on; wording also follows the
+      // live input (touch stick vs WASD) when a keyboard/mouse takes over.
+      const vk = (touchMode() ? 't' : 'k') + (player.vehicle && !player.vehicle.fly ? player.vehicle.m.kind : '');
       if (vk !== lastVk) { lastVk = vk; if (m === 'play') { hint.innerHTML = hintText(m); hint.classList.remove('off'); playT = 0; } }
       playT += dt;
       if (playT > 14 && !hint.classList.contains('off')) hint.classList.add('off');
@@ -456,7 +460,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       if (player.vehicle) return 'Steer buttons · Gas / Brake pedals · drag to look · pinch to zoom';
       return 'Left stick move · drag to look · pinch to zoom · buttons interact, ride, phone, map';
     }
-    const look = coarse ? 'drag to look' : 'mouse looks';
+    const look = 'mouse looks';
     if (m === 'spectate') return `WASD fly &middot; Space up &middot; C down &middot; Shift fast &middot; wheel speed &middot; ${look} &middot; T drop student here &middot; V back`;
     if (player.creative && player.flying) return `FLYING &middot; WASD move &middot; Space up &middot; C down &middot; Shift fast &middot; double-tap Space to land &middot; T teleport &middot; M map &middot; G creative off`;
     if (player.creative) return `CREATIVE &middot; walk through anything &middot; double-tap Space to fly &middot; T teleport &middot; M map anywhere &middot; E ride &middot; G off &middot; ${look}`;
@@ -468,7 +472,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   function openControls() {
     const row = (k, d) => `<tr><td><kbd>${k}</kbd></td><td>${d}</td></tr>`;
     openPanel('controls', 'Controls', `
-      <p class="small"><b>Tablet touch</b>. Left stick moves (push further to run), drag anywhere on the right to look, pinch to zoom. On foot: Interact (canteen, student, mission), Ride, Jump, Sprint, Crouch, Aim, Eat; Phone and Map sit at the top. Driving swaps in steering buttons and Gas/Brake pedals (press higher on a pedal for more), plus handbrake, boost, horn, lights, camera and radio; bikes get lean buttons for wheelies and stoppies. Button size, opacity, left-handed layout, look speed, sprint hold/toggle and haptics live in Settings. A keyboard or mouse hides the touch controls until you touch the screen again.</p>
+      <p class="small"><b>Tablet touch</b>. Left stick moves (push further to run), drag anywhere on the right to look, pinch to zoom. On foot: Interact (canteen, student, mission), Ride, Jump, Sprint, Crouch, Aim, Eat; Phone and Map sit at the top. Driving swaps in steering buttons and Gas/Brake pedals (press higher on a pedal for more), plus handbrake, boost, horn, lights, camera and radio; bikes get lean buttons for wheelies and stoppies. Button size, opacity, left-handed layout, look speed, sprint hold/toggle and haptics live in Settings. Attach a keyboard or mouse and the game switches to full desktop controls — WASD, mouse look, click or F to interact, every keybind, keyboard prompts — until you touch the screen again, which brings the touch controls straight back.</p>
       <p class="small"><b>Bikes and scooters</b>. You steer by leaning, so the bike rolls into a turn and stands up again. Hold a wheelie or stoppie and the rider works the throttle or lever to keep it at a steady angle; let go of &darr; or &uarr; to bring it down. Brake hard while leaned over, or open the throttle hard mid-corner, and the tyres can let go.</p>
       <table class="keys">
         ${row('W', 'Throttle')}${row('S', 'Front brake. Held at a stop: push back with your feet')}${row('Space', 'Rear brake')}

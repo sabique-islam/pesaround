@@ -127,6 +127,7 @@ export function createTouch({ player, settings }) {
     (ctx === 'vehicle' || ctx === 'bike' ? clusters.vehicle : ctx === 'top' ? clusters.top : clusters.foot).append(b);
     btns[act] = b;
     b.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse') return; // a mouse reaching for the overlay means keyboard/mouse mode (below), not "press Interact"
       e.preventDefault(); b.blur();
       try { b.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
       b.classList.add('down'); buzz(8);
@@ -240,14 +241,66 @@ export function createTouch({ player, settings }) {
   zone.addEventListener('pointercancel', stickUp);
   zone.addEventListener('contextmenu', e => e.preventDefault());
 
-  // Input-mode switching: touch shows the controls, keyboard/mouse hides them.
+  // Input-mode switching, driven by real input events (never UA/coarse alone):
+  // a tablet boots in touch mode, the first real key press / mouse move / mouse
+  // press / wheel hands over to full keyboard+mouse (touch UI hidden, keyboard
+  // prompts, pointer lock allowed), and the next finger touch takes it back.
+  // A connected-but-idle keyboard changes nothing, so nobody is stranded
+  // without controls. Synthetic key events (touch buttons, gamepad, probes)
+  // must not flip the mode, hence isTrusted on key/mouse-move/wheel.
   const coarse = matchMedia('(pointer: coarse)').matches;
-  if (coarse || document.documentElement.classList.contains('tablet')) document.body?.classList.add('touch', 'touch-active');
-  addEventListener('pointerdown', e => {
-    if (e.pointerType === 'touch' || e.pointerType === 'pen') document.body?.classList.add('touch', 'touch-active');
-    else if (e.pointerType === 'mouse') document.body?.classList.remove('touch-active');
+  let inputMode = (coarse || document.documentElement.classList.contains('tablet')) ? 'touch' : 'desktop';
+  function setInputMode(m) {
+    const changed = m !== inputMode;
+    inputMode = m;
+    const b = document.body; if (!b) return;
+    if (m === 'touch') { b.classList.add('touch', 'touch-active'); b.classList.remove('kb-active'); }
+    else {
+      b.classList.remove('touch-active'); b.classList.add('kb-active');
+      if (changed) releaseAll(); // a held stick/button must not keep driving under keyboard control
+    }
+  }
+  setInputMode(inputMode);
+  addEventListener('keydown', e => { if (e.isTrusted) setInputMode('desktop'); }, true);
+  addEventListener('pointermove', e => {
+    if (e.isTrusted && e.pointerType === 'mouse' && inputMode !== 'desktop') setInputMode('desktop');
   }, true);
-  addEventListener('wheel', e => { if (e.isTrusted) document.body?.classList.remove('touch-active'); }, { passive: true, capture: true });
+  addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      const reclaim = inputMode !== 'touch';
+      setInputMode('touch');
+      // First touch reclaiming from keyboard mode: the overlay was hidden, so
+      // this finger landed on the canvas and the stick zone never saw it.
+      // If it landed where the stick lives, engage the stick for this finger
+      // (window move/up forwarding below drives it) instead of look-dragging.
+      if (reclaim && root.classList.contains('on') && zone.style.display !== 'none'
+        && !e.target?.closest?.('.tc') && !stickPtrs.has(e.pointerId)) {
+        const portrait = innerHeight > innerWidth;
+        const wFrac = portrait ? 0.52 : 0.44, hFrac = portrait ? 0.50 : 0.62;
+        const lefty = document.body?.classList.contains('tc-lefty');
+        const inX = lefty ? e.clientX > innerWidth * (1 - wFrac) : e.clientX < innerWidth * wFrac;
+        if (inX && e.clientY > innerHeight * (1 - hFrac)) {
+          stickPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY });
+          player.touchStickId = e.pointerId; // player.js: this finger is the stick, not look
+          if (stickId == null) stickActivate(e.pointerId);
+        }
+      }
+    } else if (e.pointerType === 'mouse') setInputMode('desktop');
+  }, true);
+  // Stick forwarding for the reclaim finger (its target is the canvas, so the
+  // zone handlers never fire; for a normal zone finger these are idempotent).
+  addEventListener('pointermove', e => {
+    const p = stickPtrs.get(e.pointerId); if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (e.pointerId === stickId) stickMove(e);
+  });
+  const stickForwardUp = e => {
+    if (player.touchStickId === e.pointerId) player.touchStickId = null;
+    stickUp(e);
+  };
+  addEventListener('pointerup', stickForwardUp);
+  addEventListener('pointercancel', stickForwardUp);
+  addEventListener('wheel', e => { if (e.isTrusted) setInputMode('desktop'); }, { passive: true, capture: true });
   addEventListener('blur', releaseAll);
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else wake(); });
   document.addEventListener('gesturestart', e => e.preventDefault()); // Safari page pinch-zoom
@@ -333,7 +386,7 @@ export function createTouch({ player, settings }) {
     btns.ride.classList.toggle('dim', !ctx.rideLabel);
   }
 
-  return { root, frame, applySettings, buzz, releaseAll, get state() { return { ...player.touch, stickId, sprintToggled }; } };
+  return { root, frame, applySettings, buzz, releaseAll, setInputMode, get inputMode() { return inputMode; }, get state() { return { ...player.touch, stickId, sprintToggled, inputMode }; } };
 }
 
 /** True while the touch controls are the live input (tablet finger, not keyboard/mouse). */

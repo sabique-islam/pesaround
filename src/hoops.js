@@ -75,7 +75,7 @@ export function createHoops(deps) {
   // 2.45 m pop to the left elbow while the ball was still rolling).
   const spot = () => spots[Math.min(spotIdx, spots.length - 1)];
 
-  const busy = () => api.missions?.active || api.cricket?.active || api.zombie?.active ||
+  const busy = () => api.missions?.active || api.cricket?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.zombie?.active ||
     api.lunch?.active || api.academics?.studying || api.academics?.exam ||
     api.seminar?.active || api.dating?.active || api.washroom?.active;
 

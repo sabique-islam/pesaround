@@ -85,6 +85,9 @@ export function createSaves(deps) {
     // is the same: it kept the crease pin and could pay into the new state.
     api.cricket?.quit?.();
     api.hoops?.quit?.();
+    api.badminton?.quit?.();
+    api.tabletennis?.quit?.();
+    api.carrom?.quit?.();
     api.zombie?.quit?.();
     api.academics?.quit?.();
     api.lunch?.quit?.();
@@ -146,6 +149,9 @@ export function createSaves(deps) {
     delete data.slots.auto; persist();
     api.cricket?.quit?.();
     api.hoops?.quit?.();
+    api.badminton?.quit?.();
+    api.tabletennis?.quit?.();
+    api.carrom?.quit?.();
     api.zombie?.quit?.();
     api.academics?.quit?.();
     api.lunch?.quit?.();

@@ -103,9 +103,12 @@ export class Player {
     let drag = null;
     const touches = new Map(); let pinchD = 0;
     dom.addEventListener('contextmenu', e => e.preventDefault()); // right mouse is aim, never a menu
-    dom.addEventListener('pointerdown', e => {
-      if (e.button === 2) { if (this.enabled && e.target === dom) this.rmb = true; return; }
-      if (!this.enabled || e.target !== dom || document.pointerLockElement) return;
+    const onCanvasOrOverlay = e => e.target === dom
+      || (e.pointerType === 'mouse' && e.target?.closest?.('.tc') && !e.target.closest('button'));
+    const pointerDown = e => {
+      if (e.button === 2) { if (this.enabled && onCanvasOrOverlay(e)) this.rmb = true; return; }
+      if (!this.enabled || !onCanvasOrOverlay(e) || document.pointerLockElement) return;
+      if (e.pointerId === this.touchStickId) return; // reclaim finger driving the stick (touch.js), not look
       if (e.pointerType === 'touch') {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         try { dom.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
@@ -115,10 +118,14 @@ export class Player {
       if (drag) return; // a second mouse/pen pointer does not steal the look drag
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' };
       try { dom.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
-    });
+    };
+    dom.addEventListener('pointerdown', pointerDown);
+    // A mouse press that lands on the (about to hide) touch overlay still
+    // starts mouse-look / aim instead of being swallowed by the overlay.
+    document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.target !== dom) pointerDown(e); });
     addEventListener('pointerup', e => { if (e.button === 2) this.rmb = false; });
     addEventListener('pointercancel', () => { this.rmb = false; });
-    dom.addEventListener('pointermove', e => {
+    const pointerMove = e => {
       // A panel opening mid-drag disables the player, but the drag lived on:
       // the camera kept rotating/zooming behind the phone. Park the input,
       // syncing positions so closing the panel does not jump the camera.
@@ -140,13 +147,16 @@ export class Player {
       }
       if (!drag || e.pointerId !== drag.id || document.pointerLockElement) return;
       look(e.clientX - drag.x, e.clientY - drag.y, drag.touch); drag.x = e.clientX; drag.y = e.clientY;
-    });
+    };
+    dom.addEventListener('pointermove', pointerMove);
+    addEventListener('pointermove', pointerMove); // idempotent second call: drag already synced
     // Pointer lock (fullscreen play): the camera follows the mouse itself, not a held drag.
     document.addEventListener('mousemove', e => {
       if (!this.enabled || document.pointerLockElement !== dom || (!e.movementX && !e.movementY)) return;
       look(e.movementX, e.movementY, false);
     });
     const end = e => {
+      if (!touches.has(e.pointerId) && drag?.id !== e.pointerId) return; // dom + window both fire
       touches.delete(e.pointerId);
       if (drag && e.pointerId === drag.id) drag = null;
       if (touches.size === 1) {
@@ -161,6 +171,7 @@ export class Player {
       } else pinchD = 0;
     };
     dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);
+    addEventListener('pointerup', end); addEventListener('pointercancel', end);
     dom.addEventListener('wheel', e => { if (!this.enabled) return; this.dist = THREE.MathUtils.clamp(this.dist * (1 + Math.sign(e.deltaY) * 0.12), 2.2, 22); }, { passive: true });
   }
   bindStick(el) {
@@ -178,6 +189,9 @@ export class Player {
   /** Touch "jump" button. A second tap within a third of a second toggles creative flight. */
   jump() { this.#noteJump(); }
   #noteJump() {
+    // Space is the swing/shot key in cricket, hoops and badminton; it
+    // must not also jump (or double-tap into creative flight mid-match).
+    if (this.jumpGate?.()) return;
     this.jumpAt = this.time;
     if (!this.creative || !this.enabled) return;
     if (this.time - this._flyTap < 0.32) { this.toggleFly(); this._flyTap = -1e9; this.jumpAt = -1e9; }
@@ -363,6 +377,10 @@ export class Player {
   }
   #input() {
     const k = this.keys; let ix = 0, iz = 0;
+    // Carrom's A/D/W/S aim and slide the striker while the body is pinned
+    // at the board; feeding them to movement too walked the legs in place
+    // and turned the body off the board (run 55).
+    if (this.moveGate?.()) return [0, 0];
     if (this.enabled) {
       if (k.has('KeyW') || k.has('ArrowUp')) iz -= 1; if (k.has('KeyS') || k.has('ArrowDown')) iz += 1;
       if (k.has('KeyA') || k.has('ArrowLeft')) ix -= 1; if (k.has('KeyD') || k.has('ArrowRight')) ix += 1;
@@ -483,7 +501,7 @@ export class Player {
     this.sneak += ((sneakWant ? 1 : 0) - this.sneak) * Math.min(1, dt * 9);
     if (Math.abs(this.sneak - (sneakWant ? 1 : 0)) < 0.01) this.sneak = sneakWant ? 1 : 0;
     this.crouching = this.sneak > 0.5;
-    const aimWant = this.enabled && this.stun === 0 && !this.swimming && !this.vaulting &&
+    const aimWant = this.enabled && this.stun === 0 && !this.swimming && !this.vaulting && !this.moveGate?.() &&
       (this.rmb || k.has('KeyR') || this.trig.brake > 0.35 || this.touch.aim);
     this.aiming = aimWant;
     this.aimAmt += ((aimWant ? 1 : 0) - this.aimAmt) * Math.min(1, dt * 11);

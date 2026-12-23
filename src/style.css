@@ -73,7 +73,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pause-btn { position: absolute; left: 16px; top: 16px; width: 40px; height: 40px; border: 0; border-radius: var(--r); background: var(--panel); font-size: 16px; pointer-events: auto; box-shadow: 0 0 0 1px var(--line); }
 .stick { display: none; position: absolute; left: 28px; bottom: 34px; width: 120px; height: 120px; border-radius: 50%; background: rgba(0, 0, 0, 0.35); box-shadow: 0 0 0 1px var(--line); pointer-events: auto; }
 .stick i { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, 0.8); }
-body.touch .stick { display: block; }
+body.touch-active .stick { display: block; }
 .prompt { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); padding: 8px 14px; font-size: 12px; background: var(--panel); border-radius: var(--r); box-shadow: 0 0 0 1px var(--line); opacity: 0; transition: opacity 0.25s; white-space: nowrap; }
 .prompt.on { opacity: 1; }
 .prompt kbd { display: inline-block; min-width: 20px; margin-right: 10px; padding: 1px 6px; border-radius: 2px; background: var(--text); color: var(--ink); font: 700 11px/18px var(--mono); text-align: center; }
@@ -86,23 +86,22 @@ body.touch .stick { display: block; }
 .speedo .gear .bar u.red { background: #ff5a4a; }
 .speedo small { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.65; }
 .ride-btn { display: none; position: absolute; right: 26px; bottom: 120px; width: 62px; height: 62px; border: 0; border-radius: 50%; background: var(--panel); font-size: 12px; font-weight: 700; pointer-events: auto; box-shadow: 0 0 0 1px var(--line); }
-body.touch .ride-btn.on { display: block; }
+body.touch-active .ride-btn.on { display: block; }
 .jump-btn { display: none; position: absolute; right: 26px; bottom: 40px; width: 62px; height: 62px; border: 0; border-radius: 50%; background: var(--panel); font-size: 12px; font-weight: 700; pointer-events: auto; box-shadow: 0 0 0 1px var(--line); }
-body.touch .jump-btn { display: block; }
+body.touch-active .jump-btn { display: block; }
 .spec { display: none; position: absolute; left: 50%; top: 18px; transform: translateX(-50%); padding: 7px 12px; font-size: 11px; letter-spacing: 0.04em; background: var(--panel); border-radius: var(--r); box-shadow: 0 0 0 1px var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .spec b { margin-right: 10px; font-weight: 800; letter-spacing: 0.12em; }
 body.spectating .spec, body.creative .spec { display: block; }
 .fly { display: none; position: absolute; right: 26px; bottom: 40px; flex-direction: column; gap: 10px; pointer-events: auto; }
 .fly button { width: 62px; height: 52px; border: 0; border-radius: var(--r); background: var(--panel); font-size: 14px; font-weight: 700; box-shadow: 0 0 0 1px var(--line); }
-body.touch.spectating .fly { display: flex; }
+body.touch-active.spectating .fly { display: flex; }
 #fly-toggle { display: none; }
-body.touch.creative:not(.spectating) .fly { display: flex; bottom: 196px; }
-body.touch.creative:not(.spectating) #fly-toggle { display: block; }
-body.touch.creative:not(.flying) #fly-up,
-body.touch.creative:not(.flying) #fly-down,
-body.touch.creative:not(.spectating) #drop-btn { display: none; }
+body.touch-active.creative:not(.spectating) .fly { display: flex; bottom: 196px; }
+body.touch-active.creative:not(.spectating) #fly-toggle { display: block; }
+body.touch-active.creative:not(.flying) #fly-up,
+body.touch-active.creative:not(.flying) #fly-down,
+body.touch-active.creative:not(.spectating) #drop-btn { display: none; }
 body.spectating .prompt, body.spectating .speedo, body.spectating .ride-btn, body.spectating .jump-btn { display: none !important; }
-body.touch .hint { display: none; }
 
 /* ---------- big map ---------- */
 .bigmap { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.85); }
@@ -299,3 +298,19 @@ html, body { height: 100dvh; overscroll-behavior: none; -webkit-touch-callout: n
   background: transparent; font-size: 24px; line-height: 1; z-index: 2; }
 .gp-panel { padding-right: 52px; }
 body.touch-active .prompt kbd { display: none; }
+
+/* Keyboard/mouse is the live input on a coarse-pointer device (iPad + keyboard/
+   mouse): desktop HUD geometry, not offsets clearing touch buttons that are
+   hidden. Touch targets in panels stay large; only placement reverts. */
+body.kb-active .prompt { bottom: 74px; white-space: nowrap; }
+body.kb-active .gp-dialogue { left: 18px; transform: none; bottom: 118px; width: min(460px, calc(100% - 430px)); }
+body.kb-active .gp-panel { bottom: 96px; }
+body.kb-active .gp-objective { top: 68px; }
+body.kb-active.driving .speedo { bottom: 26px; }
+@media (orientation: portrait) {
+  body.kb-active .prompt { bottom: 74px; }
+  body.kb-active .gp-dialogue { bottom: 118px; }
+  body.kb-active .gp-panel { left: auto; right: 22px; bottom: 96px; width: min(360px, calc(100% - 44px)); max-height: min(560px, calc(100% - 150px)); }
+  body.kb-active .gp-objective { top: 68px; }
+  body.kb-active.driving .speedo { bottom: 26px; }
+}

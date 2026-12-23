@@ -83,7 +83,7 @@ export function createAcademics(deps) {
     return state.academics;
   };
   const know = id => Math.max(0, Math.min(100, +acad().know[id] || 0));
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.zombie?.active || api.lunch?.active || api.seminar?.active || api.dating?.active;
+  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.zombie?.active || api.lunch?.active || api.seminar?.active || api.dating?.active;
   // Knowledge is persistent progression convertible to a scholarship, so the
   // rewards gate covers it too (run 34): creative study banked it with no
   // energy cost, and a creative/cheat exam spent it and paid nothing while

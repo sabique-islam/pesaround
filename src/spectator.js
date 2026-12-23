@@ -18,17 +18,27 @@ export class Spectator {
       this.yaw -= dx * k; this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.5, 1.5);
     };
     let drag = null;
-    dom.addEventListener('pointerdown', e => { if (!this.enabled || drag || e.target !== dom || document.pointerLockElement) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; dom.setPointerCapture(e.pointerId); });
-    dom.addEventListener('pointermove', e => {
+    const pointerDown = e => {
+      const overlay = e.pointerType === 'mouse' && e.target?.closest?.('.tc') && !e.target.closest('button');
+      if (!this.enabled || drag || (e.target !== dom && !overlay) || document.pointerLockElement) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' };
+      try { dom.setPointerCapture(e.pointerId); } catch { /* overlay target */ }
+    };
+    dom.addEventListener('pointerdown', pointerDown);
+    document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.target !== dom) pointerDown(e); });
+    const pointerMove = e => {
       if (!this.enabled || !drag || e.pointerId !== drag.id || document.pointerLockElement) return;
       look(e.clientX - drag.x, e.clientY - drag.y, drag.touch); drag.x = e.clientX; drag.y = e.clientY;
-    });
+    };
+    dom.addEventListener('pointermove', pointerMove);
+    addEventListener('pointermove', pointerMove);
     document.addEventListener('mousemove', e => {
       if (!this.enabled || document.pointerLockElement !== dom || (!e.movementX && !e.movementY)) return;
       look(e.movementX, e.movementY, false);
     });
     const end = e => { if (drag && e.pointerId === drag.id) drag = null; };
     dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);
+    addEventListener('pointerup', end); addEventListener('pointercancel', end);
     dom.addEventListener('wheel', e => { if (this.enabled) this.base = THREE.MathUtils.clamp(this.base * (e.deltaY > 0 ? 0.85 : 1.18), 1, 150); }, { passive: true });
   }
   /** Start from wherever the camera is now, looking the same way. */

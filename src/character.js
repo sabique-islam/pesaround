@@ -251,6 +251,22 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
       thighL = mix(thighL, -0.24, k); kneeL = mix(kneeL, 0.4, k);
       thighR = mix(thighR, 0.16, k); kneeR = mix(kneeR, 0.3, k);
     }
+    if (o.held === 'paddle') { // table-tennis ready stance: paddle low in front of the table edge, knees soft
+      armR = mix(armR, -0.62, k); elbowR = mix(elbowR, -0.72, k);
+      armL = mix(armL, -0.38, k); elbowL = mix(elbowL, -0.95, k);
+      armZL = mix(armZL, -0.2, k); armZR = mix(armZR, 0.16, k);
+      torsoX += 0.12 * k; hipDrop += 0.07 * k;
+      thighL = mix(thighL, -0.22, k); kneeL = mix(kneeL, 0.38, k);
+      thighR = mix(thighR, 0.14, k); kneeR = mix(kneeR, 0.3, k);
+    }
+    if (o.held === 'carrom') { // carrom stance: leaned over the board, right hand down at the baseline, left braced
+      armR = mix(armR, -0.78, k); elbowR = mix(elbowR, -0.35, k);
+      armL = mix(armL, -0.55, k); elbowL = mix(elbowL, -0.5, k);
+      armZL = mix(armZL, -0.25, k); armZR = mix(armZR, 0.1, k);
+      torsoX += 0.34 * k; hipDrop += 0.04 * k;
+      thighL = mix(thighL, -0.1, k); kneeL = mix(kneeL, 0.18, k);
+      thighR = mix(thighR, 0.08, k); kneeR = mix(kneeR, 0.14, k);
+    }
     if (o.held === 'bat') { // batting stance: both hands down on the handle, side-on crouch
       armL = mix(armL, -0.3, k); elbowL = mix(elbowL, -0.5, k);
       armZL = mix(armZL, -0.3, k); armZR = mix(armZR, 0.3, k);
@@ -327,6 +343,23 @@ export function limbPose(phase, gait, kind, crouch = 0, wave = 0, t = 0, opts = 
       armL = mix(armL, -0.45 - Math.max(0, sweep) * 0.5, k); elbowL = mix(elbowL, -0.85, k);
       torsoY += (0.3 - Math.max(0, sweep) * 0.55) * k; torsoX += 0.08 * k;
       hipDrop += 0.04 * k; headX -= 0.12 * Math.max(0, sweep) * k;
+    } else if (o.act === 'paddle') {
+      // Forehand drive: contact resolves on the keypress, so the paddle is
+      // through the ball by u~0.3, then follows across the body.
+      const u = Math.min(1, at / 0.42);
+      const sweep = u < 0.16 ? -u / 0.16 * 0.6 : -0.6 + ((u - 0.16) / 0.84) * 2.2;
+      armR = mix(armR, -0.62 + sweep * 0.55, k); elbowR = mix(elbowR, -0.72 - Math.max(0, sweep) * 0.3, k);
+      armL = mix(armL, -0.38 - Math.max(0, sweep) * 0.35, k); elbowL = mix(elbowL, -0.95, k);
+      torsoY += (0.28 - Math.max(0, sweep) * 0.5) * k; torsoX += 0.1 * k;
+      hipDrop += 0.05 * k; headX -= 0.08 * Math.max(0, sweep) * k;
+    } else if (o.act === 'flick') {
+      // Carrom striker flick: finger drawn back, then snapped through.
+      // Contact resolves on the keypress, so the snap crosses fast.
+      const u = Math.min(1, at / 0.4);
+      const snap = u < 0.25 ? -u / 0.25 * 0.5 : -0.5 + Math.min(1, (u - 0.25) / 0.3) * 1.1;
+      armR = mix(armR, -0.78 + snap * 0.35, k); elbowR = mix(elbowR, -0.35 - Math.max(0, snap) * 0.45, k);
+      armL = mix(armL, -0.55, k); elbowL = mix(elbowL, -0.5, k);
+      torsoX += 0.34 * k + Math.max(0, snap) * 0.05 * k; headX += 0.22 * k;
     } else if (o.act === 'cheer') {
       const bounce = Math.abs(Math.sin(at * 6.4));
       armL = mix(armL, -2.72 + Math.sin(at * 6.4) * 0.2, k);
@@ -634,6 +667,7 @@ export function makeStudent(look) {
     phone: M('#17181a', 0.3, 0.8), screen: M('#9fc4d8', 0.12, 1.0),
     batWood: M('#d9b77c', 0.7), batGrip: M('#23262a', 0.9), batSticker: M('#1d3f7d', 0.5),
     racketFrame: M('#c23b2e', 0.35, 0.7), racketString: M('#e8e6da', 0.6),
+    paddleWood: M('#c9a06a', 0.65), paddleRed: M('#b02a24', 0.85), paddleBlack: M('#1c1c1e', 0.85),
   };
   const props = {};
   {
@@ -688,6 +722,18 @@ export function makeStudent(look) {
     }
     racket.position.set(0.02, 0.02, 0.02); racket.rotation.set(0.5, 0, -0.15);
     props.racket = racket;
+    const paddle = new THREE.Group();
+    const pHandle = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.1, 0.018), propMats.paddleWood);
+    pHandle.position.y = 0.01;
+    const pBlade = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.008, 20), propMats.paddleWood);
+    pBlade.rotation.x = Math.PI / 2; pBlade.position.y = -0.13; pBlade.scale.y = 1;
+    const pRed = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.003, 20), propMats.paddleRed);
+    pRed.rotation.x = Math.PI / 2; pRed.position.set(0, -0.13, 0.006);
+    const pBlack = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.003, 20), propMats.paddleBlack);
+    pBlack.rotation.x = Math.PI / 2; pBlack.position.set(0, -0.13, -0.006);
+    paddle.add(pHandle, pBlade, pRed, pBlack);
+    paddle.position.set(0.02, 0.02, 0.02); paddle.rotation.set(0.45, 0, -0.12);
+    props.paddle = paddle;
     for (const g of Object.values(props)) {
       g.visible = false;
       g.traverse(m => { if (m.isMesh) m.castShadow = true; });

@@ -321,7 +321,16 @@ export function createSocial(deps) {
       if (crowd) {
         crowd.hour = deps.getHour?.() ?? crowd.hour;
         crowd.playerSpeed = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
-        crowd.followTarget = follower ? { x: player.pos.x, z: player.pos.z, y: player.pos.y, inVehicle: !!player.vehicle, vehicle: player.vehicle ?? null, bench: player.seat ?? null } : null;
+        // During a badminton match the companion watches from the
+        // sideline instead of following the player around the court.
+        const ttSide = api.tabletennis?.active ? api.tabletennis.sideline()
+          : api.carrom?.active ? api.carrom.sideline() : null;
+        const sideline = api.badminton?.active ? api.badminton.court.at(5.6, 0.8)
+          : ttSide ? [ttSide.x, ttSide.z] : null;
+        crowd.followTarget = follower
+          ? sideline ? { x: sideline[0], z: sideline[1], y: ttSide?.y ?? player.pos.y }
+            : { x: player.pos.x, z: player.pos.z, y: player.pos.y, inVehicle: !!player.vehicle, vehicle: player.vehicle ?? null, bench: player.seat ?? null }
+          : null;
         crowd.avoid = player.vehicle && Math.abs(player.vehicle.v ?? 0) > 7
           ? { x: player.vehicle.x, z: player.vehicle.z, r: 7 } : null;
       }

@@ -132,6 +132,70 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   round persists; cash and XP pay through the rewards gate, and a round never overlaps a
   mission, innings, outbreak, lunch, study session, exam, guest talk, date or short
   break. RR has no baked court, so hoops is EC-only.
+- **Badminton** is the singles game at the open-air theatre court (the lined court with
+  the net in the main-block courtyard): F recruits the nearest free student as opponent,
+  first to 11, win by two, cap 15, winner serves from the service box (the receiver
+  waits behind their line). You move freely in your half with the
+  camera behind your baseline; a landing ring shows where the shuttle is coming down
+  (red at the tape when a shot nets). Space swings without jumping, and a companion
+  watches from the sideline.
+  F/Space hits when it is in reach — A/D aim the corners, W clears deep, S drops it over
+  the tape, Shift smashes a high one — and shot quality comes from your distance to the
+  shuttle, so stretched returns spray wide or into the net while a plain drive at a
+  normal contact height clears. The opponent chases the
+  landing spot and returns what they can reach, worse against corners, drops and
+  smashes, and leaves out shots to land. Wins, matches and best rally persist; cash and XP pay through the rewards
+  gate, and a match never overlaps a mission, innings, hoops round, outbreak, lunch,
+  study session, exam, guest talk, date or short break. EC-only; RR has no theatre court.
+- **Table tennis** is the indoor game at the baked games-room tables (MRD
+  games room on EC, games rooms on RR — every `tt` table in the packs): F
+  beside a table recruits the nearest free student, first to 11, win by
+  two, cap 15, service alternating every two points (every point at
+  deuce) and bouncing on the server's side first. You shuffle behind your
+  end with the camera over your shoulder; a ring marks the bounce. F/Space
+  hits after the bounce (a volley whiffs) — A/D aim the corners, W drives
+  deep, S chops it short over the tape, Shift smashes a high one — and
+  shot quality comes from your distance to the ball, so stretched returns
+  spray wide or into the net while a plain push at a normal contact
+  height clears; a loose return sits up after the bounce, which is what
+  makes it smashable. The opponent shuffles across their end, returns what
+  they can reach, worse against corners, chops and smashes, smashes your
+  loose returns back, and leaves out balls to land. Wins, matches and best rally persist; cash and XP pay
+  through the rewards gate, and a match never overlaps a mission, innings,
+  hoops round, badminton match, outbreak, lunch, study session, exam,
+  guest talk, date or short break. A companion watches from beside the
+  table.
+- **Carrom** is the board game at the baked games-room boards (MRD games
+  room on EC, games rooms on RR — every `carrom` board in the packs): F
+  beside a board recruits the nearest free student, you are white and
+  they are black, nine coins each with the red queen in the middle.
+  A/D aims with a guide line and ghost ring, W/S slides the striker
+  along your baseline, F charges the power meter and F again flicks;
+  discs slide, collide and drop into corner pockets as real physics.
+  Pocketing your own coin keeps your turn, pocketing theirs scores for
+  them, pocketing the striker is a foul (-1, turn over; a queen pocketed
+  on the foul shot returns to the centre instead of banking), and the queen
+  is worth 3 only when covered by your own coin on the next shot —
+  otherwise she returns to the centre. The board ends when a colour is
+  cleared or after forty shots. Boards, wins and queens covered
+  persist; cash and XP pay through the rewards gate, and a board never
+  overlaps a mission, innings, hoops round, badminton or table-tennis
+  match, outbreak, lunch, study session, exam, guest talk, date or
+  short break. A companion watches from beside the board.
+- **Campus animals** are fellow residents, not decoration: eight named dogs
+  and four named cats per campus live at real places (Biscuit begs at Mini
+  Canteen, Raja guards the EC gate, Mittu sleeps at the library), each with
+  a territory, a favourite sleeping spot, a personality (beggar, guard,
+  shadow, sleeper, player) and a daily rhythm — dawn patrol, midday
+  shade-sleep, evening adda, night curl-up. Shadow dogs adopt passing
+  students and trot beside them; guard dogs bark at fast vehicles and every
+  animal darts out of a vehicle's lane. F pets (walk up to cats — charging
+  scatters them); carrying food in your bag turns F into feeding, which
+  builds a persistent bond: a fond dog follows you, a devoted one spots you
+  across its territory and comes to greet you. Pigeon flocks peck at the
+  plaza/lawn and food court and scatter, circle and resettle when you charge
+  through. Bonds, pets and feeds persist in the save; XP pays through the
+  rewards gate, on cooldowns so affection cannot be farmed.
 - **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
   mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
   faster after food and drink, and low comfort drags sprint like the other needs. F inside a
@@ -155,8 +219,13 @@ Laptops, desktops and tablets. A tablet (iPad including iPadOS desktop-UA, Andro
 game, landscape-first with portrait playable, and gets touch controls: a dynamic left stick, right-thumb
 drag to look with pinch zoom, context buttons on foot (interact, ride, jump, sprint, crouch, aim, eat),
 steering buttons and analogue pedals in vehicles, phone and map at the top. Touch button size, opacity,
-left-handed layout, look speed, sprint hold/toggle and haptics are settings. A keyboard, mouse or gamepad
-on a tablet works as on a laptop and hides the touch controls until the screen is touched again. Only
+left-handed layout, look speed, sprint hold/toggle and haptics are settings. Input follows the live
+device, detected from real input events (never the boot pointer/UA): the first real key press, mouse
+move/press or wheel on a tablet switches to full laptop controls — WASD and every keybind, mouse-look
+with pointer lock where the browser allows it (drag-look fallback), click or F to interact, keyboard
+prompts and desktop HUD geometry, touch controls hidden — and the next finger touch switches straight
+back (a reclaim touch in the stick zone drives the stick). A connected-but-idle keyboard changes
+nothing, and synthetic keys from touch buttons/gamepad never flip the mode. A gamepad works as on a laptop. Only
 small phones are turned away, decided by screen size and pointer rather than user agent alone: the HUD,
 menus and driving controls genuinely do not fit. Quality presets are Low, Medium, High and Auto; Auto
 starts tablets at a capped resolution with medium shadows and adjusts from real frame time.

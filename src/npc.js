@@ -914,7 +914,7 @@ export class Crowd {
       const sim = p.asleep ? 240 * 240 : 260 * 260;
       // The companion, whoever is mid-conversation / mid-step, and cast/vendors/queues near the
       // player never sleep, even when the camera bubble has moved on without them.
-      let keep = p === this.follower || p.engaged || !!p.goto || p.lunch || p.date || p.badminton;
+      let keep = p === this.follower || p.engaged || !!p.goto || p.lunch || p.date || p.badminton || p.tt || p.carrom;
       if (!keep && player && (p.vendor || p.cast || p.queue)) {
         const pdx = p.x - player.x, pdz = p.z - player.z;
         keep = pdx * pdx + pdz * pdz < 1600;
@@ -930,6 +930,8 @@ export class Crowd {
       if (p.reactT > 0) p.reactT -= dt;
       if (p.jumpT > 0) p.jumpT -= dt;
       if (p.badmintonSwingT > 0) p.badmintonSwingT -= dt;
+      if (p.ttSwingT > 0) p.ttSwingT -= dt;
+      if (p.carromFlickT > 0) p.carromFlickT -= dt;
       if (p.stumbleT > 0) p.stumbleT -= dt;
       if (p.startleCd > 0) p.startleCd -= dt;
       if (p.shoveCd > 0) p.shoveCd -= dt;
@@ -1440,7 +1442,7 @@ export class Crowd {
     // Standing students cycle through idle gestures on their own phase: checking a phone, arms folded,
     // gesturing mid-chat. Smooth in/out envelopes blend the limb angles; walk/sit/wave are untouched.
     let armZL = 0, armZR = 0, headPitch = 0, headYaw = null, hop = 0;
-    if (p.mode === 'stand' && !(p.waveT > 0) && !p.engaged && !(p.reactT > 0) && !p.goto && !p.lunchEat && !p.dateChat && !p.badminton) {
+    if (p.mode === 'stand' && !(p.waveT > 0) && !p.engaged && !(p.reactT > 0) && !p.goto && !p.lunchEat && !p.dateChat && !p.badminton && !p.tt && !p.carrom) {
       const u = (p.sway + p.phase * 13.7) % 26;
       const env = (a, b) => { const t = Math.max(0, Math.min(1, (u - a) / 0.9, (b - u) / 0.9)); return t * t * (3 - 2 * t); };
       const mix = (cur, target, e) => cur + (target - cur) * e;
@@ -1538,6 +1540,21 @@ export class Crowd {
       mixTo('armL', -0.45 - sw * 0.4, 0.85); mixTo('elbowL', -0.85, 0.85);
       P.torsoX += 0.1; P.torsoY += 0.25 - sw * 0.5;
       headPitch -= 0.1;
+    }
+    if (p.tt) { // table-tennis opponent: low ready stance, forehand drive on ttSwingT
+      const prog = p.ttSwingT > 0 ? Math.min(1, 1 - p.ttSwingT / 0.42) : 0;
+      const sw = Math.sin(Math.PI * Math.min(1, prog * 1.2));
+      mixTo('armR', -0.62 - sw * 0.55 + prog * 0.45, 0.92); mixTo('elbowR', -0.72 - sw * 0.25, 0.92);
+      mixTo('armL', -0.38 - sw * 0.3, 0.85); mixTo('elbowL', -0.95, 0.85);
+      P.torsoX += 0.12; P.torsoY += 0.22 - sw * 0.45;
+      headPitch -= 0.06;
+    }
+    if (p.carrom) { // carrom opponent: leaned over the board, finger flick on carromFlickT
+      const prog = p.carromFlickT > 0 ? Math.min(1, 1 - p.carromFlickT / 0.4) : 0;
+      const snap = prog < 0.25 ? -prog / 0.25 * 0.5 : -0.5 + Math.min(1, (prog - 0.25) / 0.3) * 1.1;
+      mixTo('armR', -0.78 + snap * 0.35, 0.92); mixTo('elbowR', -0.35 - Math.max(0, snap) * 0.45, 0.92);
+      mixTo('armL', -0.55, 0.85); mixTo('elbowL', -0.5, 0.85);
+      P.torsoX += 0.34; headPitch += 0.22;
     }
     if (p.zombie) { // arms out front, elbows slack, head lolling, torso pitched into the shamble
       const loll = Math.sin(this.time * 1.7 + p.phase * 9);

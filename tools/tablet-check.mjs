@@ -231,6 +231,94 @@ try {
     await shot(page, '01-ipad-landscape.png');
   }, false);
 
+  // 1b. iPad + keyboard/mouse (run 57, Ivy): real key/mouse input must take over
+  // from touch (desktop controls, keyboard prompts, touch UI hidden), a finger
+  // touch must take it back, and synthetic keys (touch buttons/gamepad) must
+  // never flip the mode. TABLET_ONLY=kbmouse runs boot + this section only.
+  await section('kbmouse takeover', async () => {
+    const mode = () => page.evaluate(() => ({
+      input: window.pes.touch.inputMode,
+      touchActive: document.body.classList.contains('touch-active'),
+      kbActive: document.body.classList.contains('kb-active'),
+      tcVisible: (() => { const el = document.querySelector('#hud .tc'); return !!el && getComputedStyle(el).display !== 'none'; })(),
+      hint: (() => { const el = document.getElementById('hint'); return el ? { display: getComputedStyle(el).display, text: el.textContent } : null; })(),
+      yaw: window.pes.player.yaw,
+    }));
+    // Stage somewhere with nothing to interact with (the outfield staging
+    // point is inside cricket's F radius; a synthetic F there starts an innings).
+    const clear = await page.evaluate(() => {
+      const G = window.pes.gameplay;
+      for (let x = -160; x <= 160; x += 20) for (let z = -160; z <= 220; z += 20) {
+        window.pes.tp(x, z, 0);
+        if (!G.cricket?.nearest() && !G.shops?.nearest() && !G.missions?.nearestGiver()
+          && !G.social?.nearestStudent() && !G.animals?.nearest() && !G.hoops?.nearest()
+          && !G.badminton?.nearest() && !G.tabletennis?.nearest() && !G.carrom?.nearest()
+          && !G.washroom?.nearest() && !window.pes.player.vehicle) return [x, z];
+      }
+      return null;
+    });
+    check(!!clear, `kbmouse: clear staging point (${clear})`);
+    await sim(page, 0.2); await frames(page, 2, true);
+    let m = await mode();
+    check(m.touchActive && m.tcVisible, `kbmouse: boots in touch mode (${m.input})`);
+    // Synthetic key (what touch buttons/gamepad dispatch) must not flip.
+    await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', key: 'f', bubbles: true })));
+    await frames(page, 2, true);
+    m = await mode();
+    check(m.touchActive, 'kbmouse: synthetic keydown does not flip out of touch mode');
+    // Real keyboard: W walks, touch UI yields, keyboard hint shows.
+    const p0 = await pos(page);
+    await page.keyboard.down('w');
+    await sim(page, 1.5);
+    await page.keyboard.up('w');
+    await frames(page, 2, true);
+    const p1 = await pos(page);
+    m = await mode();
+    check(Math.hypot(p1.x - p0.x, p1.z - p0.z) > 1, `kbmouse: WASD walks on a tablet boot (${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1)} m)`);
+    check(!m.touchActive && m.kbActive && !m.tcVisible, `kbmouse: keyboard hides touch UI (${m.input})`);
+    check(m.hint && m.hint.display !== 'none' && /WASD/.test(m.hint.text), `kbmouse: keyboard hint wording (${m.hint?.text?.slice(0, 40)})`);
+    // Real mouse drag looks.
+    const yaw0 = m.yaw;
+    await page.mouse.move(760, 400); await page.mouse.down();
+    await page.mouse.move(900, 400, { steps: 6 }); await page.mouse.up();
+    await frames(page, 2, true);
+    m = await mode();
+    check(angDiff(m.yaw, yaw0) > 0.2, `kbmouse: mouse drag looks (dyaw ${angDiff(m.yaw, yaw0).toFixed(2)})`);
+    // Still click interacts like F (nothing in the outfield: keyboard-worded toast).
+    await page.mouse.click(760, 400);
+    await frames(page, 2, true);
+    const toast = await page.evaluate(() => document.querySelector('.toast')?.textContent ?? '');
+    check(/Nothing here — F near/.test(toast), `kbmouse: click interacts with keyboard wording (${toast.slice(0, 50)})`);
+    // Finger touch reclaims: first touch in the stick zone drives the stick.
+    const p2 = await pos(page); const yaw1 = (await mode()).yaw;
+    await pad.drag(page, 7, 150, 650, 150, 540);
+    await page.waitForTimeout(80);
+    const stick = await page.evaluate(() => ({ x: window.pes.player.stick.x, y: window.pes.player.stick.y }));
+    await sim(page, 1.2);
+    await pad.end(7);
+    await frames(page, 2, true);
+    const p3 = await pos(page); m = await mode();
+    check(m.touchActive && m.tcVisible, 'kbmouse: touch reclaims touch UI');
+    check(Math.hypot(stick.x, stick.y) > 0.4 && Math.hypot(p3.x - p2.x, p3.z - p2.z) > 0.5,
+      `kbmouse: reclaim touch drives stick, not look (stick ${stick.x.toFixed(2)},${stick.y.toFixed(2)}, moved ${Math.hypot(p3.x - p2.x, p3.z - p2.z).toFixed(1)} m, dyaw ${angDiff(m.yaw, yaw1).toFixed(2)})`);
+    // Mouse press landing on the touch overlay (no prior move): desktop + look drag, no stick.
+    const cdp = await page.context().newCDPSession(page);
+    const yaw2 = m.yaw;
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 150, y: 650, button: 'left', clickCount: 1 });
+    for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 150 + i * 30, y: 650, button: 'left' });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 300, y: 650, button: 'left', clickCount: 1 });
+    await frames(page, 2, true);
+    m = await mode();
+    const stick2 = await page.evaluate(() => Math.hypot(window.pes.player.stick.x, window.pes.player.stick.y));
+    check(!m.touchActive && angDiff(m.yaw, yaw2) > 0.2 && stick2 < 0.05,
+      `kbmouse: mouse press on overlay switches + looks (dyaw ${angDiff(m.yaw, yaw2).toFixed(2)}, stick ${stick2.toFixed(2)})`);
+    // Restore touch mode for the sections that follow.
+    await page.touchscreen.tap(900, 300);
+    await frames(page, 2, true);
+    m = await mode();
+    check(m.touchActive, 'kbmouse: touch restored for following sections');
+  });
+
   // 2. Virtual stick: drag up in the stick zone, the student walks; release and the stick recentres.
   await section('virtual stick', async () => {
     await page.evaluate(() => window.pes.tp(-20, 140, 0)); // open outfield, nothing to bump into

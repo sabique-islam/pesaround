@@ -121,11 +121,15 @@ export function createPhone(deps) {
       row('WASD + mouse', 'Move / look · Shift sprint · Space jump/vault'),
       row('Ctrl / X', 'Crouch / sneak'),
       row('Hold RMB / R', 'Aim shoulder camera · Z swap shoulder'),
-      row('F', 'Interact: shop, student, mission, cricket at the ground, hoops at the basketball court'),
+      row('F', 'Interact: shop, student, mission, cricket at the ground, hoops at the basketball court, badminton at the theatre court, table tennis at a games-room table, carrom at a games-room board, pet/feed a campus dog or cat'),
       touchMode() ? row('Sit, then Study', 'Study a subject / sit its exam at 40% knowledge')
         : row('E then F', 'Sit, then study a subject / sit its exam at 40% knowledge'),
       row('Space', 'Swing the bat (cricket) · A/D side · W loft · S block'),
       row('F / Space', 'Hoops: press to charge the shot, press again or release to shoot'),
+      row('F / Space', 'Badminton (theatre court): move to the ring, hit · A/D aim · W clear · S drop · Shift smash'),
+      row('F / Space', 'Table tennis (games room): hit after the bounce · A/D aim · W drive · S chop · Shift smash'),
+      row('A/D + W/S + F', 'Carrom (games room): aim, slide the striker, charge and flick · cover the queen'),
+      row('F near an animal', 'Pet a campus dog or cat — carry food in your bag to feed them; bonded dogs follow you'),
       touchMode() ? row('Sit in the auditorium, then Seminar', 'Guest talk: tap Note when a point lands, then Q&A for knowledge + XP')
         : row('Sit in MRD Auditorium, then F', 'Guest talk: F takes notes when a point lands, then Q&A for knowledge + XP'),
       touchMode() ? row('Talk, then Ask out for coffee', 'Coffee date with a friend (20+): walk together, three conversation rounds, chemistry pays friendship')

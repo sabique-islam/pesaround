@@ -1809,6 +1809,586 @@ const checkSystems = async pg => {
       if (H.active) { key('KeyE', 'e'); pes.sim(0.3); }
       R.hoops49 = { fpsShots, panelDuringCharge, phaseAfterPanelRelease, phaseAfterCloseF, follower };
     }
+    // Run 50 (playable badminton): F on the theatre court recruits an
+    // opponent and starts a singles match; a mission must not start over
+    // it. The bot plays it out through real input only — WASD to the
+    // landing ring, F to serve/hit, A/D aim — until the match finishes,
+    // then a fresh match is walked off with E and the opponent released.
+    reset();
+    {
+      const B = G.badminton, panel50 = document.querySelector('.gp-panel');
+      const cash0 = G.state.cash, matches0 = G.state.badminton?.matches ?? 0;
+      const mate50 = pes.crowd.cast[1];
+      mate50.x = B.court.x + 3; mate50.z = B.court.z + 2;
+      mate50.y = pes.crowd.groundAt(mate50.x, mate50.z, 2);
+      mate50.mode = 'stand'; mate50.goto = null; mate50.engaged = false;
+      pes.tp(B.court.x, B.court.z, 0); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const started = B.active && P.held === 'racket';
+      const opponent = B.score.opponent;
+      key('KeyP', 'p'); pes.sim(0.2);
+      panel50.querySelector('[data-mission="side-race"]')?.click(); pes.sim(0.2);
+      const missionDuringBadminton = G.missions.active?.def.id ?? null;
+      if (G.panelOpen) { key('Escape', 'Escape'); pes.sim(0.2); }
+      if (G.missions.active) G.missions.abandon(true);
+      const held50 = new Set();
+      const setKeys = codes => {
+        for (const code of [...held50]) if (!codes.includes(code)) {
+          window.dispatchEvent(new KeyboardEvent('keyup', { code })); held50.delete(code);
+        }
+        for (const code of codes) if (!held50.has(code)) {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code.replace('Key', '').toLowerCase() }));
+          held50.add(code);
+        }
+      };
+      let swings = 0, frames = 0;
+      while (B.active && frames < 14000) {
+        frames++;
+        const sh = B.shuttle, [pu, pv] = B.court.toUV(P.pos.x, P.pos.z);
+        if (B.phase === 'serve' && B.score.server === 'player') {
+          setKeys([(B.score.player + B.score.opp) % 2 ? 'KeyA' : 'KeyD']);
+          key('KeyF', 'f'); swings++;
+        } else if (B.phase === 'rally' && sh.by === 'opp' && sh.landing) {
+          const L = sh.landing, inCourt = Math.abs(L.u) <= 2.59 && L.v <= 6.7 && L.v > 0;
+          const tu = inCourt ? L.u : 0, tv = inCourt ? L.v : 3.6;
+          const du = tu - pu, dv = tv - pv, dist = Math.hypot(du, dv);
+          const codes = [];
+          if (du > 0.22) codes.push('KeyD'); else if (du < -0.22) codes.push('KeyA');
+          if (dv > 0.22) codes.push('KeyS'); else if (dv < -0.22) codes.push('KeyW');
+          if (dist > 2.4) codes.push('ShiftLeft');
+          const sd = Math.hypot(sh.u - pu, sh.v - pv);
+          if (inCourt && sh.v > 0.1 && sd < 1.05 && sh.h > 0.45 && sh.h < 2.35) {
+            // Aim the corner away from the opponent, clear when deep.
+            setKeys([sh.u > 0 ? 'KeyA' : 'KeyD', ...(pv > 5 ? ['KeyW'] : [])]);
+            key('KeyF', 'f'); swings++;
+          } else setKeys(codes);
+        } else setKeys([]);
+        pes.sim(1 / 30);
+      }
+      setKeys([]);
+      const finished = !B.active;
+      const match = { started, missionDuringBadminton, swings, frames,
+        ...B.score, opponent, finished, held: P.held,
+        matchesDelta: (G.state.badminton?.matches ?? 0) - matches0,
+        cashDelta: G.state.cash - cash0,
+        oppFlagged: pes.crowd.list.some(p => p.badminton) };
+      if (B.active) { key('KeyE', 'e'); pes.sim(0.3); }
+      pes.tp(B.court.x, B.court.z, 0); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const restarted = B.active;
+      key('KeyE', 'e'); pes.sim(0.3);
+      R.badminton50 = { ...match, restarted, activeAfterWalkOff: B.active,
+        heldAfterWalkOff: P.held, oppFlaggedAfterWalkOff: pes.crowd.list.some(p => p.badminton) };
+    }
+    // Run 51 (badminton interplay/motion): Space must swing without also
+    // jumping, the serve must be taken from the service box (not the net),
+    // a default drive hit at a normal contact height must clear the tape
+    // (run 50's trajectory netted every drive/drop below h~1.5), the
+    // opponent must leave out shots to land, and a follower must watch
+    // from the sideline instead of standing on the court. The bot waits
+    // at the ring and hits late (h<1.25) with no aim keys — the plain
+    // F-hit a first-time player makes.
+    reset();
+    {
+      const B = G.badminton;
+      const mate51 = pes.crowd.cast[1], fan51 = pes.crowd.cast[2];
+      mate51.x = B.court.x + 3; mate51.z = B.court.z + 2;
+      mate51.y = pes.crowd.groundAt(mate51.x, mate51.z, 2);
+      mate51.mode = 'stand'; mate51.goto = null; mate51.engaged = false;
+      const [fx, fz] = B.court.at(-4, 8);
+      fan51.x = fx; fan51.z = fz; fan51.y = pes.crowd.groundAt(fx, fz, 2);
+      fan51.mode = 'stand'; fan51.goto = null; fan51.engaged = false;
+      G.social.setFollower(fan51);
+      pes.tp(B.court.x, B.court.z, 0); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const started51 = B.active;
+      // Walk at the net during the serve wait: the service box must hold.
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));
+      pes.sim(1.4);
+      const [, pvServe] = B.court.toUV(P.pos.x, P.pos.z);
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+      pes.sim(0.15);
+      // Space serves — and must not also jump.
+      const y0 = P.pos.y;
+      key('Space', ' ');
+      let jumpRise = 0;
+      for (let i = 0; i < 16; i++) { pes.sim(0.05); jumpRise = Math.max(jumpRise, P.pos.y - y0); }
+      const servedBySpace = B.phase === 'rally' || B.phase === 'dead' || B.score.player + B.score.opp > 0;
+      const held51 = new Set();
+      const setKeys51 = codes => {
+        for (const code of [...held51]) if (!codes.includes(code)) {
+          window.dispatchEvent(new KeyboardEvent('keyup', { code })); held51.delete(code);
+        }
+        for (const code of codes) if (!held51.has(code)) {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code.replace('Key', '').toLowerCase() }));
+          held51.add(code);
+        }
+      };
+      let driveAttempts = 0, driveNetFaults = 0, outReturned = 0, frames51 = 0;
+      let prevBy = null, prevLanding = null, fanUV = [0, 0];
+      while (B.active && frames51 < 14000) {
+        frames51++;
+        const sh = B.shuttle, [pu, pv] = B.court.toUV(P.pos.x, P.pos.z);
+        fanUV = B.court.toUV(fan51.x, fan51.z);
+        if (prevBy === 'player' && sh.by === 'opp' && prevLanding &&
+            (Math.abs(prevLanding.u) > 2.59 || prevLanding.v < -6.7)) outReturned++;
+        prevBy = sh.by; prevLanding = sh.landing;
+        if (B.phase === 'serve' && B.score.server === 'player' && B.wait <= 0) {
+          setKeys51([]); key('KeyF', 'f'); // centre serve invites the return
+        } else if (B.phase === 'rally' && sh.by === 'opp' && sh.landing) {
+          const L = sh.landing, inCourt = Math.abs(L.u) <= 2.59 && L.v <= 6.7 && L.v > 0;
+          const tu = inCourt ? L.u : 0, tv = inCourt ? L.v : 3.6;
+          const du = tu - pu, dv = tv - pv, dist = Math.hypot(du, dv);
+          const codes = [];
+          if (du > 0.22) codes.push('KeyD'); else if (du < -0.22) codes.push('KeyA');
+          if (dv > 0.22) codes.push('KeyS'); else if (dv < -0.22) codes.push('KeyW');
+          if (dist > 2.4) codes.push('ShiftLeft');
+          const sd = Math.hypot(sh.u - pu, sh.v - pv);
+          if (inCourt && sh.v > 0.1 && sd < 1.05 && sh.h > 0.45 && sh.h < 1.25) {
+            setKeys51([sh.u > 0 ? 'KeyA' : 'KeyD']); // aim only: a plain drive
+            key('KeyF', 'f');
+            const after = B.shuttle;
+            if (after.by === 'player' && after.landing?.kind === 'drive') {
+              driveAttempts++; if (after.netFault) driveNetFaults++;
+            }
+          } else setKeys51(codes);
+        } else setKeys51([]);
+        pes.sim(1 / 30);
+      }
+      setKeys51([]);
+      if (B.active) { key('KeyE', 'e'); pes.sim(0.3); }
+      G.social.setFollower(null);
+      R.badminton51 = { started: started51, pvServe: +pvServe.toFixed(2),
+        jumpRise: +jumpRise.toFixed(2), servedBySpace, driveAttempts, driveNetFaults,
+        outReturned, fanU: +fanUV[0].toFixed(2), fanV: +fanUV[1].toFixed(2),
+        score: `${B.score.player}-${B.score.opp}`, frames: frames51 };
+    }
+    // Run 52 (playable table tennis): F beside a baked games-room table
+    // recruits an opponent and starts a singles match; a mission must not
+    // start over it. The bot plays it out through real input only — WASD
+    // to the bounce ring, F to serve/hit after the bounce, A/D aim —
+    // checking Space serves without jumping, service alternates every two
+    // points, and a follower watches from beside the table. Then a fresh
+    // match is walked off with E and the opponent released.
+    reset();
+    {
+      const TT = G.tabletennis, panel52 = document.querySelector('.gp-panel');
+      const cash0 = G.state.cash, matches0 = G.state.tabletennis?.matches ?? 0;
+      const tb = TT.tables[0];
+      const mate52 = pes.crowd.cast[1], fan52 = pes.crowd.cast[2];
+      mate52.x = tb.x + 2; mate52.z = tb.z + 2; mate52.y = tb.y;
+      mate52.mode = 'stand'; mate52.goto = null; mate52.engaged = false;
+      fan52.x = tb.x - 3; fan52.z = tb.z - 3; fan52.y = tb.y;
+      fan52.mode = 'stand'; fan52.goto = null; fan52.engaged = false;
+      G.social.setFollower(fan52);
+      P.place(tb.x + 1.8, tb.z, 0, tb.y + 1.2); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const started = TT.active && P.held === 'paddle';
+      const opponent = TT.score.opponent;
+      key('KeyP', 'p'); pes.sim(0.2);
+      panel52.querySelector('[data-mission="side-race"]')?.click(); pes.sim(0.2);
+      const missionDuringTT = G.missions.active?.def.id ?? null;
+      if (G.panelOpen) { key('Escape', 'Escape'); pes.sim(0.2); }
+      if (G.missions.active) G.missions.abandon(true);
+      // Space serves — and must not also jump.
+      while (TT.active && TT.phase === 'serve' && TT.wait > 0) pes.sim(0.1);
+      const y0 = P.pos.y;
+      key('Space', ' ');
+      let jumpRise = 0;
+      for (let i = 0; i < 16; i++) { pes.sim(0.05); jumpRise = Math.max(jumpRise, P.pos.y - y0); }
+      const servedBySpace = TT.phase === 'rally' || TT.phase === 'dead' || TT.score.player + TT.score.opp > 0;
+      const held52 = new Set();
+      const setKeys52 = codes => {
+        for (const code of [...held52]) if (!codes.includes(code)) {
+          window.dispatchEvent(new KeyboardEvent('keyup', { code })); held52.delete(code);
+        }
+        for (const code of codes) if (!held52.has(code)) {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code.replace('Key', '').toLowerCase() }));
+          held52.add(code);
+        }
+      };
+      let swings = 0, frames = 0, fanUV = [0, 0];
+      const servers = [TT.score.server[0]]; // first serve went by Space, before the loop
+      let lastServeTotal = 0;
+      while (TT.active && frames < 16000) {
+        frames++;
+        const b = TT.ball, T = TT.table;
+        if (!T) break;
+        const [pu, pv] = T.toUV(P.pos.x, P.pos.z);
+        fanUV = T.toUV(fan52.x, fan52.z);
+        if (TT.phase === 'serve') {
+          const total = TT.score.player + TT.score.opp;
+          if (total !== lastServeTotal) { lastServeTotal = total; servers.push(TT.score.server[0]); }
+        }
+        if (TT.phase === 'serve' && TT.score.server === 'player' && TT.wait <= 0) {
+          setKeys52([(TT.score.player + TT.score.opp) % 2 ? 'KeyA' : 'KeyD']);
+          key('KeyF', 'f'); swings++;
+        } else if (TT.phase === 'rally' && b.by === 'opp' && b.bounce) {
+          const inTable = Math.abs(b.bounce.u) <= 0.7625 && b.bounce.v <= 1.37 && b.bounce.v > 0;
+          const tu = inTable ? Math.max(-1.3, Math.min(1.3, b.bounce.u * 1.25)) : 0, tv = 2.0;
+          const [tx, tz] = T.at(tu, tv);
+          const dx = tx - P.pos.x, dz = tz - P.pos.z;
+          const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+          const rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+          const codes = [];
+          if (dx * fx + dz * fz > 0.07) codes.push('KeyW');
+          else if (dx * fx + dz * fz < -0.07) codes.push('KeyS');
+          if (dx * rx + dz * rz > 0.07) codes.push('KeyD');
+          else if (dx * rx + dz * rz < -0.07) codes.push('KeyA');
+          if (Math.hypot(dx, dz) > 0.9) codes.push('ShiftLeft');
+          const sd = Math.hypot(b.u - pu, b.v - pv);
+          if (inTable && b.k > 0.6 && b.v > 0.1 && sd < 0.8 && b.h > 0.5 && b.h < 1.5) {
+            setKeys52([b.u > 0 ? 'KeyA' : 'KeyD']);
+            key('KeyF', 'f'); swings++;
+          } else setKeys52(codes);
+        } else setKeys52([]);
+        pes.sim(1 / 30);
+      }
+      setKeys52([]);
+      const finished = !TT.active;
+      const match = { started, missionDuringTT, swings, frames, servedBySpace,
+        jumpRise: +jumpRise.toFixed(2), servers: servers.join(''),
+        fanU: +fanUV[0].toFixed(2), fanV: +fanUV[1].toFixed(2),
+        ...TT.score, opponent, finished, held: P.held,
+        matchesDelta: (G.state.tabletennis?.matches ?? 0) - matches0,
+        cashDelta: G.state.cash - cash0,
+        oppFlagged: pes.crowd.list.some(p => p.tt) };
+      if (TT.active) { key('KeyE', 'e'); pes.sim(0.3); }
+      P.place(tb.x + 1.8, tb.z, 0, tb.y + 1.2); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const restarted = TT.active;
+      key('KeyE', 'e'); pes.sim(0.3);
+      G.social.setFollower(null);
+      R.tabletennis52 = { ...match, restarted, activeAfterWalkOff: TT.active,
+        heldAfterWalkOff: P.held, oppFlaggedAfterWalkOff: pes.crowd.list.some(p => p.tt) };
+    }
+    // Run 53 (table tennis interplay/motion hunt): the advertised Shift
+    // smash must actually be reachable (post-bounce ball peaked at 0.84 m
+    // against a h>1.15 gate), a serve must not be volleyed before its
+    // bounce on the receiver's side (serve bounce k=0.72 vs swing gate
+    // k>=0.58), and a net fault must still be called when a huge frame
+    // step jumps the ball past the tape window. Bot plays through real
+    // WASD/F/Shift input; only the net-fault frame steps call update()
+    // directly, like the run-49 hoops fps probe.
+    reset();
+    {
+      const TT = G.tabletennis;
+      const tb = TT.tables[0];
+      const mate53 = pes.crowd.cast[1];
+      mate53.x = tb.x + 2; mate53.z = tb.z + 2; mate53.y = tb.y;
+      mate53.mode = 'stand'; mate53.goto = null; mate53.engaged = false;
+      P.place(tb.x + 1.8, tb.z, 0, tb.y + 1.2); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const started53 = TT.active;
+      const held53 = new Set();
+      const setKeys53 = codes => {
+        for (const code of [...held53]) if (!codes.includes(code)) {
+          window.dispatchEvent(new KeyboardEvent('keyup', { code })); held53.delete(code);
+        }
+        for (const code of codes) if (!held53.has(code)) {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code.replace('Key', '').toLowerCase() }));
+          held53.add(code);
+        }
+      };
+      const moveCodes53 = (tu, tv) => {
+        const T = TT.table; if (!T) return [];
+        const [tx, tz] = T.at(tu, tv);
+        const dx = tx - P.pos.x, dz = tz - P.pos.z;
+        const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+        const rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+        const codes = [];
+        if (dx * fx + dz * fz > 0.07) codes.push('KeyW');
+        else if (dx * fx + dz * fz < -0.07) codes.push('KeyS');
+        if (dx * rx + dz * rz > 0.07) codes.push('KeyD');
+        else if (dx * rx + dz * rz < -0.07) codes.push('KeyA');
+        if (Math.hypot(dx, dz) > 0.9) codes.push('ShiftLeft');
+        return codes;
+      };
+      // Phase A: concede the first two points (stand still) so the
+      // opponent serves, then try to volley that serve before its bounce.
+      let volleyBy = null, returnBy = null, volleyTried = false;
+      for (let frames = 0; TT.active && frames < 6000 && returnBy === null; frames++) {
+        const b = TT.ball, T = TT.table;
+        if (!T) break;
+        if (volleyTried && TT.phase === 'dead') { returnBy = 'opp'; break; }
+        const [pu, pv] = T.toUV(P.pos.x, P.pos.z);
+        if (TT.phase === 'serve' && TT.score.server === 'player' && TT.wait <= 0) {
+          setKeys53([]); key('KeyF', 'f');
+        } else if (TT.phase === 'rally' && b.by === 'opp' && b.bounce?.kind === 'serve') {
+          const sd = Math.hypot(b.u - pu, b.v - pv);
+          if (!volleyTried && b.k >= 0.62 && b.k < 0.7 && b.v > 0.05 && sd < 1.0) {
+            setKeys53([]); key('KeyF', 'f'); volleyTried = true;
+            pes.sim(1 / 30); volleyBy = TT.ball.by; continue;
+          }
+          if (volleyTried && b.k > 0.8 && sd < 0.95 && b.h > 0.45) {
+            setKeys53([b.u > 0 ? 'KeyA' : 'KeyD']); key('KeyF', 'f');
+            pes.sim(1 / 30);
+            if (TT.ball.by === 'player' || TT.phase !== 'rally') returnBy = TT.ball.by ?? 'opp';
+            continue;
+          }
+          setKeys53(moveCodes53(Math.max(-1.3, Math.min(1.3, b.bounce.u)), 1.55));
+        } else setKeys53([]);
+        pes.sim(1 / 30);
+      }
+      // Phase B: play the match out, smashing high balls with Shift+F,
+      // and once chop from deep (a certain net fault) then step the ball
+      // in two huge frames across the tape.
+      let smashCount = 0, oppSmashCount = 0, maxIncomingH = 0, netStep = null;
+      const kinds53 = {};
+      for (let frames = 0; TT.active && frames < 20000; frames++) {
+        const b = TT.ball, T = TT.table;
+        if (!T) break;
+        const [pu, pv] = T.toUV(P.pos.x, P.pos.z);
+        if (b.by === 'opp' && b.v > 0.1 && b.k > (b.bounce?.kind === 'serve' ? 0.72 : 0.58)) maxIncomingH = Math.max(maxIncomingH, b.h);
+        if (b.by === 'player' && b.bounce) kinds53[b.bounce.kind] = (kinds53[b.bounce.kind] ?? 0) + 1;
+        if (TT.phase === 'serve' && TT.score.server === 'player' && TT.wait <= 0) {
+          setKeys53([(TT.score.player + TT.score.opp) % 2 ? 'KeyA' : 'KeyD']);
+          key('KeyF', 'f');
+        } else if (TT.phase === 'rally' && b.by === 'opp' && b.bounce) {
+          const inTable = Math.abs(b.bounce.u) <= 0.7625 && b.bounce.v <= 1.37 && b.bounce.v > 0;
+          const sd = Math.hypot(b.u - pu, b.v - pv);
+          const bounceK = b.bounce.kind === 'serve' ? 0.72 : 0.58;
+          if (!netStep && inTable && b.bounce.kind !== 'serve' && b.bounce.v > 0.8 && b.v > 2.3 && sd < 0.9) {
+            const oppBefore = TT.score.opp;
+            setKeys53(['KeyS']); key('KeyF', 'f'); pes.sim(1 / 30);
+            if (TT.ball.by === 'player' && TT.ball.netFault) {
+              const kNet = TT.ball.kNet ?? 0.51, k0 = TT.ball.k;
+              TT.update(Math.max(0.01, (kNet - 0.02 - k0) * 0.95), 'play');
+              TT.update(0.3 * 0.95, 'play');
+              netStep = { oppBefore, oppAfter: TT.score.opp, phase: TT.phase, kNet: +kNet.toFixed(3) };
+            } else netStep = { oppBefore, oppAfter: TT.score.opp, phase: TT.phase, missed: TT.ball.by };
+          } else if (!netStep && inTable && b.bounce.kind !== 'serve' && b.bounce.v > 0.8) {
+            setKeys53(moveCodes53(Math.max(-1.3, Math.min(1.3, b.bounce.u)), 2.85));
+          } else if (inTable && b.k > bounceK && sd < 0.85 && b.h > 0.86) {
+            setKeys53(['ShiftLeft', b.u > 0 ? 'KeyA' : 'KeyD']); key('KeyF', 'f'); smashCount++;
+          } else if (inTable && b.k > 0.88 && sd < 0.95 && b.h > 0.45) {
+            setKeys53([b.u > 0 ? 'KeyA' : 'KeyD']); key('KeyF', 'f');
+          } else {
+            const tu = inTable ? Math.max(-1.3, Math.min(1.3, b.bounce.u * 1.25)) : 0;
+            setKeys53(moveCodes53(tu, 2.0));
+          }
+        } else setKeys53([]);
+        pes.sim(1 / 30);
+      }
+      setKeys53([]);
+      if (TT.ball.by === 'opp' && TT.ball.bounce?.kind === 'smash') oppSmashCount++;
+      R.tabletennis53 = { started: started53, volleyTried, volleyBy, returnBy,
+        smashAttempts: smashCount, kinds: kinds53, maxIncomingH: +maxIncomingH.toFixed(3),
+        netStep, finished: !TT.active, score: `${TT.score.player}-${TT.score.opp}` };
+      if (TT.active) { key('KeyE', 'e'); pes.sim(0.3); }
+    }
+    // Run 54 (playable carrom): F beside a baked games-room board recruits
+    // an opponent and racks white/black/queen; a mission must not start
+    // over it. The bot plays the whole board through real input only —
+    // W/S slides the striker, A/D aims at the ghost-ball line, Space
+    // charges (without jumping) and F flicks on the power — while the
+    // opponent answers with its own shots. Then a fresh board is walked
+    // off with E and the opponent released.
+    reset();
+    {
+      const CR = G.carrom, panel54 = document.querySelector('.gp-panel');
+      const cash0 = G.state.cash, boards0 = G.state.carrom?.boards ?? 0;
+      const bd = CR.boards[0];
+      const mate54 = pes.crowd.cast[1], fan54 = pes.crowd.cast[2];
+      mate54.x = bd.x + 2; mate54.z = bd.z + 2; mate54.y = bd.y;
+      mate54.mode = 'stand'; mate54.goto = null; mate54.engaged = false;
+      fan54.x = bd.x - 3; fan54.z = bd.z - 3; fan54.y = bd.y;
+      fan54.mode = 'stand'; fan54.goto = null; fan54.engaged = false;
+      G.social.setFollower(fan54);
+      P.place(bd.x + 1.6, bd.z, 0, bd.y + 1.2); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const started54 = CR.active && P.held === 'carrom' &&
+        CR.score.white === 9 && CR.score.black === 9 && CR.score.queen === 'on';
+      const opponent54 = CR.score.opponent;
+      key('KeyP', 'p'); pes.sim(0.2);
+      panel54.querySelector('[data-mission="side-race"]')?.click(); pes.sim(0.2);
+      const missionDuringCarrom = G.missions.active?.def.id ?? null;
+      if (G.panelOpen) { key('Escape', 'Escape'); pes.sim(0.2); }
+      if (G.missions.active) G.missions.abandon(true);
+      const held54 = new Set();
+      const setKeys54 = codes => {
+        for (const code of [...held54]) if (!codes.includes(code)) {
+          window.dispatchEvent(new KeyboardEvent('keyup', { code })); held54.delete(code);
+        }
+        for (const code of codes) if (!held54.has(code)) {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code.replace('Key', '').toLowerCase() }));
+          held54.add(code);
+        }
+      };
+      // Best ghost-ball line for a white coin (or the queen while a cover
+      // is still possible), mirroring what a player reads off the guide.
+      const plan54 = () => {
+        const sc = CR.score;
+        const targets = CR.coins.filter(c => c.kind === 'white' ||
+          (c.kind === 'queen' && sc.queen === 'on' && sc.white >= 2));
+        let best = null;
+        for (const coin of targets) {
+          for (const pu of [-0.4, 0.4]) for (const pv of [-0.4, 0.4]) {
+            const du = pu - coin.u, dv = pv - coin.v, dl = Math.hypot(du, dv);
+            const gu = coin.u - du / dl * 0.046, gv = coin.v - dv / dl * 0.046;
+            if (gv > 0.22) continue; // ghost behind the baseline: aim would clamp and never converge
+            const su = gu + (gu - pu) / (gv - pv) * (0.3 - gv);
+            if (Math.abs(su) > 0.26) continue; // striker slide range; beyond it the bot slides forever
+            const dist = Math.hypot(gu - su, gv - 0.3) + dl;
+            let blocked = 0;
+            for (const o of CR.coins) {
+              if (o === coin) continue;
+              for (const [ax, ay, bx, by] of [[su, 0.3, gu, gv], [coin.u, coin.v, pu, pv]]) {
+                const abx = bx - ax, aby = by - ay, len2 = abx * abx + aby * aby;
+                const tt = Math.max(0, Math.min(1, ((o.u - ax) * abx + (o.v - ay) * aby) / len2));
+                if (Math.hypot(o.u - (ax + abx * tt), o.v - (ay + aby * tt)) < 0.042) blocked += 0.45;
+              }
+            }
+            const score = dist + Math.abs(Math.atan2(gu - su, 0.3 - gv)) * 0.35 + blocked;
+            if (!best || score < best.score) best = { score, su, gu, gv, dist };
+          }
+        }
+        return best;
+      };
+      let flicks = 0, jumpRise54 = 0, fanUV54 = [0, 0];
+      const phaseFrames54 = {};
+      const y54 = P.pos.y;
+      for (let frames = 0; CR.active && frames < 24000; frames++) {
+        const B = CR.board;
+        phaseFrames54[CR.phase + ':' + CR.score.turn] = (phaseFrames54[CR.phase + ':' + CR.score.turn] ?? 0) + 1;
+        if (B) fanUV54 = B.toUV(fan54.x, fan54.z);
+        jumpRise54 = Math.max(jumpRise54, P.pos.y - y54);
+        if (CR.score.turn === 'player' && CR.phase === 'aim') {
+          const plan = plan54();
+          const a = CR.aimState;
+          if (!plan) { setKeys54([]); key('KeyF', 'f'); }
+          else if (Math.abs(a.strikerU - plan.su) > 0.012) { // > the 0.0107/frame slide step, else it oscillates forever (run 55)
+            setKeys54([plan.su > a.strikerU ? 'KeyW' : 'KeyS']); // W slides +u, S slides -u
+          } else {
+            const wantAim = Math.atan2(plan.gu - a.strikerU, 0.3 - plan.gv);
+            if (Math.abs(a.aim - wantAim) > 0.02) { // > the 0.0183/frame aim step, else it oscillates
+              setKeys54([wantAim > a.aim ? 'KeyD' : 'KeyA']); // D aims +u, A aims -u
+            } else {
+              setKeys54([]);
+              key('Space', ' '); // charge — must not jump
+              const speed = Math.min(2.75, Math.max(0.95, Math.sqrt(2 * 0.55 * (plan.dist + 0.35)) * 1.12));
+              const wantPower = Math.max(0.15, Math.min(0.95, (speed - 0.55) / 2.35));
+              let guard = 0;
+              while (CR.active && CR.phase === 'charging' && CR.aimState.power < wantPower && guard++ < 200) {
+                pes.sim(1 / 60);
+                jumpRise54 = Math.max(jumpRise54, P.pos.y - y54);
+              }
+              key('KeyF', 'f'); flicks++;
+            }
+          }
+        } else if (CR.score.turn === 'player' && CR.phase === 'charging') {
+          setKeys54([]); key('KeyF', 'f'); flicks++; // plan-null charge: flick anyway
+        } else setKeys54([]);
+        pes.sim(1 / 30);
+      }
+      setKeys54([]);
+      const finished54 = !CR.active;
+      const board54 = { ...CR.score, started: started54, opponent: opponent54, missionDuringCarrom,
+        flicks, phaseFrames: phaseFrames54, jumpRise: +jumpRise54.toFixed(2),
+        fanU: +fanUV54[0].toFixed(2), fanV: +fanUV54[1].toFixed(2),
+        finished: finished54, held: P.held,
+        boardsDelta: (G.state.carrom?.boards ?? 0) - boards0,
+        cashDelta: G.state.cash - cash0,
+        oppFlagged: pes.crowd.list.some(p => p.carrom) };
+      if (CR.active) { key('KeyE', 'e'); pes.sim(0.3); }
+      P.place(bd.x + 1.6, bd.z, 0, bd.y + 1.2); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const restarted54 = CR.active;
+      key('KeyE', 'e'); pes.sim(0.3);
+      G.social.setFollower(null);
+      R.carrom54 = { ...board54, restarted: restarted54, activeAfterWalkOff: CR.active,
+        heldAfterWalkOff: P.held, oppFlaggedAfterWalkOff: pes.crowd.list.some(p => p.carrom) };
+    }
+    // Run 55 (carrom interplay/motion/visual hunt): the coins must sit ON
+    // the baked board top (not buried under it), the players must stand on
+    // the stool sides of the baked board, aim keys must not walk the body,
+    // I-key eating must not swap the stance prop away, and a queen+cover
+    // shot that also pockets the striker is a foul — queen returns, no +3.
+    reset();
+    {
+      const CR = G.carrom;
+      const bd = CR.boards[0];
+      const mate55 = pes.crowd.cast[1];
+      mate55.x = bd.x + 2; mate55.z = bd.z + 2; mate55.y = bd.y;
+      mate55.mode = 'stand'; mate55.goto = null; mate55.engaged = false;
+      P.place(bd.x + 1.6, bd.z, 0, bd.y + 1.2); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const started55 = CR.active && CR.phase === 'aim';
+      const B55 = CR.board;
+      // Baked board: top surface 0.73 above the floor, stools on local z.
+      let queenY = null, markings55 = 0;
+      pes.scene.traverse(o => {
+        if (o.name === 'carrom-queen') queenY = o.position.y;
+        if (o.name === 'carrom-marking' && o.visible && o.parent?.visible) markings55++;
+      });
+      const coinLift = queenY == null ? null : +(queenY - B55.y).toFixed(3);
+      const [pvx, pvz] = B55.at(0, 1);
+      const stoolSideDot = +(((pvx - B55.x) * Math.sin(B55.rot) + (pvz - B55.z) * Math.cos(B55.rot))).toFixed(3);
+      const playerUV55 = B55.toUV(P.pos.x, P.pos.z).map(n => +n.toFixed(2));
+      const playerLift55 = +(P.pos.y - B55.y).toFixed(2);
+      // Aim keys are board input, not walking: hold A for a second.
+      const facing0 = P.facing;
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyA', key: 'a' }));
+      let maxVel55 = 0, maxGait55 = 0;
+      for (let i = 0; i < 60; i++) {
+        pes.sim(1 / 60);
+        maxVel55 = Math.max(maxVel55, Math.hypot(P.vel.x, P.vel.z));
+        maxGait55 = Math.max(maxGait55, P.gait ?? 0);
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyA', key: 'a' }));
+      const aimAfterA = +CR.aimState.aim.toFixed(3);
+      let dFace55 = Math.abs(P.facing - facing0) % (Math.PI * 2);
+      if (dFace55 > Math.PI) dFace55 = Math.PI * 2 - dFace55;
+      // Eating from the bag must not take the stance away.
+      G.state.inventory.coffee = 1; G.state.thirst = 40;
+      key('KeyI', 'i'); pes.sim(0.2);
+      const heldAfterEat55 = P.held;
+      pes.sim(7);
+      const heldAfterTimer55 = P.held;
+      // Stage queen+white by the far pocket, park the rest clear, then play
+      // the shot through real input on the exact key-step grid (slide 15
+      // steps, aim 46 steps, charge 40 steps): queen, white AND striker
+      // all drop. Foul: queen returns to the centre, no +3, turn passes.
+      const discs55 = CR.discs;
+      let park55 = 0;
+      for (const d of discs55) {
+        d.vu = 0; d.vv = 0; d.on = true;
+        if (d.kind === 'queen') { d.u = 0.339; d.v = -0.292; }
+        else if (park55 === 0 && d.kind === 'white') { d.u = 0.364; d.v = -0.366; park55++; }
+        else { d.u = -0.34 + (park55 % 5) * 0.055; d.v = -0.28 + Math.floor(park55 / 5) * 0.06; park55++; }
+      }
+      const hold55 = (code, frames) => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code.replace('Key', '').toLowerCase() }));
+        for (let i = 0; i < frames; i++) pes.sim(1 / 60);
+        window.dispatchEvent(new KeyboardEvent('keyup', { code, key: code.replace('Key', '').toLowerCase() }));
+      };
+      // Drive slide/aim onto the grid targets by feedback (one frame at a
+      // time), discovering each key's sign first so the staging lands
+      // whichever way the mapping runs.
+      const drive55 = (get, target, keyA, keyB, step) => {
+        const before = get(); hold55(keyA, 1);
+        const plusKey = get() >= before ? keyA : keyB;
+        const minusKey = plusKey === keyA ? keyB : keyA;
+        for (let i = 0; i < 300 && Math.abs(target - get()) > step * 0.51; i++) {
+          hold55(target > get() ? plusKey : minusKey, 1);
+        }
+      };
+      drive55(() => CR.aimState.strikerU, 0.08, 'KeyW', 'KeyS', 0.32 / 60);
+      drive55(() => CR.aimState.aim, 0.4216667, 'KeyD', 'KeyA', 0.55 / 60);
+      const staged55 = { strikerU: +CR.aimState.strikerU.toFixed(3), aim: +CR.aimState.aim.toFixed(3) };
+      key('KeyF', 'f');
+      for (let i = 0; i < 40; i++) pes.sim(1 / 60);
+      key('KeyF', 'f');
+      for (let i = 0; i < 60 * 12 && CR.phase === 'rolling'; i++) pes.sim(1 / 60);
+      const foul55 = { ...CR.score, phase: CR.phase };
+      if (CR.active) { key('KeyE', 'e'); pes.sim(0.3); }
+      let markingsAfterQuit = 0;
+      pes.scene.traverse(o => { if (o.name === 'carrom-marking' && o.visible && o.parent?.visible) markingsAfterQuit++; });
+      R.carrom55 = { started: started55, coinLift, stoolSideDot, playerUV: playerUV55, playerLift: playerLift55, markings55,
+        maxVel: +maxVel55.toFixed(2), maxGait: +maxGait55.toFixed(2), dFace: +dFace55.toFixed(3), aimAfterA,
+        heldAfterEat: heldAfterEat55, heldAfterTimer: heldAfterTimer55,
+        staged: staged55, foul: foul55, markingsAfterQuit };
+    }
     // Run 25 (economy/missions/social depth, cricket interplay): a mission and
     // an innings must not overlap (objective HUD fight, timer running while
     // pinned, photo objective auto-completing at the crease); Space/F must not
@@ -1933,6 +2513,73 @@ const checkSystems = async pg => {
         offActive: Z.active, anyZombie, cheatOff: !G.cheats.has('ZOMBIEPES'),
         best: G.state.best.zombieWave ?? null };
     }
+
+    // Run 56 (god-mode: campus animals). Named dogs/cats at real places:
+    // F pets (bond + XP, cooldown blocks farming), carrying food turns F
+    // into feeding (item consumed, bigger bond, dog follows), charging a
+    // cat scatters it, pigeons scatter/circle, night puts them to sleep.
+    reset();
+    {
+      const AN = G.animals;
+      const dogs = AN.list.filter(a => a.kind === 'dog'), cats = AN.list.filter(a => a.kind === 'cat');
+      const roster = { dogs: dogs.length, cats: cats.length, birds: AN.birds.length,
+        names: new Set(AN.list.map(a => a.name)).size,
+        homesOk: AN.list.every(a => Number.isFinite(a.home.x) && Number.isFinite(a.home.y)) };
+      const brownie = dogs.find(a => a.name === 'Brownie') ?? dogs[0];
+      G.state.animals = { bonds: {}, pets: 0, feeds: 0 };
+      for (const id of Object.keys(G.state.inventory)) delete G.state.inventory[id];
+      brownie.state = 'idle'; brownie.t = 30; brownie.petCd = 0; brownie.followT = 0;
+      pes.tp(brownie.x + 1.3, brownie.z, 0); pes.sim(0.4);
+      const nearName = AN.nearest()?.a.name ?? null;
+      const xp0 = G.state.xp;
+      key('KeyF', 'f'); pes.sim(0.3);
+      const bondAfterPet = AN.bond(brownie), petsAfter = G.state.animals.pets, xpAfterPet = G.state.xp - xp0;
+      key('KeyF', 'f'); pes.sim(0.3); // immediate re-pet: cooldown, no farm
+      const bondAfterFarm = AN.bond(brownie);
+      G.state.inventory.bun = 1; brownie.petCd = 0; // staged: cooldown expired, food in bag
+      pes.tp(brownie.x + 1.3, brownie.z, 0); pes.sim(0.3);
+      key('KeyF', 'f'); pes.sim(0.3);
+      const fed = { bunLeft: G.state.inventory.bun ?? 0, bond: AN.bond(brownie),
+        feeds: G.state.animals.feeds, followT: +brownie.followT.toFixed(0) };
+      // Walk away: the fed dog trots after you instead of staying put.
+      const dogStart = { x: brownie.x, z: brownie.z };
+      pes.tp(brownie.x + 16, brownie.z + 6, 0);
+      let followState = null;
+      for (let i = 0; i < 24; i++) { pes.sim(0.5); if (brownie.state === 'follow') followState = 'follow'; }
+      const dogMoved = Math.hypot(brownie.x - dogStart.x, brownie.z - dogStart.z);
+      const dogDist = Math.hypot(brownie.x - P.pos.x, brownie.z - P.pos.z);
+      // Charging a cat scatters it (walk, don't charge).
+      const mittu = cats[0];
+      mittu.state = 'idle'; mittu.t = 30;
+      P.place(mittu.x, mittu.z + 4.5, 0, mittu.y + 0.1); // place yaw is camera yaw: facing = yaw+pi, toward the cat pes.sim(0.3);
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft', key: 'Shift' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));
+      let catFled = false;
+      for (let i = 0; i < 30; i++) { pes.sim(0.1); if (mittu.state === 'flee') { catFled = true; break; } }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ShiftLeft' }));
+      pes.sim(0.3);
+      // Pigeons: step into the flock and they burst up and circle.
+      const bird0 = AN.birds[0];
+      pes.tp(bird0.home.x, bird0.home.z, 0); pes.sim(1);
+      pes.tp(bird0.x, bird0.z, 0); pes.sim(0.4);
+      let maxBirdLift = 0, flying = 0;
+      for (let i = 0; i < 10; i++) {
+        pes.sim(0.4);
+        flying = Math.max(flying, AN.birds.filter(b => b.state === 'fly').length);
+        maxBirdLift = Math.max(maxBirdLift, ...AN.birds.map(b => b.y - b.home.y));
+      }
+      // Night rhythm: 23:30 puts a dog to sleep at its spot.
+      const kaalu = dogs.find(a => a.pers === 'sleeper') ?? dogs[1];
+      kaalu.state = 'idle'; kaalu.t = 0.1; kaalu.followT = 0;
+      pes.time(23.5);
+      pes.tp(kaalu.x + 6, kaalu.z + 6, 0); pes.sim(2);
+      const nightState = kaalu.state;
+      pes.time(10);
+      R.animals56 = { roster, nearName, bondAfterPet, petsAfter, xpAfterPet, bondAfterFarm,
+        fed, followState, dogMoved: +dogMoved.toFixed(1), dogDist: +dogDist.toFixed(1),
+        catFled, flying, maxBirdLift: +maxBirdLift.toFixed(1), nightState };
+    }
     reset(); pes.time(10); document.body.classList.remove('touch-active');
     pes.tp(-60, 220, 0); pes.sim(0.3);
     return R;
@@ -2007,6 +2654,45 @@ const checkSystems = async pg => {
     h49.panelDuringCharge && h49.phaseAfterPanelRelease === 'charging' && h49.phaseAfterCloseF === 'flight' &&
     h49.follower?.active && h49.follower.min > 0.55 && h49.follower.dist > 0.8 && h49.follower.dist < 4,
     `hoops interplay: perfect release scores at 20/30/120 fps, dead-ball linger stays at the shot spot and a teleport ends it, Space release behind phone does not shoot, settle prompt honest, follower watches beside the spot (${JSON.stringify(h49)})`);
+  const b50 = r.badminton50 ?? {};
+  check(b50.started && b50.opponent && !b50.missionDuringBadminton && b50.finished &&
+    Math.max(b50.player ?? 0, b50.opp ?? 0) >= 11 && b50.swings >= 10 &&
+    b50.matchesDelta === 1 && b50.cashDelta > 0 && b50.held === null && !b50.oppFlagged &&
+    b50.restarted && !b50.activeAfterWalkOff && b50.heldAfterWalkOff === null && !b50.oppFlaggedAfterWalkOff,
+    `badminton playable end to end: F recruits an opponent, WASD-to-the-ring + F swings play a full match to 11, mission refused over it, record + cash banked, E walks off and releases the opponent (${JSON.stringify(b50)})`);
+  const b51 = r.badminton51 ?? {};
+  check(b51.started && b51.pvServe >= 2.1 && b51.jumpRise < 0.08 && b51.servedBySpace &&
+    b51.driveAttempts >= 3 && b51.driveNetFaults === 0 && b51.outReturned === 0 &&
+    Math.abs(b51.fanU ?? 0) > 3.6,
+    `badminton interplay: serve held in the service box, Space swings without jumping, plain drives at normal contact height clear the tape, opponent leaves out shots, follower watches from the sideline (${JSON.stringify(b51)})`);
+  const tt52 = r.tabletennis52 ?? {};
+  check(tt52.started && !tt52.missionDuringTT && tt52.servedBySpace && tt52.jumpRise < 0.08 &&
+    tt52.servers.startsWith('ppoo') && Math.abs(tt52.fanU) > 1.4 &&
+    tt52.finished && tt52.matchesDelta === 1 && tt52.cashDelta > 0 && tt52.held === null &&
+    !tt52.oppFlagged && tt52.restarted && !tt52.activeAfterWalkOff &&
+    tt52.heldAfterWalkOff === null && !tt52.oppFlaggedAfterWalkOff,
+    `table tennis playable end to end: F at a games-room table recruits an opponent, WASD-to-the-ring + F hits after the bounce play a full match to 11, service alternates every two, Space serves without jumping, mission refused over it, follower watches beside the table, record + cash banked, E walks off (${JSON.stringify(tt52)})`);
+  const tt53 = r.tabletennis53 ?? {};
+  check(tt53.started && tt53.volleyTried && tt53.volleyBy === 'opp' && tt53.returnBy === 'player' &&
+    (tt53.kinds?.smash ?? 0) >= 1 && tt53.maxIncomingH > 0.86 &&
+    tt53.netStep && tt53.netStep.oppAfter === tt53.netStep.oppBefore + 1 && tt53.finished,
+    `table tennis interplay: serve cannot be volleyed before its bounce, Shift smash is reachable on a high ball, a deep chop net fault is still called across huge frame steps (${JSON.stringify(tt53)})`);
+  const cr54 = r.carrom54 ?? {};
+  check(cr54.started && cr54.opponent && !cr54.missionDuringCarrom && cr54.finished &&
+    cr54.flicks >= 3 && cr54.jumpRise < 0.08 && Math.abs(cr54.fanU) > 0.7 &&
+    (cr54.white === 0 || cr54.black === 0 || cr54.shots >= 40) &&
+    cr54.boardsDelta === 1 && cr54.cashDelta > 0 && cr54.held === null &&
+    !cr54.oppFlagged && cr54.restarted && !cr54.activeAfterWalkOff &&
+    cr54.heldAfterWalkOff === null && !cr54.oppFlaggedAfterWalkOff,
+    `carrom playable end to end: F at a games-room board recruits an opponent, W/S+A/D+Space/F play a full board to a cleared colour, Space charges without jumping, mission refused over it, follower watches beside the board, record + cash banked, E walks off (${JSON.stringify(cr54)})`);
+  const cr55 = r.carrom55 ?? {};
+  check(cr55.started && cr55.coinLift > 0.73 && cr55.stoolSideDot > 0.99 &&
+    cr55.playerUV?.[1] > 1.23 && cr55.playerLift < 0.1 && cr55.markings55 >= 7 && cr55.markingsAfterQuit === 0 &&
+    cr55.maxVel < 0.35 && cr55.maxGait < 0.15 && cr55.dFace < 0.05 && cr55.aimAfterA < -0.3 &&
+    cr55.heldAfterEat === 'carrom' && cr55.heldAfterTimer === 'carrom' &&
+    Math.abs((cr55.staged?.strikerU ?? 9) - 0.08) < 0.006 && Math.abs((cr55.staged?.aim ?? 9) - 0.4217) < 0.01 &&
+    cr55.foul?.queen === 'on' && cr55.foul?.player === 0 && cr55.foul?.turn === 'opp',
+    `carrom interplay: coins sit on the board top with pocket/baseline markings, players stand clear of the stools on the stool sides, aim keys do not walk the body, eating keeps the stance, queen+cover+striker foul returns the queen with no +3 (${JSON.stringify(cr55)})`);
   const c25 = r.cricket25 ?? {};
   check(c25.missionFirst === 'side-photo' && !c25.cricketDuringMission && c25.innings && !c25.missionDuringCricket && !c25.objClobber,
     `mission and innings never overlap, objective HUD stays cricket's (${JSON.stringify({ m: c25.missionFirst, cdm: c25.cricketDuringMission, mdc: c25.missionDuringCricket, clobber: c25.objClobber })})`);
@@ -2024,6 +2710,16 @@ const checkSystems = async pg => {
   check(z30.started && !z30.missionDuringZombie && z30.heartsAfterTag === 2 && z30.cleared &&
     z30.wave2?.wave === 2 && z30.wave2?.horde > z30.horde0 && !z30.offActive && !z30.anyZombie && z30.cheatOff && z30.best >= 1,
     `zombie outbreak playable: typed cheat turns horde, tag lands, 3 antidotes clear wave 1 into a bigger wave 2, toggle off cures all (${JSON.stringify(z30)})`);
+
+  const an56 = r.animals56 ?? {};
+  check(an56.roster?.dogs === 8 && an56.roster?.cats === 4 && an56.roster?.birds === 24 &&
+    an56.roster?.names === 12 && an56.roster?.homesOk && an56.nearName &&
+    an56.bondAfterPet === 2.5 && an56.petsAfter === 1 && an56.xpAfterPet === 2 &&
+    an56.bondAfterFarm === 2.5 &&
+    an56.fed?.bunLeft === 0 && an56.fed?.bond === 11.5 && an56.fed?.feeds === 1 && an56.fed?.followT > 60 &&
+    an56.followState === 'follow' && an56.dogMoved > 6 && an56.dogDist < 6 &&
+    an56.catFled && an56.flying >= 4 && an56.maxBirdLift > 2 && an56.nightState === 'sleep',
+    `campus animals: 8 named dogs + 4 cats + 24 pigeons at real places, F pets with anti-farm cooldown, feeding consumes the bun and the dog follows, charging scatters the cat, pigeons burst and circle, night sleeps (${JSON.stringify(an56)})`);
 };
 
 if (only) {
