@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gaitFor, makeStudent, normalizeLook, strideFor } from './character.js';
 import { barGrips } from './vehicles.js';
+import { mouseCaptured, captureDelta } from './capture.js';
 
 export { LOOKS, DEFAULT_LOOK, makeStudent, normalizeLook } from './character.js';
 
@@ -146,14 +147,22 @@ export class Player {
         }
       }
       if (!drag || e.pointerId !== drag.id || document.pointerLockElement) return;
+      if (mouseCaptured() && !drag.touch) { drag.x = e.clientX; drag.y = e.clientY; return; } // free look below owns the mouse; drag would double it
       look(e.clientX - drag.x, e.clientY - drag.y, drag.touch); drag.x = e.clientX; drag.y = e.clientY;
     };
     dom.addEventListener('pointermove', pointerMove);
     addEventListener('pointermove', pointerMove); // idempotent second call: drag already synced
     // Pointer lock (fullscreen play): the camera follows the mouse itself, not a held drag.
+    // No lock on iPadOS Safari: fallback capture (capture.js) feeds the same
+    // free look from relative deltas while the cursor is hidden.
     document.addEventListener('mousemove', e => {
-      if (!this.enabled || document.pointerLockElement !== dom || (!e.movementX && !e.movementY)) return;
-      look(e.movementX, e.movementY, false);
+      if (!this.enabled) return;
+      if (document.pointerLockElement === dom) {
+        if (e.movementX || e.movementY) look(e.movementX, e.movementY, false);
+        return;
+      }
+      const d = captureDelta(e);
+      if (d && (d[0] || d[1])) look(d[0], d[1], false);
     });
     const end = e => {
       if (!touches.has(e.pointerId) && drag?.id !== e.pointerId) return; // dom + window both fire

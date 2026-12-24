@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAMPUS } from './campus.js';
 import { hint } from './touch.js';
+import { setMouseCapture } from './capture.js';
 import { createShops } from './shops.js';
 import { createSocial } from './social.js';
 import { createMissions } from './missions.js';
@@ -397,6 +398,7 @@ export function createGameplay(ctx) {
     player.enabled = false;
     player.keys?.clear?.();
     document.exitPointerLock?.();
+    setMouseCapture(false); // shop/phone/talk panels always show the cursor (iPad has no lock to exit)
   }
   function closePanel() {
     if (!panelKind) return;
@@ -407,6 +409,7 @@ export function createGameplay(ctx) {
     if (ctx.getMode?.() === 'play') player.enabled = true;
     else player.enabled = panelRestore;
     for (const fn of panelCloseHooks) fn(kind);
+    dispatchEvent(new Event('pes:recapture')); // back into play: hide the cursor again (ui.js guards mode/panels)
   }
 
   el.panel.addEventListener('click', e => { if (e.target.closest('.gp-close')) closePanel(); });

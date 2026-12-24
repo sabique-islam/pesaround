@@ -3,6 +3,7 @@
 // Usage: node tools/handling-test.mjs   (exits 1 if any check fails)
 import { Garage, Vehicle, MODELS, MODEL_KEYS, tidyParking, footprintsOverlap, modelGeometry, hullPrisms } from '../src/vehicles.js';
 import { steerLockFor, indicatorStep } from '../src/physics/handling.js';
+import { mouseCaptured, setMouseCapture, captureDelta } from '../src/capture.js';
 import { makeAdaptive, stepAdaptive } from '../src/adaptive.js';
 import { loadAround } from '../src/world/stream.js';
 import { sunDirection } from '../src/sky.js';
@@ -3121,6 +3122,30 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     ok('friendship only for members who actually sang in the ring (run 78)',
       m.rec.befriended.length >= 2 && !m.rec.befriended.includes(far.name),
       `befriended ${m.rec.befriended.join(',')} far ${far.name}`); }
+}
+
+
+// Run 79 (iPad fullscreen + cursor): fallback mouse capture delta logic.
+{
+  setMouseCapture(false);
+  ok('capture: no delta while released (cursor free)', captureDelta({ clientX: 10, clientY: 10 }) === null, '');
+  setMouseCapture(true);
+  const seed = captureDelta({ clientX: 100, clientY: 100, movementX: 50, movementY: 50 });
+  ok('capture: first move after engage only seeds, no camera jump', mouseCaptured() && seed[0] === 0 && seed[1] === 0, '');
+  const mv = captureDelta({ clientX: 130, clientY: 90, movementX: 30, movementY: -10 });
+  ok(`capture: movement deltas steer free look (${mv})`, mv[0] === 30 && mv[1] === -10, '');
+  const edge = captureDelta({ clientX: 130, clientY: 90, movementX: 25, movementY: 0 });
+  ok('capture: movementX past a screen edge still steers', edge[0] === 25, '');
+  const noMv = captureDelta({ clientX: 110, clientY: 95 });
+  ok(`capture: client deltas when movementX absent (iPad Safari) (${noMv})`, noMv[0] === -20 && noMv[1] === 5, '');
+  const jump = captureDelta({ clientX: 900, clientY: 95, movementX: 790, movementY: 0 });
+  ok(`capture: reappearing-cursor jump clamped (${jump[0]})`, jump[0] === 160, '');
+  setMouseCapture(false);
+  ok('capture: release stops free look', !mouseCaptured() && captureDelta({ clientX: 0, clientY: 0 }) === null, '');
+  setMouseCapture(true);
+  const reseed = captureDelta({ clientX: 500, clientY: 500, movementX: 400, movementY: 0 });
+  ok('capture: re-engage reseeds, no jump from the panel position', reseed[0] === 0, '');
+  setMouseCapture(false);
 }
 
 

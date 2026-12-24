@@ -416,7 +416,11 @@ steering buttons and analogue pedals in vehicles, phone and map at the top. Touc
 left-handed layout, look speed, sprint hold/toggle and haptics are settings. Input follows the live
 device, detected from real input events (never the boot pointer/UA): the first real key press, mouse
 move/press or wheel on a tablet switches to full laptop controls — WASD and every keybind, mouse-look
-with pointer lock where the browser allows it (drag-look fallback), click or F to interact, keyboard
+with pointer lock where the browser allows it — iPadOS Safari has element fullscreen but no Pointer
+Lock API, so there clicking in goes fullscreen and captures the mouse by hiding the cursor
+(`body.mouse-captured`) and steering from relative movement deltas, released by panels, the big
+map, Esc/pause, finger touch or leaving fullscreen; drag-look remains where capture is off —
+click or F to interact (the click that captures does not interact), keyboard
 prompts and desktop HUD geometry, touch controls hidden — and the next finger touch switches straight
 back (a reclaim touch in the stick zone drives the stick). A connected-but-idle keyboard changes
 nothing, and synthetic keys from touch buttons/gamepad never flip the mode. A gamepad works as on a laptop. Only

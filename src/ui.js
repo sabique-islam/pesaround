@@ -1,6 +1,7 @@
 import { LOOKS, normalizeLook } from './player.js';
 import { CAMPUS, CAMPUSES } from './campus.js';
 import { touchMode } from './touch.js';
+import { setMouseCapture } from './capture.js';
 
 const $ = id => document.getElementById(id);
 
@@ -19,21 +20,60 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       Live input decides, not the pointer the device booted with: an iPad with a
       mouse/keyboard attached pointer-locks like a laptop (drag-look remains the
       fallback where the browser refuses); finger play never locks. */
-  function immerse() {
-    if (scripted) return;
-    if (touchMode()) { // finger play: fullscreen where supported (Android yes, iPad Safari no-op), never pointer lock
-      try { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()?.catch?.(() => {}); } catch { /* refused */ }
-      return;
-    }
-    const gl = $('gl');
+  function requestFullscreen() {
+    if (scripted && !window.__allowImmerse) return; // probes stub the APIs and opt in
     try {
       const root = document.documentElement;
-      const ask = root.requestFullscreen || root.webkitRequestFullscreen;
-      if (document.fullscreenEnabled !== false && !document.fullscreenElement && !root.webkitFullscreenElement) ask?.call(root)?.catch?.(() => {});
-      if (document.pointerLockElement !== gl) gl.requestPointerLock?.()?.catch?.(() => {});
-    } catch { /* the browser can refuse without a gesture */ }
+      if (document.fullscreenElement || document.webkitFullscreenElement) return;
+      if (root.requestFullscreen) {
+        if (document.fullscreenEnabled === false) return;
+        // navigationUI:'hide' asks iPad Safari to drop its bars; older
+        // engines reject the options object, so retry plain on refusal.
+        root.requestFullscreen({ navigationUI: 'hide' })?.catch?.(() => root.requestFullscreen()?.catch?.(() => {}));
+      } else root.webkitRequestFullscreen?.(); // iPadOS < 16.4
+    } catch { /* refused without a gesture */ }
   }
-  function releaseLook() { if (document.pointerLockElement) document.exitPointerLock(); }
+  function immerse() {
+    if (touchMode()) { // finger play: fullscreen where supported, never capture/lock
+      setMouseCapture(false);
+      requestFullscreen();
+      return;
+    }
+    // Mouse play captures immediately — cursor hidden, free mouse-look —
+    // because iPadOS Safari has no Pointer Lock API to wait for (capture.js).
+    // Where lock exists it is still requested; capture is then just the
+    // cursor-hide class and the unlocked delta path stays unread.
+    setMouseCapture(true);
+    requestFullscreen();
+    if (scripted && !window.__allowImmerse) return;
+    const gl = $('gl');
+    try { if (gl.requestPointerLock && document.pointerLockElement !== gl) gl.requestPointerLock()?.catch?.(() => {}); }
+    catch { /* refused (e.g. too soon after an Esc exit); capture already covers look */ }
+  }
+  function releaseLook() {
+    setMouseCapture(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+  // Leaving fullscreen (iPad swipe-down, Esc) or losing a real lock hands
+  // the cursor back; the next click into the game re-immerses.
+  let wasFullscreen = false, hadLock = false;
+  const onFullscreen = () => {
+    const fs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (wasFullscreen && !fs) releaseLook();
+    wasFullscreen = fs;
+  };
+  document.addEventListener('fullscreenchange', onFullscreen);
+  document.addEventListener('webkitfullscreenchange', onFullscreen);
+  document.addEventListener('pointerlockchange', () => {
+    const locked = !!document.pointerLockElement;
+    if (hadLock && !locked) setMouseCapture(false);
+    hadLock = locked;
+  });
+  // A gameplay panel (shop/phone/talk) closing back into play re-captures,
+  // like Resume does; if another panel opens in the same tick it releases.
+  addEventListener('pes:recapture', () => {
+    if ((mode === 'play' || mode === 'spectate') && !panelKind && $('bigmap').hidden && !touchMode()) immerse();
+  });
   const campusBtn = $('menu').querySelector('[data-act=campus]');
   if (campusBtn && CAMPUSES.length > 1) { campusBtn.hidden = false; campusBtn.textContent = `Campus: ${CAMPUS.short}`; }
   $('menu').addEventListener('click', e => {
@@ -54,8 +94,9 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     if (act === 'spectate') { setMode('spectate'); ui.setMode('spectate'); immerse(); }
     if (act === 'campus') openCampus();
   });
-  $('gl').addEventListener('click', () => {
-    if ((mode === 'play' || mode === 'spectate') && !panelKind && $('bigmap').hidden) immerse();
+  $('gl').addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button === 0
+      && (mode === 'play' || mode === 'spectate') && !panelKind && $('bigmap').hidden) immerse();
   });
   const liftTo = v => { if (player.creative && !document.body.classList.contains('spectating')) player.lift = v; else spectator.lift = v; };
   $('fly-up')?.addEventListener('pointerdown', () => liftTo(1));
@@ -71,13 +112,14 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     if (e.code === 'Escape') {
       if (gameplay?.panelOpen) return; // the gameplay panel closes itself
       if (!$('bigmap').hidden) { toggleMap(false); return; }
-      if (panelKind) closePanel(); else if (mode === 'play') openPause(); else if (mode === 'spectate') { setMode('play'); ui.setMode('play'); }
+      if (panelKind) closePanel(true); else if (mode === 'play') openPause(); else if (mode === 'spectate') { setMode('play'); ui.setMode('play'); }
     }
     if (e.code === 'KeyM' && (mode === 'play' || !$('bigmap').hidden) && !panelKind && !gameplay?.panelOpen && !gameplay?.phone?.cheatKey('M')) toggleMap();
   });
 
   // ---------- panels ----------
   function openPanel(kind, heading, html, side = false) {
+    releaseLook(); // menus/panels always show the cursor
     panelKind = kind; $('panel-title').textContent = heading; panelBody.innerHTML = html;
     panel.classList.toggle('side', side); panel.hidden = false;
     if (mode === 'play') { returnTo = 'play'; setMode('paused'); mode = 'paused'; }
@@ -237,7 +279,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       if (cap) cap.textContent = touchMode() ? (player.creative ? 'Tap anywhere to teleport' : 'Tap the map to walk there') : (player.creative ? 'Click anywhere to teleport · M to close' : 'Click the map to walk there · M to close');
       drawBig();
     }
-    else if (mode === 'paused' && !panelKind) { setMode('play'); mode = 'play'; }
+    else if (mode === 'paused' && !panelKind) { setMode('play'); mode = 'play'; immerse(); }
   }
   // Crop the map to the campus and its surroundings, derived per campus: the
   // old hardcoded EC rectangle showed Ring Road's campus small in a sea of

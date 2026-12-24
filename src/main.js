@@ -36,6 +36,7 @@ import { readMachine } from './machine.js';
 import { makeAdaptive, stepAdaptive } from './adaptive.js';
 import { loadPack } from './pack.js';
 import { CAMPUS } from './campus.js';
+import { mouseCaptured, captureEngagedAt } from './capture.js';
 
 const host = location.hostname;
 
@@ -644,22 +645,26 @@ async function boot() {
   }
   addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && !cheatKey(e) && !gameplay.panelOpen) interact(); }); // E only: F is the gameplay interact (fuel/shop/talk) — binding F here too dismounted the rider the instant the fuel panel opened, so fuelling silently did nothing
   // Mouse click interacts like F, desktop-style: a short, still left click on
-  // the canvas. The click that engages pointer lock does not interact (it was
-  // aiming at the lock, not the shop); a drag-look never does. On an iPad with
-  // a mouse and no pointer lock, every still click interacts.
+  // the canvas. The click that engages pointer lock (or fallback capture on
+  // iPad, which has no lock) does not interact — it was aiming at the
+  // capture, not the shop; a drag-look never does. Captured clicks after
+  // that interact, as locked clicks do.
   {
     let down = null;
     canvas.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'mouse' && e.button === 0) down = { x: e.clientX, y: e.clientY, t: performance.now(), locked: !!document.pointerLockElement };
+      if (e.pointerType === 'mouse' && e.button === 0) {
+        // ui's immerse() runs on this same press, so capture engaged <100 ms
+        // ago was engaged BY this press, not before it.
+        const was = !!document.pointerLockElement || (mouseCaptured() && performance.now() - captureEngagedAt() > 100);
+        down = { x: e.clientX, y: e.clientY, t: performance.now(), locked: was };
+      }
     });
-    // Judged on click, after ui's immerse() has had its chance to lock: locked
-    // now but not at press = this click engaged the lock, not an interact.
     canvas.addEventListener('click', e => {
       if (!down) return;
       const click = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && performance.now() - down.t < 400;
       const wasLocked = down.locked; down = null;
       if (!click || mode !== 'play' || gameplay.panelOpen) return;
-      if (wasLocked || !document.pointerLockElement) interactGameplay();
+      if (wasLocked || (!document.pointerLockElement && !mouseCaptured())) interactGameplay();
     });
   }
   const rideBtn = document.createElement('button'); rideBtn.className = 'ride-btn'; rideBtn.textContent = 'Ride';

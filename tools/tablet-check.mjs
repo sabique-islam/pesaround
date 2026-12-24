@@ -289,6 +289,79 @@ try {
     await frames(page, 2, true);
     const toast = await page.evaluate(() => document.querySelector('.toast')?.textContent ?? '');
     check(/Nothing here — F near/.test(toast), `kbmouse: click interacts with keyboard wording (${toast.slice(0, 50)})`);
+    // iPad fullscreen + cursor (run 79, Ivy: "i see the cursor even after
+    // clicking"): iPadOS Safari has element fullscreen but NO Pointer Lock
+    // API, so clicking in must fullscreen + hide the cursor + free mouse-look
+    // without a held drag. Simulate that browser: stub fullscreen, remove
+    // pointer lock, allow the scripted immerse path to call the stubs.
+    await page.evaluate(() => {
+      window.__fsCalls = 0; window.__allowImmerse = true;
+      document.documentElement.requestFullscreen = () => { window.__fsCalls++; return Promise.resolve(); };
+      HTMLCanvasElement.prototype.requestPointerLock = undefined;
+    });
+    await page.mouse.click(760, 400);
+    await frames(page, 2, true);
+    let cap = await page.evaluate(() => ({
+      fs: window.__fsCalls, captured: document.body.classList.contains('mouse-captured'),
+      cursor: getComputedStyle(document.getElementById('gl')).cursor,
+      bodyCursor: getComputedStyle(document.body).cursor,
+    }));
+    check(cap.fs > 0, `kbmouse: click requests fullscreen on a no-pointer-lock browser (${cap.fs})`);
+    check(cap.captured && cap.cursor === 'none' && cap.bodyCursor === 'none',
+      `kbmouse: cursor hidden while playing without pointer lock (captured ${cap.captured}, cursor ${cap.cursor}/${cap.bodyCursor})`);
+    const yawCap = (await mode()).yaw;
+    await page.mouse.move(900, 400, { steps: 6 }); // no button held: free look, not drag
+    await frames(page, 2, true);
+    m = await mode();
+    check(angDiff(m.yaw, yawCap) > 0.2, `kbmouse: free mouse-look turns without drag or lock (dyaw ${angDiff(m.yaw, yawCap).toFixed(2)})`);
+    // Esc: pause panel shows the cursor again; Resume re-captures.
+    await page.keyboard.press('Escape');
+    await frames(page, 2, true);
+    cap = await page.evaluate(() => ({
+      captured: document.body.classList.contains('mouse-captured'),
+      cursor: getComputedStyle(document.getElementById('gl')).cursor,
+      panel: !document.getElementById('panel').hidden,
+      btnCursor: getComputedStyle(document.querySelector('[data-p="resume"]')).cursor,
+    }));
+    check(cap.panel && !cap.captured && cap.cursor !== 'none' && cap.btnCursor !== 'none',
+      `kbmouse: Esc pause restores cursor (panel ${cap.panel}, captured ${cap.captured}, cursor ${cap.cursor}/${cap.btnCursor})`);
+    await page.locator('[data-p="resume"]').click();
+    await frames(page, 2, true);
+    cap = await page.evaluate(() => ({ captured: document.body.classList.contains('mouse-captured'), cursor: getComputedStyle(document.getElementById('gl')).cursor }));
+    check(cap.captured && cap.cursor === 'none', `kbmouse: Resume re-captures and hides cursor (captured ${cap.captured}, cursor ${cap.cursor})`);
+    // Gameplay panel + big map also hand the cursor back and re-capture on close.
+    await page.keyboard.press('p');
+    await frames(page, 2, true);
+    cap = await page.evaluate(() => ({
+      captured: document.body.classList.contains('mouse-captured'),
+      cursor: getComputedStyle(document.getElementById('gl')).cursor,
+      panel: !document.querySelector('.gp-panel').hidden,
+    }));
+    check(cap.panel && !cap.captured && cap.cursor !== 'none',
+      `kbmouse: phone panel restores cursor (panel ${cap.panel}, captured ${cap.captured}, cursor ${cap.cursor})`);
+    await page.keyboard.press('Escape');
+    await frames(page, 2, true);
+    cap = await page.evaluate(() => ({
+      captured: document.body.classList.contains('mouse-captured'),
+      panel: !document.querySelector('.gp-panel').hidden,
+    }));
+    check(!cap.panel && cap.captured, `kbmouse: closing phone re-captures (panel ${cap.panel}, captured ${cap.captured})`);
+    await page.keyboard.press('m');
+    await frames(page, 2, true);
+    cap = await page.evaluate(() => ({
+      captured: document.body.classList.contains('mouse-captured'),
+      map: !document.getElementById('bigmap').hidden,
+      cursor: getComputedStyle(document.getElementById('bigmap-c')).cursor,
+    }));
+    check(cap.map && !cap.captured && cap.cursor !== 'none',
+      `kbmouse: big map restores cursor (map ${cap.map}, captured ${cap.captured}, cursor ${cap.cursor})`);
+    await page.keyboard.press('m');
+    await frames(page, 2, true);
+    cap = await page.evaluate(() => ({
+      captured: document.body.classList.contains('mouse-captured'),
+      map: !document.getElementById('bigmap').hidden,
+    }));
+    check(!cap.map && cap.captured, `kbmouse: closing big map re-captures (map ${cap.map}, captured ${cap.captured})`);
     // Finger touch reclaims: first touch in the stick zone drives the stick.
     const p2 = await pos(page); const yaw1 = (await mode()).yaw;
     await pad.drag(page, 7, 150, 650, 150, 540);
@@ -299,6 +372,8 @@ try {
     await frames(page, 2, true);
     const p3 = await pos(page); m = await mode();
     check(m.touchActive && m.tcVisible, 'kbmouse: touch reclaims touch UI');
+    check(await page.evaluate(() => !document.body.classList.contains('mouse-captured')),
+      'kbmouse: touch reclaim releases mouse capture (cursor back)');
     check(Math.hypot(stick.x, stick.y) > 0.4 && Math.hypot(p3.x - p2.x, p3.z - p2.z) > 0.5,
       `kbmouse: reclaim touch drives stick, not look (stick ${stick.x.toFixed(2)},${stick.y.toFixed(2)}, moved ${Math.hypot(p3.x - p2.x, p3.z - p2.z).toFixed(1)} m, dyaw ${angDiff(m.yaw, yaw1).toFixed(2)})`);
     // Mouse press landing on the touch overlay (no prior move): desktop + look drag, no stick.

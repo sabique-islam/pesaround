@@ -5,6 +5,8 @@
 // Touch controls show for coarse pointers and hide when a keyboard/mouse is in use, so a tablet
 // with a keyboard case behaves like a laptop until a finger touches the screen.
 
+import { setMouseCapture } from './capture.js';
+
 const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true }));
 
 // act, label, kind: tap | hold | toggle, context: foot | vehicle | both, extra class
@@ -91,9 +93,12 @@ export function createTouch({ player, settings }) {
     map: () => { key('keydown', 'KeyM'); key('keyup', 'KeyM'); },
     fullscreen: () => {
       try {
-        if (document.fullscreenElement) document.exitFullscreen?.();
-        else document.documentElement.requestFullscreen?.()?.catch?.(() => {});
-      } catch { /* iPad Safari: no element fullscreen, the game already fills the screen */ }
+        const root = document.documentElement;
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
+        } else if (root.requestFullscreen) root.requestFullscreen({ navigationUI: 'hide' })?.catch?.(() => root.requestFullscreen()?.catch?.(() => {}));
+        else root.webkitRequestFullscreen?.(); // iPadOS < 16.4; iPhone has no element fullscreen at all
+      } catch { /* refused */ }
     },
   };
   // Held state per action: [press, release]. Analogue pedals read the touch height in the button.
@@ -254,7 +259,7 @@ export function createTouch({ player, settings }) {
     const changed = m !== inputMode;
     inputMode = m;
     const b = document.body; if (!b) return;
-    if (m === 'touch') { b.classList.add('touch', 'touch-active'); b.classList.remove('kb-active'); }
+    if (m === 'touch') { b.classList.add('touch', 'touch-active'); b.classList.remove('kb-active'); setMouseCapture(false); }
     else {
       b.classList.remove('touch-active'); b.classList.add('kb-active');
       if (changed) releaseAll(); // a held stick/button must not keep driving under keyboard control

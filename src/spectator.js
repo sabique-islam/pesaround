@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mouseCaptured, captureDelta } from './capture.js';
 
 /**
  * Spectator: a free camera with no collision that can go anywhere (through walls, into rooms, up over the roofs).
@@ -28,13 +29,19 @@ export class Spectator {
     document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.target !== dom) pointerDown(e); });
     const pointerMove = e => {
       if (!this.enabled || !drag || e.pointerId !== drag.id || document.pointerLockElement) return;
+      if (mouseCaptured() && !drag.touch) { drag.x = e.clientX; drag.y = e.clientY; return; } // free look owns it
       look(e.clientX - drag.x, e.clientY - drag.y, drag.touch); drag.x = e.clientX; drag.y = e.clientY;
     };
     dom.addEventListener('pointermove', pointerMove);
     addEventListener('pointermove', pointerMove);
     document.addEventListener('mousemove', e => {
-      if (!this.enabled || document.pointerLockElement !== dom || (!e.movementX && !e.movementY)) return;
-      look(e.movementX, e.movementY, false);
+      if (!this.enabled) return;
+      if (document.pointerLockElement === dom) {
+        if (e.movementX || e.movementY) look(e.movementX, e.movementY, false);
+        return;
+      }
+      const d = captureDelta(e); // iPad fallback capture, as in player.js
+      if (d && (d[0] || d[1])) look(d[0], d[1], false);
     });
     const end = e => { if (drag && e.pointerId === drag.id) drag = null; };
     dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);
