@@ -108,7 +108,7 @@ export function createTableTennis(deps) {
       let best = null, bd = radius * radius;
       for (const p of crowd?.list ?? []) {
         if (p === crowd.follower || p.down || p.vendor || p.queue || p.engaged || p.poseKind ||
-          p.following || p.lunch || p.date || p.zombie || p.life || p.story || p.badminton || p.tt || p.carrom || p.mode === 'sit' || p.asleep) continue;
+          p.following || p.lunch || p.date || p.zombie || p.life || p.story || p.adda || p.badminton || p.tt || p.carrom || p.mode === 'sit' || p.asleep) continue;
         if (sameFloor && Math.abs(p.y - tb.y) > 2.5) continue;
         const d = (p.x - tb.x) ** 2 + (p.z - tb.z) ** 2;
         if (d < bd) { bd = d; best = p; }

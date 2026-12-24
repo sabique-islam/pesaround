@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -3215,6 +3215,58 @@ const checkLake = async pg => {
 };
 
 
+
+// Evening adda (run 77), standalone subset: dusk circle forms at the Plaza,
+// real F joins, real F claps on the beat through a whole song, pays once,
+// phone today tab lists it.
+const checkAdda = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, P = pes.player, G = pes.gameplay, AD = G.adda;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.adda = { songs: 0, evenings: 0, best: 0, lastDay: '' };
+    if (G.social.follower) G.social.setFollower(null);
+    for (const a of G.animals.list) { a.x += 300; a.z += 300; } // no dog at her feet stealing F
+    const spot = G.place('Plaza');
+    const muse = pes.crowd.cast.find(p => p.name === 'Muse');
+    if (muse) { muse.x = spot.x + 60; muse.z = spot.z + 60; muse.goto = null; }
+    pes.crowd.cast.filter(p => p.name !== 'Muse').slice(0, 6).forEach((p, i) => {
+      p.x = spot.x + 5 + i * 1.2; p.z = spot.z + 4; p.y = pes.crowd.groundAt(p.x, p.z);
+      p.goto = null; p.path = null; p.engaged = false; p.mode = 'walk'; p.wait = 0;
+      p.life = false; p.story = false; p.adda = false;
+    });
+    G.life.debugForce('quiet'); // calendar gathering would (rightly) block the circle at the same plaza
+    pes.time(18.6);
+    pes.tp(spot.x + 4, spot.z, 0);
+    for (let i = 0; i < 240 && !(AD.circle?.arrived >= 2 && AD.song); i++) pes.sim(0.5);
+    const formed = { ...AD.circle, song: AD.song?.title ?? null };
+    const xp0 = G.state.xp;
+    // Stand at the ring's edge, clear of Muse's corner radius.
+    if (AD.circle) { pes.tp(AD.circle.x + 4, AD.circle.z, 0); pes.sim(0.2); }
+    key('KeyF', 'f'); pes.sim(0.1);
+    const joined = AD.active;
+    let guard = 0, lastBeat = -1;
+    while (AD.active && guard++ < 6000) {
+      pes.sim(0.02);
+      const b = AD.beat.index;
+      if (AD.active && b !== lastBeat && b >= 0) { lastBeat = b; key('KeyF', 'f'); }
+    }
+    const after = { songs: G.state.adda.songs, evenings: G.state.adda.evenings,
+      best: G.state.adda.best, xp: G.state.xp - xp0,
+      dialogue: document.querySelector('.gp-dialogue')?.textContent ?? '' };
+    key('KeyP', 'p'); pes.sim(0.3);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    if (G.panelOpen) G.closePanel();
+    return { formed, joined, after, phoneHasAdda: /Evening adda/.test(phone) && /Songs sung with them/.test(phone) };
+  });
+  console.log('adda diag', JSON.stringify(r));
+  check((r.formed?.members.length ?? 0) >= 4 && r.formed.arrived >= 2 && !!r.formed.song &&
+    r.joined && r.after.songs === 1 && r.after.evenings === 1 && r.after.best >= 50 &&
+    r.after.xp >= 10 && r.phoneHasAdda,
+    `evening adda: circle forms at dusk, real F joins and claps a whole song on the beat, pays once, phone today tab (${JSON.stringify(r)})`);
+};
+
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') await checkPhone(page);
@@ -3228,6 +3280,7 @@ if (only) {
   else if (only === 'street') await checkStreet(page);
   else if (only === 'story') await checkStory(page);
   else if (only === 'lake') await checkLake(page);
+  else if (only === 'adda') await checkAdda(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

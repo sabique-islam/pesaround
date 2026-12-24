@@ -180,8 +180,22 @@ export function createSound() {
     else tone(880, t, 0.06, 'sine', 0.025);
     return true;
   }
+  /** One guitar strum: chord tones staggered low-to-high, triangle-soft. */
+  function strum(freqs, gain = 0.04) {
+    if (!ctx || !master || !freqs?.length) return false;
+    const t = ctx.currentTime + 0.01;
+    freqs.forEach((f, i) => { tone(f, t + i * 0.035, 1.1, 'triangle', gain); tone(f * 2, t + i * 0.035, 0.4, 'sine', gain * 0.25); });
+    return true;
+  }
+  /** A hand-clap: short filtered noise burst. */
+  function clap(gain = 0.04) {
+    if (!ctx || !master) return false;
+    burst(0.09, 1600, 1.4, gain, 'bandpass');
+    burst(0.05, 3200, 1.2, gain * 0.6, 'bandpass', ctx.currentTime + 0.015);
+    return true;
+  }
   return {
-    horn, radio, sting, blip,
+    horn, radio, sting, blip, strum, clap,
     station: () => station,
     /** Call from a click or key. Safe to call often. */
     unlock() {

@@ -134,7 +134,7 @@ export function createStory(deps) {
     api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
     api.academics?.studying || api.academics?.exam;
   const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
-    p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.badminton || p.tt || p.carrom ||
+    p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.adda || p.badminton || p.tt || p.carrom ||
     p.vendor || p.asleep || api.social?.follower === p;
   const castByName = name => crowd?.cast?.find(p => p.name === name) ?? null;
   const spotOf = arc => place(arc.place[0]) ?? place(arc.place[1]);

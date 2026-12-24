@@ -115,7 +115,7 @@ export function createLife(deps) {
     api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
     api.academics?.studying || api.academics?.exam;
   const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
-    p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.badminton || p.tt || p.carrom ||
+    p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.adda || p.badminton || p.tt || p.carrom ||
     p.vendor || api.social?.follower === p;
 
   // --- the gathering -------------------------------------------------------
@@ -125,7 +125,7 @@ export function createLife(deps) {
   function releaseAll(why) {
     if (!circle) return;
     for (const m of circle.members) {
-      m.p.life = false; m.p.sendGoal = null;
+      m.p.life = false; m.p.sendGoal = null; m.p.wait = Math.min(m.p.wait ?? 0, 0.5);
       if (!personBusy(m.p)) { crowd?.release?.(m.p); m.p.castBlock = -1; }
       else if (m.p.goto?.life) m.p.goto = null;
     }
@@ -264,8 +264,10 @@ export function createLife(deps) {
       // top of a story scene already playing at the same place.
       const sc = api.story?.scene;
       const storyNear = !!(sc && spot && Math.hypot(sc.x - spot.x, sc.z - spot.z) < 14);
+      const ac = api.adda?.circle; // reciprocal of adda's guard (run 77)
+      const addaNear = !!(ac && spot && Math.hypot(ac.x - spot.x, ac.z - spot.z) < 14);
       if (inWindow() && nearSpot && !api.zombie?.active && !pitchBusy) {
-        if (!circle && !storyNear) formCircle();
+        if (!circle && !storyNear && !addaNear) formCircle();
       } else if (circle) releaseAll();
       if (circle) {
         // Anyone who becomes busy is handed back at once; the circle keeps
@@ -274,7 +276,8 @@ export function createLife(deps) {
           if (personBusy(m.p) && !m.p.life) { /* unreachable guard */ }
           if ((m.p.engaged || m.p.lunch || m.p.date || m.p.poseKind || m.p.mode === 'sit' || m.p.queue ||
                m.p.badminton || m.p.tt || m.p.carrom || m.p.zombie || m.p.down || api.social?.follower === m.p)) {
-            m.p.life = false; m.p.sendGoal = null; if (m.p.goto?.life) m.p.goto = null;
+            m.p.life = false; m.p.sendGoal = null; m.p.wait = Math.min(m.p.wait ?? 0, 0.5);
+            if (m.p.goto?.life) m.p.goto = null;
             circle.members = circle.members.filter(q => q !== m);
           }
         }
@@ -286,9 +289,15 @@ export function createLife(deps) {
             // keeps bodies ~0.7 m off their exact slot; a member standing
             // in the ring is arrived, not orbiting for the perfect spot.
             m.arrived = d < 1.9;
-            if (m.arrived && m.p.goto?.life && d > 0.5) { m.p.goto = null; m.p.speed = 0; }
+            // Hold the ring (run 78, same seam as adda): wait is the
+            // walker's real hold; holdT alone lets routine reclaim them.
+            if (m.arrived && m.p.sendGoal) m.p.sendGoal = null;
+            if (m.arrived && m.p.goto &&
+                (Math.hypot(m.p.goto.x - m.slotX, m.p.goto.z - m.slotZ) > 1.9 ||
+                 (m.p.goto.life && d > 0.5))) { m.p.goto = null; m.p.speed = 0; }
             if (m.arrived && !m.p.goto) { // hold the circle, face the middle, live a little
               m.p.facing = Math.atan2(circle.x - m.p.x, circle.z - m.p.z);
+              m.p.wait = Math.max(m.p.wait ?? 0, 2);
               m.p.holdT = Math.max(m.p.holdT ?? 0, 20);
               if (Math.random() < dt * 0.05) crowd?.react?.(m.p, Math.random() < 0.5 ? 'laugh' : 'wave');
             } else if (!m.p.goto && !m.p.sendGoal && d >= 1.9) {

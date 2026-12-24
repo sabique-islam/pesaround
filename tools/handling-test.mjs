@@ -2928,6 +2928,202 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
 }
 
 
+
+// Run 77: evening music adda — dusk song circle, real beat-clap loop,
+// once-a-day reward, nobody stolen, interrupts end participation.
+{
+  const { createAdda, SONGS } = await import('../src/adda.js');
+  ok('adda has a songbook of originals (run 77)', SONGS.length >= 5 && SONGS.every(s => s.chords.length === 4 && s.bpm >= 60 && s.bpm <= 120),
+    SONGS.map(s => s.title).join(', '));
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 18.6;
+    const cast = ['Aarav Mehta','Diya Nair','Kabir Singh','Ananya Rao','Rohan Shetty','Priya Menon','Muse']
+      .map((name, i) => ({ name, x: 6 + i * 2.5, z: 4, y: 0, mode: 'walk', goto: null, path: null, wait: 0, holdT: 0 }));
+    if (over.busyFirst) cast[0].engaged = true;
+    if (over.lifeFirst) cast[0].life = true;
+    const state = { adda: { songs: 0, evenings: 0, best: 0, lastDay: '' }, energy: 50 };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null, flying: false, seat: null };
+    const rec = { xp: 0, befriended: [], released: [], dialogue: [], say: [], strums: 0, claps: 0 };
+    const api = { esc: x => x, panelOpen: false, rewardsOff: () => !!over.rewardsOff,
+      gainXp: n => { rec.xp += n; }, setMarker() {}, setObjective() {},
+      social: { follower: null, befriend: (p, d) => rec.befriended.push([p.name, d]) },
+      zombie: { active: !!over.zombie }, missions: { active: !!over.mission },
+      life: { gathering: over.lifeNear ? { x: 2, z: 2, members: [] } : null } };
+    const crowd = { cast, release: p => { rec.released.push(p.name); p.mode = 'walk'; }, react() {} };
+    const adda = createAdda({ scene: new THREE.Scene(), player, crowd, api, state, save() {},
+      say: t => rec.say.push(t), dialogue: (w, t) => rec.dialogue.push([w, t]), banner() {},
+      place: name => ({ x: 0, z: 0, name }),
+      sound: { blip() {}, strum: () => rec.strums++, clap: () => rec.claps++ },
+      getHour: () => hour });
+    if (over.force) adda.debugForce();
+    return { adda, cast, state, player, rec, api, setHour: h => { hour = h; } };
+  };
+  const step = (m, secs, dt = 0.1) => { for (let t = 0; t < secs; t += dt) {
+    for (const p of m.cast) if (p.goto) { const dx = p.goto.x - p.x, dz = p.goto.z - p.z, d = Math.hypot(dx, dz);
+      if (d < 0.4) { p.x = p.goto.x; p.z = p.goto.z; p.goto = null; } else { p.x += dx / d * dt * 1.9; p.z += dz / d * dt * 1.9; } }
+    m.adda.update(dt, 'play'); } };
+  // Play a whole song clapping exactly on each beat the engine reports.
+  const playSong = m => {
+    m.adda.join();
+    let guard = 0;
+    while (m.adda.active && guard++ < 4000) {
+      const b = m.adda.beat; // {index, phase} phase 0..1 through current beat
+      step(m, 0.02, 0.02);
+      if (m.adda.active && m.adda.beat.index !== b.index) m.adda.press();
+    }
+    return guard;
+  };
+  { const m = mk(); step(m, 14);
+    ok('song circle forms at dusk with a guitarist (run 77)',
+      (m.adda.circle?.members.length ?? 0) >= 4 && m.adda.circle.arrived >= 3 && !!m.adda.circle.guitarist,
+      JSON.stringify(m.adda.circle)); }
+  { const m = mk({ hour: 12 }); step(m, 6);
+    ok('no adda at midday (run 77)', m.adda.circle === null && m.cast.every(p => !p.adda), ''); }
+  { const m = mk({ busyFirst: true, lifeFirst: false }); step(m, 4);
+    ok('engaged cast member is never recruited (run 77)',
+      !m.adda.circle?.members.includes('Aarav Mehta'), JSON.stringify(m.adda.circle?.members)); }
+  { const m = mk(); m.cast[0].life = true; step(m, 4);
+    ok('gathering member is never stolen by the adda (run 77)',
+      !m.adda.circle?.members.includes('Aarav Mehta'), JSON.stringify(m.adda.circle?.members)); }
+  { const m = mk({ lifeNear: true }); step(m, 6);
+    ok('no song circle on top of a life gathering (run 77)', m.adda.circle === null, ''); }
+  { const m = mk({ zombie: true }); step(m, 6);
+    ok('no adda during a zombie outbreak (run 77)', m.adda.circle === null, ''); }
+  { const m = mk(); step(m, 14);
+    ok('the circle actually plays: strums sound while player is near (run 77)',
+      m.rec.strums >= 2 && !!m.adda.song, `strums ${m.rec.strums} song ${m.adda.song?.title}`); }
+  { const m = mk(); step(m, 14); playSong(m);
+    ok('clapping on the beat finishes a song and pays once (run 77)',
+      m.state.adda.songs === 1 && m.rec.xp >= 10 && m.rec.befriended.length >= 3 && m.state.energy > 50,
+      `songs ${m.state.adda.songs} xp ${m.rec.xp} friends ${m.rec.befriended.length} energy ${m.state.energy} best ${m.state.adda.best}`);
+    const xp1 = m.rec.xp; step(m, 4); playSong(m);
+    ok('second song same evening does not farm the full reward (run 77)',
+      m.state.adda.songs === 2 && m.rec.xp - xp1 <= 3, `xp2 ${m.rec.xp - xp1}`); }
+  { const m = mk({ rewardsOff: true }); step(m, 14); playSong(m);
+    ok('creative/cheats: song plays, no rewards, evening not marked (run 77)',
+      m.rec.xp === 0 && m.rec.befriended.length === 0 && m.state.adda.evenings === 0,
+      `xp ${m.rec.xp} evenings ${m.state.adda.evenings}`); }
+  { const m = mk(); step(m, 14); m.adda.join(); step(m, 3);
+    m.player.pos.x = 30; step(m, 1);
+    ok('walking away ends participation, circle keeps playing (run 77)',
+      !m.adda.active && !!m.adda.circle, `active ${m.adda.active}`); }
+  { const m = mk(); step(m, 14); m.adda.join(); step(m, 3);
+    m.api.zombie.active = true; step(m, 1);
+    ok('zombie outbreak ends participation and dissolves the circle (run 77)',
+      !m.adda.active && m.adda.circle === null && m.cast.every(p => !p.adda), ''); }
+  { const m = mk(); step(m, 14);
+    const member = m.cast.find(p => p.adda); member.engaged = true; step(m, 1);
+    ok('member who becomes busy is handed back (run 77)',
+      !member.adda && !m.adda.circle?.members.includes(member.name),
+      JSON.stringify(m.adda.circle?.members)); }
+  { const m = mk(); step(m, 14); m.setHour(21.2); step(m, 1);
+    ok('circle dissolves after dusk window, members released (run 77)',
+      m.adda.circle === null && m.cast.every(p => !p.adda) && m.rec.released.length >= 3,
+      `released ${m.rec.released.length}`); }
+  { const m = mk(); step(m, 14);
+    // Off-beat mashing must not score: press mid-beat repeatedly.
+    m.adda.join(); let guard = 0;
+    while (m.adda.active && guard++ < 4000) { step(m, 0.02, 0.02);
+      if (m.adda.active && m.adda.beat.phase > 0.45 && m.adda.beat.phase < 0.55) m.adda.press(); }
+    ok('off-beat mashing scores nothing (run 77)',
+      m.state.adda.best === 0 && m.rec.xp <= 3, `best ${m.state.adda.best} xp ${m.rec.xp}`); }
+}
+
+
+// Run 78: adda interplay hunt — member hold against routine-resume, stolen
+// member goto, guitarist loss, anticipation clap, befriend-only-arrived.
+// The walker below models npc.js #walk faithfully: goto moves you, wait
+// holds you, and a walker with neither resumes routine (loiter goto far
+// off). holdT alone holds nobody (story run 66).
+{
+  const { createAdda } = await import('../src/adda.js');
+  const mk = () => {
+    const cast = ['Aarav Mehta','Diya Nair','Kabir Singh','Ananya Rao','Rohan Shetty','Priya Menon']
+      .map((name, i) => ({ name, x: 6 + i * 2.5, z: 4, y: 0, mode: 'walk', goto: null, sendGoal: null, path: null, wait: 0, holdT: 0, speed: 0 }));
+    const state = { adda: { songs: 0, evenings: 0, best: 0, lastDay: '' }, energy: 50 };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null, flying: false, seat: null };
+    const rec = { xp: 0, befriended: [], released: [], dialogue: [] };
+    const api = { esc: x => x, panelOpen: false, rewardsOff: () => false,
+      gainXp: n => { rec.xp += n; }, setMarker() {}, setObjective() {},
+      social: { follower: null, befriend: (p, d) => rec.befriended.push(p.name) },
+      zombie: { active: false }, missions: { active: false }, life: { gathering: null } };
+    const crowd = { cast, route: () => [], release: p => { rec.released.push(p.name); p.goto = null; p.sendGoal = null; }, react() {} };
+    const adda = createAdda({ scene: new THREE.Scene(), player, crowd, api, state, save() {},
+      say() {}, dialogue: (w, t) => rec.dialogue.push([w, t]), banner() {},
+      place: name => ({ x: 0, z: 0, name }),
+      sound: { blip() {}, strum() {}, clap() {} }, getHour: () => 18.6 });
+    return { adda, cast, state, player, rec, api };
+  };
+  // npc-faithful step: crowd first (goto/wait/routine), then adda.
+  const step = (m, secs, dt = 0.05) => { for (let t = 0; t < secs; t += dt) {
+    for (const p of m.cast) {
+      if (p.sendGoal && Math.hypot(p.sendGoal.x - p.x, p.sendGoal.z - p.z) < 14) {
+        p.goto = { x: p.sendGoal.x, z: p.sendGoal.z, facing: p.sendGoal.facing, speed: 1.7, hold: 30, life: true };
+        p.sendGoal = null;
+      }
+      if (p.sendGoal && !p.goto) { // npc routes the nav graph toward the goal
+        const dx = p.sendGoal.x - p.x, dz = p.sendGoal.z - p.z, d = Math.hypot(dx, dz) || 1;
+        p.x += dx / d * dt * 1.9; p.z += dz / d * dt * 1.9; p.speed = 1.9; }
+      else if (p.goto) { const dx = p.goto.x - p.x, dz = p.goto.z - p.z, d = Math.hypot(dx, dz);
+        if (d < 0.14) { p.x = p.goto.x; p.z = p.goto.z; p.holdT = Math.max(p.holdT, p.goto.hold ?? 0); p.goto = null; p.speed = 0; }
+        else { p.x += dx / d * dt * 1.7; p.z += dz / d * dt * 1.7; p.speed = 1.7; } }
+      else if (p.wait > 0) { p.wait -= dt; p.speed = 0; }
+      else if (p.mode === 'walk' && !p.engaged) { // routine resumes: loiter anchor far from the circle
+        p.goto = { x: 30, z: 30, speed: 1.3, hold: 0 }; }
+      if (p.holdT > 0) p.holdT -= dt;
+    }
+    m.adda.update(dt, 'play');
+  } };
+  { const m = mk(); step(m, 14);
+    const before = m.adda.circle;
+    step(m, 25); // a whole song and more: members must stay in the ring
+    const members = m.cast.filter(p => p.adda);
+    const maxR = Math.max(...members.map(p => Math.hypot(p.x, p.z)));
+    ok('adda members hold the ring against routine-resume (run 78)',
+      !!before && members.length >= 4 && maxR < 4.6 && (m.adda.circle?.arrived ?? 0) >= 3,
+      `members ${members.length} maxR ${maxR.toFixed(1)} arrived ${m.adda.circle?.arrived}`); }
+  { const m = mk(); step(m, 14);
+    const member = m.cast.find(p => p.adda);
+    member.goto = { x: 0, z: 2.7, speed: 1.7, hold: 30, life: true }; // routed final hop, npc-style
+    member.engaged = true; step(m, 0.2);
+    ok('stolen adda member: routed goto cleared, talk not overridden (run 78)',
+      !member.adda && !member.goto && !member.sendGoal,
+      `adda ${member.adda} goto ${JSON.stringify(member.goto)}`); }
+  { const m = mk(); step(m, 14);
+    const gName = m.adda.circle.guitarist;
+    const g = m.cast.find(p => p.name === gName); g.engaged = true; step(m, 12);
+    ok('guitarist handed back: circle reassigns guitar to a present member (run 78)',
+      !!m.adda.circle && m.adda.circle.guitarist !== gName &&
+      m.adda.circle.members.includes(m.adda.circle.guitarist),
+      `was ${gName} now ${m.adda.circle?.guitarist} members ${m.adda.circle?.members}`); }
+  { const m = mk(); step(m, 14); m.adda.join();
+    // Anticipation: press just past mid-beat (too early for the next beat),
+    // then clap the next beat on time — it must still count.
+    let guard = 0, pressedEarly = false, judged = '';
+    while (guard++ < 2000) {
+      step(m, 0.01, 0.01);
+      const b = m.adda.beat;
+      if (!pressedEarly && m.adda.song && b.index >= 2 && b.phase > 0.55 && b.phase < 0.65) {
+        m.adda.press(); pressedEarly = true; }
+      else if (pressedEarly && b.phase < 0.05) { m.adda.press(); judged = m.adda.judgement; break; }
+    }
+    ok('early anticipation clap does not consume the next beat (run 78)',
+      pressedEarly && (judged === 'perfect' || judged === 'on it' || judged === 'close'),
+      `judgement ${judged}`); }
+  { const m = mk(); step(m, 14);
+    const far = m.cast.find(p => p.adda && p.name !== m.adda.circle.guitarist);
+    m.adda.join(); let guard = 0;
+    while (m.adda.active && guard++ < 4000) {
+      far.x = 25; far.z = 25; // still on their way, never arrives
+      const b = m.adda.beat; step(m, 0.02, 0.02);
+      if (m.adda.active && m.adda.beat.index !== b.index) m.adda.press();
+    }
+    ok('friendship only for members who actually sang in the ring (run 78)',
+      m.rec.befriended.length >= 2 && !m.rec.befriended.includes(far.name),
+      `befriended ${m.rec.befriended.join(',')} far ${far.name}`); }
+}
+
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

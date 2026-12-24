@@ -88,7 +88,7 @@ export function createBadminton(deps) {
     let best = null, bd = 48 * 48;
     for (const p of crowd?.list ?? []) {
       if (p === crowd.follower || p.down || p.vendor || p.queue || p.engaged || p.poseKind ||
-        p.following || p.lunch || p.date || p.zombie || p.life || p.story || p.mode === 'sit' || p.asleep) continue;
+        p.following || p.lunch || p.date || p.zombie || p.life || p.story || p.adda || p.mode === 'sit' || p.asleep) continue;
       if (Math.abs(p.y - groundY) > 2.5) continue;
       const d = (p.x - COURT.x) ** 2 + (p.z - COURT.z) ** 2;
       if (d < bd) { bd = d; best = p; }

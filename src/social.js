@@ -217,7 +217,7 @@ export function createSocial(deps) {
         // planning already converts a follower lead the other way.
         dialogue(p.name, 'We are already heading to lunch together — eat first, hang out after.', 4);
         crowd?.react?.(p, 'wave');
-      } else if (p.life || p.story) {
+      } else if (p.life || p.story || p.adda) {
         // A gathering member is mid-circle; inviting them away collapses
         // the campus's day for everyone else in it (run 62). Same for a
         // story-scene member mid-chapter (run 65).

@@ -370,6 +370,26 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   chai (only chai counts toward the tenth-free regulars' rule, and the
   free tenth is clickable with an empty wallet), and the vendor goes home
   when the shutter drops.
+- **Evening adda** (run 77, living world): every dusk (17:48-20:36) a song
+  circle forms at the Plaza (PES Lawn on RR) — five cast students, one with
+  a guitar, a mat, a breathing lantern and chai cups, singing the campus's
+  own original songs (the lamps, the lake, the Yellow Line home, first-bun
+  Friday, the hostel corridor, the dogs). Procedural strums and off-beat
+  claps carry by distance; lyric lines surface as they sing. F joins the
+  circle and F again claps on the beat — perfect/good/close timing builds a
+  combo, a 32-beat song ends with a grade, and the first song of an evening
+  pays XP, friendship and energy (later songs a token; off-beat mashing
+  scores nothing; rewards pause under cheats/creative, the music does not).
+  Walking away, mounting up, a panel or a mission ends your part; a zombie
+  outbreak scatters the circle. Members are never stolen and never steal:
+  p.adda is refused by every other recruiter, and the circle never forms on
+  a life gathering or story scene (nor they on it). Songs/evenings/best
+  persist, the phone today tab lists it, and Muse notebooks your singing.
+  Members hold the ring with refreshed wait (holdT alone lets routine
+  reclaim them — run 78, same fix in life gatherings); a handed-back
+  guitarist's guitar passes to a present member, friendship pays only
+  members who actually sang in the ring, and an early anticipation clap
+  breaks the combo without consuming the coming beat.
 - **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
   mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
   faster after food and drink, and low comfort drags sprint like the other needs. F inside a

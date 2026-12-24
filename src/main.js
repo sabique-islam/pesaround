@@ -485,6 +485,7 @@ async function boot() {
     if (gameplay.tabletennis?.active) { gameplay.tabletennis.swing(); return; }
     if (gameplay.carrom?.active) { gameplay.carrom.press(); return; }
     if (gameplay.seminar?.active) { gameplay.seminar.note(); return; }
+    if (gameplay.adda?.active) { gameplay.adda.press(); return; }
     if (gameplay.academics?.studying) { gameplay.academics.refocus(); return; }
     if (player.seat) { if (gameplay.seminar?.near()) gameplay.seminar.open(); else gameplay.academics?.open(); return; }
     if (gameplay.washroom?.active || gameplay.washroom?.nearest()) { gameplay.washroom.use(); return; }
@@ -498,6 +499,7 @@ async function boot() {
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
+    if (gameplay.adda?.nearest()) { gameplay.adda.join(); return; } // the song circle, at arm's length
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -541,6 +543,9 @@ async function boot() {
       : gameplay.carrom.phase === 'aim' ? (touchMode() ? 'Stick aims/slides · tap to charge' : '<kbd>A/D</kbd>Aim · <kbd>W/S</kbd>Slide striker · <kbd>F</kbd>Charge')
       : gameplay.carrom.phase === 'done' ? 'Board over' : 'Coins rolling…';
     if (gameplay.seminar?.active) return gameplay.seminar.state?.noteWindow ? '<kbd>F</kbd>Write that down!' : 'Guest talk — listen for the point';
+    if (gameplay.adda?.active) return gameplay.adda.song
+      ? (touchMode() ? `Clap on the beat · ${gameplay.adda.judgement || 'listen for the guitar'}` : `<kbd>F</kbd>Clap on the beat · ${gameplay.adda.judgement || 'listen for the guitar'} · <kbd>E</kbd>step out`)
+      : 'Evening adda — next song soon';
     if (gameplay.academics?.studying) return '<kbd>F</kbd>Refocus when distracted';
     if (player.seat) return gameplay.seminar?.near() ? '<kbd>F</kbd>Guest talk in the sem hall' : '<kbd>F</kbd>Study / sit an exam';
     if (gameplay.washroom?.active) return 'Short break — freshening up…';
@@ -559,6 +564,8 @@ async function boot() {
       : `<kbd>F</kbd>${gameplay.street.stall.name} — kadak chai, bun nippat`;
     if (gameplay.lake?.nearest('watcher'))
       return `<kbd>F</kbd>${gameplay.lake.watcher.name} — the lake's birds`;
+    const addaHit = gameplay.adda?.nearest();
+    if (addaHit) return `<kbd>F</kbd>Join the evening adda${addaHit.title ? ` — “${addaHit.title}”` : ''}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -585,6 +592,7 @@ async function boot() {
     if (gameplay.carrom?.active) return gameplay.carrom.score.turn !== 'player' ? ''
       : gameplay.carrom.phase === 'charging' ? 'Flick' : gameplay.carrom.phase === 'aim' ? 'Charge' : '';
     if (gameplay.seminar?.active) return 'Note';
+    if (gameplay.adda?.active) return 'Clap';
     if (gameplay.academics?.studying) return 'Refocus';
     if (player.seat) return gameplay.seminar?.near() ? 'Seminar' : 'Study';
     if (gameplay.washroom?.active) return 'Cut break short';
@@ -600,6 +608,7 @@ async function boot() {
     const streetLabel = gameplay.street?.nearest();
     if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
     if (gameplay.lake?.nearest('watcher')) return 'Birdwatcher';
+    if (gameplay.adda?.nearest()) return 'Join adda';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';
@@ -624,6 +633,7 @@ async function boot() {
     if (gameplay.badminton?.active) { gameplay.badminton.quit('You walked off mid-match.'); return; }
     if (gameplay.tabletennis?.active) { gameplay.tabletennis.quit('You walked off mid-match.'); return; }
     if (gameplay.carrom?.active) { gameplay.carrom.quit('You walked off mid-board.'); return; }
+    if (gameplay.adda?.active) { gameplay.adda.quit(); return; }
     if (player.vehicle) { if (player.creative || Math.abs(player.vehicle.v) < 3) { player.dismount(); } return; }
     if (player.seat) { player.standUp(); return; }
     if (lifts.interact(player.pos, player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))) return;

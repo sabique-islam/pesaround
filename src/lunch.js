@@ -81,7 +81,7 @@ export function createLunch(deps) {
 
   function eligible(p, lead) {
     return p !== lead && !p.down && !p.asleep && !p.vendor && !p.zombie && !p.engaged &&
-      !p.queue && !p.poseKind && !p.following && !p.lunch && !p.date && !p.life && !p.story && p.mode !== 'sit' &&
+      !p.queue && !p.poseKind && !p.following && !p.lunch && !p.date && !p.life && !p.story && !p.adda && p.mode !== 'sit' &&
       Math.abs(p.y - player.pos.y) < 2.2 && dist(p, player.pos.x, player.pos.z) <= RECRUIT_R;
   }
 

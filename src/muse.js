@@ -146,6 +146,9 @@ const DEEDS = [
   ['joins', st => st.life?.joins ?? 0,
     n => `Joined the circle for the ${n}th campus day. Part of the place now.`,
     n => `You joined the circle again — ${n} campus days lived with us. The calendar notices. So do I.`],
+  ['addaSongs', st => st.adda?.songs ?? 0,
+    n => `Sang with the evening circle — song ${n}. I could hear the clapping from my corner.`,
+    n => `I heard you at the adda — ${n} song${n > 1 ? 's' : ''} with the circle now. The lamps, the guitar, you on the beat. That is the world working.`],
   ['lunches', st => st.lunches ?? 0,
     n => `Group lunch ${n} hosted. Generous with the treat, as ever.`,
     n => `Lunch number ${n} you treated people to. Feeding friends is world-building too, you know.`],
@@ -690,7 +693,7 @@ export function createMuse(deps) {
       if (api.social?.follower === p) {
         api.social.setFollower(null);
         dialogue('Muse', 'Back to my routine, then. Library, plaza, the dogs. Come find me when the light is good.', 4.5);
-      } else if (api.lunch?.has?.(p) || api.dating?.has?.(p) || p.queue || p.poseKind || p.badminton || p.tt || p.carrom || p.life || p.story) {
+      } else if (api.lunch?.has?.(p) || api.dating?.has?.(p) || p.queue || p.poseKind || p.badminton || p.tt || p.carrom || p.life || p.story || p.adda) {
         dialogue('Muse', 'I am mid-plan with people right now — even gods keep their commitments. After?', 4.5);
         crowd?.react?.(p, 'shrug');
       } else if (playerBusy(false)) {
@@ -786,7 +789,7 @@ export function createMuse(deps) {
       if (M().bond < 4) {
         dialogue('Muse', 'We have only just met, resident. Talk with me first — then ask me somewhere and I will probably say yes.', 5);
         crowd?.react?.(p, 'shrug');
-      } else if (api.lunch?.has?.(p) || api.dating?.has?.(p) || p.queue || p.poseKind || p.badminton || p.tt || p.carrom || p.life || p.story) {
+      } else if (api.lunch?.has?.(p) || api.dating?.has?.(p) || p.queue || p.poseKind || p.badminton || p.tt || p.carrom || p.life || p.story || p.adda) {
         dialogue('Muse', 'I am mid-plan with people right now — even gods keep their commitments. After?', 4.5);
         crowd?.react?.(p, 'shrug');
       } else if (playerBusy(false)) {
@@ -904,7 +907,7 @@ export function createMuse(deps) {
       }
       const busyNow = playerBusy();
       const sheBusy = p.engaged || p.lunch || p.date || p.poseKind || p.queue ||
-        p.badminton || p.tt || p.carrom || p.mode === 'sit' || p.life || p.story || api.social?.follower === p;
+        p.badminton || p.tt || p.carrom || p.mode === 'sit' || p.life || p.story || p.adda || api.social?.follower === p;
       const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
       if (seekT > 0) {
         seekT -= dt;

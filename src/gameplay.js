@@ -23,6 +23,7 @@ import { createLife } from './life.js';
 import { createStreet } from './street.js';
 import { createStory, ARCS as STORY_ARCS } from './story.js';
 import { createLake, SPECIES as LAKE_SPECIES } from './lake.js';
+import { createAdda } from './adda.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -54,6 +55,7 @@ function freshState() {
     street: { chais: 0, cowBond: 0, cowPets: 0 },
     story: { arcs: {}, witnessed: 0, finales: 0 },
     lake: { seen: {}, watches: 0, dawns: 0, lastDawn: '' },
+    adda: { songs: 0, evenings: 0, best: 0, lastDay: '' },
   };
 }
 function cleanState(raw) {
@@ -173,6 +175,11 @@ function cleanState(raw) {
   s.lake.dawns = clamp(Math.floor(+s.lake.dawns || 0), 0, 9999);
   if (typeof s.lake.lastDawn !== 'string') s.lake.lastDawn = '';
   s.story.finales = clamp(Math.floor(+s.story.finales || 0), 0, 9999);
+  if (!s.adda || typeof s.adda !== 'object') s.adda = { songs: 0, evenings: 0, best: 0, lastDay: '' };
+  s.adda.songs = clamp(Math.floor(+s.adda.songs || 0), 0, 99999);
+  s.adda.evenings = clamp(Math.floor(+s.adda.evenings || 0), 0, 9999);
+  s.adda.best = clamp(Math.floor(+s.adda.best || 0), 0, 100);
+  if (typeof s.adda.lastDay !== 'string') s.adda.lastDay = '';
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -589,6 +596,7 @@ export function createGameplay(ctx) {
   api.register('street', createStreet(deps));
   api.register('story', createStory(deps));
   api.register('lake', createLake(deps));
+  api.register('adda', createAdda(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;
