@@ -265,10 +265,8 @@ export function createPhone(deps) {
         api.social?.actOn(api._talkTarget, ['talk', 'notes', 'directions', 'compliment', 'give', 'invite', 'selfie', 'lunch', 'date'][n]);
       } else if (n >= 0 && n < 3 && api.panelKind === 'story') {
         api.story?.choose(n);
-      } else if (n >= 0 && api.panelKind === 'muse') {
-        api.muse?.actOn(['talk', 'walk', 'share', 'show', 'selfie', 'shaping', 'lunch', 'date', 'notebook'][n]);
-      } else if (n === 0 && api.panelKind === 'muse-note') {
-        api.muse?.actOn('back');
+      } else if (n >= 0 && api.panelKind?.startsWith('muse')) {
+        api.muse?.digit?.(api.panelKind, n);
       } else if (/^[a-zA-Z]$/.test(e.key)) feedCheat(e.key);
       return;
     }

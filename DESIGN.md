@@ -215,7 +215,43 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   gives a real gift (chocolate, filter coffee, biryani) into your bag,
   once, rewards-gated like the bond itself — owed gifts arrive in one
   banner, and a gift that cannot fit the bag is deferred with a word,
-  never silently swallowed at the cap.
+  never silently swallowed at the cap. She can be taught and invited
+  (run 71, panel 4 "Together…"): six things to teach her — the word
+  machaa, whistling for the dogs, skipping stones, the davara-tumbler
+  pour, covering the carrom queen, the cycle-bell language — learned
+  once, notebooked, and used back in her talk; re-teaching is a recital,
+  not a second payment, and cheats pause the bond, never the learning.
+  Invite her somewhere real (bond 4+, not mid-plan, and not while you
+  are mid-lunch/match/date yourself) and she walks with you as companion
+  to a marked place — a lake means the birdwatcher's shore, never the
+  mid-water centroid; arriving together is its own moment — her line
+  about the place, a notebook entry, bond/XP once per place — deferred
+  through anything that owns the moment (outbreak, mission, innings,
+  lunch, date, panel), cancelled with a word if you mount up. Inviting
+  her to where you both already stand is not an arrival, repeat arrivals
+  at one place do not re-count, each thing taught pays its own bond, a
+  recital spends the queued use-line, and teaching or inviting her
+  before a first talk still counts as meeting her in the notebook.
+  She has a home corner (run 73): a claimed spot by the plaza (the lawn
+  at RR), searched off the carriageway — mat, cushion, book stack,
+  davara-tumbler, a lantern lit at night, a sticky-note board. She leaves
+  a note most days (it knows your bond and what you taught her); reading
+  it pays a little bond once a day. You can leave her a note or a gift on
+  her mat, once a day each and only once you have met her — she mentions
+  it when you next talk, notebooks it, and pins a reply under yours that
+  pays its bond when read. Keepsakes gather with your shared life: the
+  skipping stone, the brass whistle, a framed selfie, a second cushion
+  kept for you at bond 35 (a real second cushion, and your note and gift
+  show on her board and mat the day you leave them). Her corner is also
+  an invite destination — mat-sized arrival radii, so inviting her home
+  from her own plaza adda works. Replies queue: a note and a gift left
+  the same day each get their own, reading one never spends the sticky
+  note's daily bond, and a reply read under cheats stays pinned until
+  rewards return. Her sticky note keeps rotating through what she knows
+  about you. F goes to the closer of Muse and her corner, so the corner
+  stays reachable while she follows you to it, and digit keys past a
+  panel's buttons do nothing instead of crashing it (run 74).
+  Cheats pause every bond here, never the notes themselves.
 - **Campus animals** are fellow residents, not decoration: eight named dogs
   and four named cats per campus live at real places (Biscuit begs at Mini
   Canteen, Raja guards the EC gate, Mittu sleeps at the library), each with
@@ -237,6 +273,23 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   mission giver behind it, feeding always takes the cheapest food in the
   bag, creative/cheats petting builds no bond and consumes nothing, and
   every animal darts out of ambient traffic's lane, not just yours.
+  Animals also play, because a resident's day is not only about you: dogs
+  play-bow and chase each other unprompted in the daytime (never on escort
+  duty, never across a carriageway), cats groom and stretch before their
+  naps, and a bonded dog trotting with you will find a stick, drop it at
+  your feet and stare until you throw it (F) — chase, proud return, drop,
+  again. Fetch bond/XP pays for the first eight throws a day, then it is
+  pure joy; cheats play without paying, and mounting up, teleporting away
+  or an outbreak ends the game cleanly (run 75). Play's seams hold (run 76):
+  F yields while she is mid-chase/return (petting her idle stranded the
+  stick), no offer to a swimming or overhead player and diving in ends the
+  game, throws angle off walls, carriageways and the lake — landing and
+  chase path both dry, nowhere clear means no throw and the offer stands —
+  the play orbit clears road and water whole, not just its midpoint, dogs
+  do not start playing through an outbreak or mission, fetch and greet
+  never steal a student escort, the offer waits behind an open panel, and
+  cats groom before naps but sleep through deep night, an interrupted
+  groom still counting against its cooldown.
 - **Lake life** (run 69, world expansion): the neighbourhood lakes in the
   baked world are inhabited — Beratena Agrahara, Doddathogur and Komapana
   Agrahara around EC, Hosakerahalli beyond RR. Walkers do their dawn and

@@ -11,6 +11,13 @@ import { roadClearance } from './world/placement.js';
 // for a while, the way real campus dogs do. Pigeon flocks peck at the plaza
 // and scatter when you charge through. Procedural low-poly bodies, simulated
 // only near the player, hidden past 110 m so they cost nothing from afar.
+//
+// Run 75: animals at play. A bonded dog who is trotting with you will find
+// a stick, drop it at your feet and stare at you until you throw it —
+// fetch, with the chase, the proud return and a daily bond cap so love
+// cannot be farmed. Dogs also play with each other unprompted (play-bow,
+// chase, bow again) and cats groom and stretch in the sun, because a
+// resident's day is not only about the player.
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerpAngle = (a, b, t) => {
@@ -125,7 +132,7 @@ export function createAnimals(deps) {
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
   let seed = campusId === 'rr' ? 777 : 4242;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  state.animals ??= { bonds: {}, pets: 0, feeds: 0 };
+  state.animals ??= { bonds: {}, pets: 0, feeds: 0, throws: 0, fetchDay: '', fetchToday: 0 };
 
   const animals = [];
   for (const def of ROSTER[campusId]) {
@@ -155,6 +162,7 @@ export function createAnimals(deps) {
       x: spot.x, z: spot.z, y: spot.y, yaw: rnd() * 6.28, speed: 0,
       state: 'sleep', t: rnd() * 20, tx: spot.x, tz: spot.z,
       followT: 0, followWho: null, petCd: 0, greetCd: 0, barkCd: 0, phase: rnd() * 6.28,
+      playCd: rnd() * 60, fetchCd: 0, groomCd: 0, partner: null, playMid: null, playA: 0,
       ...parts,
     });
   }
@@ -208,11 +216,84 @@ export function createAnimals(deps) {
     return false;
   }
 
+  // One stick in the world at a time: offered at your feet, flying, landed,
+  // or carried back in a proud mouth.
+  const stickMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.55, 5),
+    new THREE.MeshLambertMaterial({ color: '#7a5c3e' }));
+  stickMesh.rotation.z = Math.PI / 2; stickMesh.visible = false; stickMesh.castShadow = true;
+  scene.add(stickMesh);
+  const stick = { phase: 'none', dog: null, x: 0, z: 0, y: 0, fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, t: 0 };
+  let playSayCd = 0;
+  const busy = (withPanel = true) => (withPanel && api.panelOpen) || api.zombie?.active ||
+    api.missions?.active || api.lunch?.active || api.dating?.active || api.cricket?.active ||
+    api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.seminar?.active || api.academics?.studying || api.academics?.exam;
+  function endFetch(cd = 60, keepState = false) {
+    const dog = stick.dog;
+    stick.phase = 'none'; stick.dog = null; stickMesh.visible = false;
+    if (dog) { dog.fetchCd = Math.max(dog.fetchCd, cd);
+      if (!keepState && dog.state.startsWith('fetch')) { dog.state = 'idle'; dog.t = 4; dog.speed = 0; } }
+  }
+  // Water is not a fetch field: landing, chase path and play orbits all
+  // stay out of the baked lake/pool polygons.
+  const waterAreas = (world.areas ?? []).filter(ar => (ar.kind === 'water' || ar.kind === 'pool') && ar.pts?.length >= 3)
+    .map(ar => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+      for (const [x, z] of ar.pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+      return { pts: ar.pts, x0, z0, x1, z1 }; });
+  function inWater(x, z) {
+    for (const ar of waterAreas) {
+      if (x < ar.x0 || x > ar.x1 || z < ar.z0 || z > ar.z1) continue;
+      let c = false; const pts = ar.pts;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i][0], zi = pts[i][1], xj = pts[j][0], zj = pts[j][1];
+        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+      }
+      if (c) return true;
+    }
+    return false;
+  }
+  function fetchOffer() {
+    if (stick.phase !== 'offered' || !stick.dog) return null;
+    const a = stick.dog, d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z);
+    return d < 2.9 && Math.abs(a.y - player.pos.y) < 2.2 && !player.vehicle && !player.flying && !player.seat && !player.swimming
+      ? { a, d } : null;
+  }
+  function throwStick(a) {
+    const dir = player.facing ?? (player.yaw ?? 0) + Math.PI;
+    // A real throw, angled off whatever is in the way: never into the
+    // carriageway, a wall or the lake, and the chase path stays dry too.
+    // Nowhere clear at all: no throw — the offer stands, she keeps waiting.
+    let lx = null, lz = null;
+    outer: for (const off of [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35]) {
+      for (let dist = 15; dist >= 6; dist -= 1.5) {
+        const x = player.pos.x + Math.sin(dir + off) * dist, z = player.pos.z + Math.cos(dir + off) * dist;
+        if (roadClearance(world, x, z).clearance <= 0.4 || inWater(x, z) ||
+            spatial.solidAt(x, z, spatial.groundAt(x, z) + 0.4) >= 0) continue;
+        let dry = true;
+        for (let k = 1; k < 5 && dry; k++) {
+          const sx = player.pos.x + (x - player.pos.x) * k / 5, sz = player.pos.z + (z - player.pos.z) * k / 5;
+          if (inWater(sx, sz) || roadClearance(world, sx, sz).clearance <= -0.2) dry = false;
+        }
+        if (dry) { lx = x; lz = z; break outer; }
+      }
+    }
+    if (lx === null) { say(`Nowhere clear to throw — ${a.name} keeps the stick, hopeful.`); return; }
+    stick.phase = 'flying'; stick.t = 0;
+    stick.fx = player.pos.x + Math.sin(dir) * 0.5; stick.fz = player.pos.z + Math.cos(dir) * 0.5;
+    stick.fy = player.pos.y + 1.25; stick.tx = lx; stick.tz = lz;
+    a.state = 'fetch-chase'; a.t = 22; a.followT = Math.max(a.followT, 30);
+    say(`You throw the stick. ${a.name} is already gone.`);
+    sound?.blip?.('talk');
+  }
+
   function nearest() {
     if (player.vehicle || player.flying || player.seat) return null;
+    const offer = fetchOffer();
+    if (offer) return offer; // the stick at your feet outranks petting, even on pet cooldown
     let best = null;
     for (const a of animals) {
       if (a.petCd > 0) continue; // just petted/fed: F belongs to the shop/Muse/student now
+      if (a.state === 'fetch-chase' || a.state === 'fetch-return') continue; // mid-fetch: petting her idle would strand the stick
       const d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z);
       if (d < 2.6 && Math.abs(a.y - player.pos.y) < 2.2 && (!best || d < best.d)) best = { a, d };
     }
@@ -220,6 +301,8 @@ export function createAnimals(deps) {
   }
 
   function interact() {
+    const offer = fetchOffer();
+    if (offer) { throwStick(offer.a); return true; }
     const hit = nearest();
     if (!hit) return false;
     const a = hit.a, food = foodInBag();
@@ -283,6 +366,8 @@ export function createAnimals(deps) {
   function updateAnimal(a, dt, px, pz, pSpeed) {
     a.t -= dt; a.petCd = Math.max(0, a.petCd - dt);
     a.greetCd = Math.max(0, a.greetCd - dt); a.barkCd = Math.max(0, a.barkCd - dt);
+    a.playCd = Math.max(0, a.playCd - dt); a.fetchCd = Math.max(0, a.fetchCd - dt);
+    a.groomCd = Math.max(0, a.groomCd - dt);
     const dPlayer = Math.hypot(a.x - px, a.z - pz);
     // Traffic sense: a fast vehicle bearing down — yours or ambient traffic —
     // sends any animal darting sideways out of the lane. Road-wise, never roadkill.
@@ -296,6 +381,7 @@ export function createAnimals(deps) {
         a.yaw = Math.atan2(v.x - a.x, v.z - a.z);
         say(`${a.name} barks at the ${v.m.name} — gate security, self-appointed.`);
       } else if (dv < 6) {
+        if (stick.dog === a) endFetch(60, true); // traffic beats fetch, always
         a.state = 'flee'; a.t = 1.6;
         const side = ((a.x - v.x) * Math.cos(yaw) - (a.z - v.z) * Math.sin(yaw)) >= 0 ? 1 : -1;
         a.tx = a.x + Math.cos(yaw) * side * 7; a.tz = a.z - Math.sin(yaw) * side * 7;
@@ -309,12 +395,9 @@ export function createAnimals(deps) {
       say(`${a.name} vanishes like a rumour. Walk, don't charge, for cats.`);
     }
     // A bonded dog who spots you comes to say hello, once in a while.
-    const playerBusy = api.panelOpen || api.zombie?.active || api.missions?.active ||
-      api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-      api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-      api.seminar?.active || api.academics?.studying || api.academics?.exam;
+    const playerBusy = busy();
     if (a.kind === 'dog' && bond(a) >= 50 && dPlayer < 26 && dPlayer > 3 && !playerBusy &&
-        a.greetCd <= 0 && a.followT <= 0 && !player.vehicle && !sleepy(a)) {
+        a.greetCd <= 0 && a.followT <= 0 && !a.followWho && !player.vehicle && !sleepy(a)) {
       a.greetCd = 240; a.followT = 60;
       say(`${a.name} spots you across ${a.placeName} and comes trotting over.`);
     }
@@ -353,13 +436,105 @@ export function createAnimals(deps) {
         if (a.t <= 0) { a.state = 'idle'; a.t = 4; a.followWho = null; }
         break;
       }
+      case 'fetch-offer': { // stick at your feet, eyes on you, whole body wagging
+        if (api.panelOpen) a.t += dt; // she waits while you read — no expiring behind a panel
+        const d = Math.hypot(px - a.x, pz - a.z);
+        if (d > 2.0) moveToward(a, px, pz, 3.4, dt);
+        else { a.speed = 0; a.yaw = lerpAngle(a.yaw, Math.atan2(px - a.x, pz - a.z), dt * 5); }
+        stick.x = (a.x + px) / 2; stick.z = (a.z + pz) / 2;
+        stick.y = spatial.groundAt(stick.x, stick.z) + 0.05;
+        if (a.t <= 0) { endFetch(90); say(`${a.name} picks the stick back up. Another time, then.`); }
+        break;
+      }
+      case 'fetch-chase': {
+        moveToward(a, stick.tx, stick.tz, 5.6, dt);
+        if (stick.phase === 'landed' && Math.hypot(stick.x - a.x, stick.z - a.z) < 0.8) {
+          stick.phase = 'carried'; a.state = 'fetch-return'; a.t = 25;
+        } else if (a.t <= 0) { endFetch(60); say(`${a.name} loses the stick in the grass. It happens to the best.`); }
+        break;
+      }
+      case 'fetch-return': {
+        const d = Math.hypot(px - a.x, pz - a.z);
+        if (d > 2.1) moveToward(a, px, pz, 5.0, dt);
+        else {
+          a.speed = 0; stick.phase = 'offered'; a.state = 'fetch-offer'; a.t = 30;
+          a.followT = Math.max(a.followT, 45);
+          if (api.rewardsOff?.()) say(`${a.name} drops the stick at your feet. Again? (Rewards paused.)`);
+          else {
+            const today = new Date().toDateString();
+            if (state.animals.fetchDay !== today) { state.animals.fetchDay = today; state.animals.fetchToday = 0; }
+            state.animals.throws = (state.animals.throws ?? 0) + 1;
+            state.animals.fetchToday++;
+            if (state.animals.fetchToday <= 8) {
+              state.animals.bonds[a.id] = clamp(bond(a) + 1.5, 0, 100);
+              api.gainXp(2, `fetch with ${a.name}`);
+              say(`${a.name} drops the stick at your feet, delighted with both of you · bond ${Math.round(bond(a))}`);
+            } else say(`${a.name} drops the stick at your feet. Pure joy now — the bond is already made.`);
+            save();
+          }
+          sound?.blip?.('talk');
+        }
+        if (a.t <= 0 && a.state === 'fetch-return') { endFetch(60); say(`${a.name} gives up catching you and drops the stick. Walk slower, human.`); }
+        break;
+      }
+      case 'play': { // two dogs, one orbit, periodic play-bows
+        const other = a.partner;
+        if (!other || other.state !== 'play' || a.t <= 0 || sleepy(a)) {
+          a.state = 'idle'; a.t = 4 + rnd() * 5; a.partner = null; a.speed = 0; break;
+        }
+        a.playA += dt * 1.15;
+        const bowPhase = Math.sin(performance.now() / 1000 * 0.9 + a.phase) > 0.72;
+        a._bow = bowPhase ? 1 : 0;
+        const tx = a.playMid.x + Math.sin(a.playA) * 3.2, tz = a.playMid.z + Math.cos(a.playA) * 3.2;
+        if (bowPhase && Math.hypot(tx - a.x, tz - a.z) < 2.4) {
+          a.speed = 0; a.yaw = lerpAngle(a.yaw, Math.atan2(other.x - a.x, other.z - a.z), dt * 5);
+        } else moveToward(a, tx, tz, 3.7, dt);
+        break;
+      }
+      case 'groom': { // cats: wash, stretch, audit the world, in that order
+        a.speed = 0;
+        if (a.t <= 0) { a.state = 'idle'; a.t = 3 + rnd() * 6; }
+        break;
+      }
       default: { // idle: sit/stand, watch the world, decide what's next
         a.speed = 0;
         if (dPlayer < 7 && !player.vehicle) a.yaw = lerpAngle(a.yaw, Math.atan2(px - a.x, pz - a.z), dt * 3);
         if (a.t > 0) break;
-        if (sleepy(a) && Math.hypot(a.x - a.home.x, a.z - a.home.z) < 14) { a.state = 'sleep'; a.t = 25 + rnd() * 40; break; }
         const roll = rnd();
+        const deepNight = hour() >= 22.5 || hour() < 5;
+        if (a.kind === 'cat' && a.groomCd <= 0 && !deepNight) { // groom first, then the nap — but deep night is for sleeping
+          a.state = 'groom'; a.t = 6 + rnd() * 5; a.groomCd = 240; break; // cooldown from the start: an interrupted groom still counts
+        }
+        if (sleepy(a) && Math.hypot(a.x - a.home.x, a.z - a.home.z) < 14) { a.state = 'sleep'; a.t = 25 + rnd() * 40; break; }
         if (a.kind === 'dog' && a.followT > 0 && !player.vehicle) { a.state = 'follow'; a.t = Math.min(a.followT, 30); }
+        else if (a.kind === 'dog' && a.pers !== 'sleeper' && a.playCd <= 0 && roll < 0.65 &&
+            hour() >= 6 && hour() <= 20.5 && !sleepy(a) && !api.zombie?.active && !api.missions?.active) {
+          // Find a playmate: another awake dog nearby, neither on escort duty.
+          let mate = null, md = 21;
+          for (const b of animals) {
+            if (b === a || b.kind !== 'dog' || b.playCd > 0 || b.followT > 0 || sleepy(b)) continue;
+            if (b.state !== 'idle' && b.state !== 'wander') continue;
+            const d = Math.hypot(b.x - a.x, b.z - a.z);
+            if (d < md) { md = d; mate = b; }
+          }
+          const mid = mate && { x: (a.x + mate.x) / 2, z: (a.z + mate.z) / 2 };
+          // The whole orbit (r=3.2) must clear the carriageway and stay dry,
+          // not just its midpoint — a clear centre still chases through traffic.
+          const orbitClear = mid && Array.from({ length: 8 }, (_, k) => k * Math.PI / 4)
+            .every(ang => { const ox = mid.x + Math.sin(ang) * 3.2, oz = mid.z + Math.cos(ang) * 3.2;
+              return roadClearance(world, ox, oz).clearance > 0.4 && !inWater(ox, oz); });
+          if (mate && orbitClear) {
+            for (const [d, off] of [[a, 0], [mate, Math.PI]]) {
+              d.state = 'play'; d.partner = d === a ? mate : a; d.playMid = mid;
+              d.playA = Math.atan2(d.x - mid.x, d.z - mid.z) + off * 0; d.t = 13 + rnd() * 6;
+              d.playCd = 200 + rnd() * 120; d.followWho = null;
+            }
+            if (dPlayer < 26 && playSayCd <= 0) {
+              playSayCd = 180;
+              say(`${a.name} play-bows at ${mate.name}. ${mate.name} accepts. The chase is on.`);
+            }
+          } else { a.state = 'wander'; pickWander(a); }
+        }
         else if (a.pers === 'shadow' && roll < 0.4 && crowd?.list) {
           // Adopt a passing student for a bit — the defining campus-dog move.
           const near = crowd.list.filter(p => p.mode === 'walk' && !p.down &&
@@ -373,7 +548,8 @@ export function createAnimals(deps) {
     }
     if (a.followT > 0) {
       a.followT -= dt;
-      if (a.state !== 'follow' && a.state !== 'flee' && a.kind === 'dog' && !player.vehicle && !sleepy(a)) {
+      if (!['follow', 'flee', 'play', 'groom'].includes(a.state) && !a.state.startsWith('fetch') &&
+          a.kind === 'dog' && !player.vehicle && !sleepy(a)) {
         a.state = 'follow'; a.t = Math.min(a.followT, 30); a.followWho = null;
       }
       if (player.vehicle || Math.hypot(a.x - px, a.z - pz) > 70) a.followT = 0; // left behind: goes home
@@ -382,24 +558,28 @@ export function createAnimals(deps) {
     // wag speed tells you how the animal feels about you right now.
     const t = performance.now() / 1000 + a.phase;
     const moving = a.speed > 0.1;
-    const wag = a.state === 'sleep' ? 0.4 : dPlayer < 6 ? 9 + bond(a) * 0.08 : 3.5;
+    const wag = a.state === 'sleep' ? 0.4 : a.state === 'play' || a.state.startsWith('fetch') ? 14 : dPlayer < 6 ? 9 + bond(a) * 0.08 : 3.5;
     a.tail.rotation.y = Math.sin(t * wag) * (a.state === 'sleep' ? 0.08 : 0.55);
     a.tail.rotation.x = a.kind === 'cat' ? -0.25 + Math.sin(t * 1.7) * 0.3 : (moving ? -0.95 : -0.55);
     const curl = a.state === 'sleep' ? 1 : 0;
     a._curl = (a._curl ?? 0) + (curl - (a._curl ?? 0)) * Math.min(1, dt * 2.5);
-    const sit = !moving && a.state !== 'sleep' && (a.pers === 'beggar' && dPlayer < 8 || a.kind === 'cat') ? 1 : 0;
+    const sit = !moving && a.state !== 'sleep' && (a.pers === 'beggar' && dPlayer < 8 || a.kind === 'cat' || a.state === 'fetch-offer') ? 1 : 0;
     a._sit = (a._sit ?? 0) + (sit - (a._sit ?? 0)) * Math.min(1, dt * 4);
-    a.body.position.y = -0.30 * a._curl - 0.16 * a._sit + (a.state === 'sleep' ? Math.sin(t * 1.6) * 0.012 : 0);
-    a.body.rotation.x = -0.38 * a._sit + 0.12 * a._curl;
+    a._bowSm = (a._bowSm ?? 0) + ((a.state === 'play' ? a._bow ?? 0 : 0) - (a._bowSm ?? 0)) * Math.min(1, dt * 6);
+    const groomDip = a.state === 'groom' ? Math.max(0, Math.sin(t * 1.4)) : 0;
+    a.body.position.y = -0.30 * a._curl - 0.16 * a._sit - 0.10 * a._bowSm + (a.state === 'sleep' ? Math.sin(t * 1.6) * 0.012 : 0);
+    a.body.rotation.x = -0.38 * a._sit + 0.12 * a._curl + 0.42 * a._bowSm + 0.18 * groomDip;
     a.body.rotation.z = 0.5 * a._curl;
-    a.head.rotation.x = 0.55 * a._curl - 0.25 * a._sit + (a.state === 'idle' && a.kind === 'cat' ? Math.max(0, Math.sin(t * 0.9)) * 0.35 : 0);
+    a.head.rotation.x = 0.55 * a._curl - 0.25 * a._sit - 0.3 * a._bowSm + (a.state === 'groom' ? Math.max(0, Math.sin(t * 1.4)) * 0.55 : a.state === 'idle' && a.kind === 'cat' ? Math.max(0, Math.sin(t * 0.9)) * 0.35 : 0);
     a.head.rotation.y = moving || a.state === 'sleep' ? 0 : Math.sin(t * 0.6) * 0.35;
     const stride = moving ? clamp(a.speed / 2.2, 0.4, 1.6) : 0;
     a._gait = (a._gait ?? 0) + dt * (4 + a.speed * 2.6) * (moving ? 1 : 0);
     a.legs.forEach((leg, i) => {
       const diag = (i === 0 || i === 3) ? 0 : Math.PI; // trot: diagonal pairs
       leg.rotation.x = moving ? Math.sin(a._gait + diag) * 0.55 * stride
-        : a._curl * (i < 2 ? -1.25 : 1.25) + a._sit * (i < 2 ? 0.12 : -1.35);
+        : a._curl * (i < 2 ? -1.25 : 1.25) + a._sit * (i < 2 ? 0.12 : -1.35)
+          + a._bowSm * (i < 2 ? -1.15 : 0.25)
+          + (a.state === 'groom' && i === 0 ? -0.9 * Math.max(0, Math.sin(t * 1.4)) : 0);
     });
     a.group.position.set(a.x, a.y, a.z);
     a.group.rotation.y = a.yaw;
@@ -488,7 +668,7 @@ export function createAnimals(deps) {
   }
 
   return {
-    list: animals, birds, nearest, interact, bond, foodInBag,
+    list: animals, birds, nearest, interact, bond, foodInBag, fetchOffer,
     update(dt, mode) {
       if (mode === 'title') return;
       const px = player.pos.x, pz = player.pos.z;
@@ -497,6 +677,42 @@ export function createAnimals(deps) {
       threatVehicles = player.vehicle ? [player.vehicle] : [];
       if (traffic?.cars) for (const c of traffic.cars)
         if (Math.abs(c.x - px) < 140 && Math.abs(c.z - pz) < 140) threatVehicles.push(c);
+      playSayCd = Math.max(0, playSayCd - dt);
+      // Fetch lifecycle: abandon cleanly, fly the stick, offer a new game.
+      if (stick.dog && (player.vehicle || player.flying || player.seat || player.swimming || busy(false) ||
+          Math.hypot(stick.dog.x - px, stick.dog.z - pz) > 45)) endFetch(60);
+      if (stick.phase === 'flying') {
+        stick.t += dt / 0.85;
+        const k = Math.min(1, stick.t);
+        stick.x = stick.fx + (stick.tx - stick.fx) * k;
+        stick.z = stick.fz + (stick.tz - stick.fz) * k;
+        stick.y = stick.fy + (spatial.groundAt(stick.tx, stick.tz) + 0.05 - stick.fy) * k +
+          Math.sin(k * Math.PI) * 2.1;
+        if (k >= 1) { stick.phase = 'landed'; stick.x = stick.tx; stick.z = stick.tz;
+          stick.y = spatial.groundAt(stick.x, stick.z) + 0.05; }
+      } else if (stick.phase === 'carried' && stick.dog) {
+        const a = stick.dog;
+        stick.x = a.x + Math.sin(a.yaw) * 0.42; stick.z = a.z + Math.cos(a.yaw) * 0.42;
+        stick.y = a.y + 0.42;
+      }
+      if (stick.phase !== 'none') {
+        stickMesh.visible = true;
+        stickMesh.position.set(stick.x, stick.y, stick.z);
+        stickMesh.rotation.y = stick.dog?.yaw ?? 0;
+      }
+      if (stick.phase === 'none' && !busy() && !player.vehicle && !player.flying && !player.seat && !player.swimming) {
+        for (const a of animals) {
+          if (a.kind !== 'dog' || bond(a) < 25 || a.fetchCd > 0 || a.followT <= 0 || sleepy(a)) continue;
+          if (a.state !== 'follow' && a.state !== 'idle') continue;
+          if (a.followWho) continue; // escorting a student is a job, not an interruption
+          const d = Math.hypot(a.x - px, a.z - pz);
+          if (d < 1.6 || d > 14 || Math.abs(a.y - player.pos.y) >= 2.2) continue;
+          stick.phase = 'offered'; stick.dog = a;
+          a.state = 'fetch-offer'; a.t = 30;
+          say(`${a.name} drops a stick at your feet and stares at you. Then at the stick. Then at you.`);
+          break;
+        }
+      }
       for (const a of animals) {
         const d = Math.hypot(a.x - px, a.z - pz);
         a.group.visible = d < 110;

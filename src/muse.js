@@ -11,7 +11,9 @@
 // you have been away, and when the bond is real she comes looking for you.
 // F near her opens her panel instead of the generic student menu.
 
+import * as THREE from 'three';
 import { touchMode } from './touch.js';
+import { roadClearance } from './world/placement.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr, seed) => arr[Math.abs(Math.floor(seed)) % arr.length];
@@ -176,15 +178,84 @@ const MILESTONES = [
   [60, 'biryani', 'Veg biryani', 'Family, basically. Full biryani, no occasion. That is what family means here — feeding each other for no reason.'],
 ];
 
+
+// Run 71: she can be taught. A god who only teaches is a tutorial; Muse
+// learns campus life from the player, writes it in her notebook, and uses
+// it back in conversation. Each thing is learned once; re-teaching gets a
+// recital, not another bond payment.
+export const TEACH = [
+  ['machaa', 'the word "machaa"', 'Machaa. Ma-chaa. I have authored a world and never once said machaa in it. Fixing that now, machaa.',
+    'Machaa, listen — I have been practising. The dogs respond to it. Biscuit especially. You taught me a power word.'],
+  ['whistle', 'how to whistle for the dogs', 'Like this? …That was mostly air. Again. …There. A whistle. The campus dogs just looked up. I felt that in my ribs.',
+    'I whistled for the dogs today, the way you showed me. They came. I nearly cried, machaa-style.'],
+  ['stones', 'how to skip stones at the lake', 'Flat stone, low throw, wrist snap. Two skips. TWO. The egrets pretended not to be impressed.',
+    'Skipped a stone three times at the lake today. Three. Your student surpasses the syllabus.'],
+  ['coffee', 'the davara-tumbler coffee pour', 'Pour high, catch low, foam like a small weather system. I made filter coffee the proper way and felt ancestral.',
+    'Poured my coffee davara-to-tumbler this morning, high arc, no spill. You would have applauded. I did, for both of us.'],
+  ['queen', 'how to cover the carrom queen', 'So the queen is not greed, she is timing. Cover her or lose her. There is a life lesson there I refuse to say out loud.',
+    'Covered the queen at carrom today, exactly how you taught me. The games room went quiet. Delicious.'],
+  ['bell', 'the cycle-bell ring of warning', 'Two rings: coming through. Three: truly sorry. One long: move, machaa, move. A whole language on a handlebar.',
+    'Rang the two-ring warning past the plaza today and a first-year stepped aside like choreography. Your lessons work.'],
+];
+const ARRIVE_TOGETHER = [
+  'Here we are — together this time. I have walked this world alone in my head a thousand times. It is better with company.',
+  'Made it. You, me, and a place I shaped but had never properly arrived at with anyone. Thank you for the invitation.',
+];
+
+
+// Run 73: her home corner. A resident has a home, not just a routine —
+// Muse has claimed a corner by the plaza (the lawn at RR): a mat, cushion,
+// book stack, davara-tumbler, a lantern she lights at night, and a little
+// board of sticky notes. She leaves a note there most days; you can read
+// it, leave a note or a gift of your own, and she replies — in the corner
+// and in person. Keepsakes gather as your shared life grows: the skipping
+// stone, the whistle, a selfie in a frame. Nothing here is architecture;
+// it is one person's things in a place she loves.
+const STICKY = [
+  'Shaped a bench today. Nobody will notice. That is how you know it is a good bench. — M',
+  'Reminder to self: the dogs are residents, not features. Feed Biscuit first, author second.',
+  'Golden hour is at its best from this corner. I checked from every angle. I am biased. I am also right.',
+  'If you are reading this, you found my corner. Sit a minute. The plaza does the talking.',
+  'Note to the world: be kind on purpose today. Small counts. Small is most of it.',
+  'I keep meaning to tidy this corner. Then the light does something and I forget. Priorities.',
+  'Two campuses, one world, someday. Until then: this corner, this light, these people.',
+];
+// Her sticky note knows your shared life — and keeps rotating through it
+// (run 74: taught/bond-35 used to pin one template forever).
+const STICKY_TAUGHT = [
+  n => `Practised what you taught me today (${n} thing${n === 1 ? '' : 's'} now). Still showing off about it. — M`,
+  n => `Used one of your lessons today and thought of you. ${n} taught so far. Keep them coming, resident. — M`,
+  () => 'Homework from my favourite teacher: none. I did the practising anyway. — M',
+];
+const STICKY_FAMILY = [
+  'Family corner now. If you are reading this, the cushion is yours too. — M',
+  'Two cushions, one corner, zero loneliness. That maths checks out. — M',
+  'You are basically furniture here now. Beloved furniture. Sit. — M',
+];
+const LEAVE_NOTES = [
+  ['chai', '“Chai is on me tomorrow.”',
+    'Found your note. Chai tomorrow, then — I will hold you to it, happily. You leave good notes, resident.',
+    'Your note said chai tomorrow. I have already decided where. You will like it. Probably. I authored it.'],
+  ['thanks', '“Thanks for shaping this place.”',
+    '“Thanks for shaping this place.” I read it three times. Nobody thanks the weather. Thank you for thanking me.',
+    'I keep your thank-you note pinned where I can see it. It is load-bearing now.'],
+  ['proud', '“You belong here too, you know.”',
+    '“You belong here too.” …I built this world and forgot to build myself a place in it. You just did. Thank you.',
+    'Your note is still pinned up. “You belong here too.” I read it on the hard days. There are fewer now.'],
+  ['miss', '“Saw the plaza without you. Quieter.”',
+    'Quieter without me, hm? I will take that as the compliment it is. I missed your corner of the adda too.',
+    '“Quieter without you.” I have been showing up more since. Cause and effect, resident.'],
+];
+
 export function createMuse(deps) {
-  const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound, place, getHour } = deps;
+  const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound, place, getHour, scene, world, spatial } = deps;
   const esc = api.esc;
   // Read through state every time, never capture the object: a save load
   // replaces state.muse wholesale, and a captured reference would keep
   // writing memory into the orphaned pre-load object (run 58 probe).
   const M = () => (state.muse ??= { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 });
   const cooldowns = {};
-  let seekCd = 90, seekT = 0, greetedThisSession = false;
+  let seekCd = 90, seekT = 0, greetedThisSession = false, invite = null, lastArrival = null;
 
   const person = () => crowd?.cast?.find(p => p.name === 'Muse') ?? null;
   const hour = () => getHour?.() ?? 10;
@@ -201,6 +272,110 @@ export function createMuse(deps) {
     cooldowns[kind] = now + secs;
     return false;
   };
+  // The whole busy list, shared: seek, invite start and arrival all yield
+  // to a system that owns the moment (run 72 — arrival used to fire
+  // mid-cricket/lunch/date, invite could start mid-lunch).
+  const playerBusy = (withPanel = true) => (withPanel && api.panelOpen) || player.vehicle || player.flying ||
+    api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
+    api.academics?.studying || api.academics?.exam;
+  // Teaching/inviting her before a first talk is still meeting her: the
+  // notebook must not predate the meeting (run 68 class, run 72).
+  const ensureMet = () => {
+    if (M().met) return;
+    M().met = 1;
+    addNote('Met them today. In a body, at last. They found me — I had wondered how long it would take.');
+  };
+  // A lake place point is the polygon centroid — mid-water, 100+ m from
+  // shore on a 321x269 m lake, so an invite there could never arrive
+  // (run 72). The birdwatcher's shore point is where people actually go.
+  const destPoint = name => {
+    const w = api.lake?.watcher;
+    if (w && w.lake?.place === name) return { x: w.x, z: w.z, name };
+    return place(name);
+  };
+
+  // Her corner: a claimed spot near her adda, searched off the carriageway
+  // like every placed thing — her mat does not belong in a road either.
+  const corner = (() => {
+    const base = place('Plaza') ?? place('PES Lawn');
+    if (!base) return null;
+    let at = { x: base.x + 6, z: base.z + 4 };
+    if (world) {
+      outer: for (const r of [5, 7, 9, 11, 13])
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2 + 0.4;
+          const c = { x: base.x + Math.sin(a) * r, z: base.z + Math.cos(a) * r };
+          if (roadClearance(world, c.x, c.z).clearance > 1.4) { at = c; break outer; }
+        }
+    }
+    const y = spatial?.groundAt?.(at.x, at.z) ?? crowd?.groundAt?.(at.x, at.z, 0) ?? 0;
+    return { ...at, y, name: "Muse's corner" };
+  })();
+  const keepsakes = {};
+  let lanternMat = null;
+  if (corner && scene) {
+    const g = new THREE.Group(); g.name = 'muse-corner';
+    g.position.set(corner.x, corner.y, corner.z);
+    g.rotation.y = Math.atan2((place('Plaza') ?? place('PES Lawn')).x - corner.x,
+      (place('Plaza') ?? place('PES Lawn')).z - corner.z);
+    const mat = (c, e) => new THREE.MeshLambertMaterial({ color: c, ...(e ? { emissive: e } : {}) });
+    const box = (w, h, d, c, x, y, z, ry = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
+      m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; g.add(m); return m;
+    };
+    box(2.2, 0.04, 1.6, '#6b4a8a', 0, 0.02, 0);                    // her mat, hoodie purple
+    box(2.0, 0.045, 1.4, '#7d5aa0', 0, 0.025, 0);
+    box(0.55, 0.16, 0.55, '#c96a2e', -0.6, 0.12, -0.3, 0.3);      // cushion
+    box(0.34, 0.05, 0.25, '#2e5f8a', 0.65, 0.07, -0.45, 0.2);     // book stack
+    box(0.3, 0.045, 0.22, '#a03a5a', 0.66, 0.115, -0.44, -0.15);
+    box(0.26, 0.04, 0.19, '#3f6b4f', 0.64, 0.16, -0.46, 0.4);
+    const tumbler = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.09, 10), mat('#c9c9cf'));
+    tumbler.position.set(0.35, 0.09, 0.35); g.add(tumbler);        // davara-tumbler
+    const davara = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.05, 0.035, 10), mat('#b8b8c0'));
+    davara.position.set(0.35, 0.06, 0.35); g.add(davara);
+    // Sticky-note board on two posts.
+    box(0.05, 1.15, 0.05, '#5a4632', -0.85, 0.57, 0.55);
+    box(0.05, 1.15, 0.05, '#5a4632', -0.15, 0.57, 0.55);
+    box(0.85, 0.6, 0.04, '#8a6f4d', -0.5, 1.05, 0.55);
+    ['#f2d06b', '#e88bb0', '#8fd0a8', '#8ab6e8', '#f2a65a'].forEach((c, i) =>
+      box(0.13, 0.13, 0.012, c, -0.78 + (i % 3) * 0.27, 1.16 - Math.floor(i / 3) * 0.26, 0.58, (i - 2) * 0.08));
+    // Lantern: lit when she would light it.
+    box(0.16, 0.03, 0.16, '#2a2a33', 0.9, 0.05, 0.5);
+    lanternMat = mat('#f7e3b0', '#000000');
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.12), lanternMat);
+    lamp.position.set(0.9, 0.16, 0.5); g.add(lamp);
+    box(0.16, 0.03, 0.16, '#2a2a33', 0.9, 0.27, 0.5);
+    // Keepsakes from your shared life; shown when earned (update()).
+    const stone = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat('#9a958c'));
+    stone.scale.set(1.2, 0.35, 0.9); stone.position.set(0.15, 0.07, -0.55); g.add(stone);
+    keepsakes.stones = stone;
+    const whistle = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.016, 6, 12), mat('#c9a227'));
+    whistle.position.set(-0.2, 0.07, 0.45); whistle.rotation.x = Math.PI / 2; g.add(whistle);
+    keepsakes.whistle = whistle;
+    const frame = box(0.24, 0.3, 0.03, '#5a4632', 0.95, 0.2, -0.35, -0.4);
+    const photo = box(0.19, 0.25, 0.035, '#e8ddf2', 0.95, 0.2, -0.35, -0.4);
+    keepsakes.selfie = [frame, photo];
+    // The second cushion she keeps for you (bond 35) — a thing, not just
+    // a line in the things list (run 74).
+    keepsakes.cushion2 = box(0.55, 0.16, 0.55, '#3f6b8a', 0.55, 0.12, -0.25, -0.25);
+    // Your note pinned on her board today; your gift waiting on her mat.
+    keepsakes.note = box(0.14, 0.14, 0.014, '#f7f3e8', -0.5, 0.9, 0.58, 0.06);
+    keepsakes.parcel = box(0.22, 0.14, 0.22, '#a03a5a', -0.15, 0.11, 0.1, 0.4);
+    scene.add(g);
+  }
+  const refreshKeepsakes = () => {
+    const taught = M().taught ?? [];
+    if (keepsakes.stones) keepsakes.stones.visible = taught.includes('stones');
+    if (keepsakes.whistle) keepsakes.whistle.visible = taught.includes('whistle');
+    if (keepsakes.selfie) keepsakes.selfie.forEach(m => { m.visible = (M().selfies || 0) > 0; });
+    if (keepsakes.cushion2) keepsakes.cushion2.visible = M().bond >= 35;
+    if (keepsakes.note) keepsakes.note.visible = M().cornerNoteDay === dayLabel();
+    if (keepsakes.parcel) keepsakes.parcel.visible = M().cornerGiftDay === dayLabel();
+    if (lanternMat) { const h = hour(); lanternMat.emissive.set(h < 6.5 || h > 18 ? '#c9862e' : '#000000'); }
+  };
+
   // Bond/XP are progression, so they pause with cheats/creative like every
   // other friendship — the conversation itself never does.
   function reward(kind, secs, delta, xp, why) {
@@ -299,7 +474,7 @@ export function createMuse(deps) {
       <button data-act="talk"><span>Talk</span><small>1</small></button>
       <button data-act="walk"><span>${following ? 'Head back to your routine' : 'Walk with me'}</span><small>2</small></button>
       <button data-act="share" ${bag.length ? '' : 'disabled'}><span>Share food / chai</span><small>${bag.length ? '3' : 'bag empty'}</small></button>
-      <button data-act="show"><span>Show me something</span><small>4</small></button>
+      <button data-act="together"><span>Together…</span><small>4</small></button>
       <button data-act="selfie"><span>Selfie</span><small>5</small></button>
       <button data-act="shaping"><span>What are you shaping?</span><small>6</small></button>
       <button data-act="lunch"><span>${api.lunch?.has?.(p) ? 'Call off lunch' : 'Plan group lunch'}</span><small>7</small></button>
@@ -314,7 +489,180 @@ export function createMuse(deps) {
     return true;
   }
 
+
+  const wirePanel = () => {
+    const panel = globalThis.document?.querySelector?.('.gp-panel');
+    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) actOn(a); };
+  };
+  const invitePlaces = () => [...(onEC() ? SHOW : SHOW_RR)
+    .map(([name, line]) => ({ name, line, at: destPoint(name) })).filter(x => x.at),
+    ...(corner ? [{ name: corner.name, at: corner, rp: 5, rh: 6,
+      line: 'My corner. Mat, books, lantern, sticky notes — my whole estate. Sit. You are home-adjacent now.' }] : [])];
+  function openTogether() {
+    openPanel('muse-together', `
+      <h3>Together</h3>
+      <p class="gp-sub">things two residents do · ${esc(bondWord())} (bond ${Math.round(M().bond)})</p>
+      <button data-act="show"><span>Show me something</span><small>1</small></button>
+      <button data-act="invite"><span>Invite her somewhere</span><small>2</small></button>
+      <button data-act="teach"><span>Teach her something</span><small>3</small></button>
+      <button data-act="back"><span>Back</span><small>4</small></button>`);
+    wirePanel(); return true;
+  }
+  function openTeach() {
+    const taught = M().taught ?? [];
+    openPanel('muse-teach', `
+      <h3>Teach Muse</h3>
+      <p class="gp-sub">she remembers what you teach her · ${taught.length} of ${TEACH.length} learned</p>
+      ${TEACH.map(([id, label], i) => `<button data-act="teach:${id}"><span>${taught.includes(id) ? '✓ ' : ''}Teach her ${esc(label)}</span><small>${i + 1}</small></button>`).join('')}
+      <button data-act="together"><span>Back</span><small>${TEACH.length + 1}</small></button>`);
+    wirePanel(); return true;
+  }
+  function openInvite() {
+    const places = invitePlaces();
+    openPanel('muse-invite', `
+      <h3>Invite Muse</h3>
+      <p class="gp-sub">${M().bond >= 4 ? 'she will walk with you — arrive together' : 'she barely knows you yet — talk first'}</p>
+      ${places.map((x, i) => `<button data-act="invite:${i}"><span>${esc(x.name)}</span><small>${i + 1}</small></button>`).join('')}
+      <button data-act="together"><span>Back</span><small>${places.length + 1}</small></button>`);
+    wirePanel(); return true;
+  }
+
+
+  function cornerNearest() {
+    if (!corner || player.vehicle || player.flying || player.seat) return null;
+    const d = Math.hypot(corner.x - player.pos.x, corner.z - player.pos.z);
+    return d < 3.4 && Math.abs(corner.y - player.pos.y) < 2.5 ? { d } : null;
+  }
+  const stickyToday = () => {
+    const taught = M().taught ?? [];
+    const day = Math.floor(Date.now() / 86400000);
+    if (M().bond >= 35) return STICKY_FAMILY[day % STICKY_FAMILY.length];
+    if (taught.length) return STICKY_TAUGHT[day % STICKY_TAUGHT.length](taught.length);
+    return STICKY[day % STICKY.length].replace('Biscuit', onEC() ? 'Biscuit' : 'Bunty');
+  };
+  // Replies queue (run 74): a note and a gift left the same day each earn
+  // their own reply — the second used to overwrite the first, bond and
+  // all. The pre-74 single cornerReply migrates into the queue.
+  const replies = () => {
+    const m = M();
+    if (!Array.isArray(m.cornerReplies)) m.cornerReplies = [];
+    if (m.cornerReply?.text) { m.cornerReplies.push(m.cornerReply); delete m.cornerReply; }
+    return m.cornerReplies;
+  };
+  function openCorner() {
+    if (!cornerNearest()) return false;
+    refreshKeepsakes();
+    const reply = replies()[0];
+    openPanel('muse-corner', `
+      <h3>Muse's corner</h3>
+      <p class="gp-sub">her mat, books and lantern by the ${onEC() ? 'plaza' : 'lawn'} · ${esc(bondWord())}${reply ? ` · ${replies().length} repl${replies().length === 1 ? 'y' : 'ies'} pinned up for you` : ''}</p>
+      <button data-act="corner-read"><span>${reply ? 'Read her reply' : 'Read her sticky note'}</span><small>1</small></button>
+      <button data-act="corner-note"><span>Leave her a note</span><small>2</small></button>
+      <button data-act="corner-gift"><span>Leave a gift on her mat</span><small>3</small></button>
+      <button data-act="corner-things"><span>Look at her things</span><small>4</small></button>
+      <button data-act="corner-close"><span>Leave it be</span><small>Esc</small></button>`);
+    wirePanel(); return true;
+  }
+  function cornerAct(act) {
+    const today = dayLabel();
+    if (act === 'corner-close') { closePanel(); return true; }
+    if (act === 'corner-note') {
+      if (!M().met) { say('You have not met Muse yet — find her first, then leave notes like a person'); return true; }
+      if (M().cornerNoteDay === today) { say('Your note from today is already pinned up — she reads them, give her a day'); return true; }
+      openPanel('muse-corner-note', `
+        <h3>Leave a note</h3>
+        <p class="gp-sub">pinned to her board, where she will find it</p>
+        ${LEAVE_NOTES.map(([id, label], i) => `<button data-act="corner-note:${id}"><span>${esc(label)}</span><small>${i + 1}</small></button>`).join('')}
+        <button data-act="corner-back"><span>Back</span><small>${LEAVE_NOTES.length + 1}</small></button>`);
+      wirePanel(); return true;
+    }
+    if (act.startsWith('corner-note:')) {
+      const n = LEAVE_NOTES.find(x => x[0] === act.slice(12));
+      if (!n) return true;
+      if (!M().met) { say('You have not met Muse yet — find her first, then leave notes like a person'); closePanel(); return true; }
+      if (M().cornerNoteDay === today) { say('Your note from today is already pinned up'); closePanel(); return true; }
+      remember();
+      M().cornerNote = n[0]; M().cornerNoteDay = today;
+      M().cornerNotes = (M().cornerNotes || 0) + 1;
+      replies().push({ text: n[2], bond: 3 });
+      (M().pending ??= []).push(n[3]);
+      while (M().pending.length > 6) M().pending.shift();
+      addNote(`Found a note pinned at my corner: ${n[1]} I read it twice. Replies are pinned underneath, as is tradition (I just invented the tradition).`);
+      say('Note pinned to her board — she will find it');
+      sound?.blip?.('talk'); save(); closePanel(); return true;
+    }
+    if (act === 'corner-gift') {
+      if (!M().met) { say('You have not met Muse yet — find her first'); return true; }
+      if (M().cornerGiftDay === today) { say('You already left something on her mat today — she is not a shrine, resident'); return true; }
+      const ids = Object.keys(state.inventory).filter(id => state.inventory[id] > 0 && id !== 'cigarette');
+      if (!ids.length) { say('Bag is empty — nothing to leave on her mat'); return true; }
+      const id = ids.find(i => api.shops?.ITEMS?.[i]?.kind === 'drink') ?? ids[0];
+      const name = api.shops?.ITEMS?.[id]?.name ?? id;
+      state.inventory[id]--; if (!state.inventory[id]) delete state.inventory[id];
+      remember();
+      M().cornerGiftDay = today; M().gifts++;
+      replies().push({ text: `Came home to ${name.toLowerCase()} on my mat. You remembered I live here, in a body, with a corner. I sat and had it slowly, like a person in a film about kindness.`, bond: 4 });
+      (M().pending ??= []).push('The gift on my mat, by the way. I found it. I may have done a small happy dance. The pigeons saw. No regrets.');
+      while (M().pending.length > 6) M().pending.shift();
+      addNote(`Came home to ${name.toLowerCase()} left on my mat. A home is partly who leaves things for you.`);
+      say(`Left ${name} on her mat — she will find it`);
+      sound?.blip?.('cash'); save(); closePanel(); return true;
+    }
+    if (act === 'corner-read') {
+      const reply = replies()[0];
+      if (reply) {
+        // Reading a reply is not reading today's sticky note — it must
+        // not spend the sticky daily bond (run 74). Under cheats the
+        // reply stays pinned, like the sticky read, instead of being
+        // deleted with its bond unpaid. No reward cooldown either:
+        // note+gift replies are daily-gated at the source, and a 60 s
+        // cooldown ate the second one read back-to-back.
+        const off = !!api.rewardsOff?.();
+        if (!off) replies().shift();
+        openPanel('muse-corner-read', `
+          <h3>Her reply</h3>
+          <p class="gp-note">pinned under your note, in purple ink: “${esc(reply.text)}”${off ? ' (rewards paused — it stays pinned)' : ''}</p>
+          <button data-act="corner-back"><span>Back</span><small>1</small></button>`);
+        wirePanel();
+        if (!off && reward('corner-reply', 0, reply.bond ?? 3, 6, 'read Muse\'s reply')) say(`Muse bond ${Math.round(M().bond)} · ${bondWord()}`);
+        save(); return true;
+      }
+      openPanel('muse-corner-read', `
+        <h3>Her sticky note</h3>
+        <p class="gp-note">today's note, purple ink: “${esc(stickyToday())}”</p>
+        <button data-act="corner-back"><span>Back</span><small>1</small></button>`);
+      wirePanel();
+      if (M().met && M().cornerReadDay !== today && !api.rewardsOff?.()) {
+        M().cornerReadDay = today;
+        if (reward('corner-read', 60, 1, 3, 'read Muse\'s note')) say(`Muse bond ${Math.round(M().bond)} · ${bondWord()}`);
+      }
+      save(); return true;
+    }
+    if (act === 'corner-things') {
+      refreshKeepsakes();
+      const taught = M().taught ?? [];
+      const things = ['a worn mat and a cushion that has seen every golden hour',
+        'a stack of books, spines cracked, one face-down mid-chapter',
+        'her davara-tumbler, rinsed and ready, because coffee is infrastructure',
+        'a lantern she lights when the plaza goes quiet'];
+      if (taught.includes('stones')) things.push('a flat skipping stone, kept like a trophy — the one from your lesson');
+      if (taught.includes('whistle')) things.push('a brass whistle on a string, for calling the dogs the way you taught her');
+      if ((M().selfies || 0) > 0) things.push(`a framed selfie of the two of you (${M().selfies} taken, this one kept)`);
+      if (M().bond >= 35) things.push('a second cushion, newer than hers — kept for you');
+      openPanel('muse-corner-things', `
+        <h3>Her things</h3>
+        <p class="gp-sub">a life, arranged in a corner</p>
+        ${things.map(t => `<div class="gp-row"><span>${esc(t)}</span></div>`).join('')}
+        <button data-act="corner-back"><span>Back</span><small>1</small></button>`);
+      wirePanel(); return true;
+    }
+    if (act === 'corner-back') { if (!openCorner()) closePanel(); return true; }
+    return false;
+  }
+
   function actOn(act) {
+    if (!act) return; // a digit past the panel's buttons is not a crash (run 74)
+    if (act.startsWith('corner')) { cornerAct(act); return; }
     const p = person();
     if (!p) { closePanel(); return; }
     const done = () => { closePanel(); crowd?.disengage?.(p); };
@@ -345,8 +693,11 @@ export function createMuse(deps) {
       } else if (api.lunch?.has?.(p) || api.dating?.has?.(p) || p.queue || p.poseKind || p.badminton || p.tt || p.carrom || p.life || p.story) {
         dialogue('Muse', 'I am mid-plan with people right now — even gods keep their commitments. After?', 4.5);
         crowd?.react?.(p, 'shrug');
+      } else if (playerBusy(false)) {
+        dialogue('Muse', 'You are mid-something yourself, resident. Finish that first — then ask me somewhere and I will come.', 4.5);
+        crowd?.react?.(p, 'shrug');
       } else {
-        remember();
+        remember(); ensureMet();
         api.social?.setFollower(p);
         M().walks++;
         dialogue('Muse', pick(WALK_LINES, M().walks), 5);
@@ -368,7 +719,7 @@ export function createMuse(deps) {
       for (let i = 0; i < 8; i++) {
         const list = onEC() ? SHOW : SHOW_RR;
         const [name, line] = list[(M().talks + i) % list.length];
-        const at = place(name);
+        const at = destPoint(name);
         if (!at) continue;
         dialogue('Muse', line, 6.5);
         api.setMarker(at.x, at.z, at.name);
@@ -405,6 +756,60 @@ export function createMuse(deps) {
       player.act?.('talk', 2.2);
       reward('shaping', 300, 1, 4, 'asked Muse about the world');
     }
+    else if (act === 'together') { openTogether(); return; }
+    else if (act === 'teach') { openTeach(); return; }
+    else if (act === 'invite') { openInvite(); return; }
+    else if (act.startsWith('teach:')) {
+      const t = TEACH.find(x => x[0] === act.slice(6));
+      if (!t) { openTeach(); return; }
+      const [id, label, learned, useLine] = t;
+      M().taught ??= [];
+      remember(); ensureMet();
+      if (M().taught.includes(id)) {
+        // Recital, no second payment — and the queued use-line is spent
+        // here, not repeated by the next talk (run 72).
+        if (M().pending) M().pending = M().pending.filter(l => l !== useLine);
+        dialogue('Muse', useLine, 5.5);
+      } else {
+        M().taught.push(id);
+        addNote(`They taught me ${label}. I wrote it here so I keep it properly.`);
+        (M().pending ??= []).push(useLine);
+        while (M().pending.length > 6) M().pending.shift();
+        dialogue('Muse', learned, 6);
+        player.act?.('talk', 2.2); crowd?.react?.(p, 'cheer');
+        if (reward(`teach:${id}`, 120, 4, 6, 'taught Muse something')) say(`Muse learned ${label} · bond ${Math.round(M().bond)}`);
+      }
+    }
+    else if (act.startsWith('invite:')) {
+      const dest = invitePlaces()[+act.slice(7)];
+      if (!dest) { openInvite(); return; }
+      if (M().bond < 4) {
+        dialogue('Muse', 'We have only just met, resident. Talk with me first — then ask me somewhere and I will probably say yes.', 5);
+        crowd?.react?.(p, 'shrug');
+      } else if (api.lunch?.has?.(p) || api.dating?.has?.(p) || p.queue || p.poseKind || p.badminton || p.tt || p.carrom || p.life || p.story) {
+        dialogue('Muse', 'I am mid-plan with people right now — even gods keep their commitments. After?', 4.5);
+        crowd?.react?.(p, 'shrug');
+      } else if (playerBusy(false)) {
+        dialogue('Muse', 'You are mid-something yourself, resident. Finish that first — then ask me somewhere and I will come.', 4.5);
+        crowd?.react?.(p, 'shrug');
+      } else if (Math.hypot(player.pos.x - dest.at.x, player.pos.z - dest.at.z) < (dest.rp ?? 14) &&
+                 Math.hypot(p.x - dest.at.x, p.z - dest.at.z) < (dest.rh ?? 16)) {
+        // Her corner sits 5 m from the plaza centroid, so the generic
+        // 14 m already-here radius refused every invite from her own
+        // adda (run 74); a mat-sized destination gets mat-sized radii.
+        // Already here together is not an arrival to farm (run 72).
+        dialogue('Muse', `${dest.name}? We are already here, machaa. Pick somewhere we have to actually go — the going is the point.`, 5);
+        crowd?.react?.(p, 'wave');
+      } else {
+        remember(); ensureMet();
+        api.social?.setFollower(p);
+        invite = { name: dest.name, line: dest.line, x: dest.at.x, z: dest.at.z, t: 900, rp: dest.rp ?? 14, rh: dest.rh ?? 16 };
+        api.setMarker(dest.at.x, dest.at.z, dest.name);
+        api._markerHoldUntil = performance.now() / 1000 + 120;
+        dialogue('Muse', `${dest.name}? Yes. Lead on — I will walk my own world beside you and try not to narrate every tree.`, 5.5);
+        crowd?.react?.(p, 'cheer');
+      }
+    }
     else if (act === 'notebook') {
       observe();
       const notes = [...(M().notes ?? [])].reverse();
@@ -427,16 +832,27 @@ export function createMuse(deps) {
   }
 
   // Panel closed any other way (Esc/x/F): she stops standing engaged.
-  api.onPanelClose?.(kind => { if (kind === 'muse' || kind === 'muse-note') crowd?.disengage?.(person()); });
+  api.onPanelClose?.(kind => { if (kind.startsWith('muse')) crowd?.disengage?.(person()); });
 
   let observeT = 2;
   return {
-    person, nearest, open, actOn, mood, whereabouts, bondWord, observe,
+    person, nearest, open, actOn, mood, whereabouts, bondWord, observe, corner, cornerNearest, openCorner,
+    get invite() { return invite; },
+    digit(kind, n) {
+      if (kind === 'muse') actOn(['talk', 'walk', 'share', 'together', 'selfie', 'shaping', 'lunch', 'date', 'notebook'][n]);
+      else if (kind === 'muse-together' && n < 4) actOn(['show', 'invite', 'teach', 'back'][n]);
+      else if (kind === 'muse-teach') actOn(n < TEACH.length ? `teach:${TEACH[n][0]}` : 'together');
+      else if (kind === 'muse-invite') actOn(n < invitePlaces().length ? `invite:${n}` : 'together');
+      else if (kind === 'muse-note' && n === 0) actOn('back');
+      else if (kind === 'muse-corner' && n < 4) actOn(['corner-read', 'corner-note', 'corner-gift', 'corner-things'][n]);
+      else if (kind === 'muse-corner-note') actOn(n < LEAVE_NOTES.length ? `corner-note:${LEAVE_NOTES[n][0]}` : 'corner-back');
+      else if ((kind === 'muse-corner-read' || kind === 'muse-corner-things') && n === 0) actOn('corner-back');
+    },
     notes: () => [...(M().notes ?? [])],
     diaryHtml() {
       if (!M().met) return '';
       const notes = [...(M().notes ?? [])].reverse().slice(0, 3);
-      return `<p class="gp-note"><b>Muse's notebook</b> — she writes down what you do here (${esc(bondWord())}, bond ${Math.round(M().bond)}). Find her and ${touchMode() ? 'tap Read her notebook' : 'press 9'} to read it all.</p>` +
+      return `<p class="gp-note"><b>Muse's notebook</b> — she writes down what you do here (${esc(bondWord())}, bond ${Math.round(M().bond)}). Find her and ${touchMode() ? 'tap Read her notebook' : 'press 9'} to read it all. Her corner by the ${onEC() ? 'plaza' : 'lawn'} has her sticky notes — leave one of your own.${(M().taught ?? []).length ? ` You have taught her ${(M().taught).length} thing${M().taught.length === 1 ? '' : 's'}; she uses them.` : ''}</p>` +
         (notes.length ? notes.map(n => `<div class="gp-row"><span>${esc(n.t)}</span><span>${esc(n.d)}</span></div>`).join('')
           : '<p class="gp-note">Nothing written yet. Give her something to notice.</p>');
     },
@@ -444,7 +860,7 @@ export function createMuse(deps) {
     update(dt, mode) {
       if (mode !== 'play') return;
       observeT -= dt;
-      if (observeT <= 0) { observeT = 2.5; if (observe()) save(); }
+      if (observeT <= 0) { observeT = 2.5; refreshKeepsakes(); if (observe()) save(); }
       seekCd = Math.max(0, seekCd - dt);
       const p = person();
       if (!p || p.down || p.zombie) { seekT = 0; return; }
@@ -453,17 +869,46 @@ export function createMuse(deps) {
       // "Both free" is the whole busy list, not just missions/zombies:
       // she does not dialogue her way into a match, exam, lunch or date,
       // and a seated/queued/opponent Muse is not stolen from her place.
-      const playerBusy = api.panelOpen || player.vehicle || player.flying ||
-        api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
-        api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-        api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
-        api.academics?.studying || api.academics?.exam;
+
+      if (invite) {
+        invite.t -= dt;
+        if (api.social?.follower !== p || player.vehicle || player.flying || invite.t <= 0) {
+          // Cancelled invites say so and release the marker hold, instead
+          // of silently leaving a beacon to nowhere (run 72). Follower
+          // taken by lunch/date stays silent — that system owns the moment.
+          if (player.vehicle || player.flying)
+            dialogue('Muse', 'Riding, then. I will walk my own world — ask me again when we are both on foot.', 4.5);
+          else if (invite.t <= 0 && api.social?.follower === p)
+            say('Muse gave up on the walk over — invite her again sometime');
+          invite = null;
+          api._markerHoldUntil = 0;
+        } else {
+          const dp = Math.hypot(player.pos.x - invite.x, player.pos.z - invite.z);
+          const dh = Math.hypot(p.x - invite.x, p.z - invite.z);
+          if (dp < (invite.rp ?? 14) && dh < (invite.rh ?? 16) && !playerBusy()) {
+            const done = invite; invite = null;
+            dialogue('Muse', `${pick(ARRIVE_TOGETHER, M().talks + M().walks)} ${done.line}`, 7);
+            crowd?.react?.(p, 'cheer');
+            // The moment repeats; the count and notebook entry do not
+            // farm by stepping out and back in (run 72).
+            const now = performance.now() / 1000;
+            if (!(lastArrival?.name === done.name && now - lastArrival.at < 600)) {
+              lastArrival = { name: done.name, at: now };
+              addNote(`They invited me to ${done.name} and we went together. Arriving with someone is different. Better.`);
+              M().invites = (M().invites || 0) + 1;
+            }
+            if (reward(`invite:${done.name}`, 600, 5, 10, 'went somewhere with Muse')) say(`Arrived with Muse · bond ${Math.round(M().bond)} · ${bondWord()}`);
+            save();
+          }
+        }
+      }
+      const busyNow = playerBusy();
       const sheBusy = p.engaged || p.lunch || p.date || p.poseKind || p.queue ||
         p.badminton || p.tt || p.carrom || p.mode === 'sit' || p.life || p.story || api.social?.follower === p;
       const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
       if (seekT > 0) {
         seekT -= dt;
-        if (playerBusy || sheBusy || seekT <= 0) { seekT = 0; if (p.goto?.seek) p.goto = null; return; }
+        if (busyNow || sheBusy || seekT <= 0) { seekT = 0; if (p.goto?.seek) p.goto = null; return; }
         if (d < 3.2 && Math.abs(p.y - player.pos.y) < 2.2) {
           seekT = 0; p.goto = null;
           crowd?.react?.(p, 'wave');
@@ -475,7 +920,7 @@ export function createMuse(deps) {
         p.goto = { x: player.pos.x, z: player.pos.z, speed: 2.6, hold: 0, seek: true };
         return;
       }
-      if (M().met && M().bond >= 15 && seekCd <= 0 && d > 7 && d < 30 && !playerBusy && !sheBusy) {
+      if (M().met && M().bond >= 15 && seekCd <= 0 && d > 7 && d < 30 && !busyNow && !sheBusy) {
         seekCd = 600;
         seekT = 45;
         crowd?.react?.(p, 'wave');

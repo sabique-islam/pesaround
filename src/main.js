@@ -490,7 +490,12 @@ async function boot() {
     if (gameplay.washroom?.active || gameplay.washroom?.nearest()) { gameplay.washroom.use(); return; }
     if (metro?.interact(player)) return;
     if (gameplay.animals?.nearest()) { gameplay.animals.interact(); return; } // at your feet beats a 9-18 m shop/giver radius
-    if (gameplay.muse?.nearest()) { gameplay.muse.open(); return; } // Muse is a person, not a generic student menu
+    // Muse is a person, not a generic student menu — but standing on her
+    // mat with her 3 m off, F means the corner; closer wins (run 74, else
+    // the corner is unreachable while she follows you to it).
+    const museHit = gameplay.muse?.nearest(), cornerHit = gameplay.muse?.cornerNearest();
+    if (cornerHit && (!museHit || cornerHit.d <= museHit.d)) { gameplay.muse.openCorner(); return; }
+    if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
     const shop = gameplay.shops.nearest();
@@ -541,9 +546,13 @@ async function boot() {
     if (gameplay.washroom?.active) return 'Short break — freshening up…';
     if (gameplay.washroom?.nearest()) return '<kbd>F</kbd>Washroom — short break, freshen up';
     const mp = metro?.prompt(player); if (mp) return mp;
+    const fetchHit = gameplay.animals?.fetchOffer();
+    if (fetchHit) return `<kbd>F</kbd>Throw the stick for ${fetchHit.a.name}`;
     const animal = gameplay.animals?.nearest();
     if (animal) return `<kbd>F</kbd>${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name} — ${animal.a.kind === 'cat' ? 'campus cat' : 'campus dog'}, ${animal.a.placeName}`;
-    if (gameplay.muse?.nearest()) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
+    const museHitP = gameplay.muse?.nearest(), cornerHitP = gameplay.muse?.cornerNearest();
+    if (cornerHitP && (!museHitP || cornerHitP.d <= museHitP.d)) return `<kbd>F</kbd>Muse's corner — her notes, her things`;
+    if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
       ? `<kbd>F</kbd>Greet ${gameplay.street.cow.name} — the road is hers`
@@ -581,9 +590,13 @@ async function boot() {
     if (gameplay.washroom?.active) return 'Cut break short';
     if (gameplay.washroom?.nearest()) return 'Washroom break';
     if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
+    const fetchLabel = gameplay.animals?.fetchOffer();
+    if (fetchLabel) return `Throw stick · ${fetchLabel.a.name}`;
     const animal = gameplay.animals?.nearest();
     if (animal) return `${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name}`;
-    if (gameplay.muse?.nearest()) return 'Talk · Muse';
+    const museHitL = gameplay.muse?.nearest(), cornerHitL = gameplay.muse?.cornerNearest();
+    if (cornerHitL && (!museHitL || cornerHitL.d <= museHitL.d)) return "Muse's corner";
+    if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
     if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
     if (gameplay.lake?.nearest('watcher')) return 'Birdwatcher';

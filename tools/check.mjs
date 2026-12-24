@@ -2867,7 +2867,82 @@ const checkMuse = async pg => {
     const gift67 = { chocolate: G.state.inventory.chocolate ?? 0, milestones: G.state.muse.milestones ?? [],
       notes: (G.state.muse.notes ?? []).map(n => n.t) };
     const notebook67 = { noteBtn, notePanel, backKind, deedTalk, gift67 };
-    return { roster58, near58, panel58, afterTalk, afterShare, follower58, walk58, seek58, lunch59, notebook67,
+    // Run 71: Together submenu — teach her machaa, invite her somewhere,
+    // arrive together — all through real F + digit keys.
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    key('Digit4', '4'); pes.sim(0.3);
+    const togetherKind = G.panelKind;
+    key('Digit3', '3'); pes.sim(0.3);
+    const teachKind = G.panelKind;
+    key('Digit1', '1'); pes.sim(0.3);
+    const taught71 = [...(G.state.muse.taught ?? [])];
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    key('Digit4', '4'); pes.sim(0.3);
+    key('Digit2', '2'); pes.sim(0.3);
+    const inviteKind = G.panelKind;
+    key('Digit1', '1'); pes.sim(0.3);
+    const invite71 = MU.invite ? { name: MU.invite.name, follower: G.social.follower?.name ?? null } : null;
+    if (MU.invite) {
+      muse.x = MU.invite.x + 2; muse.z = MU.invite.z; muse.y = pes.crowd.groundAt(muse.x, muse.z);
+      pes.tp(MU.invite.x, MU.invite.z, 0); pes.sim(1);
+    }
+    const arrived71 = { invite: !!MU.invite, invites: G.state.muse.invites ?? 0,
+      dialogue: document.querySelector('.gp-dialogue')?.textContent ?? '' };
+    const together71 = { togetherKind, teachKind, taught71, inviteKind, invite71, arrived71 };
+    // Run 72: a second teach right after pays its own bond; a lake invite
+    // destinations the birdwatcher's shore, not the mid-water centroid.
+    const bond72a = G.state.muse.bond;
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3); key('Digit4', '4'); pes.sim(0.3);
+    key('Digit3', '3'); pes.sim(0.3); key('Digit2', '2'); pes.sim(0.3); // teach whistle
+    const bond72b = G.state.muse.bond;
+    pes.tp(muse.x + 1.6, muse.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3); key('Digit4', '4'); pes.sim(0.3);
+    key('Digit2', '2'); pes.sim(0.3); key('Digit4', '4'); pes.sim(0.3); // invite: Beratena lake
+    const lake72 = { invite: MU.invite ? { name: MU.invite.name, x: MU.invite.x, z: MU.invite.z } : null,
+      watcher: G.lake?.watcher ? { x: G.lake.watcher.x, z: G.lake.watcher.z } : null, bond72a, bond72b };
+
+    // Run 73: her home corner — F at the corner (she is elsewhere), read
+    // her sticky note, leave a note, reply pinned — real F + digit keys.
+    if (G.social.follower) G.social.setFollower(null);
+    muse.x += 80; muse.z += 80; muse.goto = null; muse.path = null;
+    const corner73at = MU.corner ? { x: MU.corner.x, z: MU.corner.z } : null;
+    pes.tp(MU.corner.x + 1.2, MU.corner.z, 0); pes.sim(0.4);
+    const cornerNear73 = !!MU.cornerNearest();
+    key('KeyF', 'f'); pes.sim(0.3);
+    const cornerKind73 = G.panelKind;
+    const bond73a = G.state.muse.bond;
+    key('Digit1', '1'); pes.sim(0.3);
+    const read73 = { kind: G.panelKind, bond: G.state.muse.bond,
+      text: document.querySelector('.gp-panel')?.textContent ?? '' };
+    key('Digit1', '1'); pes.sim(0.3); // back to corner panel
+    key('Digit2', '2'); pes.sim(0.3);
+    const noteKind73 = G.panelKind;
+    key('Digit1', '1'); pes.sim(0.3); // leave the chai note
+    const corner73 = { at: corner73at, near: cornerNear73, kind: cornerKind73, bond73a,
+      read: read73, noteKind: noteKind73, cornerNote: G.state.muse.cornerNote ?? null,
+      reply: (G.state.muse.cornerReplies?.length ?? 0) > 0, pending: (G.state.muse.pending ?? []).length };
+    // Run 74: digit keys past the corner panel do not crash it; F goes to
+    // the closer of Muse / her corner, both ways.
+    pes.tp(MU.corner.x + 1.2, MU.corner.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    key('Digit9', '9'); pes.sim(0.2); key('Digit5', '5'); pes.sim(0.2);
+    const digit74 = G.panelKind;
+    key('Escape', 'Escape'); pes.sim(0.2);
+    muse.x = MU.corner.x + 4.2; muse.z = MU.corner.z; muse.y = pes.crowd.groundAt(muse.x, muse.z);
+    muse.goto = null; muse.path = null;
+    pes.tp(MU.corner.x + 1.2, MU.corner.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    const cornerWins74 = G.panelKind;
+    key('Escape', 'Escape'); pes.sim(0.2);
+    pes.tp(MU.corner.x + 3.2, MU.corner.z, 0); pes.sim(0.3);
+    key('KeyF', 'f'); pes.sim(0.3);
+    const museWins74 = G.panelKind;
+    key('Escape', 'Escape'); pes.sim(0.2);
+    const corner74 = { digit74, cornerWins74, museWins74 };
+    return { roster58, near58, panel58, afterTalk, afterShare, follower58, walk58, seek58, lunch59, notebook67, together71, lake72, corner73, corner74,
       memory: { talks: G.state.muse.talks, walks: G.state.muse.walks, days: G.state.muse.days } };
   });
   console.log('muse diag', JSON.stringify(r));
@@ -2890,7 +2965,20 @@ const checkMuse = async pg => {
     r.notebook67?.deedTalk?.pendingBefore > 0 &&
     r.notebook67?.deedTalk?.pendingAfter === r.notebook67.deedTalk.pendingBefore - 1 &&
     r.notebook67?.gift67?.chocolate === 1 && r.notebook67?.gift67?.milestones?.includes(15) &&
-    r.notebook67?.gift67?.notes?.some(t => /fed one of my animals/.test(t)),
+    r.notebook67?.gift67?.notes?.some(t => /fed one of my animals/.test(t)) &&
+    r.together71?.togetherKind === 'muse-together' && r.together71?.teachKind === 'muse-teach' &&
+    r.together71?.taught71?.includes('machaa') && r.together71?.inviteKind === 'muse-invite' &&
+    r.together71?.invite71?.follower === 'Muse' && !r.together71?.arrived71?.invite &&
+    r.together71?.arrived71?.invites === 1 && /together|Here we are|Made it/.test(r.together71?.arrived71?.dialogue ?? '') &&
+    r.lake72?.bond72b > r.lake72?.bond72a && /Lake/.test(r.lake72?.invite?.name ?? '') &&
+    Math.abs((r.lake72?.invite?.x ?? 1e9) - (r.lake72?.watcher?.x ?? -1e9)) < 0.01 &&
+    Math.abs((r.lake72?.invite?.z ?? 1e9) - (r.lake72?.watcher?.z ?? -1e9)) < 0.01 &&
+    r.corner73?.near && r.corner73?.kind === 'muse-corner' &&
+    r.corner73?.read?.kind === 'muse-corner-read' && /sticky note/i.test(r.corner73?.read?.text ?? '') &&
+    r.corner73?.read?.bond > r.corner73?.bond73a && r.corner73?.noteKind === 'muse-corner-note' &&
+    r.corner73?.cornerNote === 'chai' && r.corner73?.reply && r.corner73?.pending > 0 &&
+    r.corner74?.digit74 === 'muse-corner' && r.corner74?.cornerWins74 === 'muse-corner' &&
+    r.corner74?.museWins74 === 'muse',
     `Muse embodied: cast resident, F panel, talk/share bond+memory, walk follows, bonded she seeks you (${JSON.stringify(r)})`);
 };
 
@@ -2917,18 +3005,39 @@ const checkAnimals = async pg => {
     pes.tp(brownie.x + 1.3, brownie.z, 0); pes.sim(0.3);
     key('KeyF', 'f'); pes.sim(0.3);
     const fed = { puff: G.state.inventory.puff ?? 0, biryani: G.state.inventory.biryani ?? 0, bond: AN.bond(brownie) };
+    // Run 75: fetch — bonded Brownie brings a stick, real F throws it,
+    // she chases, returns and drops it at your feet; bond paid once.
+    G.state.animals.bonds[brownie.id] = 40; G.state.animals.throws = 0;
+    G.state.animals.fetchToday = 0; G.state.animals.fetchDay = '';
+    for (const id of Object.keys(G.state.inventory)) delete G.state.inventory[id];
+    brownie.state = 'follow'; brownie.t = 30; brownie.followT = 90; brownie.petCd = 15; brownie.fetchCd = 0;
+    pes.tp(brownie.x + 3, brownie.z, 0); pes.sim(0.3);
+    for (let i = 0; i < 40 && !AN.fetchOffer(); i++) pes.sim(0.25);
+    const offered = AN.fetchOffer()?.a.name ?? null;
+    key('KeyF', 'f'); pes.sim(0.3);
+    // Run 76: F mid-return must yield, not pet her idle and strand the stick.
+    let midReturnF = false;
+    for (let i = 0; i < 80 && !midReturnF; i++) { pes.sim(0.1);
+      if (brownie.state === 'fetch-return' &&
+          Math.hypot(brownie.x - P.pos.x, brownie.z - P.pos.z) < 2.6) {
+        brownie.petCd = 0; key('KeyF', 'f'); pes.sim(0.1); midReturnF = true; } }
+    for (let i = 0; i < 80 && !(G.state.animals.throws >= 1 && AN.fetchOffer()); i++) pes.sim(0.25);
+    var fetch = { offered, midReturnF, throws: G.state.animals.throws, bond: AN.bond(brownie),
+      reoffered: AN.fetchOffer()?.a.name ?? null, state: brownie.state };
     pes.time(23.5); pes.tp(AN.birds[0].home.x, AN.birds[0].home.z, 0);
     for (let i = 0; i < 20; i++) pes.sim(0.5);
     const night = { pecking: AN.birds.filter(b => b.state === 'peck').length,
       roosted: AN.birds.filter(b => b.state === 'roost').length };
     pes.time(10);
-    return { afterPet, afterYield, fed, night, roster: AN.list.length, birds: AN.birds.length };
+    return { afterPet, afterYield, fed, fetch, night, roster: AN.list.length, birds: AN.birds.length };
   });
   console.log('animals diag', JSON.stringify(r));
   check(r.afterPet?.bond === 2.5 && r.afterPet?.nearestOnCd === null &&
     r.afterYield?.bond === 2.5 && r.fed?.puff === 0 && r.fed?.biryani === 1 && r.fed?.bond === 11.5 &&
+    r.fetch?.offered === 'Brownie' && r.fetch?.midReturnF === true && r.fetch?.throws === 1 && r.fetch?.bond === 41.5 &&
+    r.fetch?.reoffered === 'Brownie' &&
     r.night?.pecking === 0 && r.night?.roosted > 0,
-    `animals interplay: F pets, yields on cooldown, cheapest food fed, pigeons roost (${JSON.stringify(r)})`);
+    `animals interplay: F pets, yields on cooldown, cheapest food fed, fetch loop, pigeons roost (${JSON.stringify(r)})`);
 };
 
 // Living world (run 61), standalone subset: today's gathering forms at a

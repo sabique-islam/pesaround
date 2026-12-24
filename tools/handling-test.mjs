@@ -1605,7 +1605,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     for (const p of m.cast) if (p.goto) { const dx = p.goto.x - p.x, dz = p.goto.z - p.z, d = Math.hypot(dx, dz);
       if (d < 0.4) { p.x = p.goto.x; p.z = p.goto.z; p.goto = null; } else { p.x += dx / d * 0.45; p.z += dz / d * 0.45; } }
     m.life.update(0.25, 'play'); } };
-  { const m = mk(); step(m, 8);
+  { const m = mk(); step(m, 16); // member pick is date-seeded; far members need the walk
     ok('gathering forms with cast in a circle (run 61)', (m.life.gathering?.members.length ?? 0) >= 3 && m.life.gathering.arrived >= 3,
       JSON.stringify(m.life.gathering)); }
   { const m = mk({ busyFirst: true }); step(m, 2);
@@ -2418,6 +2418,515 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     ok('rewards-off dawn does not consume the chorus (run 70)',
       !consumed && m.state.lake.dawns === 0, `lastDawn ${JSON.stringify(m.state.lake.lastDawn)} dawns ${m.state.lake.dawns}`); }
 }
+
+// Run 71: embodiment deepening — teach her things she remembers and uses,
+// invite her somewhere real and arrive together. Panel 4 becomes Together…
+{
+  const mk = (over = {}) => {
+    const p = { name: 'Muse', x: 0, y: 0, z: 0, mode: 'stand', cast: true, ...over.p };
+    const rec = { dialogue: [], banner: [], say: [], panel: null, marker: null, follower: 'unset' };
+    const flags = { rewardsOff: !!over.rewardsOff };
+    const state = { muse: { met: 1, talks: 3, walks: 0, gifts: 0, selfies: 0, bond: over.bond ?? 10, days: 2, lastSeen: Date.now() },
+      inventory: {}, level: 2 };
+    const player = { pos: { x: 1.6, y: 0, z: 0 }, facing: 0, time: 0, vehicle: null, flying: false, seat: null, act() {} };
+    const PLACES = { Plaza: { x: 1, z: 2, name: 'Plaza' }, 'PESU Library': { x: 100, z: 0, name: 'PESU Library' },
+      'Beratena Agrahara Lake': { x: 300, z: 300, name: 'Beratena Agrahara Lake' } };
+    const api = { esc: s2 => String(s2).replace(/</g, '&lt;'), rewardsOff: () => flags.rewardsOff,
+      gainXp() {}, panelOpen: false, zombie: { active: false }, missions: { active: false },
+      social: { follower: null, setFollower(f) { this.follower = f; rec.follower = f; }, befriend() {} },
+      lunch: { active: false, has: () => false, plan() {} }, dating: { active: false, has: () => false, ask() {} },
+      setMarker(x, z, name) { rec.marker = { x, z, name }; }, onPanelClose() {} };
+    const mu = createMuse({ api, state, save() {}, say: t => rec.say.push(t),
+      banner: (...a) => rec.banner.push(a), dialogue: (who, line) => rec.dialogue.push(line),
+      openPanel: (kind, html) => { rec.panel = { kind, html }; }, closePanel: () => { rec.panel = null; },
+      player, crowd: { cast: [p], engage() {}, disengage() {}, react() {}, groundAt: () => 0 },
+      sound: { blip() {} }, place: n => PLACES[n] ?? null, getHour: () => 10 });
+    return { mu, p, rec, state, flags, player, api };
+  };
+  { const { mu, rec } = mk(); mu.open();
+    const main = rec.panel?.html ?? '';
+    mu.actOn('together');
+    ok('together submenu: show/invite/teach reachable, main panel keeps 9 keys (run 71)',
+      /data-act="together"/.test(main) && rec.panel?.kind === 'muse-together' &&
+      /data-act="show"/.test(rec.panel.html) && /data-act="invite"/.test(rec.panel.html) &&
+      /data-act="teach"/.test(rec.panel.html),
+      `main together ${/data-act="together"/.test(main)} panel ${rec.panel?.kind}`); }
+  { const { mu, rec, state } = mk(); const bond0 = state.muse.bond;
+    mu.actOn('teach');
+    const listOk = rec.panel?.kind === 'muse-teach' && /data-act="teach:machaa"/.test(rec.panel.html);
+    mu.actOn('teach:machaa');
+    const taught = (state.muse.taught ?? []).includes('machaa') && state.muse.bond > bond0 &&
+      (state.muse.notes ?? []).some(n => /machaa/i.test(n.t));
+    const bond1 = state.muse.bond;
+    mu.actOn('teach:machaa');
+    mu.actOn('teach:bogus');
+    ok('teach: learned once, notebooked, bond once, unknown id safe (run 71)',
+      listOk && taught && state.muse.bond === bond1 && state.muse.taught.length === 1,
+      `list ${listOk} taught ${JSON.stringify(state.muse.taught)} bond ${bond0}->${state.muse.bond}`); }
+  { const { mu, rec } = mk(); mu.actOn('teach:machaa'); rec.dialogue.length = 0;
+    mu.actOn('talk');
+    ok('she uses what you taught her in talk (run 71)',
+      /machaa/i.test(rec.dialogue[0] ?? ''), JSON.stringify(rec.dialogue)); }
+  { const { mu, rec, state } = mk({ rewardsOff: true }); const bond0 = state.muse.bond;
+    mu.actOn('teach:whistle');
+    ok('teach under cheats: she still learns, bond does not pay (run 71)',
+      (state.muse.taught ?? []).includes('whistle') && state.muse.bond === bond0,
+      `taught ${JSON.stringify(state.muse.taught)} bond ${state.muse.bond}`); }
+  { const { mu, rec, state, p, player } = mk(); const bond0 = state.muse.bond;
+    mu.actOn('invite');
+    const listOk = rec.panel?.kind === 'muse-invite' && /PESU Library/.test(rec.panel.html) && !/Cricket Ground/.test(rec.panel.html);
+    mu.actOn('invite:0');
+    const going = rec.follower === p && !!mu.invite && !!rec.marker;
+    const dest = { x: mu.invite?.x ?? 0, z: mu.invite?.z ?? 0 };
+    player.pos.x = dest.x; player.pos.z = dest.z; p.x = dest.x + 2; p.z = dest.z;
+    mu.update(0.1, 'play'); mu.update(0.1, 'play');
+    ok('invite: follower + marker, arrival together pays once and notebooks (run 71)',
+      listOk && going && !mu.invite && state.muse.bond > bond0 &&
+      (state.muse.notes ?? []).some(n => /went|together|invited/i.test(n.t)) &&
+      rec.dialogue.filter(l => /here|made it|together/i.test(l)).length >= 1,
+      `list ${listOk} going ${going} invite ${JSON.stringify(mu.invite)} bond ${bond0}->${state.muse.bond}`); }
+  { const { mu, rec } = mk({ bond: 2 }); mu.actOn('invite:0');
+    ok('invite refused before she knows you (bond gate) (run 71)',
+      !mu.invite && rec.follower === 'unset' && rec.dialogue.length === 1,
+      `invite ${JSON.stringify(mu.invite)} follower ${rec.follower} lines ${rec.dialogue.length}`); }
+  { const { mu, rec } = mk({ p: { queue: true } }); mu.actOn('invite:0');
+    ok('invite refused while she is mid-plan (queued) (run 71)',
+      !mu.invite && rec.follower === 'unset', `invite ${JSON.stringify(mu.invite)} follower ${rec.follower}`); }
+  { const { mu, rec, p, player, api } = mk(); mu.actOn('invite:0');
+    api.social.follower = null;
+    mu.update(0.1, 'play');
+    const cancelled = !mu.invite;
+    mu.actOn('invite:0');
+    player.vehicle = { id: 'duke' }; mu.update(0.1, 'play');
+    ok('invite cancels when follower is taken or player mounts up (run 71)',
+      cancelled && !mu.invite, `cancelled ${cancelled} invite ${JSON.stringify(mu.invite)}`); }
+  { const { mu, rec, p, player, api } = mk(); mu.actOn('invite:0');
+    const dest = { x: mu.invite?.x ?? 0, z: mu.invite?.z ?? 0 };
+    player.pos.x = dest.x; player.pos.z = dest.z; p.x = dest.x + 2; p.z = dest.z;
+    api.zombie.active = true; const lines = rec.dialogue.length;
+    mu.update(0.1, 'play');
+    const deferred = !!mu.invite && rec.dialogue.length === lines;
+    api.zombie.active = false; mu.update(0.1, 'play');
+    ok('arrival moment defers through an outbreak, then lands (run 71)',
+      deferred && !mu.invite, `deferred ${deferred} invite ${JSON.stringify(mu.invite)}`); }
+}
+
+// Run 72: interplay hunt on teach/invite — lake centroid destination,
+// arrival busy list, already-here farming, per-thing reward cooldowns,
+// teach-before-met notebook order, recital/pending duplicate, silent cancel.
+{
+  const mk = (over = {}) => {
+    const p = { name: 'Muse', x: 0, y: 0, z: 0, mode: 'stand', cast: true, ...over.p };
+    const rec = { dialogue: [], banner: [], say: [], panel: null, marker: null, follower: 'unset' };
+    const state = { muse: { met: over.met ?? 1, talks: 3, walks: 0, gifts: 0, selfies: 0, bond: over.bond ?? 10, days: 2, lastSeen: Date.now() },
+      inventory: {}, level: 2 };
+    const player = { pos: { x: 1.6, y: 0, z: 0 }, facing: 0, time: 0, vehicle: null, flying: false, seat: null, act() {} };
+    const PLACES = { Plaza: { x: 1, z: 2, name: 'Plaza' }, 'PESU Library': { x: 100, z: 0, name: 'PESU Library' },
+      'Beratena Agrahara Lake': { x: 300, z: 300, name: 'Beratena Agrahara Lake' } };
+    const api = { esc: s2 => String(s2).replace(/</g, '&lt;'), rewardsOff: () => false,
+      gainXp() {}, panelOpen: false, zombie: { active: false }, missions: { active: false },
+      cricket: { active: false }, hoops: { active: false }, badminton: { active: false },
+      tabletennis: { active: false }, carrom: { active: false }, seminar: { active: false },
+      washroom: { active: false }, academics: { studying: false, exam: false },
+      social: { follower: null, setFollower(f) { this.follower = f; rec.follower = f; }, befriend() {} },
+      lunch: { active: false, has: () => false, plan() {} }, dating: { active: false, has: () => false, ask() {} },
+      lake: { watcher: { x: 118, z: 99, lake: { place: 'Beratena Agrahara Lake' } } },
+      setMarker(x, z, name) { rec.marker = x === null ? null : { x, z, name }; }, onPanelClose() {} };
+    const mu = createMuse({ api, state, save() {}, say: t => rec.say.push(t),
+      banner: (...a) => rec.banner.push(a), dialogue: (who, line) => rec.dialogue.push(line),
+      openPanel: (kind, html) => { rec.panel = { kind, html }; }, closePanel: () => { rec.panel = null; },
+      player, crowd: { cast: [p], engage() {}, disengage() {}, react() {}, groundAt: () => 0 },
+      sound: { blip() {} }, place: n => PLACES[n] ?? null, getHour: () => 10 });
+    return { mu, p, rec, state, player, api };
+  };
+  const arrive = (m) => { const d = m.mu.invite; m.player.pos.x = d.x; m.player.pos.z = d.z; m.p.x = d.x + 2; m.p.z = d.z; m.mu.update(0.1, 'play'); };
+  { const m = mk(); m.mu.actOn('invite:2'); // Library, Plaza, Lake in SHOW order
+    ok('lake invite goes to the watcher shore, not the mid-water centroid (run 72)',
+      m.mu.invite?.x === 118 && m.mu.invite?.z === 99 && m.rec.marker?.x === 118,
+      `invite ${JSON.stringify(m.mu.invite)} marker ${JSON.stringify(m.rec.marker)}`); }
+  { const m = mk(); m.mu.actOn('invite:0'); m.api.cricket.active = true;
+    const lines = m.rec.dialogue.length; arrive(m);
+    const deferred = !!m.mu.invite && m.rec.dialogue.length === lines;
+    m.api.cricket.active = false; m.mu.update(0.1, 'play');
+    ok('arrival defers through a cricket innings, then lands (run 72)',
+      deferred && !m.mu.invite, `deferred ${deferred} invite ${JSON.stringify(m.mu.invite)}`); }
+  { const m = mk(); m.api.lunch.active = true; m.mu.actOn('invite:0');
+    ok('invite refused while the player is mid-lunch with others (run 72)',
+      !m.mu.invite && m.rec.follower === 'unset' && m.rec.dialogue.length === 1,
+      `invite ${JSON.stringify(m.mu.invite)} follower ${m.rec.follower} lines ${m.rec.dialogue.length}`); }
+  { const m = mk(); m.player.pos.x = 1; m.player.pos.z = 2; m.p.x = 2; m.p.z = 2; // both at Plaza
+    m.mu.actOn('invite:1'); m.mu.update(0.1, 'play');
+    ok('inviting her to where you both stand does not instant-arrive (run 72)',
+      !m.mu.invite && !(m.state.muse.invites > 0) && m.rec.dialogue.length === 1,
+      `invite ${JSON.stringify(m.mu.invite)} invites ${m.state.muse.invites} lines ${m.rec.dialogue.length}`); }
+  { const m = mk(); m.mu.actOn('invite:0'); arrive(m);
+    const notes1 = (m.state.muse.notes ?? []).length;
+    m.player.pos.x = 0; m.player.pos.z = 0; m.p.x = 1; m.p.z = 0;
+    m.mu.actOn('invite:0'); arrive(m);
+    ok('repeat arrival at the same place does not re-count or re-notebook (run 72)',
+      m.state.muse.invites === 1 && (m.state.muse.notes ?? []).length === notes1,
+      `invites ${m.state.muse.invites} notes ${notes1}->${(m.state.muse.notes ?? []).length}`); }
+  { const m = mk(); const b0 = m.state.muse.bond;
+    m.mu.actOn('teach:machaa'); const b1 = m.state.muse.bond;
+    m.mu.actOn('teach:whistle');
+    ok('teaching a second thing right after still pays its bond (run 72)',
+      b1 > b0 && m.state.muse.bond > b1, `bond ${b0}->${b1}->${m.state.muse.bond}`); }
+  { const m = mk(); m.mu.actOn('invite:0'); arrive(m); const b1 = m.state.muse.bond;
+    m.player.pos.x = 50; m.player.pos.z = 50; m.p.x = 51; m.p.z = 50; // clear of Plaza's already-here radius
+    m.mu.actOn('invite:1'); arrive(m);
+    ok('arriving at a different place right after still pays its bond (run 72)',
+      m.state.muse.bond > b1 && m.state.muse.invites === 2,
+      `bond ${b1}->${m.state.muse.bond} invites ${m.state.muse.invites}`); }
+  { const m = mk({ met: 0, bond: 0 }); m.mu.actOn('teach:machaa');
+    const notes = m.state.muse.notes ?? [];
+    ok('teach before first talk: meeting is notebooked first (run 72)',
+      m.state.muse.met === 1 && /Met them/.test(notes[0]?.t ?? '') && /machaa/i.test(notes[1]?.t ?? ''),
+      `met ${m.state.muse.met} notes ${JSON.stringify(notes.map(n => n.t))}`); }
+  { const m = mk(); m.mu.actOn('teach:machaa'); m.mu.actOn('teach:machaa'); // recital
+    m.rec.dialogue.length = 0; m.mu.actOn('talk');
+    ok('recital does not leave the use-line queued for talk to repeat (run 72)',
+      !/practising|power word/i.test(m.rec.dialogue[0] ?? ''), JSON.stringify(m.rec.dialogue)); }
+  { const m = mk(); m.mu.actOn('invite:0'); m.rec.dialogue.length = 0;
+    m.player.vehicle = { id: 'duke' }; m.mu.update(0.1, 'play');
+    ok('mounting up mid-invite: she says so and the marker hold is released (run 72)',
+      !m.mu.invite && m.rec.dialogue.length === 1 && !(m.api._markerHoldUntil > performance.now() / 1000),
+      `invite ${JSON.stringify(m.mu.invite)} lines ${m.rec.dialogue.length} hold ${m.api._markerHoldUntil}`); }
+}
+
+// Run 73: Muse's home corner — her claimed spot at the plaza (lawn at RR)
+// with her things, a sticky note she leaves, notes/gifts you can leave her,
+// and replies that remember. A resident has a home, not just a routine.
+{
+  const mk = (over = {}) => {
+    const p = { name: 'Muse', x: 60, y: 0, z: 60, mode: 'stand', cast: true };
+    const rec = { dialogue: [], banner: [], say: [], panel: null, marker: null, follower: 'unset' };
+    const flags = { rewardsOff: !!over.rewardsOff };
+    const state = { muse: { met: over.met ?? 1, talks: 3, walks: 0, gifts: 0, selfies: 0, bond: over.bond ?? 10, days: 2, lastSeen: Date.now() },
+      inventory: { ...(over.inv ?? {}) }, level: 2 };
+    const player = { pos: { x: 0, y: 0, z: 0 }, facing: 0, time: 0, vehicle: null, flying: false, seat: null, act() {} };
+    const PLACES = { Plaza: { x: 1, z: 2, name: 'Plaza' }, 'PESU Library': { x: 100, z: 0, name: 'PESU Library' } };
+    const api = { esc: s2 => String(s2).replace(/</g, '&lt;'), rewardsOff: () => flags.rewardsOff,
+      gainXp() {}, panelOpen: false, zombie: { active: false }, missions: { active: false },
+      social: { follower: null, setFollower(f) { this.follower = f; rec.follower = f; }, befriend() {} },
+      lunch: { active: false, has: () => false, plan() {} }, dating: { active: false, has: () => false, ask() {} },
+      shops: { ITEMS: { tea: { kind: 'drink', name: 'Masala chai' }, puff: { kind: 'food', name: 'Veg puff' } } },
+      setMarker(x, z, name) { rec.marker = { x, z, name }; }, onPanelClose() {} };
+    const mu = createMuse({ api, state, save() {}, say: t => rec.say.push(t),
+      banner: (...a) => rec.banner.push(a), dialogue: (who, line) => rec.dialogue.push(line),
+      openPanel: (kind, html) => { rec.panel = { kind, html }; }, closePanel: () => { rec.panel = null; },
+      player, crowd: { cast: [p], engage() {}, disengage() {}, react() {}, groundAt: () => 0 },
+      sound: { blip() {} }, place: n => PLACES[n] ?? null, getHour: () => 10 });
+    const goCorner = () => { player.pos.x = mu.corner.x + 1; player.pos.z = mu.corner.z; };
+    return { mu, p, rec, state, flags, player, api, goCorner };
+  };
+  { const m = mk(); const c = m.mu.corner;
+    const far = m.mu.cornerNearest(); m.goCorner(); const near = m.mu.cornerNearest();
+    m.player.vehicle = { id: 'duke' }; const riding = m.mu.cornerNearest(); m.player.vehicle = null;
+    m.mu.openCorner();
+    ok('corner: anchored by the plaza, F only on foot at arm\'s length, panel opens (run 73)',
+      !!c && Math.hypot(c.x - 1, c.z - 2) < 20 && !far && !!near && !riding &&
+      m.rec.panel?.kind === 'muse-corner' && /corner-read/.test(m.rec.panel.html) &&
+      /corner-note/.test(m.rec.panel.html) && /corner-gift/.test(m.rec.panel.html),
+      `corner ${JSON.stringify(c)} far ${!!far} near ${!!near} riding ${!!riding} panel ${m.rec.panel?.kind}`); }
+  { const m = mk(); m.goCorner(); const b0 = m.state.muse.bond;
+    m.mu.actOn('corner-read'); const b1 = m.state.muse.bond;
+    const shown = /sticky|note/i.test(m.rec.panel?.html ?? '') || m.rec.dialogue.length > 0;
+    m.mu.actOn('corner-read');
+    ok('reading her sticky note: shown once, bond once a day, no farming (run 73)',
+      shown && b1 > b0 && m.state.muse.bond === b1,
+      `shown ${shown} bond ${b0}->${b1}->${m.state.muse.bond}`); }
+  { const m = mk(); m.goCorner(); const b0 = m.state.muse.bond;
+    m.mu.actOn('corner-note'); const listOk = m.rec.panel?.kind === 'muse-corner-note';
+    m.mu.actOn('corner-note:chai'); const left = !!m.state.muse.cornerNote;
+    m.mu.actOn('corner-note:chai'); const stillOne = (m.state.muse.cornerNotes ?? 0) === 1;
+    m.rec.dialogue.length = 0; m.mu.actOn('talk');
+    const mentioned = /note|corner/i.test(m.rec.dialogue[0] ?? '');
+    m.goCorner(); m.mu.actOn('corner-read'); const b1 = m.state.muse.bond;
+    m.mu.actOn('corner-read'); const b2 = m.state.muse.bond; // sticky daily, its own bond (run 74)
+    m.mu.actOn('corner-read');
+    ok('leave a note: once a day, she mentions it, her reply pays bond once (run 73)',
+      listOk && left && stillOne && mentioned && b1 > b0 && b2 === b1 + 1 && m.state.muse.bond === b2 &&
+      (m.state.muse.notes ?? []).some(n => /note|corner/i.test(n.t)),
+      `list ${listOk} left ${left} one ${stillOne} mentioned ${mentioned} bond ${b0}->${b1}->${m.state.muse.bond}`); }
+  { const m = mk({ inv: { tea: 1, puff: 2 } }); m.goCorner();
+    m.mu.actOn('corner-gift');
+    const drank = !m.state.inventory.tea && m.state.inventory.puff === 2;
+    m.mu.actOn('corner-gift');
+    ok('leave a gift: drink first, consumed once a day, reply queued (run 73)',
+      drank && m.state.inventory.puff === 2 && (m.state.muse.cornerReplies?.length ?? 0) === 1,
+      `inv ${JSON.stringify(m.state.inventory)} reply ${m.state.muse.cornerReplies?.length}`); }
+  { const m = mk(); m.goCorner(); m.mu.actOn('corner-gift');
+    ok('leave a gift with an empty bag: refused, nothing consumed or queued (run 73)',
+      !(m.state.muse.cornerReplies?.length) && m.rec.say.length + m.rec.dialogue.length > 0,
+      `reply ${m.state.muse.cornerReplies?.length} say ${JSON.stringify(m.rec.say)}`); }
+  { const m = mk(); m.goCorner(); m.mu.actOn('corner-things');
+    const before = m.rec.panel?.html ?? '';
+    m.mu.actOn('teach:stones'); m.goCorner(); m.mu.actOn('corner-things');
+    const after = m.rec.panel?.html ?? '';
+    ok('her things reflect your shared life (skipping stone appears) (run 73)',
+      !/skipping stone/i.test(before) && /skipping stone/i.test(after),
+      `before stone ${/skipping stone/i.test(before)} after ${/skipping stone/i.test(after)}`); }
+  { const m = mk(); m.mu.actOn('invite');
+    const listed = /Muse's corner/.test(m.rec.panel?.html ?? '');
+    const idx = ((m.rec.panel?.html ?? '').match(/data-act="invite:/g) ?? []).length - 1;
+    m.mu.actOn(`invite:${idx}`);
+    ok('you can invite her to her own corner, destination is the corner (run 73)',
+      listed && m.mu.invite?.x === m.mu.corner.x && m.mu.invite?.z === m.mu.corner.z,
+      `listed ${listed} invite ${JSON.stringify(m.mu.invite)} corner ${JSON.stringify(m.mu.corner)}`); }
+  { const m = mk({ rewardsOff: true }); m.goCorner(); const b0 = m.state.muse.bond;
+    m.mu.actOn('corner-read'); m.mu.actOn('corner-note:chai');
+    ok('corner under cheats: notes still work, bond does not pay (run 73)',
+      m.state.muse.bond === b0 && !!m.state.muse.cornerNote,
+      `bond ${b0}->${m.state.muse.bond} note ${!!m.state.muse.cornerNote}`); }
+  { const m = mk({ met: 0, bond: 0 }); m.goCorner();
+    m.mu.actOn('corner-note:chai');
+    ok('leaving a note before you have met her is gated, no phantom notebook (run 73)',
+      !m.state.muse.cornerNote && !(m.state.muse.notes ?? []).length,
+      `note ${JSON.stringify(m.state.muse.cornerNote)} notes ${JSON.stringify(m.state.muse.notes)}`); }
+}
+
+// Run 74: corner interplay — replies queue instead of overwriting, reply
+// reads do not eat the sticky daily or die under cheats, digit keys past
+// the panel do not crash, inviting her to her own corner from her adda
+// works, and her sticky note keeps rotating after you teach her things.
+{
+  const mk = (over = {}) => {
+    const p = { name: 'Muse', x: 60, y: 0, z: 60, mode: 'stand', cast: true };
+    const rec = { dialogue: [], banner: [], say: [], panel: null, marker: null, follower: 'unset' };
+    const flags = { rewardsOff: !!over.rewardsOff };
+    const state = { muse: { met: 1, talks: 3, walks: 0, gifts: 0, selfies: 0, bond: over.bond ?? 10, days: 2, lastSeen: Date.now(), taught: over.taught ?? [] },
+      inventory: { ...(over.inv ?? {}) }, level: 2 };
+    const player = { pos: { x: 0, y: 0, z: 0 }, facing: 0, time: 0, vehicle: null, flying: false, seat: null, act() {} };
+    const PLACES = { Plaza: { x: 1, z: 2, name: 'Plaza' }, 'PESU Library': { x: 100, z: 0, name: 'PESU Library' } };
+    const api = { esc: s2 => String(s2).replace(/</g, '&lt;'), rewardsOff: () => flags.rewardsOff,
+      gainXp() {}, panelOpen: false, zombie: { active: false }, missions: { active: false },
+      social: { follower: null, setFollower(f) { this.follower = f; rec.follower = f; }, befriend() {} },
+      lunch: { active: false, has: () => false, plan() {} }, dating: { active: false, has: () => false, ask() {} },
+      shops: { ITEMS: { tea: { kind: 'drink', name: 'Masala chai' }, puff: { kind: 'food', name: 'Veg puff' } } },
+      setMarker(x, z, name) { rec.marker = { x, z, name }; }, onPanelClose() {} };
+    const mu = createMuse({ api, state, save() {}, say: t => rec.say.push(t),
+      banner: (...a) => rec.banner.push(a), dialogue: (who, line) => rec.dialogue.push(line),
+      openPanel: (kind, html) => { rec.panel = { kind, html }; }, closePanel: () => { rec.panel = null; },
+      player, crowd: { cast: [p], engage() {}, disengage() {}, react() {}, groundAt: () => 0 },
+      sound: { blip() {} }, place: n => PLACES[n] ?? null, getHour: () => 10 });
+    const goCorner = () => { player.pos.x = mu.corner.x + 1; player.pos.z = mu.corner.z; };
+    return { mu, p, rec, state, flags, player, api, goCorner };
+  };
+  { const m = mk(); let threw = '';
+    try { for (const n of [4, 5, 8]) { m.mu.digit('muse-corner', n); m.mu.digit('muse-together', n); } }
+    catch (e) { threw = e.message; }
+    ok('digit keys past the corner/together panels do not crash (run 74)', !threw, `threw ${threw}`); }
+  { const m = mk({ inv: { tea: 1 } }); m.goCorner(); const b0 = m.state.muse.bond;
+    m.mu.actOn('corner-note:chai'); m.mu.actOn('corner-gift');
+    m.mu.actOn('corner-read'); const t1 = m.rec.panel?.html ?? ''; const b1 = m.state.muse.bond;
+    m.mu.actOn('corner-read'); const t2 = m.rec.panel?.html ?? ''; const b2 = m.state.muse.bond;
+    ok('note + gift same day: both replies survive and pay (3+4), no overwrite/cooldown loss (run 74)',
+      b1 === b0 + 3 && b2 === b0 + 7 && /chai/i.test(t1) && /mat/i.test(t2),
+      `bond ${b0}->${b1}->${b2}`); }
+  { const m = mk(); m.goCorner(); const b0 = m.state.muse.bond;
+    m.mu.actOn('corner-note:thanks'); m.mu.actOn('corner-read'); const b1 = m.state.muse.bond;
+    m.mu.actOn('corner-read'); const b2 = m.state.muse.bond;
+    ok('reading her reply does not consume the sticky note daily bond (run 74)',
+      b1 === b0 + 3 && b2 === b0 + 4, `bond ${b0}->${b1}->${b2}`); }
+  { const m = mk(); m.goCorner();
+    m.mu.actOn('corner-read'); // sticky daily spent first, isolate the reply
+    m.mu.actOn('corner-note:proud');
+    m.flags.rewardsOff = true; m.mu.actOn('corner-read');
+    const shownCheat = /belong/i.test(m.rec.panel?.html ?? '');
+    const bCheat = m.state.muse.bond;
+    m.flags.rewardsOff = false; m.mu.actOn('corner-read');
+    ok('reply read under cheats stays pinned and pays when cheats end (run 74)',
+      shownCheat && m.state.muse.bond === bCheat + 3,
+      `shown ${shownCheat} bond ${bCheat}->${m.state.muse.bond}`); }
+  { const m = mk(); // her adda: both at the plaza, corner 7 m off in the fixture (5 m real)
+    m.p.x = 1; m.p.z = 2; m.player.pos.x = 2; m.player.pos.z = 2;
+    m.mu.actOn('invite');
+    const idx = ((m.rec.panel?.html ?? '').match(/data-act="invite:/g) ?? []).length - 1;
+    m.mu.actOn(`invite:${idx}`);
+    const invited = !!m.mu.invite && m.api.social.follower === m.p;
+    if (invited) { m.player.pos.x = m.mu.corner.x + 1; m.player.pos.z = m.mu.corner.z;
+      m.p.x = m.mu.corner.x + 2; m.p.z = m.mu.corner.z; m.mu.update(0.1, 'play'); }
+    ok('invite her to her corner from her own adda: not already-here, arrival lands (run 74)',
+      invited && !m.mu.invite && (m.state.muse.invites ?? 0) === 1,
+      `invited ${invited} invites ${m.state.muse.invites}`); }
+  { const m = mk({ taught: ['machaa'] }); m.goCorner();
+    const realNow = Date.now; const texts = [];
+    try { for (const off of [0, 86400000, 2 * 86400000]) {
+      Date.now = () => realNow() + off;
+      m.mu.actOn('corner-read'); texts.push(m.rec.panel?.html ?? ''); } }
+    finally { Date.now = realNow; }
+    ok('sticky note keeps rotating after you teach her (not one template forever) (run 74)',
+      new Set(texts).size === 3, `distinct ${new Set(texts).size}`); }
+}
+
+// Run 75: animals at play — fetch offer/throw/return, daily bond cap,
+// rewards gate, abandonment, dog-dog play pairing, cat grooming.
+{
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 10, n = 0;
+    const state = { animals: { bonds: {}, pets: 0, feeds: 0 }, inventory: {} };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null, facing: 0, swimming: false };
+    const rec = { say: [], xp: 0 };
+    const api = { campus: 'ec', gainXp: v => { rec.xp += v; }, rewardsOff: () => !!over.rewardsOff,
+      zombie: { active: !!over.zombie }, missions: { active: !!over.mission }, panelOpen: false };
+    const spatial = { groundAt: () => 0, collide() {}, solidAt: () => -1 };
+    const an = createAnimals({ scene: new THREE.Scene(), world: over.world ?? {}, player,
+      crowd: { list: [] }, spatial,
+      api, state, save() {}, say: m => rec.say.push(m), dialogue() {},
+      place: name => ({ x: (n += 60), z: 0, name }), sound: { blip() {} },
+      getHour: () => hour, traffic: null });
+    return { an, state, player, rec, api, spatial, setHour: h => { hour = h; } };
+  };
+  const sim = (m, secs) => { for (let t = 0; t < secs; t += 0.1) m.an.update(0.1, 'play'); };
+  const stageFetch = (m, bondV = 40) => {
+    const dog = m.an.list.find(a => a.name === 'Brownie');
+    m.state.animals.bonds[dog.id] = bondV;
+    dog.state = 'follow'; dog.t = 30; dog.followT = 60; dog.petCd = 15; dog.fetchCd = 0;
+    m.player.pos.x = dog.x + 3; m.player.pos.z = dog.z; m.player.pos.y = dog.y;
+    return dog;
+  };
+  { const m = mk(), dog = stageFetch(m); sim(m, 6);
+    ok('bonded following dog brings a stick and claims F despite pet cooldown (run 75)',
+      m.an.fetchOffer()?.a === dog && m.an.nearest()?.a === dog,
+      `offer ${m.an.fetchOffer()?.a.name} state ${dog.state} nearest ${m.an.nearest()?.a.name}`); }
+  { const m = mk(), dog = stageFetch(m); sim(m, 6);
+    const bond0 = m.an.bond(dog);
+    m.an.interact(); // throw
+    sim(m, 20);
+    ok('fetch: throw, chase, return, drop at feet, bond+XP paid once (run 75)',
+      m.state.animals.throws === 1 && m.an.bond(dog) === bond0 + 1.5 && m.rec.xp === 2 &&
+      m.an.fetchOffer()?.a === dog,
+      `throws ${m.state.animals.throws} bond ${bond0}->${m.an.bond(dog)} xp ${m.rec.xp} offer ${m.an.fetchOffer()?.a.name} state ${dog.state}`); }
+  { const m = mk({ rewardsOff: true }), dog = stageFetch(m); sim(m, 6);
+    m.an.interact(); sim(m, 20);
+    ok('fetch under cheats: play happens, no bond/XP/throw counted (run 75)',
+      m.an.bond(dog) === 40 && m.rec.xp === 0 && !m.state.animals.throws,
+      `bond ${m.an.bond(dog)} xp ${m.rec.xp} throws ${m.state.animals.throws}`); }
+  { const m = mk(), dog = stageFetch(m); sim(m, 6); m.an.interact(); sim(m, 1);
+    m.player.vehicle = { x: m.player.pos.x, z: m.player.pos.z, y: 0, v: 0, yaw: 0, m: { name: 'car' } };
+    sim(m, 1);
+    ok('fetch abandoned when player mounts up mid-chase (run 75)',
+      !m.an.fetchOffer() && dog.state !== 'fetch-chase' && dog.state !== 'fetch-return',
+      `state ${dog.state} offer ${m.an.fetchOffer()?.a.name}`); }
+  { const m = mk(), dog = stageFetch(m, 10); sim(m, 6);
+    ok('unbonded dog does not offer fetch (run 75)', !m.an.fetchOffer(), `offer ${m.an.fetchOffer()?.a.name}`); }
+  { const m = mk();
+    const [d1, d2] = m.an.list.filter(a => a.kind === 'dog');
+    d2.x = d1.x + 8; d2.z = d1.z; d2.home = { x: d2.x, z: d2.z, y: 0 };
+    for (const d of [d1, d2]) { d.state = 'idle'; d.t = 0; d.followT = 0; d.playCd = 0; }
+    m.player.pos.x = d1.x + 14; m.player.pos.z = d1.z;
+    sim(m, 30);
+    const played = [d1, d2].some(d => d.state === 'play') || (d1.playCd > 0 && d2.playCd > 0);
+    ok('two awake dogs play-bow/chase each other unprompted (run 75)', played,
+      `states ${d1.state}/${d2.state} cds ${d1.playCd}/${d2.playCd}`); }
+  { const m = mk();
+    const cat = m.an.list.find(a => a.kind === 'cat');
+    cat.state = 'idle'; cat.t = 0; m.player.pos.x = cat.x + 9; m.player.pos.z = cat.z;
+    let groomed = false;
+    for (let t = 0; t < 60 && !groomed; t += 0.1) { m.an.update(0.1, 'play'); groomed = cat.state === 'groom'; }
+    ok('cat grooms/stretches in idle time (run 75)', groomed, `state ${cat.state}`); }
+
+  // Run 76: interplay hunt on animals-at-play.
+  { const m = mk(), dog = stageFetch(m); sim(m, 6); m.an.interact(); // throw
+    // Catch her on the return leg, inside pet range, petCd expired: F here
+    // used to pet her idle and strand the stick in her mouth forever.
+    let petted = false;
+    for (let t = 0; t < 20 && !petted; t += 0.1) { m.an.update(0.1, 'play');
+      if (dog.state === 'fetch-return' && Math.hypot(dog.x - m.player.pos.x, dog.z - m.player.pos.z) < 2.6) {
+        dog.petCd = 0; petted = m.an.interact(); } }
+    sim(m, 10);
+    ok('F yields mid-return instead of petting her idle and stranding the stick (run 76)',
+      !petted && m.state.animals.throws === 1 && m.an.fetchOffer()?.a === dog,
+      `petted ${petted} throws ${m.state.animals.throws} state ${dog.state} offer ${m.an.fetchOffer()?.a.name}`); }
+  { const m = mk(), dog = stageFetch(m); m.player.swimming = true; sim(m, 6);
+    const offeredSwim = !!m.an.fetchOffer();
+    m.player.swimming = false;
+    dog.state = 'follow'; dog.t = 30; dog.followT = 60; dog.fetchCd = 0; // escort ended on the swim; re-stage dry
+    dog.x = m.player.pos.x - 3; dog.z = m.player.pos.z; dog.y = m.player.pos.y;
+    sim(m, 6);
+    const offeredDry = !!m.an.fetchOffer();
+    m.player.swimming = true; sim(m, 2); // dive in mid-offer
+    ok('no fetch offer to a swimming player, offer ends on diving in (run 76)',
+      !offeredSwim && offeredDry && !m.an.fetchOffer() && dog.state !== 'fetch-offer',
+      `swim ${offeredSwim} dry ${offeredDry} after ${m.an.fetchOffer()?.a.name} state ${dog.state}`); }
+  { const m = mk(), dog = stageFetch(m); m.player.pos.y = dog.y + 8; sim(m, 6);
+    ok('no fetch offer to a player overhead on a roof/balcony (run 76)',
+      !m.an.fetchOffer() && dog.state !== 'fetch-offer',
+      `offer ${m.an.fetchOffer()?.a.name} state ${dog.state}`); }
+  { const m = mk(), dog = stageFetch(m); sim(m, 6);
+    m.spatial.solidAt = () => 1; // facing a wall: every landing is solid
+    m.an.interact(); sim(m, 3);
+    ok('throw with nowhere clear to land keeps the offer, stick not in the wall (run 76)',
+      m.an.fetchOffer()?.a === dog && dog.state === 'fetch-offer' && !m.state.animals.throws,
+      `offer ${m.an.fetchOffer()?.a.name} state ${dog.state} throws ${m.state.animals.throws}`); }
+  { // Lake straight ahead (facing +z): landing must angle off, never in water.
+    const m0 = mk(), dog0 = stageFetch(m0);
+    const px = dog0.x + 3, pz = dog0.z;
+    const world = { areas: [{ kind: 'water', pts: [[px - 4, pz + 4], [px + 4, pz + 4], [px + 4, pz + 20], [px - 4, pz + 20]] }] };
+    const m = mk({ world }), dog = stageFetch(m); sim(m, 6);
+    m.an.interact();
+    let landedInWater = false;
+    for (let t = 0; t < 25; t += 0.1) { m.an.update(0.1, 'play');
+      if (dog.state === 'fetch-chase' && dog.x > px - 4 && dog.x < px + 4 && dog.z > pz + 4 && dog.z < pz + 20) landedInWater = true; }
+    ok('throw toward the lake angles off — dog never chases into water (run 76)',
+      !landedInWater && m.state.animals.throws === 1 && m.an.fetchOffer()?.a === dog,
+      `inWater ${landedInWater} throws ${m.state.animals.throws} state ${dog.state}`); }
+  { // Road edge at z=1, play midpoint z=2.2 clears it, orbit r=3.2 does not.
+    const world = { roads: [{ kind: 'residential', w: 7, pts: [[-50, -2.5], [400, -2.5]] }] };
+    const m = mk({ world });
+    const [d1, d2] = m.an.list.filter(a => a.kind === 'dog');
+    let played = false;
+    for (let t = 0; t < 30 && !played; t += 0.1) {
+      for (const [d, dx] of [[d1, 0], [d2, 8]]) { d.x = 100 + dx; d.z = 2.2; d.home = { x: d.x, z: d.z, y: 0 };
+        if (d.state !== 'play') { d.state = 'idle'; d.t = 0; d.followT = 0; d.playCd = 0; } }
+      m.player.pos.x = 114; m.player.pos.z = 2.2;
+      m.an.update(0.1, 'play');
+      played = d1.state === 'play' || d2.state === 'play'; }
+    ok('dog-dog play never starts when its orbit crosses the carriageway (run 76)',
+      !played, `states ${d1.state}/${d2.state}`); }
+  { const m = mk({ zombie: true });
+    const [d1, d2] = m.an.list.filter(a => a.kind === 'dog');
+    d2.x = d1.x + 8; d2.z = d1.z; d2.home = { x: d2.x, z: d2.z, y: 0 };
+    for (const d of [d1, d2]) { d.state = 'idle'; d.t = 0; d.followT = 0; d.playCd = 0; }
+    m.player.pos.x = d1.x + 14; m.player.pos.z = d1.z;
+    let played = false;
+    for (let t = 0; t < 30; t += 0.1) { m.an.update(0.1, 'play');
+      played ||= d1.state === 'play' || d2.state === 'play'; }
+    ok('dogs do not start playing during a zombie outbreak (run 76)', !played,
+      `states ${d1.state}/${d2.state}`); }
+  { const m = mk({ hour: 23.5 });
+    const cat = m.an.list.find(a => a.kind === 'cat');
+    cat.state = 'idle'; cat.t = 0; cat.groomCd = 0;
+    m.player.pos.x = cat.x + 9; m.player.pos.z = cat.z;
+    let groomed = false;
+    for (let t = 0; t < 30; t += 0.1) { m.an.update(0.1, 'play'); groomed ||= cat.state === 'groom'; }
+    ok('deep night: cat sleeps instead of grooming first (run 76)',
+      !groomed && cat.state === 'sleep', `groomed ${groomed} state ${cat.state}`); }
+  { const m = mk();
+    const cat = m.an.list.find(a => a.kind === 'cat');
+    cat.state = 'idle'; cat.t = 0; cat.groomCd = 0;
+    m.player.pos.x = cat.x + 9; m.player.pos.z = cat.z;
+    for (let t = 0; t < 60 && cat.state !== 'groom'; t += 0.1) m.an.update(0.1, 'play');
+    const wasGrooming = cat.state === 'groom';
+    cat.state = 'flee'; cat.t = 0.1; cat.tx = cat.x + 3; cat.tz = cat.z; // traffic/charge interrupt
+    let regroomed = false;
+    for (let t = 0; t < 20; t += 0.1) { m.an.update(0.1, 'play'); regroomed ||= cat.state === 'groom'; }
+    ok('interrupted groom sets its cooldown — no immediate re-groom (run 76)',
+      wasGrooming && !regroomed, `was ${wasGrooming} again ${regroomed} cd ${cat.groomCd}`); }
+  { const m = mk(), dog = stageFetch(m); sim(m, 6);
+    m.api.panelOpen = true; sim(m, 45); // reading Muse's panel, stick at feet
+    m.api.panelOpen = false; sim(m, 1);
+    ok('fetch offer waits while a panel is open, does not expire behind it (run 76)',
+      m.an.fetchOffer()?.a === dog, `offer ${m.an.fetchOffer()?.a.name} state ${dog.state}`); }
+  { const m = mk(), dog = stageFetch(m, 60);
+    dog.followWho = { x: dog.x + 1, z: dog.z, y: 0, mode: 'walk', down: false };
+    dog.state = 'follow'; dog.greetCd = 0;
+    sim(m, 6);
+    ok('fetch/greet never steals a dog escorting a student (run 76)',
+      !m.an.fetchOffer() && dog.followWho && !m.rec.say.some(s => /trotting over/.test(s)),
+      `offer ${m.an.fetchOffer()?.a.name} escort ${!!dog.followWho} say ${m.rec.say.join('|')}`); }
+}
+
 
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;

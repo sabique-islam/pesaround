@@ -18,7 +18,7 @@ import { createBadminton } from './badminton.js';
 import { createTableTennis } from './tabletennis.js';
 import { createCarrom } from './carrom.js';
 import { createAnimals } from './animals.js';
-import { createMuse } from './muse.js';
+import { createMuse, TEACH as MUSE_TEACH } from './muse.js';
 import { createLife } from './life.js';
 import { createStreet } from './street.js';
 import { createStory, ARCS as STORY_ARCS } from './story.js';
@@ -109,6 +109,9 @@ function cleanState(raw) {
   for (const k of Object.keys(s.animals.bonds)) s.animals.bonds[k] = clamp(+s.animals.bonds[k] || 0, 0, 100);
   s.animals.pets = clamp(Math.floor(+s.animals.pets || 0), 0, 99999);
   s.animals.feeds = clamp(Math.floor(+s.animals.feeds || 0), 0, 99999);
+  s.animals.throws = clamp(Math.floor(+s.animals.throws || 0), 0, 99999);
+  s.animals.fetchToday = clamp(Math.floor(+s.animals.fetchToday || 0), 0, 999);
+  if (typeof s.animals.fetchDay !== 'string') s.animals.fetchDay = '';
   if (!s.muse || typeof s.muse !== 'object') s.muse = { met: 0, talks: 0, walks: 0, gifts: 0, selfies: 0, bond: 0, days: 0, lastSeen: 0 };
   s.muse.met = s.muse.met ? 1 : 0;
   for (const k of ['talks', 'walks', 'gifts', 'selfies', 'days']) s.muse[k] = clamp(Math.floor(+s.muse[k] || 0), 0, 99999);
@@ -121,6 +124,20 @@ function cleanState(raw) {
     .map(n => ({ d: typeof n.d === 'string' ? n.d.slice(0, 12) : '', t: n.t.slice(0, 200) }));
   s.muse.pending = (Array.isArray(s.muse.pending) ? s.muse.pending : [])
     .filter(t => typeof t === 'string').slice(-6).map(t => t.slice(0, 240));
+  s.muse.taught = (Array.isArray(s.muse.taught) ? s.muse.taught : [])
+    .filter(id => MUSE_TEACH.some(t => t[0] === id));
+  s.muse.invites = clamp(Math.floor(+s.muse.invites || 0), 0, 99999);
+  s.muse.cornerNotes = clamp(Math.floor(+s.muse.cornerNotes || 0), 0, 99999);
+  for (const k of ['cornerNoteDay', 'cornerGiftDay', 'cornerReadDay'])
+    if (typeof s.muse[k] !== 'string') delete s.muse[k];
+  if (typeof s.muse.cornerNote !== 'string') delete s.muse.cornerNote;
+  if (!s.muse.cornerReply || typeof s.muse.cornerReply.text !== 'string') delete s.muse.cornerReply;
+  else s.muse.cornerReply = { text: s.muse.cornerReply.text.slice(0, 400),
+    bond: clamp(Math.floor(+s.muse.cornerReply.bond || 3), 0, 10) };
+  // Run 74: replies queue; bounded like every other persisted list.
+  s.muse.cornerReplies = (Array.isArray(s.muse.cornerReplies) ? s.muse.cornerReplies : [])
+    .filter(r => r && typeof r.text === 'string').slice(-4)
+    .map(r => ({ text: r.text.slice(0, 400), bond: clamp(Math.floor(+r.bond || 3), 0, 10) }));
   s.muse.milestones = (Array.isArray(s.muse.milestones) ? s.muse.milestones : [])
     .filter(t => [15, 35, 60].includes(t));
   if (!s.muse.seen || typeof s.muse.seen !== 'object') delete s.muse.seen;
