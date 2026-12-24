@@ -432,6 +432,92 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   guitarist's guitar passes to a present member, friendship pays only
   members who actually sang in the ring, and an early anticipation clap
   breaks the combo without consuming the coming beat.
+- **Campus buzz** (run 84, living world): the campus talks about you. Deeds
+  the owning systems already count — animals fed, missions done, exams sat,
+  lunches, adda songs, gatherings joined, games won, lake dawns, chai
+  regularity, stunts, fines — become rumours when they cross thresholds.
+  A rumour travels student to student over the campus day (slower at night):
+  a whisper, then campus talk, then legend, each stage embellished a little,
+  and you overhear your own story from named students nearby — never mid-
+  panel, outbreak, mission or ride. A legend earns a title the campus knows
+  you by (Friend of Every Stray, Notes Circle Royalty, Security's Favourite
+  Headache…), bannered once and carried on the phone today tab with every
+  travelling rumour. Repeat deeds refresh the same rumour into a new chapter
+  instead of flooding; hearing your legend pays XP once, rewards-gated; an
+  old save's history is adopted as a quiet baseline so only new deeds talk.
+  Interplay rules (run 85): fines thresholds are rupees paid, not a count;
+  at most eight rumours travel — a ninth evicts a legend already heard out
+  (or waits), a reborn rumour for an earned title never re-pays legend XP,
+  a new chapter never steals an unheard legend, title banners queue spaced
+  and yield to missions, and overhearing yields the dialogue lane and never
+  comes through a floor.
+- **Muse's grove** (run 86, living world): the campus remembers you in wood
+  and shade. Six named planting plots at real places per campus (Agni the
+  gulmohar at the Plaza/Lawn, Granth the rain tree, Nimmi the neem, Aam the
+  mango, Jamun, Boundary the peepal at the cricket ground), each a soil ring
+  and name board searched clear of roads and solids. F plants a sapling
+  (₹50), F waters once a day — growth stalls but never dies, monsoon
+  drizzle waters deeper — through sapling, young tree, tree, shade tree and
+  grand old resident over days of tending. The trunk goes solid as it
+  thickens, reaching shade banners once and the campus adopts it (passing
+  lines, phone today diary with thirsty trees named), and tending feeds the
+  buzz deed Planter of Shade. Rewards pause plants and waters nothing;
+  busy/panel/swim/outbreak yields F like every resident system.
+  Interplay rules (run 87): a tree watered today — or a grand old resident,
+  which needs nothing ever — yields F/prompt/touch entirely, so it never
+  blocks the canteen or cricket start beside it as a no-op and watering a
+  grand tree is not a daily XP/buzz farm; the trunk solid grows with the
+  tree and follows load-slot state both ways (no ghost trunk, no missing
+  one); shade-adoption lines only in play, on foot; adda/washroom yield.
+- **The Chalk Wall** (run 88, living world): the campus keeps its own diary
+  in chalk on a real board by the Plaza (the Lawn at RR), searched clear of
+  roads and solids, solid, with the latest lines drawn on its face and
+  redrawn as they change. It is seeded with student and Muse lines; once a
+  real day the campus adds one — calendar-aware, sometimes Muse, and on
+  nights when Nila trusts you sometimes a faint line nobody admits to. Your
+  buzz legend titles and grove shade trees are chalked up once when they
+  happen. F reads the board; you chalk one line a day (four choices, XP,
+  hearts gather overnight) and one chalk heart a day under the latest line.
+  Rewards pause reads but chalks nothing and spends no day; busy/panel/
+  swim/outbreak yields F; passing by, somebody is reading it. 24 lines are
+  kept, older ones wash away. Phone today tab carries the latest line.
+  Interplay rules (run 89): digit overflow never crashes the panel; a heart
+  lands under their latest line, never your own; Esc/x/F close yields F for
+  15 s like Leave-it-be; solids span the whole 3.3 m board; load-slot
+  reseeds an empty board and redraws the face; Nila's faint line is its own
+  nightly write in play once she trusts you, not hostage to the daily roll.
+- **Campus Radio** (run 90, living world): a little booth by MRD (both
+  campuses), road/solid-searched clear, solid, with a canvas ON AIR sign
+  that glows at golden hour and while a song plays, a mic and speaker
+  cones on the counter. F requests one song a day by mood (four campus
+  originals) and dedicates it — to Muse (she hears it; bond, if you have
+  met), to the campus dogs, to future you, or to nobody, just play it.
+  The RJ reads the dedication over the speakers, a procedural tune plays
+  chord by chord across the plaza while you are in earshot, the
+  dedication is chalked on the Chalk Wall, and the buzz deed Voice on
+  the Air carries it. Rewards pause plays nothing and spends no day;
+  busy/panel/swim/outbreak yields F; Esc-close yields F like every panel.
+  Interplay (run 91): held Digit1 never cascades through the panels;
+  the world is rechecked when the dedication lands (outbreak/adda/
+  mission starting behind the panel, or leaving the booth, cancels
+  without spending the day); load-slot stops the old timeline's tune;
+  the tune yields the air to adda/outbreak and fades with distance;
+  the booth front faces the plaza, back to MRD; pass-by lines never
+  claim a dedication is playing when none is; Muse beside you hears
+  it live, unmet Muse gains no bond, and her bond goes through the
+  same befriend/milestone path as every other kindness.
+- **The Postbox** (run 92, living world): a red postbox by the plaza
+  (lawn at RR), road/solid-searched clear and solid, little flag up when
+  a reply waits. F posts Muse one letter a day by mood (a thank-you, a
+  worry, a dream, an ordinary day); she writes back by hand overnight
+  and the reply waits in the box from tomorrow — reading it pays bond
+  through her own path + XP, once. Same-day there is no reply and no
+  second letter; the pending letter survives saves (sanitised, topics
+  whitelisted). Rewards pause posts and reads nothing and spends no
+  day, and a sealed reply keeps; busy/panel/swim/outbreak yields F;
+  held digits never cascade; the world is rechecked when a letter is
+  posted and when a reply is read; Esc-close yields F like every panel.
+  Phone today tab carries the state of the mail.
 - **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
   mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
   faster after food and drink, and low comfort drags sprint like the other needs. F inside a

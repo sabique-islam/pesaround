@@ -27,6 +27,11 @@ import { createLake, SPECIES as LAKE_SPECIES } from './lake.js';
 import { createAdda } from './adda.js';
 import { createGhost } from './ghost.js';
 import { createCritters, ROSTER as CRITTER_ROSTER } from './critters.js';
+import { createBuzz, sanitizeBuzz } from './buzz.js';
+import { createGrove, sanitizeGrove } from './grove.js';
+import { createWall, sanitizeWall } from './wall.js';
+import { createRadio, sanitizeRadio } from './radio.js';
+import { createPostbox, sanitizePost } from './postbox.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -61,6 +66,11 @@ function freshState() {
     adda: { songs: 0, evenings: 0, best: 0, lastDay: '' },
     ghost: { trust: 0, nights: 0, talks: 0, gifts: 0, chapter: 0, met: 0, lastNight: '', bookmark: 0, nightTrust: 0 },
     critters: { trust: {}, feeds: 0, watches: 0, gifts: 0, watched: {}, lastDay: '' },
+    buzz: { base: null, noted: {}, rumours: [], titles: [], heard: 0 },
+    grove: { trees: {}, planted: 0, waters: 0, shade: 0 },
+    wall: { entries: [], writes: 0, hearts: 0, lastWrite: '', lastHeart: '', lastCampus: '', lastNila: '', seenTitle: '', seenShade: 0 },
+    radio: { requests: 0, dedications: 0, lastDay: '', lastSong: '', lastFor: '' },
+    post: { sent: 0, replies: 0, lastDay: '', pending: null, lastReply: null },
   };
 }
 function cleanState(raw) {
@@ -218,6 +228,11 @@ function cleanState(raw) {
   if (!s.critters.watched || typeof s.critters.watched !== 'object') s.critters.watched = {};
   for (const k of Object.keys(s.critters.watched)) if (!critterIds.has(k) || typeof s.critters.watched[k] !== 'string') delete s.critters.watched[k];
   if (typeof s.critters.lastDay !== 'string') s.critters.lastDay = '';
+  s.buzz = sanitizeBuzz(s.buzz);
+  s.grove = sanitizeGrove(s.grove);
+  s.wall = sanitizeWall(s.wall);
+  s.radio = sanitizeRadio(s.radio);
+  s.post = sanitizePost(s.post);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -495,7 +510,8 @@ export function createGameplay(ctx) {
       for (const m of api.modules) m.update?.(dt, mode);
     },
   };
-  const deps = { ...ctx, api, state, save, spend, say, dialogue, banner, openPanel, closePanel, place: api.place };
+  const deps = { ...ctx, api, state, save, spend, say, dialogue, banner, openPanel, closePanel, place: api.place,
+    dialogueBusy: () => dialogueT > 0 }; // ambient systems yield the dialogue lane instead of stomping it
   // ---------- petrol pumps / refuelling ----------
   const stations = (world.canopies ?? []).filter(c => c.id === 'hp-beratena' || c.id === 'iocl-ec').map(c => {
     const xs = c.pts.map(q => q[0]), zs = c.pts.map(q => q[1]);
@@ -639,6 +655,11 @@ export function createGameplay(ctx) {
   api.register('adda', createAdda(deps));
   api.register('ghost', createGhost(deps));
   api.register('critters', createCritters(deps));
+  api.register('buzz', createBuzz(deps));
+  api.register('grove', createGrove(deps));
+  api.register('wall', createWall(deps));
+  api.register('radio', createRadio(deps));
+  api.register('post', createPostbox(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

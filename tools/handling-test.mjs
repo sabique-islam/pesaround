@@ -210,7 +210,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   const { Spatial } = await import('../src/world/spatial.js');
   const { boxPts } = await import('../src/physics/collide.js');
   const dom = { addEventListener() {}, setPointerCapture() {} };
-  const key = (code, down = true) => { for (const fn of handlers[down ? 'keydown' : 'keyup'] ?? []) fn({ code, repeat: false, target: { tagName: 'BODY' }, preventDefault() {} }); };
+  const key = (code, down = true) => { for (const fn of handlers[down ? 'keydown' : 'keyup'] ?? []) fn({ code, repeat: false, preventDefault() {} }); };
   const mkSpatial = (heightAt = () => 0, phys = []) => new Spatial({ places: [], bounds: [-2000, -2000, 2000, 2000], areas: [], roads: [] }, heightAt, phys);
   const mkPlayer = sp => { const p = new Player({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 2000), spatial: sp, look: undefined, dom }); p.enabled = true; return p; };
   const runP = (p, secs, fps, probe) => { const dt = 1 / fps; for (let t = 0; t < secs; t += dt) { p.update(dt); probe?.(p, t); } };
@@ -561,7 +561,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   const { Player } = await import('../src/player.js');
   const { Spatial } = await import('../src/world/spatial.js');
   const dom = { addEventListener() {}, setPointerCapture() {} };
-  const key20 = (code, down = true) => { for (const fn of handlers20[down ? 'keydown' : 'keyup'] ?? []) fn({ code, repeat: false, target: { tagName: 'BODY' }, preventDefault() {} }); };
+  const key20 = (code, down = true) => { for (const fn of handlers20[down ? 'keydown' : 'keyup'] ?? []) fn({ code, repeat: false, preventDefault() {} }); };
   const rig20 = () => {
     const scene = new THREE.Scene();
     const sp = new Spatial({ places: [], bounds: [-2000, -2000, 2000, 2000], areas: [], roads: [] }, () => 0, []);
@@ -3538,6 +3538,847 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       ok('every critter home tree trunk is solid (run 83)',
         trunkSolids.length >= m.critters.list.length,
         `solids ${trunkSolids.length} critters ${m.critters.list.length}`); }
+  }
+}
+
+
+// ---- Run 84: campus buzz — the campus talks about you ----
+{
+  let buzzMod = null;
+  try { buzzMod = await import('../src/buzz.js'); } catch { /* pre-feature */ }
+  const mk = (over = {}) => {
+    const state = { animals: { bonds: {}, pets: 0, feeds: 0 }, critters: { trust: {}, feeds: 0, watches: 0, gifts: 0 },
+      missionsDone: [], academics: { know: {}, exams: 0, bestGrade: null }, lunches: 0, dating: { dates: 0, best: 0 },
+      adda: { songs: 0, evenings: 0, best: 0 }, life: { joins: 0, joined: {} }, fines: 0, stunts: 0, talks: 0,
+      lake: { seen: {}, watches: 0, dawns: 0 }, ghost: { talks: 0 }, badminton: { wins: 0 }, tabletennis: { wins: 0 },
+      carrom: { wins: 0, queens: 0 }, street: { chais: 0, cowPets: 0 }, muse: { bond: 0, met: 0 }, ...over.state };
+    const rec = { dialogue: [], banners: [], xp: 0, said: [] };
+    const api = { esc: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'),
+      panelOpen: false, zombie: { active: false }, missions: { active: null },
+      rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; } };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null };
+    const crowd = { cast: over.cast ?? [{ name: 'Asha Rao', x: 5, z: 0 }], react() {} };
+    const buzz = buzzMod?.createBuzz({ api, state, player, crowd, save() {},
+      say: t => rec.said.push(t), dialogue: (w, t) => rec.dialogue.push([w, t]),
+      banner: (a, b, c) => rec.banners.push([a, b, c]), getHour: () => 12 });
+    return { buzz, state, rec, api, player, crowd };
+  };
+  const step = (m, secs) => { for (let t = 0; t < secs; t += 0.5) m.buzz.update(0.5, 'play'); };
+  if (!buzzMod) ok('buzz module exists (run 84)', false, 'src/buzz.js missing');
+  else {
+    ok('buzz deeds cover kindness and menace (run 84)',
+      buzzMod.DEEDS.length >= 8 && buzzMod.DEEDS.some(d => d.id === 'feeds') && buzzMod.DEEDS.some(d => d.menace),
+      `deeds ${buzzMod.DEEDS.map(d => d.id).join(',')}`);
+    { const m = mk({ state: { animals: { bonds: {}, pets: 0, feeds: 50 } } }); step(m, 3);
+      ok('old save adopts a baseline, no rumour eruption (run 84)',
+        m.buzz.rumours.length === 0, `rumours ${m.buzz.rumours.length}`); }
+    { const m = mk({ cast: [] }); step(m, 2); m.state.animals.feeds += 1; step(m, 3);
+      const r = m.buzz.rumours.find(x => x.kind === 'feeds');
+      ok('a deed becomes a whisper (run 84)', !!r && r.spread < 34 && !r.heard,
+        `rumour ${JSON.stringify(r)}`); }
+    { const m = mk({ cast: [] }); step(m, 2); m.state.animals.feeds += 1; step(m, 3);
+      m.api.panelOpen = true; step(m, 600);
+      const r = m.buzz.rumours.find(x => x.kind === 'feeds');
+      const duringPanel = m.rec.banners.length;
+      m.api.panelOpen = false; step(m, 3);
+      ok('rumour spreads to legend, title banner waits out a panel (run 84)',
+        r.spread >= 75 && duringPanel === 0 && m.rec.banners.length === 1 &&
+        m.state.buzz.titles.length === 1,
+        `spread ${r.spread.toFixed(0)} banners ${duringPanel}->${m.rec.banners.length} titles ${m.state.buzz.titles}`); }
+    { const m = mk(); step(m, 2); m.state.animals.feeds += 1; step(m, 3);
+      const first = m.rec.dialogue.length; step(m, 10);
+      ok('you overhear your own whisper near students, once per stage (run 84)',
+        first === 1 && m.rec.dialogue.length === 1 && m.buzz.rumours[0].heard >= 1,
+        `dialogue ${first}->${m.rec.dialogue.length} heard ${m.buzz.rumours[0]?.heard}`); }
+    { const m = mk(); m.api.zombie.active = true; step(m, 2); m.state.animals.feeds += 1; step(m, 5);
+      const during = m.rec.dialogue.length;
+      m.api.zombie.active = false; step(m, 3);
+      ok('no overhearing mid-outbreak; it lands after (run 84)',
+        during === 0 && m.rec.dialogue.length === 1, `during ${during} after ${m.rec.dialogue.length}`); }
+    { const m = mk(); step(m, 2); m.state.fines += 150; step(m, 3); // one real fine
+      const r = m.buzz.rumours.find(x => x.kind === 'fines');
+      ok('fines breed a menace rumour (run 84)', !!r, `rumours ${JSON.stringify(m.buzz.rumours)}`); }
+    { const m = mk({ cast: [] }); step(m, 2);
+      for (let i = 0; i < 40; i++) { m.state.animals.feeds += 1; step(m, 2); }
+      const feeds = m.buzz.rumours.filter(x => x.kind === 'feeds');
+      ok('repeat deeds refresh one rumour, never flood (run 84)',
+        feeds.length === 1 && m.buzz.rumours.length <= 8, `feeds ${feeds.length} total ${m.buzz.rumours.length}`); }
+    { const m = mk(); step(m, 2); m.state.animals.feeds += 1; step(m, 400);
+      const xp1 = m.rec.xp; step(m, 400);
+      ok('hearing your legend pays XP once (run 84)', xp1 > 0 && m.rec.xp === xp1,
+        `xp ${xp1}->${m.rec.xp}`); }
+    { const m = mk({ rewardsOff: true }); step(m, 2); m.state.animals.feeds += 1; step(m, 400);
+      ok('cheats: rumour still spreads, XP pauses (run 84)',
+        m.rec.xp === 0 && m.buzz.rumours[0]?.spread >= 75, `xp ${m.rec.xp} spread ${m.buzz.rumours[0]?.spread}`); }
+    { const m = mk(); step(m, 2); m.state.animals.feeds += 1; step(m, 400);
+      const html = m.buzz.diaryHtml();
+      ok('phone diary carries the buzz and titles (run 84)',
+        /Campus buzz/.test(html) && m.state.buzz.titles.every(t => html.includes(t)),
+        `titles ${m.state.buzz.titles}`); }
+    { const bad = buzzMod.sanitizeBuzz({ rumours: [{ kind: 'nope', spread: 999 }, { kind: 'feeds', spread: 'x', tier: -3 }],
+        titles: ['<script>', 42, 'Real Title'], base: { feeds: 'zz', hack: 5 }, noted: { feeds: 2 } });
+      ok('corrupt buzz save is sanitised (run 84)',
+        bad.rumours.length === 1 && bad.rumours[0].spread <= 100 && !bad.titles.includes('<script>') &&
+        bad.base.feeds === 0 && !('hack' in bad.base), JSON.stringify(bad)); }
+    { const m = mk({ cast: [] }); step(m, 2); m.buzz.note('nope'); m.buzz.note('feeds'); step(m, 3);
+      ok('note() counts known deeds, ignores unknown (run 84)',
+        m.buzz.rumours.some(x => x.kind === 'feeds') && m.buzz.rumours.length === 1,
+        `rumours ${JSON.stringify(m.buzz.rumours)}`); }
+  }
+}
+
+
+// ---- Run 85: buzz interplay hunt ----
+{
+  const buzzMod = await import('../src/buzz.js');
+  const mk = (over = {}) => {
+    const state = { animals: { pets: 0, feeds: 0 }, critters: { feeds: 0 }, missionsDone: [],
+      academics: { exams: 0, bestGrade: null }, lunches: 0, dating: { dates: 0 }, adda: { songs: 0 },
+      life: { joins: 0 }, fines: 0, stunts: 0, lake: { watches: 0, dawns: 0 }, ghost: { talks: 0 },
+      badminton: { wins: 0 }, tabletennis: { wins: 0 }, carrom: { wins: 0 },
+      street: { chais: 0, cowPets: 0 }, ...over.state };
+    if (over.buzz) state.buzz = over.buzz;
+    const rec = { dialogue: [], banners: [], xp: 0, saves: 0 };
+    const api = { esc: x => String(x), panelOpen: false, zombie: { active: false },
+      missions: { active: null }, rewardsOff: () => false, gainXp: n => { rec.xp += n; } };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null };
+    const crowd = { cast: over.cast ?? [{ name: 'Asha Rao', x: 5, y: 0, z: 0 }], react() {} };
+    const buzz = buzzMod.createBuzz({ api, state, player, crowd, save: () => { rec.saves++; },
+      dialogue: (w, t) => rec.dialogue.push([w, t]), banner: (a, b) => rec.banners.push([a, b]),
+      getHour: () => 12, dialogueBusy: over.dialogueBusy });
+    return { buzz, state, rec, api, player, crowd };
+  };
+  const step = (m, secs) => { for (let t = 0; t < secs; t += 0.5) m.buzz.update(0.5, 'play'); };
+  const zeroBase = Object.fromEntries(buzzMod.DEEDS.map(d => [d.id, 0]));
+
+  { const m = mk({ cast: [] }); step(m, 2); m.state.fines = 150; step(m, 3);
+    const r = m.buzz.rumours.find(x => x.kind === 'fines');
+    ok('buzz85: one ₹150 fine starts chapter one, not tier four', r?.tier === 1, `tier ${r?.tier}`); }
+
+  { const kinds = ['feeds','kindhands','missions','exams','table','songs','joins','wins'];
+    const m = mk({ cast: [], buzz: { base: zeroBase, noted: {}, titles: [], heard: 0,
+      rumours: kinds.map(kind => ({ kind, tier: 4, spread: 100, heard: 3, paid: 1, day: '' })) } });
+    m.state.lake.watches = 2; const saves0 = m.rec.saves; step(m, 10);
+    const lake = m.buzz.rumours.filter(x => x.kind === 'lake');
+    ok('buzz85: ninth rumour evicts a heard legend once, no save churn',
+      lake.length === 1 && m.buzz.rumours.length === 8 && m.rec.saves - saves0 <= 2,
+      `lake ${lake.length} total ${m.buzz.rumours.length} saves ${m.rec.saves - saves0}`); }
+
+  { const m = mk({ buzz: { base: zeroBase, noted: {}, rumours: [], heard: 0,
+      titles: ['Friend of Every Stray'] } });
+    m.state.animals.feeds = 25; step(m, 500);
+    ok('buzz85: reborn rumour for an earned title cannot refarm legend XP',
+      m.rec.xp === 0 && m.buzz.rumours[0]?.spread >= 75, `xp ${m.rec.xp}`); }
+
+  { const bad = buzzMod.sanitizeBuzz({ rumours: [
+      { kind: 'feeds', tier: 2, spread: 80, heard: 1, paid: 0 },
+      { kind: 'feeds', tier: 3, spread: 90, heard: 3, paid: 1 }],
+      titles: ['Friend of Every Stray', 'Friend of Every Stray'] });
+    ok('buzz85: duplicate rumours/titles merge, paid survives',
+      bad.rumours.length === 1 && bad.rumours[0].paid === 1 && bad.rumours[0].heard === 3 &&
+      bad.titles.length === 1, JSON.stringify(bad)); }
+
+  { const m = mk({ cast: [], buzz: { base: { ...zeroBase, feeds: 99, songs: 99 }, noted: {},
+      titles: [], heard: 0, rumours: [
+        { kind: 'feeds', tier: 4, spread: 74.9, heard: 2, paid: 0, day: '' },
+        { kind: 'songs', tier: 4, spread: 74.9, heard: 2, paid: 0, day: '' }] } });
+    step(m, 2); const first = m.rec.banners.length; step(m, 8);
+    ok('buzz85: two legends same tick queue banners, second does not stomp first',
+      first === 1 && m.rec.banners.length === 2, `first ${first} total ${m.rec.banners.length}`); }
+
+  { let busy = true; const m = mk({ dialogueBusy: () => busy });
+    step(m, 2); m.state.animals.feeds = 1; step(m, 30);
+    const during = m.rec.dialogue.length; busy = false; step(m, 30);
+    ok('buzz85: overhear yields while another dialogue is showing',
+      during === 0 && m.rec.dialogue.length > 0, `during ${during} after ${m.rec.dialogue.length}`); }
+
+  { const m = mk({ cast: [], buzz: { base: zeroBase, noted: {}, titles: [], heard: 0,
+      rumours: [{ kind: 'feeds', tier: 1, spread: 100, heard: 0, paid: 0, day: '' }] } });
+    m.state.animals.feeds = 5; step(m, 3);
+    const r = m.buzz.rumours.find(x => x.kind === 'feeds');
+    ok('buzz85: new chapter does not steal an unheard legend',
+      r.tier === 2 && r.spread >= 75, `tier ${r.tier} spread ${r.spread}`); }
+
+  { const m = mk({ cast: [{ name: 'Roof Rao', x: 5, y: 30, z: 0 }] });
+    step(m, 2); m.state.animals.feeds = 1; step(m, 30);
+    ok('buzz85: no overhearing through floors/roofs (speaker height)',
+      m.rec.dialogue.length === 0, `dialogue ${m.rec.dialogue.length}`); }
+}
+
+// Run 86: Muse's grove — plant named saplings, water daily, grow shade.
+{
+  let groveMod = null, buzzMod86 = null;
+  try { groveMod = await import('../src/grove.js'); } catch { /* pre-feature */ }
+  try { buzzMod86 = await import('../src/buzz.js'); } catch { /* ignore */ }
+  if (!groveMod?.createGrove) {
+    ok('grove module exists (run 86)', false, 'src/grove.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'Plaza': { x: 0, z: 0 }, 'PESU Library': { x: 80, z: 0 },
+        'Pixel Park': { x: 160, z: -40 }, 'Boys Hostel': { x: -140, z: -60 },
+        'Mini Canteen': { x: -80, z: 60 }, 'PES Cricket Ground': { x: -200, z: 120 },
+        'PES Lawn': { x: 0, z: 0 }, 'Golden Jubilee Block': { x: 80, z: 0 },
+        'PES Food Court': { x: -80, z: 60 }, 'PES Boys Hostel': { x: -140, z: -60 },
+        'Student Lounge': { x: 160, z: -40 }, 'PES University Cricket Ground': { x: -200, z: 120 } };
+      const state = over.state ?? { cash: 500, inventory: {},
+        grove: { trees: {}, planted: 0, waters: 0, shade: 0 } };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+        vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], dialogue: [], xp: 0, banners: [] };
+      const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: !!over.panel,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+        earn: n => { state.cash += n; return n; }, refreshHud() {},
+        life: over.weather ? { today: () => ({ weather: over.weather }) } : undefined,
+        zombie: { active: !!over.zombie }, missions: { active: !!over.missions } };
+      const solids = [];
+      const grove = groveMod.createGrove({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: (shape, y0, y1) => solids.push([shape, y0, y1]) },
+        player, api, state, save() {}, say: t => rec.say.push(t),
+        dialogue: (w, t) => rec.dialogue.push([w, t]),
+        banner: (a, b) => rec.banners.push([a, b]),
+        place: n => places[n] ?? null, sound: { blip() {} }, getHour: () => 10 });
+      return { grove, state, player, rec, api, solids };
+    };
+    const beside = (m, t) => { m.player.pos.x = t.x + 2; m.player.pos.z = t.z; m.player.pos.y = t.y; };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      const names = new Set(m.grove.list.map(t => t.name));
+      ok('grove: named plots on both campuses (run 86)',
+        m.grove.list.length >= 5 && r.grove.list.length >= 5 && names.size === m.grove.list.length &&
+        m.grove.list.every(t => t.id.startsWith('ec:')) && r.grove.list.every(t => t.id.startsWith('rr:')),
+        `ec ${m.grove.list.length} rr ${r.grove.list.length}`); }
+
+    { const m = mk(); const t = m.grove.list[0]; beside(m, t);
+      const hit = m.grove.nearest(); const done = hit && m.grove.interact();
+      ok('grove: F plants a sapling for cash + XP, then yields (run 86)',
+        !!done && t.planted && m.state.cash === 450 && m.state.grove.planted === 1 &&
+        m.rec.xp > 0 && m.grove.nearest() === null,
+        `cash ${m.state.cash} xp ${m.rec.xp} planted ${t.planted}`); }
+
+    { const m = mk(); m.state.cash = 10; const t = m.grove.list[0]; beside(m, t);
+      m.grove.interact();
+      ok('grove: cannot plant what you cannot afford (run 86)',
+        !t.planted && m.state.cash === 10 && m.rec.xp === 0, `cash ${m.state.cash}`); }
+
+    { const m = mk(); const t = m.grove.list[0]; beside(m, t); m.grove.interact();
+      t.cd = 0; beside(m, t); m.grove.interact(); // same-day water (planting day counts)
+      const g1 = m.state.grove.trees[t.id].g, xp1 = m.rec.xp;
+      t.cd = 0; beside(m, t); m.grove.interact(); t.cd = 0; m.grove.interact();
+      ok('grove: watering pays once a day, no farm (run 86)',
+        m.state.grove.trees[t.id].g === g1 && m.rec.xp === xp1 && m.state.grove.waters <= 1,
+        `g ${m.state.grove.trees[t.id].g} xp ${m.rec.xp}/${xp1} waters ${m.state.grove.waters}`); }
+
+    { const m = mk(); const t = m.grove.list[0];
+      m.state.grove.trees[t.id] = { g: 15, planted: '2020-01-01', watered: '2020-01-01', tended: 15 };
+      m.state.grove.planted = 1;
+      const m2 = mk({ state: m.state }); const t2 = m2.grove.list[0]; beside(m2, t2);
+      m2.grove.interact(); const shade1 = m2.state.grove.shade;
+      t2.cd = 0; m2.state.grove.trees[t2.id].watered = '2020-01-02'; beside(m2, t2); m2.grove.interact();
+      ok('grove: growth crosses into shade once, trunk solid, banner (run 86)',
+        t2.stage >= 3 && shade1 === 1 && m2.state.grove.shade === 1 &&
+        m2.solids.length >= 1 && m2.rec.banners.length >= 1,
+        `stage ${t2.stage} shade ${m2.state.grove.shade} solids ${m2.solids.length}`); }
+
+    { const m = mk({ rewardsOff: true }); const t = m.grove.list[0]; beside(m, t);
+      m.grove.interact();
+      ok('grove: rewards paused plants nothing, spends nothing (run 86)',
+        !t.planted && m.state.cash === 500 && m.rec.xp === 0, `cash ${m.state.cash}`); }
+
+    { const m = mk({ panel: true }); beside(m, m.grove.list[0]);
+      const p = m.grove.nearest(); m.api.panelOpen = false; m.player.swimming = true;
+      const s = m.grove.nearest(); m.player.swimming = false; m.api.zombie.active = true;
+      ok('grove: yields F in panel / swim / outbreak (run 86)',
+        p === null && s === null && m.grove.nearest() === null, ''); }
+
+    { const bad = groveMod.sanitizeGrove({ trees: {
+        'ec:plaza-gulmohar': { g: 999, planted: 'x', watered: 42, tended: -3 },
+        'ec:nope': { g: 5 }, 'junk': 'yes' }, planted: -2, waters: 1e9, shade: 'x' });
+      ok('grove: sanitize clamps growth, drops unknown plots (run 86)',
+        bad.trees['ec:plaza-gulmohar']?.g <= 30 && !bad.trees['ec:nope'] && !bad.trees.junk &&
+        bad.planted >= 0 && bad.waters <= 99999 && bad.shade === 0, JSON.stringify(bad)); }
+
+    { const m = mk({ weather: 'drizzle' }); const t = m.grove.list[0];
+      m.state.grove.trees[t.id] = { g: 1, planted: '2020-01-01', watered: '2020-01-01', tended: 1 };
+      const m2 = mk({ state: m.state, weather: 'drizzle' }); const t2 = m2.grove.list[0];
+      beside(m2, t2); m2.grove.interact();
+      ok('grove: monsoon drizzle waters deeper (run 86)',
+        m2.state.grove.trees[t2.id].g === 3, `g ${m2.state.grove.trees[t2.id].g}`); }
+
+    { const m = mk(); const html = m.grove.diaryHtml();
+      const deed = buzzMod86?.DEEDS?.find(d => d.id === 'grove');
+      ok('grove: phone diary + buzz deed carry the grove (run 86)',
+        /grove/i.test(html) && !!deed &&
+        deed.count({ grove: { planted: 2, waters: 3, shade: 1 } }) >= 5,
+        `deed ${!!deed}`); }
+  }
+}
+
+
+// Run 87: grove interplay — no-op trees yield F, grand is not a farm, the
+// trunk solid grows with the tree, load-slot refreshes visuals/solid,
+// shade-adoption lines only in play on foot.
+{
+  let groveMod = null;
+  try { groveMod = await import('../src/grove.js'); } catch { /* pre-feature */ }
+  if (!groveMod?.createGrove) {
+    ok('grove87 module exists', false, 'src/grove.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'Plaza': { x: 0, z: 0 }, 'PESU Library': { x: 80, z: 0 },
+        'Pixel Park': { x: 160, z: -40 }, 'Boys Hostel': { x: -140, z: -60 },
+        'Mini Canteen': { x: -80, z: 60 }, 'PES Cricket Ground': { x: -200, z: 120 } };
+      const state = over.state ?? { cash: 500, inventory: {},
+        grove: { trees: {}, planted: 0, waters: 0, shade: 0 } };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+        vehicle: null, flying: false, seat: null, swimming: false };
+      const rec = { say: [], xp: 0, banners: [] };
+      const api = { campus: 'ec', esc: x => x, panelOpen: false,
+        rewardsOff: () => false, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+        zombie: { active: false }, missions: { active: null },
+        adda: { active: false }, washroom: { active: false } };
+      const solids = [];
+      const grove = groveMod.createGrove({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: (shape, y0, y1) => { const h = { shape, y0, y1, removed: false };
+            solids.push(h); return h; },
+          updateSolid: (h, shape, y0, y1) => { if (h) { h.shape = shape; h.y0 = y0; h.y1 = y1; } },
+          removeSolid: h => { if (h) h.removed = true; } },
+        player, api, state, save() {}, say: t => rec.say.push(t),
+        dialogue() {}, banner: (a, b) => rec.banners.push([a, b]),
+        place: n => places[n] ?? null, sound: { blip() {} } });
+      return { grove, state, player, rec, api, solids };
+    };
+    const beside = (m, t) => { m.player.pos.x = t.x + 2; m.player.pos.z = t.z; m.player.pos.y = t.y; };
+    const seed = (m, t, g, watered = '2020-01-01') => {
+      m.state.grove.trees[t.id] = { g, planted: '2020-01-01', watered, tended: g };
+      m.state.grove.planted = 1; };
+
+    { const m = mk(); const t = m.grove.list[0]; beside(m, t); m.grove.interact();
+      t.cd = 0; // watered on planting day: F must belong to shop/cricket now
+      ok('grove87: watered-today tree yields F (no no-op claim)',
+        t.planted && m.grove.nearest() === null, `near ${m.grove.nearest()?.t?.name}`); }
+
+    { const m = mk(); const t = m.grove.list[0]; seed(m, t, 30);
+      const m2 = mk({ state: m.state }); const t2 = m2.grove.list[0]; beside(m2, t2);
+      const near = m2.grove.nearest(); const done = near && m2.grove.interact();
+      ok('grove87: grand old resident is not a daily XP/buzz farm',
+        !near && !done && m2.rec.xp === 0 && m2.state.grove.waters === 0,
+        `near ${!!near} xp ${m2.rec.xp} waters ${m2.state.grove.waters}`); }
+
+    { const m = mk(); const t = m.grove.list[0]; seed(m, t, 29);
+      const m2 = mk({ state: m.state }); const t2 = m2.grove.list[0]; beside(m2, t2);
+      m2.grove.interact(); // 29 -> 30, grand
+      const live = m2.solids.filter(h => !h.removed);
+      ok('grove87: trunk solid grows with the tree',
+        t2.stage === 4 && live.length === 1 && live[0].y1 >= t2.y + 4 &&
+        live[0].shape[2] >= 0.34,
+        `stage ${t2.stage} solids ${JSON.stringify(live)}`); }
+
+    { const m = mk(); const t = m.grove.list[0];
+      seed(m, t, 30); // load-slot swaps state under a live grove
+      beside(m, t); m.grove.update(0.1, 'play');
+      const grown = t.tree.visible && t.tree.scale.x > 1 &&
+        m.solids.some(h => !h.removed && h.y1 >= t.y + 4);
+      delete m.state.grove.trees[t.id];
+      m.grove.update(0.1, 'play');
+      ok('grove87: load-slot refreshes tree visual + trunk solid both ways',
+        grown && !t.tree.visible && m.solids.every(h => h.removed),
+        `grown ${grown} visible ${t.tree.visible} solids ${JSON.stringify(m.solids)}`); }
+
+    { const m = mk(); const t = m.grove.list[0]; seed(m, t, 20);
+      const m2 = mk({ state: m.state }); const t2 = m2.grove.list[0]; beside(m2, t2);
+      t2.shadeSaidCd = 0; m2.grove.update(0.1, 'title');
+      const titleSay = m2.rec.say.length;
+      t2.shadeSaidCd = 0; m2.player.seat = {}; m2.grove.update(0.1, 'play');
+      const seatSay = m2.rec.say.length;
+      t2.shadeSaidCd = 0; m2.player.seat = null; m2.player.swimming = true;
+      m2.grove.update(0.1, 'play');
+      const swimSay = m2.rec.say.length;
+      t2.shadeSaidCd = 0; m2.player.swimming = false; m2.grove.update(0.1, 'play');
+      ok('grove87: shade-adoption line only in play, on foot',
+        titleSay === 0 && seatSay === 0 && swimSay === 0 && m2.rec.say.length === 1,
+        `title ${titleSay} seat ${seatSay} swim ${swimSay} play ${m2.rec.say.length}`); }
+
+    { const m = mk(); const t = m.grove.list[0]; beside(m, t);
+      m.api.adda.active = true; const a = m.grove.nearest();
+      m.api.adda.active = false; m.api.washroom.active = true;
+      ok('grove87: yields F during adda / washroom break',
+        a === null && m.grove.nearest() === null, ''); }
+  }
+}
+
+
+
+// Run 88: the Chalk Wall — the campus writes itself.
+{
+  let wallMod = null;
+  try { wallMod = await import('../src/wall.js'); } catch { /* pre-feature */ }
+  if (!wallMod?.createWall) {
+    ok('wall module exists (run 88)', false, 'src/wall.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'Plaza': { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = over.state ?? { cash: 500, inventory: {},
+        wall: { entries: [], writes: 0, hearts: 0, lastWrite: '', lastHeart: '', lastCampus: '', seenTitle: '', seenShade: 0 },
+        buzz: { titles: over.titles ?? [] }, grove: { shade: over.shade ?? 0 },
+        ghost: { trust: over.trust ?? 0 }, muse: { met: over.met ?? 0 } };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false,
+        seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [] };
+      const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: !!over.panel,
+        panelKind: null, rewardsOff: () => !!over.rewardsOff,
+        gainXp: n => { rec.xp += n; }, refreshHud() {},
+        life: { today: () => ({ event: { name: over.event ?? 'club day' }, weather: 'clear' }) },
+        zombie: { active: !!over.zombie }, missions: { active: false } };
+      const solids = [];
+      const wall = wallMod.createWall({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: (shape, y0, y1) => solids.push([shape, y0, y1]) },
+        player, api, state, save() {}, say: t => rec.say.push(t),
+        dialogue() {}, banner() {},
+        openPanel: (kind, html) => { api.panelKind = kind; api.panelOpen = true; rec.panels.push([kind, html]); },
+        closePanel: () => { api.panelKind = null; api.panelOpen = false; },
+        place: n => places[n] ?? null, sound: { blip() {} }, getHour: () => over.hour ?? 10 });
+      return { wall, state, player, rec, api, solids };
+    };
+    const beside = m => { m.player.pos.x = m.wall.at.x + 2; m.player.pos.z = m.wall.at.z; m.player.pos.y = m.wall.at.y; };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('wall: board on both campuses, seeded with campus voices (run 88)',
+        !!m.wall.at && !!r.wall.at && m.state.wall.entries.length >= 4 &&
+        m.state.wall.entries.some(e => e.who === 'Muse') && m.solids.length >= 1,
+        `ec ${m.state.wall.entries.length} rr ${!!r.wall.at} solids ${m.solids.length}`); }
+
+    { const m = mk(); beside(m);
+      const opened = m.wall.interact();
+      const panel = m.rec.panels.at(-1)?.[1] ?? '';
+      m.wall.act('wall-write'); m.wall.act('wall-line:0');
+      const mine = m.state.wall.entries.filter(e => e.kind === 'you');
+      const xp1 = m.rec.xp;
+      m.wall.cd = 0; beside(m); m.wall.interact(); m.wall.act('wall-write');
+      ok('wall: F reads, your line chalks once a day for XP, no farm (run 88)',
+        opened && /Chalk Wall/i.test(panel) && mine.length === 1 && xp1 > 0 &&
+        m.state.wall.writes === 1 && m.rec.xp === xp1,
+        `mine ${mine.length} xp ${m.rec.xp}/${xp1} writes ${m.state.wall.writes}`); }
+
+    { const m = mk(); beside(m); m.wall.interact(); m.wall.act('wall-heart');
+      const h1 = m.state.wall.entries.at(-1).hearts, xp1 = m.rec.xp;
+      m.wall.cd = 0; beside(m); m.wall.interact(); m.wall.act('wall-heart');
+      ok('wall: a chalk heart once a day, no farm (run 88)',
+        h1 >= 1 && m.state.wall.hearts === 1 && m.rec.xp === xp1,
+        `hearts ${m.state.wall.hearts} xp ${m.rec.xp}/${xp1}`); }
+
+    { const m = mk({ rewardsOff: true }); beside(m); m.wall.interact();
+      m.wall.act('wall-write'); m.wall.act('wall-line:1');
+      ok('wall: rewards paused reads but chalks nothing, day unconsumed (run 88)',
+        m.state.wall.writes === 0 && !m.state.wall.lastWrite && m.rec.xp === 0,
+        `writes ${m.state.wall.writes} xp ${m.rec.xp}`); }
+
+    { const m = mk({ titles: ['Planter of Shade'], shade: 1, trust: 3 });
+      const n0 = m.state.wall.entries.length;
+      m.wall.update(0.1, 'play'); const n1 = m.state.wall.entries.length;
+      m.wall.update(0.1, 'play'); m.wall.update(0.1, 'play');
+      const kinds = m.state.wall.entries.map(e => e.kind);
+      ok('wall: buzz title + grove shade chalked once, daily line once (run 88)',
+        n1 > n0 && m.state.wall.entries.length === n1 &&
+        kinds.includes('buzz') && kinds.includes('grove'),
+        `n ${n0}->${n1}->${m.state.wall.entries.length} kinds ${kinds.join(',')}`); }
+
+    { const m = mk({ panel: true }); beside(m);
+      const p = m.wall.nearest(); m.api.panelOpen = false; m.player.swimming = true;
+      const s = m.wall.nearest(); m.player.swimming = false; m.api.zombie.active = true;
+      ok('wall: yields F in panel / swim / outbreak (run 88)',
+        p === null && s === null && m.wall.nearest() === null, ''); }
+
+    { const bad = wallMod.sanitizeWall({ entries: [
+        { day: '2026-01-01', who: 'x'.repeat(99), text: 'y'.repeat(999), kind: 'nope', hearts: 1e9 },
+        'junk', null], writes: -5, hearts: 1e9, lastWrite: 42 });
+      const many = wallMod.sanitizeWall({ entries: Array.from({ length: 99 },
+        (_, i) => ({ day: '2026-01-01', who: 'a', text: `t${i}`, kind: 'you', hearts: 0 })) });
+      ok('wall: sanitize caps entries, kinds, hearts, counters (run 88)',
+        bad.entries.length === 1 && bad.entries[0].who.length <= 24 &&
+        bad.entries[0].text.length <= 120 && bad.entries[0].kind === 'campus' &&
+        bad.entries[0].hearts <= 999 && bad.writes === 0 && many.entries.length <= 24,
+        `bad ${JSON.stringify(bad.entries[0])} many ${many.entries.length}`); }
+  }
+}
+
+
+// Run 89: wall interplay — digit overflow, heart target, Esc reclaim,
+// board-end solids, load-slot refresh, Nila writes at night.
+{
+  const wallMod = await import('../src/wall.js');
+  const mk = (over = {}) => {
+    const places = { 'Plaza': { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+    const state = { wall: { entries: [], writes: 0, hearts: 0, lastWrite: '', lastHeart: '', lastCampus: '', seenTitle: '', seenShade: 0 },
+      buzz: { titles: [] }, grove: { shade: 0 }, ghost: { trust: over.trust ?? 0 } };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: false };
+    const rec = { say: [], xp: 0, panels: [], closeHooks: [] };
+    let hour = over.hour ?? 10;
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
+      rewardsOff: () => false, gainXp: n => { rec.xp += n; },
+      onPanelClose: fn => rec.closeHooks.push(fn),
+      life: { today: () => ({ event: { name: 'club day' } }) }, zombie: { active: false }, missions: { active: false } };
+    const solids = [];
+    const wall = wallMod.createWall({ scene: new THREE.Scene(), world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {}, addSolid: (sh, y0, y1) => solids.push([sh, y0, y1]) },
+      player, api, state, save() {}, say: t => rec.say.push(t),
+      openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+      closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+      place: n => places[n] ?? null, sound: { blip() {} }, getHour: () => hour });
+    return { wall, state, player, rec, api, solids, setHour: h => { hour = h; } };
+  };
+  const beside = m => { m.player.pos.x = m.wall.at.x + 2; m.player.pos.z = m.wall.at.z; m.player.pos.y = m.wall.at.y; };
+
+  { const m = mk(); beside(m); m.wall.interact();
+    let crashed = false;
+    try { m.wall.act(undefined); m.wall.act(null); m.wall.act('wall-line:99'); m.wall.act('nope'); }
+    catch { crashed = true; }
+    ok('wall89: digit overflow / junk acts never crash the panel', !crashed && m.state.wall.writes === 0, `crashed ${crashed}`); }
+
+  { const m = mk(); beside(m); m.wall.interact();
+    m.wall.act('wall-write'); m.wall.act('wall-line:0');
+    const mine = m.state.wall.entries.at(-1), before = m.state.wall.entries.at(-2);
+    const b0 = before.hearts;
+    m.wall.cd = 0; beside(m); m.wall.interact(); m.wall.act('wall-heart');
+    ok('wall89: heart lands under their latest line, never your own',
+      mine.hearts === 0 && before.hearts === b0 + 1 && m.state.wall.hearts === 1,
+      `mine ${mine.hearts} before ${b0}->${before.hearts}`); }
+
+  { const m = mk(); beside(m); m.wall.interact();
+    m.api.panelKind = null; m.api.panelOpen = false; // Esc/x/F close path
+    m.rec.closeHooks.forEach(f => f('wall'));
+    const claimed = m.wall.nearest();
+    m.wall.cd = 0;
+    ok('wall89: Esc-close yields F like Leave-it-be, then returns',
+      claimed === null && !!m.wall.nearest(), `claimed ${!!claimed}`); }
+
+  { const m = mk();
+    let spread = 0;
+    for (const a of m.solids) for (const b of m.solids)
+      spread = Math.max(spread, Math.hypot(a[0][0] - b[0][0], a[0][1] - b[0][1]));
+    ok('wall89: solids span the whole 3.3 m board, not just its centre',
+      m.solids.length >= 3 && spread > 2, `solids ${m.solids.length} spread ${spread.toFixed(2)}`); }
+
+  { const m = mk();
+    m.state.wall = wallMod.sanitizeWall({ entries: [] }); // load-slot, empty
+    m.wall.update(0.1, 'play');
+    const reseeded = m.state.wall.entries.length;
+    m.state.wall = wallMod.sanitizeWall({ entries: [{ day: '2026-01-01', who: 'Zed', text: 'loaded line', kind: 'campus', hearts: 2 }] });
+    m.wall.update(0.1, 'play');
+    ok('wall89: load-slot empty entries reseed, loaded line survives + diary',
+      reseeded >= 4 && /loaded line/.test(m.wall.diaryHtml()),
+      `reseeded ${reseeded} diary ${/loaded line/.test(m.wall.diaryHtml())}`); }
+
+  { const m = mk({ trust: 3, hour: 10 });
+    m.wall.update(0.1, 'play'); // daytime first play consumes campus line
+    const dayNila = m.state.wall.entries.some(e => e.kind === 'nila');
+    m.setHour(23); m.wall.update(0.1, 'title');
+    const titleNila = m.state.wall.entries.some(e => e.kind === 'nila');
+    m.wall.update(0.1, 'play');
+    const night = m.state.wall.entries.filter(e => e.kind === 'nila').length;
+    m.wall.update(0.1, 'play');
+    const night2 = m.state.wall.entries.filter(e => e.kind === 'nila').length;
+    ok('wall89: Nila writes that night even after a daytime first play, once, in play only',
+      !dayNila && !titleNila && night === 1 && night2 === 1,
+      `day ${dayNila} title ${titleNila} night ${night}->${night2}`); }
+}
+
+// Run 90: Campus Radio — request a song, dedicate it, the campus hears.
+{
+  let radioMod = null;
+  try { radioMod = await import('../src/radio.js'); } catch { /* pre-feature */ }
+  if (!radioMod?.createRadio) {
+    ok('radio module exists (run 90)', false, 'src/radio.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'MRD Student Center': { x: 0, z: 0 }, 'MRD Block': { x: 0, z: 0 } };
+      const state = { cash: 500,
+        radio: { requests: 0, dedications: 0, lastDay: '', lastSong: '', lastFor: '' },
+        muse: { met: over.met ?? 1, bond: over.bond ?? 10 } };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false,
+        seat: null, swimming: !!over.swimming };
+      const rec = { say: [], dlg: [], xp: 0, panels: [], strums: 0, closeHooks: [] };
+      const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: !!over.panel,
+        panelKind: null, rewardsOff: () => !!over.rewardsOff,
+        gainXp: n => { rec.xp += n; }, onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: false } };
+      const solids = [];
+      const radio = radioMod.createRadio({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: (sh, y0, y1) => solids.push([sh, y0, y1]) },
+        player, api, state, save() {}, say: t => rec.say.push(t),
+        dialogue: (w, t) => rec.dlg.push([w, t]),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null,
+        sound: { blip() {}, strum() { rec.strums++; } },
+        getHour: () => over.hour ?? 17 });
+      return { radio, state, player, rec, api, solids };
+    };
+    const beside = m => { m.player.pos.x = m.radio.at.x + 2; m.player.pos.z = m.radio.at.z; m.player.pos.y = m.radio.at.y; };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('radio: booth on both campuses, solid, ON AIR (run 90)',
+        !!m.radio.at && !!r.radio.at && m.solids.length >= 1 && /Campus Radio/i.test(m.radio.diaryHtml()),
+        `ec ${!!m.radio.at} rr ${!!r.radio.at} solids ${m.solids.length}`); }
+
+    { const m = mk(); beside(m);
+      const opened = m.radio.interact();
+      const panel = m.rec.panels.at(-1)?.[1] ?? '';
+      m.radio.act('radio-song:0'); m.radio.act('radio-for:muse');
+      const xp1 = m.rec.xp, bond1 = m.state.muse.bond;
+      m.radio.cd = 0; beside(m); m.radio.interact();
+      m.radio.act('radio-song:1'); m.radio.act('radio-for:dogs');
+      ok('radio: F requests, dedication to Muse read on air once a day, no farm (run 90)',
+        opened && /Campus Radio/i.test(panel) && m.state.radio.requests === 1 &&
+        m.state.radio.dedications === 1 && xp1 > 0 && m.rec.xp === xp1 &&
+        bond1 > 10 && m.state.muse.bond === bond1 && m.rec.strums >= 1 &&
+        m.rec.dlg.some(d => /Muse/i.test(d[1])),
+        `req ${m.state.radio.requests} xp ${m.rec.xp}/${xp1} bond ${m.state.muse.bond} strums ${m.rec.strums}`); }
+
+    { const m = mk({ rewardsOff: true }); beside(m); m.radio.interact();
+      m.radio.act('radio-song:2'); m.radio.act('radio-for:future');
+      ok('radio: rewards paused plays nothing, day unconsumed (run 90)',
+        m.state.radio.requests === 0 && !m.state.radio.lastDay && m.rec.xp === 0 && m.rec.strums === 0,
+        `req ${m.state.radio.requests} xp ${m.rec.xp}`); }
+
+    { const m = mk({ panel: true }); beside(m);
+      const p = m.radio.nearest(); m.api.panelOpen = false; m.player.swimming = true;
+      const s = m.radio.nearest(); m.player.swimming = false; m.api.zombie.active = true;
+      ok('radio: yields F in panel / swim / outbreak (run 90)',
+        p === null && s === null && m.radio.nearest() === null, ''); }
+
+    { const m = mk(); beside(m); m.radio.interact();
+      let crashed = false;
+      try { m.radio.act(undefined); m.radio.act(null); m.radio.act('radio-song:99'); m.radio.act('radio-for:nope'); m.radio.act('junk'); }
+      catch { crashed = true; }
+      ok('radio: junk acts never crash or spend the day (run 90)',
+        !crashed && m.state.radio.requests === 0, `crashed ${crashed}`); }
+
+    { const bad = radioMod.sanitizeRadio({ requests: -3, dedications: 1e9, lastDay: 42, lastSong: 'x'.repeat(99), lastFor: 'nope' });
+      ok('radio: sanitize caps counters and whitelists dedication (run 90)',
+        bad.requests === 0 && bad.dedications <= 99999 && bad.lastDay === '' &&
+        bad.lastSong.length <= 40 && bad.lastFor === '',
+        JSON.stringify(bad)); }
+  }
+}
+
+// Run 91: radio interplay hunt — repeat keys, world-behind-panel, load
+// identity, tune overlap/falloff, booth facing, honest lines.
+{
+  const radioMod = await import('../src/radio.js');
+  const mk = (over = {}) => {
+    const places = { 'MRD Student Center': { x: 0, z: 0 }, 'MRD Block': { x: 0, z: 0 } };
+    const state = { cash: 500,
+      radio: { requests: 0, dedications: 0, lastDay: '', lastSong: '', lastFor: '' },
+      muse: { met: over.met ?? 1, bond: over.bond ?? 10 },
+      wall: { entries: [] } };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false,
+      seat: null, swimming: false };
+    const rec = { say: [], dlg: [], xp: 0, panels: [], strums: [], closeHooks: [], befriend: 0, handlers: [] };
+    globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
+    const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: false,
+      panelKind: null, rewardsOff: () => !!over.rewardsOff,
+      gainXp: n => { rec.xp += n; }, onPanelClose: fn => rec.closeHooks.push(fn),
+      zombie: { active: false }, missions: { active: false }, adda: { active: false },
+      social: { follower: over.follower ?? null, befriend: (p, d) => { rec.befriend += d; } },
+      muse: { person: () => over.musePerson ?? null } };
+    const scene = new THREE.Scene();
+    const radio = radioMod.createRadio({ scene,
+      world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {}, addSolid() {} },
+      player, api, state, save() {}, say: t => rec.say.push(t),
+      dialogue: (w, t) => rec.dlg.push([w, t]),
+      dialogueBusy: () => !!over.dialogueBusy,
+      openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+      closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+      place: n => places[n] ?? null,
+      sound: { blip() {}, strum(c, v) { rec.strums.push(v); } },
+      getHour: () => over.hour ?? 17 });
+    return { radio, state, player, rec, api, scene };
+  };
+  const beside = m => { m.player.pos.x = m.radio.at.x + 2; m.player.pos.z = m.radio.at.z; m.player.pos.y = m.radio.at.y; };
+  const key = (m, code, over = {}) => {
+    const e = { code, repeat: false, ctrlKey: false, altKey: false, metaKey: false,
+      target: { tagName: 'BODY' }, ...over };
+    for (const fn of m.rec.handlers) fn(e);
+  };
+
+  { const m = mk(); beside(m); m.radio.interact();
+    key(m, 'Digit1'); // -> songs
+    key(m, 'Digit1', { repeat: true }); key(m, 'Digit1', { repeat: true }); // held key must not cascade
+    const heldKind = m.api.panelKind;
+    key(m, 'Digit1', { ctrlKey: true }); // browser shortcut must not pick a song
+    ok('radio91: held/modifier Digit1 does not cascade through panels and spend the day',
+      heldKind === 'radio-song' && m.api.panelKind === 'radio-song' && m.state.radio.requests === 0,
+      `kind ${heldKind}->${m.api.panelKind} req ${m.state.radio.requests}`); }
+
+  { const m = mk(); beside(m); m.radio.interact();
+    m.radio.act('radio-request'); m.radio.act('radio-song:0');
+    m.api.zombie.active = true; // outbreak starts behind the panel
+    m.radio.act('radio-for:dogs');
+    const zombiePaid = m.state.radio.requests;
+    const n = mk(); beside(n); n.radio.interact();
+    n.radio.act('radio-request'); n.radio.act('radio-song:0');
+    n.player.pos.x += 200; // escorted/teleported away mid-choice
+    n.radio.act('radio-for:dogs');
+    ok('radio91: outbreak or leaving mid-choice plays nothing and spends no day',
+      zombiePaid === 0 && n.state.radio.requests === 0 && m.rec.xp === 0 && n.rec.xp === 0,
+      `zombie req ${zombiePaid} far req ${n.state.radio.requests}`); }
+
+  { const m = mk(); beside(m); m.radio.interact();
+    m.radio.act('radio-request'); m.radio.act('radio-song:0'); m.radio.act('radio-for:dogs');
+    const before = m.rec.strums.length;
+    // load-slot: state.radio replaced wholesale, tune must not follow
+    m.state.radio = { requests: 0, dedications: 0, lastDay: '', lastSong: '', lastFor: '' };
+    m.radio.cd = 0; beside(m);
+    for (let i = 0; i < 4; i++) m.radio.update(1.3, 'play');
+    ok('radio91: load-slot stops the old timeline tune (identity watch)',
+      m.rec.strums.length === before, `strums ${before}->${m.rec.strums.length}`); }
+
+  { const m = mk(); beside(m); m.radio.interact();
+    m.radio.act('radio-request'); m.radio.act('radio-song:0'); m.radio.act('radio-for:none');
+    const before = m.rec.strums.length;
+    m.api.adda.active = true; // song circle starts: no double strumming
+    for (let i = 0; i < 4; i++) m.radio.update(1.3, 'play');
+    const duringAdda = m.rec.strums.length;
+    m.api.adda.active = false;
+    m.player.pos.x = m.radio.at.x + 40; // far edge of earshot: quiet, not full blast
+    m.radio.update(1.3, 'play');
+    const farVol = m.rec.strums.at(-1);
+    ok('radio91: tune yields to the adda and fades with distance',
+      duringAdda === before && farVol > 0 && farVol < 0.02,
+      `adda strums ${before}->${duringAdda} farVol ${farVol}`); }
+
+  { const m = mk(); const g = m.scene.children.find(c => c.name === 'campus-radio');
+    // front (+z local: sign, speakers, counter face) must face away from MRD
+    const fx = Math.sin(g.rotation.y), fz = Math.cos(g.rotation.y);
+    const awayX = m.radio.at.x - 0, awayZ = m.radio.at.z - 0;
+    const dot = fx * awayX + fz * awayZ;
+    ok('radio91: booth front faces out to the plaza, not into MRD',
+      dot > 0, `rot ${g.rotation.y.toFixed(2)} dot ${dot.toFixed(1)} at ${m.radio.at.x},${m.radio.at.z}`); }
+
+  { const m = mk({ hour: 18 }); // golden hour pass-by, nothing requested today
+    m.player.pos.x = m.radio.at.x + 6; m.player.pos.z = m.radio.at.z; m.player.pos.y = m.radio.at.y;
+    m.radio.update(0.1, 'play');
+    ok('radio91: pass-by line does not claim a dedication is playing when none is',
+      !m.rec.say.some(t => /dedication is playing/i.test(t)), m.rec.say.join(' | ')); }
+
+  { const person = { name: 'Muse' };
+    const m = mk({ musePerson: person, follower: person }); beside(m); m.radio.interact();
+    m.radio.act('radio-request'); m.radio.act('radio-song:0'); m.radio.act('radio-for:muse');
+    const u = mk({ met: 0, bond: 0 }); beside(u); u.radio.interact();
+    u.radio.act('radio-request'); u.radio.act('radio-song:0'); u.radio.act('radio-for:muse');
+    ok('radio91: Muse beside you hears it live; unmet Muse gains no bond and is not announced as resident',
+      m.rec.say.some(t => /beside|with you|right here/i.test(t)) &&
+      u.state.muse.bond === 0 && u.rec.say.length > 0,
+      `say ${m.rec.say.join('|')} unmet bond ${u.state.muse.bond} say ${u.rec.say.join('|')}`); }
+}
+
+
+// Run 92: the Postbox — write Muse a letter today, her reply waits tomorrow.
+{
+  let postMod = null;
+  try { postMod = await import('../src/postbox.js'); } catch { /* pre-feature */ }
+  if (!postMod?.createPostbox) {
+    ok('postbox module exists (run 92)', false, 'src/postbox.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { post: { sent: 0, replies: 0, lastDay: '', pending: null, lastReply: null },
+        muse: { met: over.met ?? 1, bond: over.bond ?? 10 } };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false,
+        seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], letters: 0 };
+      const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: !!over.panel,
+        panelKind: null, rewardsOff: () => !!over.rewardsOff,
+        gainXp: n => { rec.xp += n; }, onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: false },
+        muse: { hearLetter: () => { if (!state.muse.met) return false;
+          state.muse.bond = Math.min(100, state.muse.bond + 3); rec.letters++; return true; } } };
+      const solids = [];
+      let day = over.day ?? '2026-12-25';
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
+      const post = postMod.createPostbox({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: (sh, y0, y1) => solids.push([sh, y0, y1]) },
+        player, api, state, save() {}, say: t => rec.say.push(t),
+        dialogue: () => {},
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} },
+        getHour: () => over.hour ?? 10, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      return { post, state, player, rec, api, solids, setDay: d => { day = d; } };
+    };
+    const beside = m => { m.player.pos.x = m.post.at.x + 1.5; m.player.pos.z = m.post.at.z; m.player.pos.y = m.post.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false,
+        target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('postbox: red box on both campuses, solid, diary (run 92)',
+        !!m.post.at && !!r.post.at && m.solids.length >= 1 && /Postbox/i.test(m.post.diaryHtml()),
+        `ec ${!!m.post.at} rr ${!!r.post.at} solids ${m.solids.length}`); }
+
+    { const m = mk(); beside(m);
+      const opened = m.post.interact();
+      key(m, 'Digit1'); // write
+      key(m, 'Digit1', { repeat: true }); // held key must not post
+      const heldSent = m.state.post.sent;
+      key(m, 'Digit2'); // a worry
+      const sentToday = m.state.post.sent, pending = m.state.post.pending?.topic;
+      // same day: no reply yet, no second letter
+      m.post.cd = 0; beside(m); m.post.interact(); m.post.act('post-read'); m.post.act('post-write'); m.post.act('post-topic:dream');
+      const sameDay = [m.state.post.sent, m.state.post.replies, m.rec.xp];
+      // tomorrow: reply waits, reading pays once
+      m.setDay('2026-12-26'); m.post.cd = 0; beside(m); m.post.interact();
+      const replyPanel = m.rec.panels.at(-1)?.[1] ?? '';
+      m.post.act('post-read');
+      const after = [m.state.post.replies, m.rec.xp, m.state.muse.bond, m.state.post.pending];
+      m.post.cd = 0; beside(m); m.post.interact(); m.post.act('post-read');
+      ok('postbox: letter today, reply tomorrow, pays once, no farm (run 92)',
+        opened && heldSent === 0 && sentToday === 1 && pending === 'worry' &&
+        sameDay[0] === 1 && sameDay[1] === 0 && /reply|Muse/i.test(replyPanel) &&
+        after[0] === 1 && after[1] > 0 && after[2] > 10 && after[3] === null &&
+        m.state.post.replies === 1,
+        `held ${heldSent} sent ${sentToday} pending ${pending} same ${sameDay} after ${after}`); }
+
+    { const m = mk({ rewardsOff: true }); beside(m); m.post.interact();
+      m.post.act('post-write'); m.post.act('post-topic:thanks');
+      ok('postbox: rewards paused posts nothing, day unconsumed (run 92)',
+        m.state.post.sent === 0 && !m.state.post.lastDay && !m.state.post.pending, ''); }
+
+    { const m = mk(); beside(m); m.post.interact(); m.post.act('post-write');
+      m.api.zombie.active = true; m.post.act('post-topic:dream');
+      const n = mk(); beside(n); n.post.interact(); n.post.act('post-write');
+      n.player.pos.x += 200; n.post.act('post-topic:dream');
+      ok('postbox: outbreak or leaving mid-write posts nothing (run 92)',
+        m.state.post.sent === 0 && n.state.post.sent === 0, ''); }
+
+    { const m = mk({ panel: true }); beside(m);
+      const p = m.post.nearest(); m.api.panelOpen = false; m.player.swimming = true;
+      const s = m.post.nearest(); m.player.swimming = false; m.api.zombie.active = true;
+      let crashed = false;
+      try { m.post.act(undefined); m.post.act('post-topic:nope'); m.post.act('junk'); } catch { crashed = true; }
+      ok('postbox: yields F in panel/swim/outbreak, junk acts safe (run 92)',
+        p === null && s === null && m.post.nearest() === null && !crashed, ''); }
+
+    { const bad = postMod.sanitizePost({ sent: -3, replies: 1e9, lastDay: 42,
+        pending: { topic: 'nope', day: 'x'.repeat(99) }, lastReply: { topic: 'dream', text: 'y'.repeat(999), day: '2026-12-25' } });
+      ok('postbox: sanitize caps and whitelists topics (run 92)',
+        bad.sent === 0 && bad.replies <= 99999 && bad.lastDay === '' &&
+        bad.pending === null && bad.lastReply.text.length <= 400, JSON.stringify(bad).slice(0, 160)); }
   }
 }
 

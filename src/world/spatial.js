@@ -25,8 +25,15 @@ export class Spatial {
   /** A solid that arrived after construction (a building, tree or room streamed in as the player approaches). */
   addSolid(shape, y0, y1, kind) {
     const pts = typeof shape[0] === 'number' ? circlePts(shape[0], shape[1], shape[2], 8) : shape;
-    if (pts.length >= 3 && y1 > y0) this.cw.add(pts, y0, y1, kind ?? 'solid');
+    return pts.length >= 3 && y1 > y0 ? this.cw.add(pts, y0, y1, kind ?? 'solid') : null;
   }
+  /** Re-shape / drop a solid handed out by addSolid (a growing tree trunk). */
+  updateSolid(handle, shape, y0, y1) {
+    if (!handle) return null;
+    const pts = typeof shape[0] === 'number' ? circlePts(shape[0], shape[1], shape[2], 8) : shape;
+    return this.cw.update(handle, pts, y0, y1);
+  }
+  removeSolid(handle) { if (handle) this.cw.remove(handle); }
   /** Highest walkable surface under (x, z) at or below maxY (default: just above the terrain, i.e. ground level). */
   groundAt(x, z, maxY = this.heightAt(x, z) + 1.2, r) { return this.cw.groundAt(x, z, maxY, r); }
   ceilingAt(x, z, y, r) { return this.cw.ceilingAt(x, z, y, r); }

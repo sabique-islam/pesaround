@@ -1,0 +1,261 @@
+// Campus buzz (run 84, god mandate: "gossip/reputation that spreads") —
+// the campus talks about you. Your deeds are already counted by the systems
+// that own them (animals fed, missions done, exams sat, fines paid…); buzz
+// listens to those counters, and when a deed crosses a threshold it becomes
+// a rumour. Rumours spread student to student over the next hours of campus
+// life — whisper, then campus talk, then legend — and you overhear your own
+// story being told by people who were not there, slightly embellished, the
+// way real campus lore works. A legend earns a title the campus knows you
+// by. Kindness and menace both travel; security's favourite headache is as
+// famous as the friend of every stray.
+//
+// No invasive hooks: buzz polls the existing state counters and adopts a
+// baseline on first sight, so an old save's history does not erupt into
+// twelve rumours at once — only what you do from now on becomes talk.
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dayKeyOf = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// count(state) reads the owning system's counter. at: deed counts that start
+// a fresh chapter of the rumour. lines: [whisper, campus talk, legend].
+export const DEEDS = [
+  { id: 'feeds', at: [1, 5, 12, 25], title: 'Friend of Every Stray',
+    count: s => (s.animals?.feeds ?? 0) + (s.critters?.feeds ?? 0),
+    lines: ['Someone has been feeding the campus dogs. Proper food, not just biscuits.',
+      'The dogs wait for one particular student now. You should see the greeting committee.',
+      'Friend of every stray, that one. The crows bring them shiny things. I am not even joking.'] },
+  { id: 'kindhands', at: [3, 12, 30, 60], title: 'The Dogs Know Your Step',
+    count: s => (s.animals?.pets ?? 0) + (s.street?.cowPets ?? 0),
+    lines: ['Biscuit leaned on somebody today. Full weight. That is a whole personality verdict.',
+      'The cats allow one student to exist near them. The rest of us are furniture with shoes.',
+      'The dogs know that step. Ears up before the corner even turns.'] },
+  { id: 'missions', at: [1, 4, 9, 16], title: 'The One Who Shows Up',
+    count: s => (s.missionsDone?.length ?? 0),
+    lines: ['Somebody actually helped with that thing nobody wanted to do. Voluntarily.',
+      'Whenever something needs doing on this campus, one name keeps coming up.',
+      'The one who shows up. That is the whole reputation and it is enough.'] },
+  { id: 'exams', at: [1, 3, 6, 10], title: 'Notes Circle Royalty',
+    count: s => (s.academics?.exams ?? 0) + (s.academics?.bestGrade === 'S' ? 2 : 0),
+    lines: ['Someone walked out of that exam smiling. Smiling. In internals week.',
+      'Their notes are being forwarded with annotations now. Three batches deep, soon.',
+      'Notes circle royalty. Page four of their PDF has lore.'] },
+  { id: 'table', at: [1, 4, 9, 16], title: "Everyone's Favourite Table",
+    count: s => (s.lunches ?? 0) + (s.dating?.dates ?? 0),
+    lines: ['That table at the food court was laughing for a full hour. A full hour.',
+      'Lunch plans form around one person now. The group chat just asks where they are sitting.',
+      "Everyone's favourite table is wherever they sit. Science cannot explain it. Lunch can."] },
+  { id: 'songs', at: [1, 4, 9, 16], title: 'Voice of the Dusk Circle',
+    count: s => (s.adda?.songs ?? 0),
+    lines: ['The dusk circle sounded good last evening. Somebody was carrying the chorus.',
+      'People time their evening walk past the adda now. For the singing, officially.',
+      'Voice of the dusk circle. When the lamps come on, that is who you hear first.'] },
+  { id: 'joins', at: [1, 4, 9, 16], title: 'Fest Crew, Officially',
+    count: s => (s.life?.joins ?? 0),
+    lines: ['Somebody new got handed a banner brush and strong opinions about lettering.',
+      'Fest prep, club day, match day — same face, helping. The campus notices that.',
+      'Fest crew, officially. There is probably a small statue planned. Very small.'] },
+  { id: 'wins', at: [1, 4, 9, 16], title: 'Games Room Menace',
+    count: s => (s.badminton?.wins ?? 0) + (s.tabletennis?.wins ?? 0) + (s.carrom?.wins ?? 0),
+    lines: ['The games room has a new problem. Polite, smiling, unbeatable problem.',
+      'Nobody wants the first game against them any more. Second game, also no.',
+      'Games room menace. The carrom queen fears one striker on this campus.'] },
+  { id: 'lake', at: [2, 6, 14, 28], title: 'Dawn Chorus Regular',
+    count: s => (s.lake?.watches ?? 0) + (s.lake?.dawns ?? 0) * 2,
+    lines: ['Someone was at the lake at dawn. Voluntarily. With binoculars energy.',
+      'The birdwatcher has a protégé now. The egrets have opinions about it.',
+      'Dawn chorus regular. The lake at 6 a.m. knows that silhouette.'] },
+  { id: 'nightlibrary', at: [1, 3, 6, 10], title: 'The Night Library Regular',
+    count: s => (s.ghost?.talks ?? 0),
+    lines: ['Somebody stays in the library very late. The night staff have noticed.',
+      'They talk like the stacks talk back. Honestly? Maybe the stacks do.',
+      'The night library regular. If the lamps flicker, it is probably just saying hello.'] },
+  { id: 'chai', at: [2, 6, 14, 28], title: 'Order Memorised at the Stall',
+    count: s => (s.street?.chais ?? 0),
+    lines: ['The chai stall started one order before it was even asked for today.',
+      'Regular enough that the stall keeps their glass aside. That is citizenship.',
+      'Order memorised at the stall. In this neighbourhood, that is a title of nobility.'] },
+  { id: 'stunts', at: [1, 4, 9, 16], title: 'The Flyover Legend',
+    count: s => (s.stunts ?? 0),
+    lines: ['Did you see that jump near the flyover? Security saw it. Security is still talking.',
+      'The two-wheeler parking lot has a legend now and it has a number plate.',
+      'The flyover legend. Traffic slows down just to watch, which is its own problem.'] },
+  { id: 'grove', at: [1, 5, 12, 25], title: 'Planter of Shade',
+    count: s => (s.grove?.planted ?? 0) * 3 + (s.grove?.waters ?? 0) + (s.grove?.shade ?? 0) * 4,
+    lines: ['Somebody planted a sapling by the plaza and actually came back to water it.',
+      'That young tree has a name and a person. The person waters it like a ritual.',
+      'Planter of shade, that one. Half the adda spots of the future are their doing.'] },
+  { id: 'radio', at: [1, 3, 7, 14], title: 'Voice on the Air',
+    count: s => (s.radio?.requests ?? 0) + (s.radio?.dedications ?? 0),
+    lines: ['Somebody dedicated a song on Campus Radio today and the whole plaza went quiet for it.',
+      'That voice on the speakers has a name now. People hum their requests in the canteen queue.',
+      'Voice on the air. The RJ keeps their slot warm and the dogs sit up when it plays.'] },
+  // state.fines is rupees paid (₹150/₹300 a fine), not a count — thresholds are rupees.
+  { id: 'fines', at: [150, 450, 900, 1800], title: "Security's Favourite Headache", menace: true,
+    count: s => (s.fines ?? 0),
+    lines: ['Security fined somebody again. The guard sighed like it was a reunion.',
+      'There is a student security knows by engine sound alone now.',
+      "Security's favourite headache. They have a nickname and everything. It is not affectionate. It is a little affectionate."] },
+];
+const DEED = Object.fromEntries(DEEDS.map(d => [d.id, d]));
+export const stageOf = spread => spread >= 75 ? 3 : spread >= 34 ? 2 : 1;
+export const STAGE_WORD = ['', 'a whisper', 'campus talk', 'legend'];
+
+export function sanitizeBuzz(raw) {
+  const b = raw && typeof raw === 'object' ? raw : {};
+  const bag = src => Object.fromEntries(DEEDS.map(d => {
+    const v = src && typeof src === 'object' ? Math.floor(+src[d.id]) : 0;
+    return [d.id, Number.isFinite(v) ? clamp(v, 0, 999999) : 0];
+  }));
+  const titles = new Set(DEEDS.map(d => d.title));
+  return {
+    base: b.base && typeof b.base === 'object' ? bag(b.base) : null,
+    noted: bag(b.noted),
+    // One rumour per kind: duplicates (corrupt/merged saves) merge, keeping
+    // the furthest-travelled copy and any paid flag — two copies would each
+    // pay the legend XP and double-list in the diary (run 85).
+    rumours: [...(Array.isArray(b.rumours) ? b.rumours : [])
+      .filter(r => r && DEED[r.kind])
+      .reduce((m, r) => {
+        const clean = { kind: r.kind,
+          tier: clamp(Math.floor(+r.tier || 1), 1, DEED[r.kind].at.length),
+          spread: clamp(Number.isFinite(+r.spread) ? +r.spread : 0, 0, 100),
+          heard: clamp(Math.floor(+r.heard || 0), 0, 3),
+          paid: r.paid ? 1 : 0,
+          day: typeof r.day === 'string' ? r.day.slice(0, 12) : '' };
+        const old = m.get(r.kind);
+        m.set(r.kind, old ? { ...clean, tier: Math.max(old.tier, clean.tier),
+          spread: Math.max(old.spread, clean.spread), heard: Math.max(old.heard, clean.heard),
+          paid: old.paid || clean.paid } : clean);
+        return m;
+      }, new Map()).values()].slice(-8),
+    titles: [...new Set((Array.isArray(b.titles) ? b.titles : []).filter(t => titles.has(t)))].slice(-DEEDS.length),
+    heard: clamp(Math.floor(+b.heard || 0), 0, 999999),
+  };
+}
+
+export function createBuzz(deps) {
+  const { api, state, player, crowd, save, dialogue, banner, getHour, dialogueBusy } = deps;
+  const esc = api.esc;
+  const B = () => (state.buzz = sanitizeBuzz(state.buzz));
+  const counters = () => Object.fromEntries(DEEDS.map(d => [d.id, Math.max(0, Math.floor(d.count(state) || 0))]));
+  let pollT = 0, overhearCd = 0, bannerCd = 0;
+  const pendingTitles = []; // legend banners wait out panels/outbreaks, never land over them
+
+  const playerBusy = () => api.panelOpen || api.zombie?.active || api.missions?.active ||
+    player.vehicle || player.seat || player.swimming || player.flying;
+  const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
+    p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.adda || p.vendor || p.asleep ||
+    api.social?.follower === p;
+
+  function poll() {
+    const b = B(), now = counters();
+    if (!b.base) { b.base = now; save?.(); return; } // adopt history quietly
+    for (const d of DEEDS) {
+      const deeds = Math.max(0, now[d.id] - (b.base[d.id] ?? 0)) + (b.noted[d.id] ?? 0);
+      const tier = d.at.filter(at => deeds >= at).length;
+      if (!tier) continue;
+      const r = b.rumours.find(x => x.kind === d.id);
+      if (!r) {
+        // Cap of eight travelling rumours: a ninth evicts a legend you have
+        // already heard out, never an unheard one; if all eight are still
+        // travelling the new deed simply waits for a slot. (Sorting the
+        // newborn out by spread instead re-created and re-saved it every
+        // poll — a save a second, forever, and the deed never travelled.)
+        if (b.rumours.length >= 8) {
+          const spent = b.rumours.filter(x => x.heard >= 3 && x.spread >= 75)
+            .sort((x, y) => x.spread - y.spread)[0];
+          if (!spent) continue;
+          b.rumours.splice(b.rumours.indexOf(spent), 1);
+        }
+        // A rumour reborn after eviction for a title already earned must not
+        // pay the legend XP a second time.
+        b.rumours.push({ kind: d.id, tier, spread: 4, heard: 0,
+          paid: b.titles.includes(d.title) ? 1 : 0, day: dayKeyOf() });
+        save?.();
+      } else if (tier > r.tier) {
+        // A fresh chapter: the old legend gets new material and travels
+        // again — unless you have not heard the legend yet, in which case
+        // the new chapter waits its turn instead of stealing the telling.
+        r.tier = tier; r.day = dayKeyOf();
+        if (!(r.spread >= 75 && r.heard < 3)) {
+          r.spread = Math.min(r.spread, 55); r.heard = Math.min(r.heard, 1);
+        }
+        save?.();
+      }
+    }
+  }
+
+  function overhear() {
+    const b = B();
+    const r = b.rumours.filter(x => x.heard < stageOf(x.spread))
+      .sort((x, y) => stageOf(y.spread) - stageOf(x.spread))[0];
+    if (!r || !crowd?.cast) { overhearCd = 4; return; }
+    const near = crowd.cast.filter(p => !personBusy(p) &&
+      Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 13 &&
+      Math.abs((p.y ?? player.pos.y ?? 0) - (player.pos.y ?? 0)) < 4); // not through floors
+    if (!near.length) { overhearCd = 4; return; } // nobody to overhear; retry shortly, not every frame
+    const p = near[Math.floor(Math.random() * near.length)];
+    const stage = stageOf(r.spread), d = DEED[r.kind];
+    dialogue(p.name, d.lines[stage - 1], 6);
+    crowd.react?.(p, stage === 3 ? 'wave' : 'laugh');
+    r.heard = stage; b.heard++;
+    overhearCd = 75;
+    if (stage === 3 && !r.paid) {
+      r.paid = 1; // set even under cheats: toggling them off later must not farm it
+      if (!api.rewardsOff?.()) api.gainXp?.(8, 'Campus buzz');
+    }
+    save?.();
+  }
+
+  function diaryHtml() {
+    const b = B();
+    const rows = [...b.rumours].sort((x, y) => y.spread - x.spread).map(r => {
+      const d = DEED[r.kind], stage = stageOf(r.spread);
+      const bar = '●'.repeat(Math.round(r.spread / 20)) + '○'.repeat(5 - Math.round(r.spread / 20));
+      return `<div class="gp-row"><span><b>${esc(d.title)}</b><br><small>${esc(d.lines[stage - 1])}</small></span><span>${STAGE_WORD[stage]} ${bar}</span></div>`;
+    }).join('');
+    return `<p class="gp-note"><b>Campus buzz</b> — the campus talks about you. Deeds become rumours; rumours travel from whisper to campus talk to legend, and you will overhear your own story told by people who were not there.${
+      b.titles.length ? ` Known as: <b>${b.titles.map(esc).join('</b> · <b>')}</b>.` : ' No title yet — do something worth retelling.'}</p>${rows ||
+      '<p class="gp-note">Nothing travelling yet. Feed a dog, help somebody, win something — then listen.</p>'}`;
+  }
+
+  return {
+    DEEDS, diaryHtml,
+    get rumours() { return B().rumours; },
+    get titles() { return B().titles; },
+    note(kind, n = 1) {
+      if (!DEED[kind]) return false;
+      const b = B(); b.noted[kind] = clamp((b.noted[kind] ?? 0) + Math.max(0, Math.floor(n) || 0), 0, 999999);
+      poll(); save?.(); return true;
+    },
+    update(dt, mode) {
+      if (mode !== 'play') return;
+      pollT -= dt; overhearCd = Math.max(0, overhearCd - dt);
+      bannerCd = Math.max(0, bannerCd - dt);
+      if (pollT <= 0) { pollT = 1; poll(); }
+      const b = B(), hour = getHour?.() ?? 12;
+      const rate = (hour >= 7 && hour < 22.5 ? 1 : 0.35) * 100 / 240; // whisper to legend in ~4 min of campus day
+      for (const r of b.rumours) {
+        if (r.spread >= 100) continue;
+        r.spread = Math.min(100, r.spread + rate * dt);
+        const d = DEED[r.kind];
+        if (r.spread >= 75 && !b.titles.includes(d.title)) {
+          b.titles.push(d.title); pendingTitles.push(d); save?.();
+        }
+      }
+      // One title banner at a time, spaced: two legends landing the same
+      // tick used to shift one per frame, the second stomping the first
+      // before it could be read. Missions get the banner lane too.
+      if (pendingTitles.length && bannerCd <= 0 && !api.panelOpen &&
+          !api.zombie?.active && !api.missions?.active) {
+        const d = pendingTitles.shift();
+        banner('CAMPUS BUZZ', d.title, 'The whole campus knows this one now. That is your name here.', 5);
+        bannerCd = 6.5;
+      }
+      // Never stomp a dialogue already showing (story gossip, a gathering):
+      // the rumour keeps travelling and lands in the next quiet moment.
+      if (overhearCd <= 0 && !playerBusy() && !dialogueBusy?.()) overhear();
+    },
+  };
+}

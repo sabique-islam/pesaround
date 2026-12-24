@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -3324,7 +3324,7 @@ const checkGhost = async pg => {
     pes.time(12); pes.sim(0.5);
     // Frame her for the visual owed since run 80: slow, 5 m off, camera on her.
     pes.time(23.2); GH.debugManifest(); pes.tp(GH.her.x + 5, GH.her.z, -Math.PI / 2);
-    pes.cam(-Math.PI / 2, 0.02, 4); pes.sim(2.5); pes.frames(3);
+    pes.cam(-Math.PI / 2, 0.02, 4); pes.sim(2.5); pes.frames(3, true);
     return { haunt, haunts, present, opacity, panel, after, vanished, diary: /night librarian/.test(GH.diaryHtml()),
       shotOpacity: +GH.her.opacity.toFixed(2) };
   });
@@ -3356,7 +3356,7 @@ const checkCritters = async pg => {
     key('KeyF', 'f'); pes.sim(0.4);
     const after = { feeds: G.state.critters.feeds, trust: G.state.critters.trust[c.id] ?? 0,
       puff: G.state.inventory.puff ?? 0, yieldsF: CR.nearest() === null };
-    pes.tp(c.x + 4.5, c.z + 2, Math.PI / 2 + 0.4); pes.cam(Math.PI / 2 + 0.4, 0.05, 4); pes.sim(1); pes.frames(3);
+    pes.tp(c.x + 4.5, c.z + 2, Math.PI / 2 + 0.4); pes.cam(Math.PI / 2 + 0.4, 0.05, 4); pes.sim(1); pes.frames(3, true);
     // Run 83: campus-scoped ids, solid home-tree trunk in the real spatial.
     const trunkSolid = pes.spatial.solidAt(c.home.x, c.home.z, c.home.y + 1) > 0;
     return { squirrels: sq.length, crows: cr.length, name: c.name, place: c.placeName, hit, after,
@@ -3369,6 +3369,208 @@ const checkCritters = async pg => {
     r.after.trust > 0 && r.after.puff === 1 && r.after.yieldsF && r.diary &&
     /^(ec|rr):squirrel:/.test(r.id) && r.trunkSolid,
     `critters: named squirrels/crows, slow F feeds and yields on cooldown (${JSON.stringify(r)})`);
+};
+
+
+// Campus buzz (run 84), standalone subset: baseline adopted quietly, a deed
+// becomes a rumour, you overhear it beside a student, phone diary carries it.
+const checkBuzz = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, BZ = G.buzz;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.buzz = { base: null, noted: {}, rumours: [], titles: [], heard: 0 };
+    G.state.animals.feeds = 40; // old history: baseline must swallow it
+    pes.time(12); pes.sim(2);
+    const erupted = BZ.rumours.length;
+    G.state.animals.feeds += 1; // the deed
+    const cast = pes.crowd.cast.find(p => !p.down && !p.zombie);
+    cast.x = pes.player.pos.x + 4; cast.z = pes.player.pos.z; cast.wait = 30; cast.goto = null; cast.sendGoal = null;
+    pes.sim(3);
+    const rumour = BZ.rumours.find(x => x.kind === 'feeds') ?? null;
+    const dialogue = document.querySelector('.gp-dialogue')?.textContent ?? '';
+    key('KeyP', 'p'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape', 'Escape'); pes.sim(0.3);
+    return { erupted, rumour, heard: rumour?.heard ?? 0, dialogue: dialogue.slice(0, 120),
+      diary: /Campus buzz/.test(BZ.diaryHtml()), phone: /Campus buzz/.test(panel) };
+  });
+  console.log('buzz diag', JSON.stringify(r));
+  check(r.erupted === 0 && r.rumour && r.heard >= 1 && r.diary && r.phone,
+    `buzz: baseline quiet, deed becomes rumour, overheard beside a student, phone carries it (${JSON.stringify(r)})`);
+};
+
+
+// Muse's grove (run 86), standalone subset: named plots at real places, real
+// F plants a sapling for cash, F yields after, phone diary carries it.
+const checkGrove = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, GR = G.grove;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.grove = { trees: {}, planted: 0, waters: 0, shade: 0 };
+    G.state.cash = 500;
+    pes.time(10);
+    for (const c of G.critters?.list ?? []) c.cd = 999; // staging: no squirrel steals this F
+    let planted = null, prompt = '';
+    const diag = [];
+    for (const t of GR.list) {
+      t.cd = 0;
+      pes.tp(t.x + 2, t.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+      prompt = document.getElementById('prompt')?.textContent ?? '';
+      diag.push({ name: t.name, place: t.placeName, x: Math.round(t.x), z: Math.round(t.z),
+        ty: +t.y.toFixed(1), py: +pes.player.pos.y.toFixed(1),
+        near: GR.nearest()?.t?.name ?? null, prompt: prompt.slice(0, 60) });
+      if (!/Plant/.test(prompt)) continue; // somebody else owns F here; next plot
+      key('KeyF', 'f'); pes.sim(0.4);
+      if (t.planted) { planted = { name: t.name, species: t.species, place: t.placeName }; break; }
+    }
+    for (const t of GR.list) t.cd = 0; // watered on planting day: still yields (run 87)
+    const yieldsF = GR.nearest() === null;
+    key('KeyP', 'p'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape', 'Escape'); pes.sim(0.3);
+    return { plots: GR.list.length, planted, prompt, yieldsF, diag,
+      cash: G.state.cash, count: G.state.grove.planted,
+      diary: /grove/i.test(GR.diaryHtml()), phone: /grove/i.test(panel) };
+  });
+  console.log('grove diag', JSON.stringify(r));
+  check(r.plots >= 5 && !!r.planted && r.cash === 450 && r.count === 1 &&
+    r.yieldsF && r.diary && r.phone,
+    `grove: named plots, real F plants a sapling, diary carries it (${JSON.stringify(r)})`);
+};
+
+
+
+// The Chalk Wall (run 88), standalone subset: real F opens the board,
+// real digits chalk your line once, phone diary carries it.
+const checkWall = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, W = G.wall;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.wall = { entries: [], writes: 0, hearts: 0, lastWrite: '', lastHeart: '', lastCampus: '', seenTitle: '', seenShade: 0 };
+    pes.time(10);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const t of G.grove?.list ?? []) t.cd = 999;
+    W.cd = 0;
+    pes.tp(W.at.x + 2, W.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF', 'f'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1', '1'); pes.sim(0.3);
+    const sub = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1', '1'); pes.sim(0.4);
+    const mine = G.state.wall.entries.filter(e => e.kind === 'you').length;
+    key('KeyP', 'p'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape', 'Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(W.at.x), z: Math.round(W.at.z) }, prompt: prompt.slice(0, 60),
+      panel: /Chalk Wall/i.test(panel), sub: /Chalk your line/i.test(sub), mine,
+      writes: G.state.wall.writes, diary: /Chalk Wall/i.test(W.diaryHtml()),
+      phone: /Chalk Wall/i.test(phone) };
+  });
+  console.log('wall diag', JSON.stringify(r));
+  check(r.panel && r.sub && r.mine === 1 && r.writes === 1 && r.diary && r.phone,
+    `wall: real F reads, digits chalk your line, diary carries it (${JSON.stringify(r)})`);
+};
+
+
+// Campus Radio (run 90), standalone subset: real F opens the booth,
+// real digits request + dedicate once, phone diary carries it.
+const checkRadio = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, R = G.radio;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.radio = { requests: 0, dedications: 0, lastDay: '', lastSong: '', lastFor: '' };
+    pes.time(17);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const t of G.grove?.list ?? []) t.cd = 999;
+    if (G.wall) G.wall.cd = 999;
+    R.cd = 0;
+    pes.tp(R.at.x + 2, R.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF', 'f'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1', '1'); pes.sim(0.3);
+    const songs = document.querySelector('.gp-panel')?.textContent ?? '';
+    // Held-key auto-repeat must not cascade songs->dedicate (run 91).
+    for (let i = 0; i < 3; i++)
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', key: '1', repeat: true }));
+    pes.sim(0.3);
+    const heldSongs = /Golden Hour Oldie/.test(document.querySelector('.gp-panel')?.textContent ?? '');
+    key('Digit1', '1'); pes.sim(0.3);
+    const ded = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit2', '2'); pes.sim(0.4);
+    key('KeyP', 'p'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape', 'Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(R.at.x), z: Math.round(R.at.z) }, prompt: prompt.slice(0, 60),
+      panel: /Campus Radio/i.test(panel), songs: /Golden Hour Oldie/i.test(songs),
+      ded: /Dedicate/i.test(ded), heldSongs, requests: G.state.radio.requests,
+      dedications: G.state.radio.dedications, lastFor: G.state.radio.lastFor,
+      wall: (G.state.wall?.entries ?? []).some(e => e.who === 'Campus Radio'),
+      diary: /Campus Radio/i.test(R.diaryHtml()), phone: /Campus Radio/i.test(phone) };
+  });
+  console.log('radio diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/radio.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 45000))]);
+  check(r.panel && r.songs && r.heldSongs && r.ded && r.requests === 1 && r.dedications === 1 &&
+    r.lastFor === 'dogs' && r.wall && r.diary && r.phone,
+    `radio: real F requests, digits dedicate to the dogs, wall + diary carry it (${JSON.stringify(r)})`);
+};
+
+// The Postbox (run 92), standalone subset: real F writes, held digit
+// does not post, yesterday's letter's reply reads once, diary carries it.
+const checkPost = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, B = G.post;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.post = { sent: 0, replies: 0, lastDay: '', pending: null, lastReply: null };
+    G.state.muse.met = 1;
+    pes.time(10);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const t of G.grove?.list ?? []) t.cd = 999;
+    if (G.wall) G.wall.cd = 999;
+    if (G.radio) G.radio.cd = 999;
+    B.cd = 0;
+    pes.tp(B.at.x + 1.5, B.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF', 'f'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1', '1'); pes.sim(0.3);
+    const write = document.querySelector('.gp-panel')?.textContent ?? '';
+    for (let i = 0; i < 3; i++)
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', key: '1', repeat: true }));
+    pes.sim(0.3);
+    const heldSent = G.state.post.sent;
+    key('Digit2', '2'); pes.sim(0.4);
+    const sent = G.state.post.sent, topic = G.state.post.pending?.topic;
+    // Stage yesterday: her reply now waits in the box.
+    G.state.post.pending.day = '2000-01-01'; G.state.post.lastDay = '2000-01-01';
+    B.cd = 0; pes.sim(0.3); pes.frames(3, true);
+    key('KeyF', 'f'); pes.sim(0.4);
+    const readyPanel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1', '1'); pes.sim(0.4);
+    const reply = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape', 'Escape'); pes.sim(0.3);
+    key('KeyP', 'p'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape', 'Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(B.at.x), z: Math.round(B.at.z) }, prompt: prompt.slice(0, 60),
+      panel: /Postbox/i.test(panel), write: /Write to Muse/i.test(write), heldSent, sent, topic,
+      ready: /reply/i.test(readyPanel), reply: /Her reply/i.test(reply),
+      replies: G.state.post.replies, pending: G.state.post.pending,
+      diary: /Postbox/i.test(B.diaryHtml()), phone: /Postbox/i.test(phone) };
+  });
+  console.log('post diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/postbox.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 45000))]);
+  check(r.panel && r.write && r.heldSent === 0 && r.sent === 1 && r.topic === 'worry' &&
+    r.ready && r.reply && r.replies === 1 && r.pending === null && r.diary && r.phone,
+    `post: real F writes, digits post, reply reads once, diary carries it (${JSON.stringify(r)})`);
 };
 
 
@@ -3388,6 +3590,11 @@ if (only) {
   else if (only === 'adda') await checkAdda(page);
   else if (only === 'ghost') await checkGhost(page);
   else if (only === 'critters') await checkCritters(page);
+  else if (only === 'buzz') await checkBuzz(page);
+  else if (only === 'grove') await checkGrove(page);
+  else if (only === 'wall') await checkWall(page);
+  else if (only === 'radio') await checkRadio(page);
+  else if (only === 'post') await checkPost(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);
@@ -3734,7 +3941,7 @@ const queue = await page.evaluate(() => {
   const pes = window.pes, q = pes.crowd.queues.find(g => g.members.length >= 3) ?? pes.crowd.queues[0];
   if (!q) return { ok: false, why: 'no vendor queue' };
   pes.tp(q.vendor.x + q.dir.x * 6, q.vendor.z + q.dir.z * 6, Math.atan2(-q.dir.x, -q.dir.z));
-  pes.frames(3);
+  pes.frames(3, true);
   // Let any in-flight advance / reaction finish so the forced cycle starts from the slots.
   for (let t = 0; t < 25; t += 0.25) {
     const settled = !q.advancing && q.members.every((p, i) => !p.queueMove && !p.goto && !p.engaged && !p.down &&

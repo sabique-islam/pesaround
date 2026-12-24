@@ -133,6 +133,10 @@ export function createPhone(deps) {
       row('Phone · today', 'The campus calendar: today\'s gathering, where it forms, the weather mood — stand in the circle to join'),
       row('Muse\'s notebook', 'Muse notices what you do — feeds, wins, exams, finales — writes it in her notebook (9 in her panel) and mentions it when you talk; bond 15/35/60 she gives you a gift'),
       row('Lake life', 'The neighbourhood lakes have walkers, egrets and a birdwatcher — watch quietly from the shore to grow your life list; dawn is the chorus'),
+      row('Campus buzz', 'Your deeds become rumours that spread whisper to legend — overhear your own story and earn the titles the campus knows you by'),
+      row('Muse\'s grove', 'Plant named saplings at real places, water them across days, grow shade the campus adopts'),
+      row('The Chalk Wall', 'By the plaza (lawn at RR): the campus diary in chalk — read it, chalk your line, heart a stranger'),
+      row('Campus Radio', 'The booth by MRD: one song a day, dedicated on air to Muse, the dogs, future you, or nobody'),
       row('Campus stories', 'Cast story arcs stage at real places in the day — listen, then back one of them or say the kind true thing; the phone today tab is the diary'),
       row('Beyond the gate', 'Street life at the metro stations and the entrance: kadak chai at the stall (every tenth free for regulars), commuters at peak hour, and a cow who crosses when she crosses — traffic waits'),
       row('F near Muse', 'Muse lives here now — purple hoodie, library mornings, plaza evenings. Talk, walk together, share chai; she remembers you'),
@@ -168,7 +172,7 @@ export function createPhone(deps) {
       return `<p class="gp-note">${latest ? `Latest save: ${new Date(latest.snap.at).toLocaleString('en-IN')} (${latest.slot})` : 'No saves yet.'} Autosave runs while you play; manual slots, export and import live in the save menu.</p>
         <button data-saves><span>Open save menu</span><small>slots</small></button>`;
     };
-    const body = { today: () => (api.life?.todayHtml?.() ?? '<p class="gp-note">No calendar today.</p>') + (api.story?.diaryHtml?.() ?? '') + (api.muse?.diaryHtml?.() ?? '') + (api.lake?.diaryHtml?.() ?? '') + (api.adda?.addaHtml?.() ?? '') + (api.ghost?.diaryHtml?.() ?? '') + (api.critters?.diaryHtml?.() ?? ''), missions: missionsHtml, bag: bagHtml, friends: friendsHtml, study: studyHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
+    const body = { today: () => (api.life?.todayHtml?.() ?? '<p class="gp-note">No calendar today.</p>') + (api.story?.diaryHtml?.() ?? '') + (api.muse?.diaryHtml?.() ?? '') + (api.lake?.diaryHtml?.() ?? '') + (api.adda?.addaHtml?.() ?? '') + (api.ghost?.diaryHtml?.() ?? '') + (api.critters?.diaryHtml?.() ?? '') + (api.buzz?.diaryHtml?.() ?? '') + (api.grove?.diaryHtml?.() ?? '') + (api.wall?.diaryHtml?.() ?? '') + (api.radio?.diaryHtml?.() ?? '') + (api.post?.diaryHtml?.() ?? ''), missions: missionsHtml, bag: bagHtml, friends: friendsHtml, study: studyHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
     openPanel('phone', `
       <h3>Phone</h3>
       <p class="gp-sub">${inr(state.cash)} · level ${state.level} · ${state.missionsDone.length}/${api.missions?.STORY.length ?? 10} story missions</p>

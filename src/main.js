@@ -503,6 +503,10 @@ async function boot() {
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
     if (gameplay.adda?.nearest()) { gameplay.adda.join(); return; } // the song circle, at arm's length
     if (gameplay.critters?.nearest()) { gameplay.critters.interact(); return; } // squirrel/crow at your feet beats a 9-18 m shop radius
+    if (gameplay.grove?.nearest()) { gameplay.grove.interact(); return; } // a plot at arm's length beats a shop radius
+    if (gameplay.wall?.nearest()) { gameplay.wall.interact(); return; } // the chalk wall, at arm's length
+    if (gameplay.radio?.nearest()) { gameplay.radio.interact(); return; } // the radio booth, at arm's length
+    if (gameplay.post?.nearest()) { gameplay.post.interact(); return; } // the postbox, at arm's length
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -572,6 +576,11 @@ async function boot() {
     if (addaHit) return `<kbd>F</kbd>Join the evening adda${addaHit.title ? ` — “${addaHit.title}”` : ''}`;
     const critHit = gameplay.critters?.nearest();
     if (critHit) return `<kbd>F</kbd>${gameplay.critters.foodInBag() ? 'Feed' : 'Watch quietly —'} ${critHit.c.name} the ${critHit.c.kind}, ${critHit.c.placeName}`;
+    const groveHit = gameplay.grove?.nearest();
+    if (groveHit) return `<kbd>F</kbd>${gameplay.grove.promptFor(groveHit.t)}`;
+    if (gameplay.wall?.nearest()) return '<kbd>F</kbd>The Chalk Wall — read, chalk your line';
+    if (gameplay.radio?.nearest()) return '<kbd>F</kbd>Campus Radio — request a song, dedicate it';
+    if (gameplay.post?.nearest()) return gameplay.post.replyReady() ? '<kbd>F</kbd>The Postbox — her reply is waiting' : '<kbd>F</kbd>The Postbox — write to Muse';
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -618,6 +627,11 @@ async function boot() {
     if (gameplay.adda?.nearest()) return 'Join adda';
     const critLabel = gameplay.critters?.nearest();
     if (critLabel) return `${gameplay.critters.foodInBag() ? 'Feed' : 'Watch'} ${critLabel.c.name}`;
+    const groveLabel = gameplay.grove?.nearest();
+    if (groveLabel) return groveLabel.t.planted ? `Water ${groveLabel.t.name}` : `Plant ${groveLabel.t.name}`;
+    if (gameplay.wall?.nearest()) return 'Chalk Wall';
+    if (gameplay.radio?.nearest()) return 'Campus Radio';
+    if (gameplay.post?.nearest()) return gameplay.post.replyReady() ? 'Read her reply' : 'Postbox';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

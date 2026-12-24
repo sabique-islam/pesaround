@@ -846,6 +846,11 @@ export function createMuse(deps) {
   let observeT = 2;
   return {
     person, nearest, open, actOn, mood, whereabouts, bondWord, observe, corner, cornerNearest, openCorner,
+    // A song dedicated to her on Campus Radio (run 91): bond through the
+    // same path as every other kindness — befriend + milestones included.
+    hearDedication: () => M().met ? reward('radio-dedication', 43200, 2, 0, 'dedicated a song to Muse') : false,
+    // A letter answered at the Postbox (run 92): same bond path.
+    hearLetter: () => M().met ? reward('postbox-letter', 43200, 3, 0, 'wrote to Muse, and she wrote back') : false,
     get invite() { return invite; },
     digit(kind, n) {
       if (kind === 'muse') actOn(['talk', 'walk', 'share', 'together', 'selfie', 'shaping', 'lunch', 'date', 'notebook'][n]);
