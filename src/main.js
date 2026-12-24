@@ -498,6 +498,10 @@ async function boot() {
     // the corner is unreachable while she follows you to it).
     const museHit = gameplay.muse?.nearest(), cornerHit = gameplay.muse?.cornerNearest();
     if (cornerHit && (!museHit || cornerHit.d <= museHit.d)) { gameplay.muse.openCorner(); return; }
+    // Muse following you must not claim F at the postbox forever:
+    // closer wins, like her corner (run 93).
+    const postHit = gameplay.post?.nearest();
+    if (postHit && (!museHit || postHit.d < museHit.d)) { gameplay.post.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -565,6 +569,8 @@ async function boot() {
     if (animal) return `<kbd>F</kbd>${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name} — ${animal.a.kind === 'cat' ? 'campus cat' : 'campus dog'}, ${animal.a.placeName}`;
     const museHitP = gameplay.muse?.nearest(), cornerHitP = gameplay.muse?.cornerNearest();
     if (cornerHitP && (!museHitP || cornerHitP.d <= museHitP.d)) return `<kbd>F</kbd>Muse's corner — her notes, her things`;
+    const postHitP = gameplay.post?.nearest();
+    if (postHitP && (!museHitP || postHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.post.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -580,7 +586,7 @@ async function boot() {
     if (groveHit) return `<kbd>F</kbd>${gameplay.grove.promptFor(groveHit.t)}`;
     if (gameplay.wall?.nearest()) return '<kbd>F</kbd>The Chalk Wall — read, chalk your line';
     if (gameplay.radio?.nearest()) return '<kbd>F</kbd>Campus Radio — request a song, dedicate it';
-    if (gameplay.post?.nearest()) return gameplay.post.replyReady() ? '<kbd>F</kbd>The Postbox — her reply is waiting' : '<kbd>F</kbd>The Postbox — write to Muse';
+    if (gameplay.post?.nearest()) return `<kbd>F</kbd>${gameplay.post.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -620,6 +626,9 @@ async function boot() {
     if (animal) return `${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name}`;
     const museHitL = gameplay.muse?.nearest(), cornerHitL = gameplay.muse?.cornerNearest();
     if (cornerHitL && (!museHitL || cornerHitL.d <= museHitL.d)) return "Muse's corner";
+    const postHitL = gameplay.post?.nearest();
+    if (postHitL && (!museHitL || postHitL.d < museHitL.d))
+      return gameplay.post.replyReady() ? 'Read her reply' : 'Postbox';
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
     if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';

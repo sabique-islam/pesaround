@@ -110,9 +110,23 @@ export function createPostbox(deps) {
 
   let cd = 0, passCd = 0;
   let seenPost = S();
+  // Clock skew / a damaged save can date a letter in the future: the
+  // reply would never come due and no new letter could be posted —
+  // a soft-lock. Future dates mean "posted today" (run 93).
+  function normaliseDays() {
+    const s = S(), t = todayKey();
+    if (s.pending && s.pending.day > t) s.pending.day = t;
+    if (s.lastDay > t) s.lastDay = t;
+  }
   function syncTimeline() {
-    if (state.post === seenPost) return;
-    seenPost = S(); cd = 0;
+    normaliseDays();
+    if (state.post === seenPost) return false;
+    seenPost = S();
+    // Load-slot replaces state.post wholesale: a panel opened on the
+    // old timeline must not act on the new one (run 93).
+    if (['post', 'post-write', 'post-reply'].includes(api.panelKind)) closePanel();
+    cd = 0; passCd = 0;
+    return true;
   }
   const post = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
@@ -128,6 +142,7 @@ export function createPostbox(deps) {
   };
 
   function open() {
+    syncTimeline();
     const s = S(), t = todayKey();
     const ready = replyReady();
     const waiting = s.pending && !ready;
@@ -167,7 +182,7 @@ export function createPostbox(deps) {
 
   function act(a) {
     if (typeof a !== 'string') return false;
-    syncTimeline();
+    if (syncTimeline()) return true; // stale panel click on a new timeline
     const s = S(), t = todayKey();
     if (a === 'post-close') { cd = 15; closePanel(); return true; }
     if (a === 'post-back') { open(); return true; }
@@ -228,7 +243,13 @@ export function createPostbox(deps) {
     if (kind !== 'post' && kind !== 'post-write' && kind !== 'post-reply') return;
     const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
     if (n < 0) return;
-    if (kind === 'post') { if (n === 0) act(replyReady() ? 'post-read' : 'post-write'); }
+    if (kind === 'post') {
+      // Digit1 only where a button labels it (run 93): while a letter
+      // is on its way there is no write button, so 1 is inert.
+      const s = S();
+      if (n === 0 && replyReady()) act('post-read');
+      else if (n === 0 && !s.pending && s.lastDay !== todayKey()) act('post-write');
+    }
     else if (kind === 'post-write') {
       const ids = Object.keys(TOPICS);
       act(n < ids.length ? `post-topic:${ids[n]}` : 'post-back');
@@ -240,6 +261,7 @@ export function createPostbox(deps) {
   });
 
   function diaryHtml() {
+    syncTimeline();
     const s = S();
     return `<p class="gp-note"><b>The Postbox</b> — slow mail to Muse by the ${rr ? 'lawn' : 'plaza'}: one letter a day, her handwritten reply waiting tomorrow, flag up when it lands. ${replyReady()
       ? 'Her reply is in the box now — go and read it.'
@@ -250,6 +272,14 @@ export function createPostbox(deps) {
 
   return Object.assign(post, {
     nearest, act, diaryHtml, replyReady,
+    promptText() {
+      syncTimeline();
+      const s = S();
+      if (replyReady()) return 'The Postbox — her reply is waiting';
+      if (s.pending) return 'The Postbox — your letter is on its way';
+      if (s.lastDay === todayKey()) return 'The Postbox — today\u2019s letter is posted';
+      return 'The Postbox — write to Muse';
+    },
     interact() { return nearest() ? open() : false; },
     update(dt, mode) {
       syncTimeline();

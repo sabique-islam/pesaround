@@ -4293,7 +4293,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   } else {
     const mk = (over = {}) => {
       const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
-      const state = { post: { sent: 0, replies: 0, lastDay: '', pending: null, lastReply: null },
+      const state = { post: over.post ?? { sent: 0, replies: 0, lastDay: '', pending: null, lastReply: null },
         muse: { met: over.met ?? 1, bond: over.bond ?? 10 } };
       const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false,
         seat: null, swimming: !!over.swimming };
@@ -4373,6 +4373,33 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       try { m.post.act(undefined); m.post.act('post-topic:nope'); m.post.act('junk'); } catch { crashed = true; }
       ok('postbox: yields F in panel/swim/outbreak, junk acts safe (run 92)',
         p === null && s === null && m.post.nearest() === null && !crashed, ''); }
+
+
+    // Run 93 interplay: clock-skew lock, honest prompt/digit, load-slot panel.
+    { const m = mk({ post: { sent: 1, replies: 0, lastDay: '2999-01-01',
+        pending: { topic: 'dream', day: '2999-01-01' }, lastReply: null } });
+      beside(m); m.post.update(0.1, 'play');
+      const clamped = m.state.post.pending?.day === '2026-12-25' && m.state.post.lastDay === '2026-12-25';
+      m.setDay('2026-12-26');
+      ok('postbox: future-dated letter cannot soft-lock the box (run 93)',
+        clamped && m.post.replyReady(), JSON.stringify(m.state.post)); }
+    { const m = mk(); beside(m); m.post.interact();
+      m.post.act('post-write'); m.post.act('post-topic:thanks');
+      m.post.cd = 0; beside(m);
+      const prompt = m.post.promptText?.() ?? '';
+      m.post.interact();
+      const says = m.rec.say.length, panels = m.rec.panels.length;
+      key(m, 'Digit1'); // no write button while waiting: 1 must do nothing
+      ok('postbox: waiting prompt is honest, unlabelled Digit1 inert (run 93)',
+        /on its way/i.test(prompt) && !/write to Muse/i.test(prompt) &&
+        m.rec.say.length === says && m.rec.panels.length === panels &&
+        m.state.post.sent === 1, `prompt "${prompt}"`); }
+    { const m = mk(); beside(m); m.post.interact();
+      m.state.post = { sent: 5, replies: 5, lastDay: '', pending: null, lastReply: null };
+      m.post.update(0.1, 'play');
+      ok('postbox: load-slot closes the stale panel, cooldowns reset (run 93)',
+        m.api.panelKind === null && !m.api.panelOpen && m.post.cd === 0,
+        `kind ${m.api.panelKind} cd ${m.post.cd}`); }
 
     { const bad = postMod.sanitizePost({ sent: -3, replies: 1e9, lastDay: 42,
         pending: { topic: 'nope', day: 'x'.repeat(99) }, lastReply: { topic: 'dream', text: 'y'.repeat(999), day: '2026-12-25' } });

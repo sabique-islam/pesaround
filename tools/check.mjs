@@ -3547,6 +3547,18 @@ const checkPost = async pg => {
     const heldSent = G.state.post.sent;
     key('Digit2', '2'); pes.sim(0.4);
     const sent = G.state.post.sent, topic = G.state.post.pending?.topic;
+    // Run 93: while the letter is on its way the prompt must not
+    // invite writing, and Muse standing farther than the box must
+    // not claim F (closer wins).
+    B.cd = 0; pes.sim(0.3); pes.frames(3, true);
+    const waitPrompt = document.getElementById('prompt')?.textContent ?? '';
+    const mp = G.muse.person();
+    if (mp) { mp.x = B.at.x + 4.6; mp.z = B.at.z; }
+    pes.frames(3, true);
+    const musePrompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF', 'f'); pes.sim(0.4);
+    const musePanel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape', 'Escape'); pes.sim(0.3);
     // Stage yesterday: her reply now waits in the box.
     G.state.post.pending.day = '2000-01-01'; G.state.post.lastDay = '2000-01-01';
     B.cd = 0; pes.sim(0.3); pes.frames(3, true);
@@ -3563,13 +3575,16 @@ const checkPost = async pg => {
       panel: /Postbox/i.test(panel), write: /Write to Muse/i.test(write), heldSent, sent, topic,
       ready: /reply/i.test(readyPanel), reply: /Her reply/i.test(reply),
       replies: G.state.post.replies, pending: G.state.post.pending,
-      diary: /Postbox/i.test(B.diaryHtml()), phone: /Postbox/i.test(phone) };
+      diary: /Postbox/i.test(B.diaryHtml()), phone: /Postbox/i.test(phone),
+      waitPrompt: waitPrompt.slice(0, 60), musePrompt: musePrompt.slice(0, 60),
+      musePanelPost: /Postbox/i.test(musePanel) };
   });
   console.log('post diag', JSON.stringify(r));
   await Promise.race([pg.screenshot({ path: '/tmp/postbox.png' }).catch(() => {}),
     new Promise(res => setTimeout(res, 45000))]);
   check(r.panel && r.write && r.heldSent === 0 && r.sent === 1 && r.topic === 'worry' &&
-    r.ready && r.reply && r.replies === 1 && r.pending === null && r.diary && r.phone,
+    r.ready && r.reply && r.replies === 1 && r.pending === null && r.diary && r.phone &&
+    /on its way/i.test(r.waitPrompt) && /Postbox/i.test(r.musePrompt) && r.musePanelPost,
     `post: real F writes, digits post, reply reads once, diary carries it (${JSON.stringify(r)})`);
 };
 

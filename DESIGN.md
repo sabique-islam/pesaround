@@ -518,6 +518,12 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   held digits never cascade; the world is rechecked when a letter is
   posted and when a reply is read; Esc-close yields F like every panel.
   Phone today tab carries the state of the mail.
+  Interplay (run 93): a future-dated letter (clock skew/damaged save)
+  is clamped to today instead of soft-locking the box; the prompt
+  says the letter is on its way while waiting and Digit1 is inert
+  where no button labels it; load-slot closes a stale post panel
+  and resets cooldowns; Muse following you yields F to the box
+  when the box is closer (closer wins, like her corner).
 - **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
   mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
   faster after food and drink, and low comfort drags sprint like the other needs. F inside a
