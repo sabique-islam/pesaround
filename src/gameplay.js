@@ -25,6 +25,7 @@ import { createStreet } from './street.js';
 import { createStory, ARCS as STORY_ARCS } from './story.js';
 import { createLake, SPECIES as LAKE_SPECIES } from './lake.js';
 import { createAdda } from './adda.js';
+import { createGhost } from './ghost.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -57,6 +58,7 @@ function freshState() {
     story: { arcs: {}, witnessed: 0, finales: 0 },
     lake: { seen: {}, watches: 0, dawns: 0, lastDawn: '' },
     adda: { songs: 0, evenings: 0, best: 0, lastDay: '' },
+    ghost: { trust: 0, nights: 0, talks: 0, gifts: 0, chapter: 0, met: 0, lastNight: '', bookmark: 0, nightTrust: 0 },
   };
 }
 function cleanState(raw) {
@@ -181,6 +183,14 @@ function cleanState(raw) {
   s.adda.evenings = clamp(Math.floor(+s.adda.evenings || 0), 0, 9999);
   s.adda.best = clamp(Math.floor(+s.adda.best || 0), 0, 100);
   if (typeof s.adda.lastDay !== 'string') s.adda.lastDay = '';
+  if (!s.ghost || typeof s.ghost !== 'object') s.ghost = { trust: 0, nights: 0, talks: 0, gifts: 0, chapter: 0, met: 0, lastNight: '', bookmark: 0, nightTrust: 0 };
+  s.ghost.trust = clamp(+s.ghost.trust || 0, 0, 100);
+  for (const k of ['nights', 'talks', 'gifts']) s.ghost[k] = clamp(Math.floor(+s.ghost[k] || 0), 0, 99999);
+  s.ghost.chapter = clamp(Math.floor(+s.ghost.chapter || 0), 0, 5);
+  s.ghost.met = s.ghost.met ? 1 : 0;
+  s.ghost.bookmark = s.ghost.bookmark ? 1 : 0;
+  s.ghost.nightTrust = clamp(+s.ghost.nightTrust || 0, 0, 14);
+  if (typeof s.ghost.lastNight !== 'string') s.ghost.lastNight = '';
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -600,6 +610,7 @@ export function createGameplay(ctx) {
   api.register('story', createStory(deps));
   api.register('lake', createLake(deps));
   api.register('adda', createAdda(deps));
+  api.register('ghost', createGhost(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

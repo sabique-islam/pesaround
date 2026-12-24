@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -472,7 +472,7 @@ const checkEconomy = async pg => {
     const st = G.fuel.stations[0];
     const fv = pes.garage.spawn('duke', st.x + 5, st.z + 3, 0);
     P.mount(pes.garage.take({ live: fv })); pes.sim(0.8);
-    fv.v = 0; fv.vx = 0; fv.vz = 0; fv.fuel = 0.1; S.cash = 2000;
+    fv.vx = 0; fv.vz = 0; fv.fuel = 0.1; S.cash = 2000;
     key('KeyF'); pes.sim(0.2);
     panel.querySelector('[data-fuel="300"]')?.click(); pes.sim(0.4);
     R.fillStarted = !!G.fuel.filling; R.cashAfterPay = S.cash;
@@ -3113,14 +3113,42 @@ const checkStreet = async pg => {
     pes.tp(cow.x + 1.6, cow.z, 0); pes.sim(0.3);
     key('KeyF', 'f'); pes.sim(0.3);
     const greeted = { bond: G.state.street.cowBond, pets: G.state.street.cowPets, yields: ST.nearest() === null };
-    return { roster, nearKind, panel, bought, crossed, greeted, peak: ST.peak() };
+    // Run 80 (Ivy: "gave crashes when i crash into a cow"): drive a real
+    // bike, then a real car, into Lakshmi with held W; both must stop at
+    // her with no throw, finite state, and reverse away under held S.
+    cow.state = 'graze'; cow.t = 9999; cow.petCd = 9999;
+    const cowAt = { x: cow.x, z: cow.z };
+    const driveInto = (model, back, dir = 1) => {
+      pes.tp(cowAt.x - dir * (back + 2), cowAt.z, dir * Math.PI / 2); pes.sim(0.2);
+      const v = pes.garage.spawn(model, cowAt.x - dir * back, cowAt.z, dir * Math.PI / 2);
+      v.fuel = 1; P.mount(pes.garage.take({ live: v })); pes.sim(0.4);
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));
+      let minD = 1e9;
+      for (let i = 0; i < 14; i++) { pes.sim(0.4); minD = Math.min(minD, Math.hypot(v.x - cow.x, v.z - cow.z)); }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+      const hit = { d: +Math.hypot(v.x - cow.x, v.z - cow.z).toFixed(2), minD: +minD.toFixed(2),
+        spd: +Math.hypot(v.vx, v.vz).toFixed(2), finite: Number.isFinite(v.x + v.z + v.vx + v.vz),
+        cowMoved: +Math.hypot(cow.x - cowAt.x, cow.z - cowAt.z).toFixed(2) };
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS', key: 's' }));
+      pes.sim(2.6);
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyS' }));
+      hit.reversed = +Math.hypot(v.x - cow.x, v.z - cow.z).toFixed(2);
+      if (P.vehicle) P.dismount(); pes.sim(0.3);
+      return hit;
+    };
+    const cowCrash = { bike: driveInto('duke', 11), car: driveInto('sedan', 16, -1) }; // car from the far side: the stopped bike is parked on the near side
+    return { roster, nearKind, panel, bought, crossed, greeted, cowCrash, peak: ST.peak() };
   });
   console.log('street diag', JSON.stringify(r));
   check(r.roster.districts.length === 3 && r.roster.commuters === 16 && !!r.roster.stall &&
     r.roster.cow === 'Lakshmi' && r.peak && r.nearKind === 'stall' && r.panel === 'street' &&
     r.bought.cash === 15 && r.bought.chais === 1 && r.crossed.sawObstacle && r.crossed.moved > 8 &&
-    r.greeted.bond === 2 && r.greeted.yields,
-    `street life: districts, peak commuters, F buys chai, cow crosses, greet bonds (${JSON.stringify(r)})`);
+    r.greeted.bond === 2 && r.greeted.yields &&
+    r.cowCrash.bike.finite && r.cowCrash.bike.d >= 1.6 && r.cowCrash.bike.spd < 1 &&
+    r.cowCrash.bike.cowMoved < 0.1 && r.cowCrash.bike.reversed > r.cowCrash.bike.d + 1 &&
+    r.cowCrash.car.finite && r.cowCrash.car.d >= 2.8 && r.cowCrash.car.spd < 1 &&
+    r.cowCrash.car.cowMoved < 0.1 && r.cowCrash.car.reversed > r.cowCrash.car.d + 1,
+    `street life: districts, peak commuters, F buys chai, cow crosses, greet bonds, bike+car stop at the cow and reverse away (run 80) (${JSON.stringify(r)})`);
 };
 
 // Student story arcs (run 65), standalone subset: a chapter stages at a
@@ -3267,6 +3295,48 @@ const checkAdda = async pg => {
 };
 
 
+// Nila the campus ghost (run 80), standalone subset: night manifest,
+// slow F talk + Digit1 chapter, charge and she vanishes.
+const checkGhost = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, P = pes.player, G = pes.gameplay, GH = G.ghost;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.ghost = { trust: 0, nights: 0, talks: 0, gifts: 0, chapter: 0, met: 0, lastNight: '', bookmark: 0 };
+    pes.time(23.2);
+    GH.debugManifest();
+    const haunt = GH.her.haunt?.label, haunts = GH.haunts.map(h => h.label);
+    pes.tp(GH.her.x + 2.2, GH.her.z, 0); pes.sim(1.2);
+    const present = GH.present, opacity = +GH.her.opacity.toFixed(2);
+    key('KeyF', 'f'); pes.sim(0.3);
+    const panel = G.panelKind;
+    key('Digit1', '1'); pes.sim(0.3);
+    const after = { chapter: G.state.ghost.chapter, trust: G.state.ghost.trust, panel: G.panelKind,
+      yieldsF: GH.nearest() === null }; // run 81: talk cooldown yields F/prompt
+    // Charge at her from inside the shy radius: gone.
+    GH.her.talkCd = 0;
+    pes.tp(GH.her.x + 9, GH.her.z, 0);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft', key: 'Shift' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyA', key: 'a' }));
+    pes.sim(1.6);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyA' }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ShiftLeft' }));
+    const vanished = !GH.present;
+    pes.time(12); pes.sim(0.5);
+    // Frame her for the visual owed since run 80: slow, 5 m off, camera on her.
+    pes.time(23.2); GH.debugManifest(); pes.tp(GH.her.x + 5, GH.her.z, -Math.PI / 2);
+    pes.cam(-Math.PI / 2, 0.02, 4); pes.sim(2.5); pes.frames(3);
+    return { haunt, haunts, present, opacity, panel, after, vanished, diary: /night librarian/.test(GH.diaryHtml()),
+      shotOpacity: +GH.her.opacity.toFixed(2) };
+  });
+  console.log('ghost diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/nila.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 45000))]);
+  check(r.haunts.length === 3 && r.present && r.opacity > 0.1 && r.panel === 'ghost' &&
+    r.after.chapter === 1 && r.after.trust === 8 && r.after.yieldsF && r.vanished && r.diary,
+    `ghost: Nila manifests at night, slow F + Digit1 tells chapter 1, charging vanishes her (${JSON.stringify(r)})`);
+};
+
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') await checkPhone(page);
@@ -3281,6 +3351,7 @@ if (only) {
   else if (only === 'story') await checkStory(page);
   else if (only === 'lake') await checkLake(page);
   else if (only === 'adda') await checkAdda(page);
+  else if (only === 'ghost') await checkGhost(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);
@@ -3869,7 +3940,7 @@ const fuel = await page.evaluate(() => {
     const v = pes.garage.spawn(key, st.x + 5, st.z + 3, 0);
     P.mount(pes.garage.take({ live: v }));
     pes.sim(0.8);
-    v.v = 0; v.vx = 0; v.vz = 0; v.fuel = 0.2; G.state.cash = 2000;
+    v.vx = 0; v.vz = 0; v.fuel = 0.2; G.state.cash = 2000;
     const cash0 = G.state.cash, fuel0 = v.fuel;
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
     const stillMounted = !!P.vehicle;

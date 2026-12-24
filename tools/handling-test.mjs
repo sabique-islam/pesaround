@@ -15,6 +15,8 @@ import { createMuse } from '../src/muse.js';
 import { createAnimals } from '../src/animals.js';
 import { createLife, calendarFor, EVENTS } from '../src/life.js';
 import { createStreet, DISTRICTS } from '../src/street.js';
+import { createGhost, CHAPTERS as GHOST_CHAPTERS } from '../src/ghost.js';
+import * as ghostMod from '../src/ghost.js';
 import { createStory, ARCS } from '../src/story.js';
 import { createLake, SPECIES as LAKE_SPECIES } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
@@ -1507,7 +1509,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     const player = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null };
     const rec = { say: [] };
     const api = { campus: 'ec', gainXp() {}, rewardsOff: () => !!over.rewardsOff,
-      zombie: { active: !!over.zombie }, missions: { active: false }, panelOpen: false };
+      zombie: { active: !!over.zombie }, missions: { active: !!over.missions }, panelOpen: false };
     const an = createAnimals({ scene: new THREE.Scene(), world: {}, player,
       crowd: { list: over.crowd ?? [] },
       spatial: { groundAt: () => 0, collide() {}, solidAt: () => -1 },
@@ -1882,11 +1884,15 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       `cow ${dCow.toFixed(2)} stall ${dStall.toFixed(2)}`); }
   { const m = mk(); const cow = m.street.cow;
     m.player.pos.x = cow.x; m.player.pos.z = cow.z;
-    m.player.vehicle = { x: cow.x - 0.5, z: cow.z, y: 0, v: 9, yaw: Math.PI / 2 };
+    // Real Vehicle, not a plain object: the mock masked the getter-only
+    // `v.v = 0` crash Ivy hit on device (run 80).
+    const veh = new Vehicle('duke', '#c33', cow.x - 0.5, cow.z, Math.PI / 2, 0);
+    veh.ridden = true; veh.vx = 9; veh.vz = 0;
+    m.player.vehicle = veh;
     step(m, 0.3);
-    const d = Math.hypot(m.player.vehicle.x - cow.x, m.player.vehicle.z - cow.z);
+    const d = Math.hypot(veh.x - cow.x, veh.z - cow.z);
     ok('your vehicle stops for the cow, not through her (run 64)',
-      d >= 1.5 && Math.abs(m.player.vehicle.v) < 1, `dist ${d.toFixed(2)} v ${m.player.vehicle.v}`); }
+      d >= 1.5 && Math.abs(veh.v) < 1, `dist ${d.toFixed(2)} v ${veh.v}`); }
   { const car = { x: 0, z: 0, v: 10 };
     const m = mk({ traffic: { cars: [car] } });
     m.player.pos.x = m.street.stall.front.x; m.player.pos.z = m.street.stall.front.z;
@@ -2337,7 +2343,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     const rec = { dialogue: [], banner: [], xp: 0 };
     const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
       rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; }, refreshHud() {},
-      zombie: { active: !!over.zombie }, missions: { active: false },
+      zombie: { active: !!over.zombie }, missions: { active: !!over.missions },
       story: { scene: over.storyScene ?? null }, lunch: { active: false }, dating: { active: false } };
     const lake = createLake({ scene: new THREE.Scene(), world, player,
       spatial: { groundAt: () => 0 }, api, state, save() {},
@@ -3148,6 +3154,250 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   setMouseCapture(false);
 }
 
+
+// Run 80: Ivy's cow crash — a REAL Vehicle (getter-only .v) driven into
+// Lakshmi and the chai stall. Run 64's plain-object vehicle masked the
+// `v.v = 0` TypeError that froze the game on device.
+{
+  const mk = () => {
+    const places = { 'Beratena Agrahara Metro': { x: 0, z: 0 }, 'Electronic City Metro': { x: 140, z: 0 },
+      'Campus Entrance': { x: 0, z: 42 } };
+    const world = { roads: [{ kind: 'primary', w: 14, pts: [[-90, 20], [90, 20]] }] };
+    const state = { cash: 200, hunger: 50, thirst: 50, energy: 50, inventory: {},
+      street: { chais: 0, cowBond: 0, cowPets: 0 } };
+    const player = { pos: { x: 0, y: 0, z: 0 }, vehicle: null, flying: false, seat: null, held: null, act() {} };
+    const rec = { say: [] };
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null, rewardsOff: () => false,
+      gainXp() {}, boost() {}, refreshHud() {}, zombie: { active: false }, missions: { active: false } };
+    const street = createStreet({ scene: new THREE.Scene(), world, player,
+      crowd: { addVendor: o => ({ p: { name: o.name }, ...o }) },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {} }, api, state,
+      save() {}, spend: () => true, say: t => rec.say.push(t), dialogue() {},
+      openPanel() {}, closePanel() {}, place: n => places[n] ?? null, sound: { blip() {} },
+      getHour: () => 9, traffic: null });
+    return { street, player, rec };
+  };
+  // Drive like main does: integrate, then gameplay/street update.
+  const drive = (m, v, secs) => {
+    m.player.vehicle = v; m.player.pos.x = v.x; m.player.pos.z = v.z;
+    for (let t = 0; t < secs; t += 1 / 60) {
+      v.x += v.vx / 60; v.z += v.vz / 60;
+      m.player.pos.x = v.x; m.player.pos.z = v.z;
+      m.street.update(1 / 60, 'play');
+    }
+  };
+  const attempt = (key, tx, tz, speed, offZ = 0) => {
+    const m = mk(), cow = m.street.cow;
+    cow.t = 9999; // grazing, stays put
+    const gx = key === 'stall' ? m.street.stall.centre.x : cow.x;
+    const gz = key === 'stall' ? m.street.stall.centre.z : cow.z;
+    const v = new Vehicle(key === 'stall' ? 'sedan' : key, '#c33', gx - tx, gz + offZ, Math.PI / 2, 0);
+    v.ridden = true; v.vx = speed; v.vz = 0;
+    let err = null;
+    try { drive(m, v, 3); } catch (e) { err = e.message; }
+    return { m, v, cow, err, d: Math.hypot(v.x - gx, v.z - gz),
+      spd: Math.hypot(v.vx, v.vz), cowMoved: Math.hypot(cow.x - gx, cow.z - gz) };
+  };
+  { const r = attempt('duke', 9, 0, 12);
+    ok('bike into the cow: no crash, stops at her, she is unmoved (run 80)',
+      !r.err && r.d >= 1.7 && r.d < 3 && r.spd < 0.5 && Number.isFinite(r.v.x + r.v.z + r.v.vx) &&
+      r.cowMoved < 0.01 && r.v.impact > 0 && r.v.impact <= 0.65,
+      `err ${r.err} dist ${r.d.toFixed(2)} spd ${r.spd.toFixed(2)} impact ${r.v.impact.toFixed(2)}`);
+    // Reverse away from her: must actually leave, not stay glued.
+    let err = null; const d0 = r.d;
+    try { r.v.vx = -3.5; r.v.vz = 0; drive(r.m, r.v, 1.2); } catch (e) { err = e.message; }
+    const d1 = Math.hypot(r.v.x - r.cow.x, r.v.z - r.cow.z);
+    ok('reverse away from the cow works after the stop (run 80)', !err && d1 > d0 + 1.5,
+      `err ${err} dist ${d0.toFixed(2)} -> ${d1.toFixed(2)}`); }
+  { const r = attempt('sedan', 14, 0, 18);
+    ok('car into the cow at speed: nose stops before her, no crash (run 80)',
+      !r.err && r.d >= 2.9 && r.d < 4.2 && r.spd < 0.5 && r.cowMoved < 0.01,
+      `err ${r.err} dist ${r.d.toFixed(2)} spd ${r.spd.toFixed(2)}`); }
+  { const r = attempt('duke', 9, 0, 10, 1.35);
+    ok('glancing bike slides around the cow instead of dead-stopping (run 80)',
+      !r.err && (r.v.x > r.cow.x + 0.5 || r.spd > 1.5) && Number.isFinite(r.v.x + r.v.z),
+      `err ${r.err} x-cow ${(r.v.x - r.cow.x).toFixed(2)} spd ${r.spd.toFixed(2)} dist ${r.d.toFixed(2)}`); }
+  { const r = attempt('stall', 14, 0, 14);
+    ok('car into the chai stall: no crash, stops at the counter (run 80)',
+      !r.err && r.d >= 3.0 && r.spd < 0.5, `err ${r.err} dist ${r.d.toFixed(2)} spd ${r.spd.toFixed(2)}`); }
+}
+
+
+// Run 80: Nila, the campus ghost — night rounds, shy of speed, slow trust.
+{
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 23;
+    const places = { 'PESU Library': { x: 0, z: 0 }, 'Beratena Agrahara Lake': { x: 160, z: 60 }, 'Plaza': { x: -80, z: 40 } };
+    const world = { roads: [{ kind: 'primary', w: 14, pts: [[-90, 20], [90, 20]] }] };
+    const state = { cash: 200, inventory: { tea: 1 },
+      ghost: { trust: 0, nights: 0, talks: 0, gifts: 0, chapter: 0, met: 0, lastNight: '', bookmark: 0 },
+      ...(over.state ?? {}) };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+      vehicle: null, flying: false, seat: null };
+    const rec = { say: [], dialogue: [], banners: [], xp: 0, panelHtml: '' };
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
+      rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; }, refreshHud() {},
+      zombie: { active: !!over.zombie }, missions: { active: !!over.missions },
+      animals: { list: over.dogs ?? [] },
+      openPanel: (kind, html) => { api.panelKind = kind; api.panelOpen = true; rec.panelHtml = html; },
+      closePanel: () => { api.panelKind = null; api.panelOpen = false; } };
+    const ghost = createGhost({ scene: new THREE.Scene(), world,
+      spatial: over.spatial ?? { groundAt: () => 0, solidAt: () => -1, collide() {} },
+      player, api, state, save() {}, say: t => rec.say.push(t),
+      dialogue: (w, t) => rec.dialogue.push([w, t]),
+      banner: (a, b, c) => rec.banners.push([a, b, c]),
+      place: n => places[n] ?? null, sound: { blip() {} }, getHour: () => hour });
+    return { ghost, state, player, rec, api, setHour: h => { hour = h; } };
+  };
+  const step = (m, secs) => { for (let t = 0; t < secs; t += 0.1) m.ghost.update(0.1, 'play'); };
+  const beside = (m, d = 2.2) => { m.player.pos.x = m.ghost.her.x + d; m.player.pos.z = m.ghost.her.z; m.player.pos.y = 0; };
+  { const m = mk(); m.ghost.debugManifest(); step(m, 2);
+    ok('Nila manifests on her night rounds at a real haunt (run 80)',
+      m.ghost.present && m.ghost.haunts.length === 3 && m.ghost.her.opacity > 0.1 &&
+      m.state.ghost.nights === 1, `haunt ${m.ghost.her.haunt?.label} opacity ${m.ghost.her.opacity.toFixed(2)}`);
+    m.setHour(12); step(m, 3);
+    ok('she is gone by day (run 80)', !m.ghost.present, `state ${m.ghost.her.state}`); }
+  { const m = mk(); m.ghost.debugManifest(); beside(m, 9); step(m, 2); // seen her first
+    m.player.vel.x = -6; step(m, 0.5); // charging at her
+    ok('charging at her: she is simply not there any more (run 80)',
+      !m.ghost.present && m.rec.say.some(t => /shy of speed/.test(t)),
+      `state ${m.ghost.her.state} say ${JSON.stringify(m.rec.say.at(-1))}`); }
+  { const m = mk(); m.ghost.debugManifest(); beside(m, 2.2); m.player.vel.x = 0; step(m, 1);
+    const near = m.ghost.nearest();
+    const opened = m.ghost.interact();
+    ok('slow approach: she stays, F opens her chapter (run 80)',
+      !!near && opened && m.api.panelKind === 'ghost' && /night rounds/.test(m.rec.panelHtml),
+      `panel ${m.api.panelKind}`);
+    m.ghost.choose('listen');
+    ok('listening tells chapter 1 and grows trust (run 80)',
+      m.state.ghost.chapter === 1 && m.state.ghost.trust === 8 && m.rec.xp === 12,
+      `chapter ${m.state.ghost.chapter} trust ${m.state.ghost.trust} xp ${m.rec.xp}`);
+    m.ghost.her.talkCd = 0; m.ghost.interact(); m.ghost.choose('gift');
+    const capped = m.state.ghost.trust;
+    m.ghost.her.talkCd = 0; m.ghost.interact(); m.ghost.choose('listen');
+    ok('gift accepted, nightly trust cap holds (no farming her) (run 80)',
+      capped === 14 && m.state.ghost.trust === 14 && !m.state.inventory.tea && m.state.ghost.gifts === 1,
+      `trust ${capped} -> ${m.state.ghost.trust}`); }
+  { const m = mk({ rewardsOff: true }); m.ghost.debugManifest(); beside(m); step(m, 0.5);
+    m.ghost.interact(); m.ghost.choose('listen');
+    ok('cheats/creative: she still talks, trust does not pay (run 80)',
+      m.state.ghost.trust === 0 && m.state.ghost.talks === 1, `trust ${m.state.ghost.trust}`); }
+  { const m = mk({ zombie: true }); m.ghost.debugManifest(); step(m, 2);
+    ok('she withdraws during a zombie outbreak (run 80)', !m.ghost.present, `state ${m.ghost.her.state}`); }
+  { const dog = { kind: 'dog', name: 'Biscuit', x: 0, z: 0, y: 0, yaw: 0, state: 'idle' };
+    const m = mk({ dogs: [dog] }); m.ghost.debugManifest();
+    dog.x = m.ghost.her.x + 8; dog.z = m.ghost.her.z;
+    beside(m, 14); step(m, 0.5);
+    ok('dogs notice her first (run 80)',
+      m.rec.say.some(t => /Biscuit is staring/.test(t)) && Math.abs(dog.yaw - Math.atan2(-8, 0)) < 0.01,
+      `say ${JSON.stringify(m.rec.say.at(-1))} yaw ${dog.yaw.toFixed(2)}`); }
+  { const m = mk({ state: { ghost: { trust: 90, nights: 9, talks: 20, gifts: 4, chapter: 4, met: 1, lastNight: '', bookmark: 0 } } });
+    m.ghost.debugManifest(); beside(m); step(m, 0.5);
+    m.ghost.interact(); m.ghost.choose('listen');
+    const finale = m.state.ghost.bookmark === 1 && m.state.ghost.chapter === GHOST_CHAPTERS.length;
+    beside(m, 8); m.player.vel.x = -7; step(m, 0.5);
+    ok('final chapter: her bookmark, and she no longer vanishes from you (run 80)',
+      finale && m.ghost.present, `bookmark ${m.state.ghost.bookmark} present ${m.ghost.present}`);
+    ok('phone diary carries her (run 80)', /night librarian/.test(m.ghost.diaryHtml()), m.ghost.diaryHtml().slice(0, 80)); }
+}
+
+
+// Run 81: interplay hunt on Nila — F ownership, choose re-entry, the
+// nightly cap across midnight/reload, panel vs dawn/drift, swimming,
+// unseen vanish, dog-notice cooldown, drift through solids.
+{
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 23;
+    const places = { 'PESU Library': { x: 0, z: 0 }, 'Beratena Agrahara Lake': { x: 160, z: 60 }, 'Plaza': { x: -80, z: 40 } };
+    const world = { roads: [{ kind: 'primary', w: 14, pts: [[-90, 20], [90, 20]] }] };
+    const state = over.state ?? { cash: 200, inventory: { tea: 1 },
+      ghost: { trust: 0, nights: 0, talks: 0, gifts: 0, chapter: 0, met: 0, lastNight: '', bookmark: 0 } };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+      vehicle: null, flying: false, seat: null, swimming: false };
+    const rec = { say: [], dialogue: [], banners: [], xp: 0, panelHtml: '' };
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
+      rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; }, refreshHud() {},
+      zombie: { active: !!over.zombie }, missions: { active: !!over.missions },
+      animals: { list: over.dogs ?? [] },
+      openPanel: (kind, html) => { api.panelKind = kind; api.panelOpen = true; rec.panelHtml = html; },
+      closePanel: () => { api.panelKind = null; api.panelOpen = false; } };
+    const ghost = createGhost({ scene: new THREE.Scene(), world,
+      spatial: over.spatial ?? { groundAt: () => 0, solidAt: () => -1, collide() {} },
+      player, api, state, save() {}, say: t => rec.say.push(t),
+      dialogue: (w, t) => rec.dialogue.push([w, t]),
+      banner: (a, b, c) => rec.banners.push([a, b, c]),
+      place: n => places[n] ?? null, sound: { blip() {} }, getHour: () => hour });
+    return { ghost, state, player, rec, api, setHour: h => { hour = h; } };
+  };
+  const step = (m, secs) => { for (let t = 0; t < secs; t += 0.1) m.ghost.update(0.1, 'play'); };
+  const beside = (m, d = 2.2) => { m.player.pos.x = m.ghost.her.x + d; m.player.pos.z = m.ghost.her.z; m.player.pos.y = 0; };
+  { const m = mk(); m.ghost.debugManifest(); beside(m); step(m, 0.5);
+    m.ghost.interact(); m.ghost.choose('listen'); // talkCd now 20 s
+    ok('talk cooldown: she yields F and the prompt instead of eating them (run 81)',
+      m.ghost.nearest() === null && m.ghost.interact() === false,
+      `nearest ${JSON.stringify(m.ghost.nearest())}`); }
+  { const m = mk(); m.ghost.debugManifest(); beside(m); step(m, 0.5);
+    m.ghost.interact(); m.ghost.choose('listen'); m.ghost.choose('listen'); m.ghost.choose('gift');
+    ok('choose cannot double-fire: one talk, one payment (run 81)',
+      m.state.ghost.trust === 8 && m.state.ghost.chapter === 1 && m.state.inventory.tea === 1,
+      `trust ${m.state.ghost.trust} chapter ${m.state.ghost.chapter} tea ${m.state.inventory.tea}`); }
+  { const m = mk(); m.state.inventory = {}; m.ghost.debugManifest(); beside(m); step(m, 0.5);
+    m.ghost.interact(); m.ghost.choose('gift'); // no gift held: must not advance the chapter
+    ok('gift with empty hands advances nothing (run 81)',
+      m.state.ghost.chapter === 0 && m.state.ghost.trust === 0 && m.state.ghost.gifts === 0,
+      `chapter ${m.state.ghost.chapter} trust ${m.state.ghost.trust}`); }
+  { const nk = ghostMod.nightKeyOf;
+    ok('her night does not reset at midnight (run 81)',
+      typeof nk === 'function' &&
+      nk(new Date(2026, 11, 24, 23, 0)) === nk(new Date(2026, 11, 25, 2, 0)) &&
+      nk(new Date(2026, 11, 24, 23, 0)) !== nk(new Date(2026, 11, 25, 23, 0)),
+      `nightKeyOf ${typeof nk}`); }
+  { const m = mk(); m.ghost.debugManifest(); beside(m); step(m, 0.5);
+    m.ghost.interact(); m.ghost.choose('listen'); // +8 tonight
+    const m2 = mk({ state: m.state }); // reload: same save, fresh instance
+    m2.ghost.debugManifest(); beside(m2); step(m2, 0.5);
+    m2.ghost.interact(); m2.ghost.choose('gift'); // +6 = 14 cap
+    m2.ghost.her.talkCd = 0; m2.ghost.interact(); m2.ghost.choose('listen');
+    ok('nightly cap survives a reload (no farm by reloading) (run 81)',
+      m.state.ghost.trust === 14, `trust ${m.state.ghost.trust}`); }
+  { const m = mk(); m.ghost.debugManifest(); beside(m); step(m, 0.5);
+    m.ghost.interact(); m.setHour(12); step(m, 3); // dawn mid-conversation
+    const panelAfterDawn = m.api.panelKind;
+    m.ghost.choose('listen');
+    ok('dawn closes her panel; no payment to an absent ghost (run 81)',
+      panelAfterDawn === null && m.state.ghost.trust === 0 && m.state.ghost.chapter === 0,
+      `panel ${panelAfterDawn} trust ${m.state.ghost.trust} chapter ${m.state.ghost.chapter}`); }
+  { const m = mk(); m.ghost.debugManifest(); beside(m); step(m, 0.5);
+    const x0 = m.ghost.her.x, z0 = m.ghost.her.z;
+    m.ghost.interact(); m.ghost.her.t = 0.01; step(m, 6); // point rotation due mid-talk
+    const moved = Math.hypot(m.ghost.her.x - x0, m.ghost.her.z - z0);
+    ok('she does not drift away mid-conversation (run 81)',
+      moved < 0.5 && m.api.panelKind === 'ghost', `moved ${moved.toFixed(2)} m`); }
+  { const m = mk(); m.ghost.debugManifest(); beside(m); m.player.swimming = true; step(m, 0.5);
+    ok('no speaking softly while swimming (run 81)', m.ghost.nearest() === null,
+      `nearest ${JSON.stringify(m.ghost.nearest())}`); }
+  { const m = mk(); m.ghost.debugManifest(); beside(m, 9); m.player.vel.x = -6; step(m, 0.3);
+    ok('manifesting unseen beside a sprinter: she leaves silently (run 81)',
+      !m.ghost.present && !m.rec.say.some(t => /shy of speed/.test(t)),
+      `say ${JSON.stringify(m.rec.say)}`); }
+  { const dog = { kind: 'dog', name: 'Biscuit', x: 0, z: 0, y: 0, yaw: 0, state: 'sleep' };
+    const m = mk({ dogs: [dog], missions: true }); m.ghost.debugManifest();
+    dog.x = m.ghost.her.x + 8; dog.z = m.ghost.her.z; beside(m, 14); step(m, 1);
+    const suppressed = !m.rec.say.some(t => /staring/.test(t));
+    m.api.missions.active = false; step(m, 6);
+    ok('dog-notice: busy suppression does not burn the cooldown, sleepers keep their yaw (run 81)',
+      suppressed && m.rec.say.some(t => /Biscuit is staring/.test(t)) && dog.yaw === 0,
+      `say ${JSON.stringify(m.rec.say)} yaw ${dog.yaw}`); }
+  { let wall = false; const spatial = { groundAt: () => 0, collide() {},
+      solidAt: (x, z) => (wall && Math.hypot(x - hx, z - hz) > 1 ? 1 : -1) };
+    let hx = 0, hz = 0;
+    const m = mk({ spatial }); m.ghost.debugManifest();
+    hx = m.ghost.her.x; hz = m.ghost.her.z; wall = true;
+    m.ghost.her.t = 0.01; step(m, 5); // new drift point due, every path solid
+    const moved = Math.hypot(m.ghost.her.x - hx, m.ghost.her.z - hz);
+    ok('her drift never straight-lines through solids (run 81)', moved < 1.2,
+      `moved ${moved.toFixed(2)} m into solid`); }
+}
 
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;

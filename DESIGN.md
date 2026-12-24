@@ -369,7 +369,30 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   traffic does, commuters step out of ambient traffic too, a bun is not a
   chai (only chai counts toward the tenth-free regulars' rule, and the
   free tenth is clickable with an empty wallet), and the vendor goes home
-  when the shutter drops.
+  when the shutter drops. Your vehicle stops for the cow and the stall
+  physically (run 80): inward velocity is removed, a glancing hit slides
+  damped around her, reach is body radius plus the vehicle's extent along
+  the approach so a car nose stops before her — and never by assigning
+  `Vehicle.v`, which is getter-only and froze the game on device when
+  Ivy drove into Lakshmi.
+- **Nila, the night librarian** (run 80, god decision — decided, not
+  asked): the campus ghost, a fellow resident who keeps the night rounds
+  21:30–04:30 at the library stacks, the lake bund and the theatre steps
+  (RR: old corridor, lawn, lounge steps), rotating by date. Not a
+  jump-scare: she is shy of speed — charge at her or roll up in a vehicle
+  and she is simply not there; walk slow and she stays, clearer as trust
+  grows. Dogs notice her first and stare; Muse shares the night with her
+  by treaty and notebooks your chapters. Five story chapters unlock as
+  trust grows across nights (nightly trust cap — befriending cannot be
+  farmed in one night), small gifts from your bag help, rewards pause
+  under cheats/creative while she still talks, she withdraws during a
+  zombie outbreak, and the final chapter gives her bookmark: after that
+  she never vanishes from you again. Phone today tab carries her haunt
+  for the night. Trust/chapters/bookmark persist. Run 81 interplay:
+  talk cooldown yields F/prompt/touch, one talk pays once, the nightly
+  cap is keyed to the evening the night began and persists in the save
+  (no midnight or reload farming), dawn/outbreak closes her panel, she
+  holds still for a conversation, and her drift follows clear paths.
 - **Evening adda** (run 77, living world): every dusk (17:48-20:36) a song
   circle forms at the Plaza (PES Lawn on RR) — five cast students, one with
   a guitar, a mat, a breathing lantern and chai cups, singing the campus's

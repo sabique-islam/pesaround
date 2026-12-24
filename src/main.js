@@ -491,6 +491,7 @@ async function boot() {
     if (player.seat) { if (gameplay.seminar?.near()) gameplay.seminar.open(); else gameplay.academics?.open(); return; }
     if (gameplay.washroom?.active || gameplay.washroom?.nearest()) { gameplay.washroom.use(); return; }
     if (metro?.interact(player)) return;
+    if (gameplay.ghost?.nearest() && gameplay.ghost.interact()) return; // fall through if she will not talk (run 81) // Nila: within 3.6 m at night, you came slowly for her — she outranks the library cat
     if (gameplay.animals?.nearest()) { gameplay.animals.interact(); return; } // at your feet beats a 9-18 m shop/giver radius
     // Muse is a person, not a generic student menu — but standing on her
     // mat with her 3 m off, F means the corner; closer wins (run 74, else
@@ -552,6 +553,7 @@ async function boot() {
     if (gameplay.washroom?.active) return 'Short break — freshening up…';
     if (gameplay.washroom?.nearest()) return '<kbd>F</kbd>Washroom — short break, freshen up';
     const mp = metro?.prompt(player); if (mp) return mp;
+    if (gameplay.ghost?.nearest()) return `<kbd>F</kbd>Nila — the night librarian, speak softly`;
     const fetchHit = gameplay.animals?.fetchOffer();
     if (fetchHit) return `<kbd>F</kbd>Throw the stick for ${fetchHit.a.name}`;
     const animal = gameplay.animals?.nearest();
@@ -599,6 +601,7 @@ async function boot() {
     if (gameplay.washroom?.active) return 'Cut break short';
     if (gameplay.washroom?.nearest()) return 'Washroom break';
     if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
+    if (gameplay.ghost?.nearest()) return 'Nila — speak softly';
     const fetchLabel = gameplay.animals?.fetchOffer();
     if (fetchLabel) return `Throw stick · ${fetchLabel.a.name}`;
     const animal = gameplay.animals?.nearest();

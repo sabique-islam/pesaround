@@ -168,7 +168,7 @@ export function createPhone(deps) {
       return `<p class="gp-note">${latest ? `Latest save: ${new Date(latest.snap.at).toLocaleString('en-IN')} (${latest.slot})` : 'No saves yet.'} Autosave runs while you play; manual slots, export and import live in the save menu.</p>
         <button data-saves><span>Open save menu</span><small>slots</small></button>`;
     };
-    const body = { today: () => (api.life?.todayHtml?.() ?? '<p class="gp-note">No calendar today.</p>') + (api.story?.diaryHtml?.() ?? '') + (api.muse?.diaryHtml?.() ?? '') + (api.lake?.diaryHtml?.() ?? '') + (api.adda?.addaHtml?.() ?? ''), missions: missionsHtml, bag: bagHtml, friends: friendsHtml, study: studyHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
+    const body = { today: () => (api.life?.todayHtml?.() ?? '<p class="gp-note">No calendar today.</p>') + (api.story?.diaryHtml?.() ?? '') + (api.muse?.diaryHtml?.() ?? '') + (api.lake?.diaryHtml?.() ?? '') + (api.adda?.addaHtml?.() ?? '') + (api.ghost?.diaryHtml?.() ?? ''), missions: missionsHtml, bag: bagHtml, friends: friendsHtml, study: studyHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
     openPanel('phone', `
       <h3>Phone</h3>
       <p class="gp-sub">${inr(state.cash)} · level ${state.level} · ${state.missionsDone.length}/${api.missions?.STORY.length ?? 10} story missions</p>

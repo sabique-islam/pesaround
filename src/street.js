@@ -561,22 +561,39 @@ export function createStreet(deps) {
     cowStopCd = Math.max(0, cowStopCd - dt);
     const v = player.vehicle;
     if (!v || v.fly || v.noclip) return;
+    // Body radius only; the vehicle's own extent along the approach is
+    // added per body below, so a car's nose stops before Lakshmi instead
+    // of its centre stopping 1.6 m from her with the bonnet inside her.
     const bodies = [];
-    if (cow) bodies.push([cow.x, cow.z, cow.y, 1.6, 'cow']);
-    if (stall) bodies.push([stall.centre.x, stall.centre.z, stall.centre.y, 1.9, 'stall']);
+    if (cow) bodies.push([cow.x, cow.z, cow.y, 0.95, 'cow']);
+    if (stall) bodies.push([stall.centre.x, stall.centre.z, stall.centre.y, 1.15, 'stall']);
     for (const [bx, bz, by, br, kind] of bodies) {
       if (Math.abs((v.y ?? by) - by) > 2.5) continue;
       const dx = v.x - bx, dz = v.z - bz, d = Math.hypot(dx, dz);
-      if (d >= br) continue;
-      const vx = v.vx ?? Math.sin(v.heading ?? v.yaw ?? 0) * (v.v ?? 0);
-      const vz = v.vz ?? Math.cos(v.heading ?? v.yaw ?? 0) * (v.v ?? 0);
+      const nx = d > 0.01 ? dx / d : Math.sin(v.heading ?? 0);
+      const nz = d > 0.01 ? dz / d : Math.cos(v.heading ?? 0);
+      // Vehicle half-extent projected on the contact normal (OBB vs circle):
+      // long nose-first, narrow side-on, so glancing contact slides round.
+      const fx = Math.sin(v.heading ?? 0), fz = Math.cos(v.heading ?? 0);
+      const extent = Math.abs(nx * fx + nz * fz) * (v.m?.len ?? 2) / 2
+        + Math.abs(nx * fz - nz * fx) * (v.m?.width ?? 0.8) / 2;
+      const reach = br + extent * 0.92;
+      if (d >= reach) continue;
+      const vx = v.vx ?? 0, vz = v.vz ?? 0;
       const speed = Math.hypot(vx, vz);
       if (speed < 0.4) continue; // parked: she walks around you, you are not shoved
-      const nx = d > 0.01 ? dx / d : 1, nz = d > 0.01 ? dz / d : 0;
-      v.x = bx + nx * br; v.z = bz + nz * br;
-      if (vx * nx + vz * nz < 0) { // moving into the body: stop, gently
-        if (v.vx != null) { v.vx = 0; v.vz = 0; }
-        v.v = 0; v.impact = Math.max(v.impact ?? 0, Math.min(0.35, speed * 0.04));
+      v.x = bx + nx * reach; v.z = bz + nz * reach;
+      const vn = vx * nx + vz * nz; // velocity along the outward normal
+      if (vn < 0) { // moving into the body: kill the inward part, keep a damped slide
+        // NOTE (run 80, Ivy's cow crash): never assign v.v — Vehicle.v is a
+        // getter-only property, and `v.v = 0` threw TypeError inside
+        // frame(), killing the rAF loop and freezing the game on device.
+        // vx/vz are the real velocity; v reads back from them.
+        v.vx = (vx - vn * nx) * 0.55;
+        v.vz = (vz - vn * nz) * 0.55;
+        if (v.w != null) v.w *= 0.5;
+        v.impact = Math.max(v.impact ?? 0, Math.min(0.6, -vn * 0.035));
+        v.sync?.();
         if (kind === 'cow' && cowStopCd <= 0) {
           say(`${cow.name} does not move for vehicles. You wait, like everyone.`);
           cowStopCd = 60;
