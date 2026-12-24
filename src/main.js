@@ -502,6 +502,7 @@ async function boot() {
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
     if (gameplay.adda?.nearest()) { gameplay.adda.join(); return; } // the song circle, at arm's length
+    if (gameplay.critters?.nearest()) { gameplay.critters.interact(); return; } // squirrel/crow at your feet beats a 9-18 m shop radius
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -569,6 +570,8 @@ async function boot() {
       return `<kbd>F</kbd>${gameplay.lake.watcher.name} — the lake's birds`;
     const addaHit = gameplay.adda?.nearest();
     if (addaHit) return `<kbd>F</kbd>Join the evening adda${addaHit.title ? ` — “${addaHit.title}”` : ''}`;
+    const critHit = gameplay.critters?.nearest();
+    if (critHit) return `<kbd>F</kbd>${gameplay.critters.foodInBag() ? 'Feed' : 'Watch quietly —'} ${critHit.c.name} the ${critHit.c.kind}, ${critHit.c.placeName}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -613,6 +616,8 @@ async function boot() {
     if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
     if (gameplay.lake?.nearest('watcher')) return 'Birdwatcher';
     if (gameplay.adda?.nearest()) return 'Join adda';
+    const critLabel = gameplay.critters?.nearest();
+    if (critLabel) return `${gameplay.critters.foodInBag() ? 'Feed' : 'Watch'} ${critLabel.c.name}`;
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

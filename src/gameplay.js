@@ -26,6 +26,7 @@ import { createStory, ARCS as STORY_ARCS } from './story.js';
 import { createLake, SPECIES as LAKE_SPECIES } from './lake.js';
 import { createAdda } from './adda.js';
 import { createGhost } from './ghost.js';
+import { createCritters, ROSTER as CRITTER_ROSTER } from './critters.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -59,6 +60,7 @@ function freshState() {
     lake: { seen: {}, watches: 0, dawns: 0, lastDawn: '' },
     adda: { songs: 0, evenings: 0, best: 0, lastDay: '' },
     ghost: { trust: 0, nights: 0, talks: 0, gifts: 0, chapter: 0, met: 0, lastNight: '', bookmark: 0, nightTrust: 0 },
+    critters: { trust: {}, feeds: 0, watches: 0, gifts: 0, watched: {}, lastDay: '' },
   };
 }
 function cleanState(raw) {
@@ -191,6 +193,31 @@ function cleanState(raw) {
   s.ghost.bookmark = s.ghost.bookmark ? 1 : 0;
   s.ghost.nightTrust = clamp(+s.ghost.nightTrust || 0, 0, 14);
   if (typeof s.ghost.lastNight !== 'string') s.ghost.lastNight = '';
+  if (!s.critters || typeof s.critters !== 'object') s.critters = { trust: {}, feeds: 0, watches: 0, gifts: 0, watched: {}, lastDay: '' };
+  if (!s.critters.trust || typeof s.critters.trust !== 'object') s.critters.trust = {};
+  const critterIds = new Set(['ec', 'rr'].flatMap(campus =>
+    CRITTER_ROSTER[campus].map(c => `${campus}:${c.kind}:${c.name.toLowerCase()}`)));
+  // Run 83: trust used to be keyed without campus, so EC and RR namesakes
+  // shared it. Migrate a legacy key to both namesakes rather than deleting
+  // kindness the player already earned.
+  for (const bag of [s.critters.trust, s.critters.watched]) {
+    if (!bag || typeof bag !== 'object') continue;
+    for (const k of Object.keys(bag)) {
+      if (/^(squirrel|crow):/.test(k)) {
+        for (const campus of ['ec', 'rr']) bag[`${campus}:${k}`] ??= bag[k];
+        delete bag[k];
+      }
+    }
+  }
+  for (const k of Object.keys(s.critters.trust)) {
+    if (!critterIds.has(k)) { delete s.critters.trust[k]; continue; }
+    s.critters.trust[k] = clamp(+s.critters.trust[k] || 0, 0, 100);
+    if (!s.critters.trust[k]) delete s.critters.trust[k];
+  }
+  for (const k of ['feeds', 'watches', 'gifts']) s.critters[k] = clamp(Math.floor(+s.critters[k] || 0), 0, 99999);
+  if (!s.critters.watched || typeof s.critters.watched !== 'object') s.critters.watched = {};
+  for (const k of Object.keys(s.critters.watched)) if (!critterIds.has(k) || typeof s.critters.watched[k] !== 'string') delete s.critters.watched[k];
+  if (typeof s.critters.lastDay !== 'string') s.critters.lastDay = '';
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -611,6 +638,7 @@ export function createGameplay(ctx) {
   api.register('lake', createLake(deps));
   api.register('adda', createAdda(deps));
   api.register('ghost', createGhost(deps));
+  api.register('critters', createCritters(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

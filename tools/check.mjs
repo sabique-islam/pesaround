@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -3337,6 +3337,41 @@ const checkGhost = async pg => {
 };
 
 
+// Squirrels & crows (run 82), standalone subset: roster at real places,
+// slow approach, real F feeds, trust persists in state, F yields on cd.
+const checkCritters = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, CR = G.critters;
+    const key = (code, k) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: k })); };
+    G.state.critters = { trust: {}, feeds: 0, watches: 0, gifts: 0, watched: {}, lastDay: '' };
+    G.state.inventory = { puff: 2 };
+    pes.time(9);
+    const sq = CR.list.filter(c => c.kind === 'squirrel'), cr = CR.list.filter(c => c.kind === 'crow');
+    // Stage: bring a squirrel down to its territory and stand slow beside it.
+    const c = sq[0];
+    c.state = 'nibble'; c.t = 30; c.cd = 0;
+    c.x = c.home.x + 2; c.z = c.home.z + 1; c.y = c.home.y;
+    pes.tp(c.x + 2, c.z, Math.PI / 2); pes.sim(0.6);
+    const hit = CR.nearest()?.c?.name ?? null;
+    key('KeyF', 'f'); pes.sim(0.4);
+    const after = { feeds: G.state.critters.feeds, trust: G.state.critters.trust[c.id] ?? 0,
+      puff: G.state.inventory.puff ?? 0, yieldsF: CR.nearest() === null };
+    pes.tp(c.x + 4.5, c.z + 2, Math.PI / 2 + 0.4); pes.cam(Math.PI / 2 + 0.4, 0.05, 4); pes.sim(1); pes.frames(3);
+    // Run 83: campus-scoped ids, solid home-tree trunk in the real spatial.
+    const trunkSolid = pes.spatial.solidAt(c.home.x, c.home.z, c.home.y + 1) > 0;
+    return { squirrels: sq.length, crows: cr.length, name: c.name, place: c.placeName, hit, after,
+      id: c.id, trunkSolid, diary: /Squirrels/.test(CR.diaryHtml()) };
+  });
+  console.log('critters diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/critters.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.squirrels >= 5 && r.crows >= 6 && r.hit === r.name && r.after.feeds === 1 &&
+    r.after.trust > 0 && r.after.puff === 1 && r.after.yieldsF && r.diary &&
+    /^(ec|rr):squirrel:/.test(r.id) && r.trunkSolid,
+    `critters: named squirrels/crows, slow F feeds and yields on cooldown (${JSON.stringify(r)})`);
+};
+
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') await checkPhone(page);
@@ -3352,6 +3387,7 @@ if (only) {
   else if (only === 'lake') await checkLake(page);
   else if (only === 'adda') await checkAdda(page);
   else if (only === 'ghost') await checkGhost(page);
+  else if (only === 'critters') await checkCritters(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

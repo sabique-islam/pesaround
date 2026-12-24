@@ -290,6 +290,25 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   never steal a student escort, the offer waits behind an open panel, and
   cats groom before naps but sleep through deep night, an interrupted
   groom still counting against its cooldown.
+- **Squirrels and crows** (run 82, living world): six named Indian palm
+  squirrels (three pale stripes, question-mark tails) and seven house
+  crows (grey necks, parliament manners) per campus live in home trees
+  searched clear of solids and carriageways at real places. Squirrels
+  forage hop-pause-hop, sit up to nibble, freeze alert, and flee flat-out
+  up their trunk when charged or when a fast vehicle bears down; crows
+  peck, preen, caw from branches, scatter into a circling flight and
+  resettle, and both roost in their trees at night and empty out during
+  an outbreak. Speed scares them, presence does not: walk slow and they
+  stay. F feeds the cheapest food in the bag (never chocolate) or, with
+  empty hands, watches quietly — trust persists per named critter,
+  watching pays once per critter per day, F yields on cooldown and to
+  panels/swimming/missions, rewards pause under cheats/creative, and a
+  crow whose trust crosses 25/50/75 — by feeding or by watching — brings
+  back something shiny, waiting out panels, outbreaks, mounts, swims and
+  rewards toggles rather than landing over them or being swallowed. EC
+  and RR namesakes are different residents with separate trust, and the
+  home-tree trunks are solid like every other tree. The
+  phone today tab lists them; Muse notebooks the feedings.
 - **Lake life** (run 69, world expansion): the neighbourhood lakes in the
   baked world are inhabited — Beratena Agrahara, Doddathogur and Komapana
   Agrahara around EC, Hosakerahalli beyond RR. Walkers do their dawn and

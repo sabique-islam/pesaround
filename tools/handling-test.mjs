@@ -3399,6 +3399,149 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       `moved ${moved.toFixed(2)} m into solid`); }
 }
 
+// Run 82: squirrels & crows — fellow residents. Feed/watch/trust, scatter
+// and climb/flight, night roost, F yield, rewards gate, crow gift.
+{
+  let critMod = null;
+  try { critMod = await import('../src/critters.js'); } catch { /* pre-fix */ }
+  const mk = (over = {}) => {
+    let hour = over.hour ?? 9;
+    const places = { 'Plaza': { x: 0, z: 0 }, 'PESU Library': { x: 60, z: 0 },
+      'Mini Canteen': { x: -60, z: 30 }, 'Pixel Park': { x: 120, z: -40 },
+      'Boys Hostel': { x: -120, z: -60 }, 'Vakula Canteen': { x: -40, z: 90 },
+      'Campus Entrance': { x: 40, z: 120 }, 'MRD Student Center': { x: 90, z: 80 },
+      'Parking Lot': { x: 160, z: 40 }, 'PES Cricket Ground': { x: -160, z: 60 } };
+    const state = over.state ?? { cash: 200, inventory: { puff: 2 },
+      critters: { trust: {}, feeds: 0, watches: 0, gifts: 0, watched: {}, lastDay: '' } };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+      vehicle: null, flying: false, seat: null, swimming: false };
+    const rec = { say: [], dialogue: [], xp: 0, earned: 0 };
+    const api = { campus: 'ec', esc: x => x, panelOpen: !!over.panel,
+      rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+      earn: n => { rec.earned += n; state.cash += n; return n; }, refreshHud() {},
+      zombie: { active: !!over.zombie }, missions: { active: !!over.missions } };
+    const solids = [];
+    const rrPlaces = { 'PES Lawn': { x: 0, z: 0 }, 'Golden Jubilee Block': { x: 60, z: 0 },
+      'PES Food Court': { x: -60, z: 30 }, 'PES Boys Hostel': { x: -120, z: -60 },
+      'Student Lounge': { x: 120, z: -40 }, 'MRD Block': { x: -40, z: 90 },
+      'Admission Enquiry': { x: 40, z: 120 }, 'BE Block': { x: 90, z: 80 },
+      'PES University Cricket Ground': { x: -160, z: 60 } };
+    if (over.campus) api.campus = over.campus;
+    const critters = critMod.createCritters({ scene: new THREE.Scene(),
+      world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+        addSolid: (shape, y0, y1) => solids.push([shape, y0, y1]) },
+      player, api, state, save() {}, say: t => rec.say.push(t),
+      dialogue: (w, t) => rec.dialogue.push([w, t]), banner() {},
+      place: n => (over.campus === 'rr' ? rrPlaces : places)[n] ?? null,
+      sound: { blip() {} }, getHour: () => hour });
+    return { critters, state, player, rec, api, over, solids, setHour: h => { hour = h; } };
+  };
+  const step = (m, secs) => { for (let t = 0; t < secs; t += 0.1) m.critters.update(0.1, 'play'); };
+  const groundOne = (m, kind) => m.critters.list.find(c => c.kind === kind && c.y < 1.2);
+  const beside = (m, c, d = 2) => { m.player.pos.x = c.x + d; m.player.pos.z = c.z; m.player.pos.y = 0; };
+  if (!critMod?.createCritters) {
+    ok('critters module exists (run 82)', false, 'src/critters.js missing');
+  } else {
+    { const m = mk(); const sq = m.critters.list.filter(c => c.kind === 'squirrel');
+      const cr = m.critters.list.filter(c => c.kind === 'crow');
+      const names = new Set(m.critters.list.map(c => c.name));
+      ok('named squirrels and crows live here (run 82)',
+        sq.length >= 5 && cr.length >= 6 && names.size === m.critters.list.length,
+        `sq ${sq.length} cr ${cr.length}`); }
+    { const m = mk(); step(m, 2); const c = groundOne(m, 'squirrel'); beside(m, c); step(m, 0.3);
+      const hit = m.critters.nearest(); const fed = hit && m.critters.interact();
+      ok('feed a squirrel: cheapest food, trust, F yields on cooldown (run 82)',
+        !!fed && m.state.inventory.puff === 1 && (m.state.critters.trust[c.id] ?? 0) > 0 &&
+        m.state.critters.feeds === 1 && m.rec.xp > 0 && m.critters.nearest() === null,
+        `puff ${m.state.inventory.puff} trust ${m.state.critters.trust[c.id]} xp ${m.rec.xp}`); }
+    { const m = mk(); m.state.inventory = {}; step(m, 2); const c = groundOne(m, 'crow'); beside(m, c); step(m, 0.3);
+      m.critters.interact(); const xp1 = m.rec.xp, tr1 = m.state.critters.trust[c.id] ?? 0;
+      c.cd = 0; beside(m, c); m.critters.interact();
+      ok('watch quietly pays once per critter per day, no farming (run 82)',
+        xp1 > 0 && tr1 > 0 && m.rec.xp === xp1 && (m.state.critters.trust[c.id] ?? 0) === tr1,
+        `xp ${xp1}->${m.rec.xp} trust ${tr1}`); }
+    { const m = mk(); step(m, 2); const c = groundOne(m, 'squirrel');
+      m.player.pos.x = c.x + 5; m.player.pos.z = c.z; m.player.vel.x = -6.4; step(m, 2.5);
+      ok('charge a squirrel: it flees home and climbs (run 82)', c.y > 1.8,
+        `state ${c.state} y ${c.y.toFixed(2)}`); }
+    { const m = mk(); step(m, 2); const c = groundOne(m, 'crow');
+      m.player.pos.x = c.x + 5; m.player.pos.z = c.z; m.player.vel.x = -6.4; step(m, 1.2);
+      const flew = c.y > 2.5; m.player.vel.x = 0; m.player.pos.x = 400; step(m, 14);
+      ok('charge a crow: scatter flight, then resettle (run 82)',
+        flew && c.y < 6 && c.state !== 'fly', `flew ${flew} state ${c.state} y ${c.y.toFixed(2)}`); }
+    { const m = mk({ rewardsOff: true }); step(m, 2); const c = groundOne(m, 'squirrel'); beside(m, c); step(m, 0.3);
+      m.critters.interact();
+      ok('cheats/creative: nothing fed, no trust (run 82)',
+        m.state.inventory.puff === 2 && !(m.state.critters.trust[c.id] > 0) && m.rec.xp === 0,
+        `puff ${m.state.inventory.puff}`); }
+    { const m = mk({ hour: 23 }); step(m, 6);
+      const sq = m.critters.list.filter(c => c.kind === 'squirrel');
+      const anyHit = sq.some(c => { beside(m, c); return m.critters.nearest(); });
+      ok('night: squirrels roost up their trees, no F (run 82)',
+        sq.every(c => c.y > 2) && !anyHit, `ys ${sq.map(c => c.y.toFixed(1)).join(',')}`); }
+    { const m = mk({ zombie: true }); step(m, 2); const c = groundOne(m, 'crow') ?? m.critters.list[0];
+      beside(m, c); step(m, 1);
+      ok('outbreak: critters scatter and yield F (run 82)', m.critters.nearest() === null,
+        `nearest ${JSON.stringify(m.critters.nearest())}`); }
+    { const m = mk(); step(m, 2); const c = groundOne(m, 'crow');
+      m.state.critters.trust[c.id] = 24; beside(m, c); step(m, 0.3); m.critters.interact(); step(m, 3);
+      ok('a trusted crow brings a shiny gift (run 82)',
+        m.state.critters.gifts >= 1 && m.rec.earned > 0,
+        `gifts ${m.state.critters.gifts} earned ${m.rec.earned}`); }
+    { const m = mk(); step(m, 2); const c = groundOne(m, 'squirrel'); beside(m, c);
+      m.player.swimming = true;
+      const swimNull = m.critters.nearest() === null; m.player.swimming = false; m.api.panelOpen = true;
+      ok('no critter F while swimming or in a panel (run 82)',
+        swimNull && m.critters.nearest() === null, ''); }
+    { const m = mk(); const html = m.critters.diaryHtml();
+      ok('phone diary carries the critters (run 82)', /squirrel/i.test(html) && /crow/i.test(html),
+        html.slice(0, 80)); }
+    // Run 83 interplay: gift seams, cross-campus ids, tree collision.
+    { const m = mk(); m.state.inventory = {}; step(m, 2); const c = groundOne(m, 'crow');
+      m.state.critters.trust[c.id] = 24; beside(m, c); step(m, 0.3); m.critters.interact(); step(m, 4);
+      ok('watching across a trust milestone still earns the crow gift (run 83)',
+        (m.state.critters.trust[c.id] ?? 0) >= 25 && m.state.critters.gifts >= 1 && m.rec.earned > 0,
+        `trust ${m.state.critters.trust[c.id]} gifts ${m.state.critters.gifts} earned ${m.rec.earned}`); }
+    { const m = mk(); step(m, 2); const c = groundOne(m, 'crow');
+      m.state.critters.trust[c.id] = 24; beside(m, c); step(m, 0.3); m.critters.interact();
+      m.api.panelOpen = true; step(m, 4);
+      const duringPanel = m.rec.earned;
+      m.api.panelOpen = false; step(m, 4);
+      ok('crow gift waits out an open panel, then lands (run 83)',
+        duringPanel === 0 && m.rec.earned > 0 && m.state.critters.gifts === 1,
+        `during ${duringPanel} after ${m.rec.earned} gifts ${m.state.critters.gifts}`); }
+    { const m = mk(); step(m, 2); const c = groundOne(m, 'crow');
+      m.state.critters.trust[c.id] = 24; beside(m, c); step(m, 0.3); m.critters.interact();
+      m.over.rewardsOff = true; step(m, 4);
+      const duringOff = m.rec.earned;
+      m.over.rewardsOff = false; step(m, 4);
+      ok('crow gift is not swallowed by a rewards toggle mid-gift (run 83)',
+        duringOff === 0 && m.rec.earned > 0 && m.state.critters.gifts === 1,
+        `during ${duringOff} after ${m.rec.earned} gifts ${m.state.critters.gifts}`); }
+    { const m = mk(); step(m, 2); const c = groundOne(m, 'crow');
+      m.state.critters.trust[c.id] = 24; beside(m, c); step(m, 0.3); m.critters.interact();
+      m.api.zombie.active = true; step(m, 4);
+      const duringOutbreak = m.rec.earned;
+      m.api.zombie.active = false; step(m, 4);
+      ok('crow gift waits out an outbreak, then lands (run 83)',
+        duringOutbreak === 0 && m.rec.earned > 0 && m.state.critters.gifts === 1,
+        `during ${duringOutbreak} after ${m.rec.earned} gifts ${m.state.critters.gifts}`); }
+    { const ec = mk(), rr = mk({ campus: 'rr' });
+      const ecIds = new Set(ec.critters.list.map(c => c.id));
+      const shared = rr.critters.list.filter(c => ecIds.has(c.id));
+      ok('EC and RR critters are different residents (no shared trust ids) (run 83)',
+        rr.critters.list.length >= 10 && shared.length === 0,
+        `rr ${rr.critters.list.length} shared ${shared.map(c => c.id).join(',')}`); }
+    { const m = mk();
+      const trunkSolids = m.solids.filter(([s]) => Array.isArray(s) && s.length === 3 && s[2] > 0.1 && s[2] < 0.6);
+      ok('every critter home tree trunk is solid (run 83)',
+        trunkSolids.length >= m.critters.list.length,
+        `solids ${trunkSolids.length} critters ${m.critters.list.length}`); }
+  }
+}
+
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);
