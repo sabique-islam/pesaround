@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -3589,6 +3589,249 @@ const checkPost = async pg => {
 };
 
 
+// The Kite (run 94), standalone subset: real F launches at the crate,
+// held W reels out and climbs, D banks, E reels in and records.
+const checkKite = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, K = G.kite;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.kite = { flights: 0, bestAlt: 0, bestTime: 0, loops: 0, lastDay: '' };
+    G.state.muse.met = 1;
+    pes.time(16);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; }
+    if (G.post) G.post.cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = K.at.x + 60; mp.z = K.at.z + 60; }
+    pes.tp(K.at.x + 1.8, K.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.5);
+    const launched = K.active, alt0 = K.flight.alt;
+    down('KeyW'); pes.sim(4); up('KeyW');
+    const alt1 = K.flight.alt, str1 = K.flight.string;
+    down('KeyD'); pes.sim(1.2); up('KeyD');
+    const bank = K.flight.bank;
+    key('KeyF'); pes.sim(0.3); // tug
+    const objective = document.querySelector('.gp-objective')?.textContent ?? '';
+    key('KeyE'); pes.sim(0.5);
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(K.at.x), z: Math.round(K.at.z) }, prompt: prompt.slice(0, 60),
+      launched, alt0: +alt0.toFixed(1), alt1: +alt1.toFixed(1), str1: Math.round(str1),
+      bank: +bank.toFixed(2), objective: objective.slice(0, 80),
+      active: K.active, flights: G.state.kite.flights,
+      bestAlt: G.state.kite.bestAlt, diary: /Kite/i.test(K.diaryHtml()),
+      phone: /Kite/i.test(phone) };
+  });
+  console.log('kite diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/kite.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 45000))]);
+  check(r.launched && r.alt1 > r.alt0 + 3 && r.str1 > 30 && r.bank > 0.2 &&
+    /KITE/i.test(r.objective) && !r.active && r.flights === 1 && r.bestAlt > 10 &&
+    r.diary && r.phone,
+    `kite: real F launches, W climbs, D banks, E records, diary carries it (${JSON.stringify(r)})`);
+};
+
+
+// Fireflies (run 96), standalone subset: real F at the grove after dusk,
+// Digit1 catches gently into the jar, Digit2 lets them go with a wish.
+const checkFireflies = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, FF = G.fireflies;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.fireflies = { caught: 0, released: 0, wishes: 0, bestJar: 0, lastWish: '' };
+    G.state.muse.met = 1;
+    if (G.life) G.life.today = () => ({ weather: 'clear' });
+    pes.time(20.5);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; }
+    if (G.post) G.post.cd = 999;
+    if (G.kite) G.kite.cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = FF.at.x + 60; mp.z = FF.at.z + 60; }
+    pes.tp(FF.at.x + 1.8, FF.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.3);
+    const jar1 = FF.jar;
+    key('Digit1'); pes.sim(0.3);
+    const jar2 = FF.jar;
+    key('Digit2'); pes.sim(0.4);
+    const after = { jar: FF.jar, wishes: G.state.fireflies.wishes,
+      caught: G.state.fireflies.caught, released: G.state.fireflies.released };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(FF.at.x), z: Math.round(FF.at.z) },
+      prompt: prompt.slice(0, 60), panel: /Firefly/i.test(panel),
+      jar1, jar2, after, diary: /Firefly/i.test(FF.diaryHtml()),
+      phone: /Firefly/i.test(phone) };
+  });
+  console.log('fireflies diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/fireflies.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 45000))]);
+  check(r.panel && r.jar1 === 1 && r.jar2 === 2 && r.after.jar === 0 &&
+    r.after.wishes === 1 && r.after.caught === 2 && r.after.released === 2 &&
+    r.diary && r.phone,
+    `fireflies: real F opens grove, Digit1 catches gently, Digit2 wish release, diary carries it (${JSON.stringify(r)})`);
+};
+
+// Parakeets (run 98), standalone subset: real F at the roost in the dawn
+// hour, Digit1 scatters grain, Digit2 watches quietly.
+const checkParakeets = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, PK = G.parakeets;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.parakeets = { feeds: 0, watches: 0, trust: 0, lastFeed: '', lastWatch: '' };
+    G.state.cash = 500; G.state.muse.met = 1;
+    if (G.life) G.life.today = () => ({ weather: 'clear' });
+    pes.time(7);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; }
+    if (G.post) G.post.cd = 999;
+    if (G.kite) G.kite.cd = 999;
+    if (G.fireflies) G.fireflies.cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = PK.at.x + 60; mp.z = PK.at.z + 60; }
+    pes.tp(PK.at.x + 1.8, PK.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    const fed = { feeds: G.state.parakeets.feeds, cash: G.state.cash, trust: G.state.parakeets.trust };
+    PK.cd = 0; pes.frames(3, true);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit2'); pes.sim(0.4);
+    const after = { watches: G.state.parakeets.watches, trust: G.state.parakeets.trust };
+    // Run 99: spent day yields F — prompt must not claim the roost.
+    PK.cd = 0; pes.frames(3, true);
+    const spentPrompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(PK.at.x), z: Math.round(PK.at.z) },
+      prompt: prompt.slice(0, 60), panel: /Parakeet|Mithu/i.test(panel),
+      fed, after, spentYields: !/Parakeets/.test(spentPrompt), diary: /Parakeet|Mithu/i.test(PK.diaryHtml()),
+      phone: /Parakeet|Mithu/i.test(phone) };
+  });
+  console.log('parakeets diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/parakeets.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.fed.feeds === 1 && r.fed.cash === 480 && r.fed.trust >= 6 &&
+    r.after.watches === 1 && r.after.trust > r.fed.trust && r.spentYields && r.diary && r.phone,
+    `parakeets: real F opens roost, Digit1 grain, Digit2 watch, diary carries it (${JSON.stringify(r)})`);
+};
+
+// Rangoli Circle (run 100), standalone subset: real F at the dawn
+// threshold, Digit1 closes the ring, Digit2 lays marigolds, Digit3
+// admires, spent day yields F.
+const checkRangoli = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, RG = G.rangoli;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.rangoli = { helped: 0, marigolds: 0, admired: 0, lastHelp: '', lastMarigold: '', lastAdmire: '' };
+    G.state.cash = 500; G.state.muse.met = 1;
+    if (G.life) G.life.today = () => ({ weather: 'clear' });
+    pes.time(7.5);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; }
+    if (G.post) G.post.cd = 999;
+    if (G.kite) G.kite.cd = 999;
+    if (G.fireflies) G.fireflies.cd = 999;
+    if (G.parakeets) G.parakeets.cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = RG.at.x + 60; mp.z = RG.at.z + 60; }
+    pes.tp(RG.at.x + 1.8, RG.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    const helped = { helped: G.state.rangoli.helped, cash: G.state.cash };
+    RG.cd = 0; pes.frames(3, true);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit2'); pes.sim(0.4);
+    const mari = { marigolds: G.state.rangoli.marigolds, cash: G.state.cash };
+    RG.cd = 0; pes.frames(3, true);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const admired = G.state.rangoli.admired;
+    RG.cd = 0; pes.frames(3, true);
+    const spentPrompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(RG.at.x), z: Math.round(RG.at.z) },
+      prompt: prompt.slice(0, 70), panel: /Rangoli/i.test(panel),
+      helped, mari, admired, spentYields: !/Rangoli/.test(spentPrompt),
+      diary: /Rangoli/i.test(RG.diaryHtml()), phone: /Rangoli/i.test(phone) };
+  });
+  console.log('rangoli diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/rangoli.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.helped.helped === 1 && r.helped.cash === 500 &&
+    r.mari.marigolds === 1 && r.mari.cash === 470 && r.admired === 1 &&
+    r.spentYields && r.diary && r.phone,
+    `rangoli: real F opens circle, Digit1 ring, Digit2 marigolds, Digit3 admire, diary carries it (${JSON.stringify(r)})`);
+};
+
+
+
+// Book-Swap Shelf (run 102), standalone subset: real F at the shelf,
+// Digit1 takes today's book, Digit3 reads the first page, diary+phone.
+const checkShelf = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, SH = G.shelf;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.shelf = { taken: 0, left: 0, read: 0, lastTake: '', lastLeave: '',
+      lastRead: '', holding: '', holdingDay: '' };
+    G.state.muse.met = 1;
+    if (G.life) G.life.today = () => ({ weather: 'clear' });
+    pes.time(11);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = SH.at.x + 60; mp.z = SH.at.z + 60; }
+    pes.tp(SH.at.x + 1.8, SH.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    const took = { taken: G.state.shelf.taken, holding: G.state.shelf.holding };
+    SH.cd = 0; pes.frames(3, true);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const read = G.state.shelf.read;
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(SH.at.x), z: Math.round(SH.at.z) },
+      prompt: prompt.slice(0, 80), panel: /Book-Swap/i.test(panel),
+      took, read, diary: /Book-Swap/i.test(SH.diaryHtml()),
+      phone: /Book-Swap/i.test(phone) };
+  });
+  console.log('shelf diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/shelf.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.took.taken === 1 && !!r.took.holding && r.read === 1 &&
+    r.diary && r.phone,
+    `shelf: real F opens shelf, Digit1 takes book, Digit3 reads page, diary carries it (${JSON.stringify(r)})`);
+};
+
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') await checkPhone(page);
@@ -3610,6 +3853,11 @@ if (only) {
   else if (only === 'wall') await checkWall(page);
   else if (only === 'radio') await checkRadio(page);
   else if (only === 'post') await checkPost(page);
+  else if (only === 'kite') await checkKite(page);
+  else if (only === 'fireflies') await checkFireflies(page);
+  else if (only === 'parakeets') await checkParakeets(page);
+  else if (only === 'rangoli') await checkRangoli(page);
+  else if (only === 'shelf') await checkShelf(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

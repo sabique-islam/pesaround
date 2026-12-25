@@ -90,6 +90,26 @@ export const DEEDS = [
     lines: ['Somebody dedicated a song on Campus Radio today and the whole plaza went quiet for it.',
       'That voice on the speakers has a name now. People hum their requests in the canteen queue.',
       'Voice on the air. The RJ keeps their slot warm and the dogs sit up when it plays.'] },
+  { id: 'fireflies', at: [1, 3, 7, 14], title: 'Keeper of Small Lights',
+    count: s => (s.fireflies?.wishes ?? 0),
+    lines: ['Somebody was standing very still by the theatre stones at dusk. The fireflies approved.',
+      'A jar of lights rose over the grove last night. Half the hostel saw the wish go up.',
+      'Keeper of small lights, that one. Minnu the firefly has a person now.'] },
+  { id: 'parakeets', at: [1, 4, 10, 20], title: 'Keeper of the Green Hours',
+    count: s => (s.parakeets?.feeds ?? 0) + (s.parakeets?.watches ?? 0),
+    lines: ['Somebody was at the roost tree at dawn with grain. Mithu the parakeet has opinions, all good.',
+      'The parakeets come down lower for one person now. The whole library steps watch it happen.',
+      'Keeper of the green hours. Dawn and dusk, that one is there, and the sky comes down green for them.'] },
+  { id: 'rangoli', at: [1, 4, 10, 20], title: 'Keeper of the Threshold',
+    count: s => (s.rangoli?.helped ?? 0) + (s.rangoli?.marigolds ?? 0),
+    lines: ['Somebody was at the plaza before dawn, powder on their hands. The rangoli got finished.',
+      'The outer ring has a regular now. First-years photograph the circle and ask whose ring that is.',
+      'Keeper of the threshold, that one. The campus wakes up to colour because they were there first.'] },
+  { id: 'shelf', at: [1, 4, 10, 20], title: 'Keeper of the Shelf',
+    count: s => (s.shelf?.taken ?? 0) + (s.shelf?.left ?? 0),
+    lines: ['Somebody took the face-out book from the swap shelf. It will come back read — it always does, for them.',
+      'The Book-Swap Shelf has a regular. Pencil notes inside the covers, books back on time, next reader provided for.',
+      'Keeper of the shelf, that one. Half the library steps is reading what they returned.'] },
   // state.fines is rupees paid (₹150/₹300 a fine), not a count — thresholds are rupees.
   { id: 'fines', at: [150, 450, 900, 1800], title: "Security's Favourite Headache", menace: true,
     count: s => (s.fines ?? 0),
@@ -142,7 +162,7 @@ export function createBuzz(deps) {
   let pollT = 0, overhearCd = 0, bannerCd = 0;
   const pendingTitles = []; // legend banners wait out panels/outbreaks, never land over them
 
-  const playerBusy = () => api.panelOpen || api.zombie?.active || api.missions?.active ||
+  const playerBusy = () => api.panelOpen || api.zombie?.active || api.missions?.active || api.kite?.active ||
     player.vehicle || player.seat || player.swimming || player.flying;
   const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
     p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.adda || p.vendor || p.asleep ||

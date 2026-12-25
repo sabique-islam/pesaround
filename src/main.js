@@ -386,8 +386,8 @@ async function boot() {
   });
   ui.setGameplay?.(gameplay);
   player.cheatGate = letter => gameplay.phone?.cheatKey(letter);
-  player.jumpGate = () => !!(gameplay.cricket?.active || gameplay.hoops?.active || gameplay.badminton?.active || gameplay.tabletennis?.active || gameplay.carrom?.active);
-  player.moveGate = () => !!gameplay.carrom?.active;
+  player.jumpGate = () => !!(gameplay.cricket?.active || gameplay.hoops?.active || gameplay.badminton?.active || gameplay.tabletennis?.active || gameplay.carrom?.active || gameplay.kite?.active);
+  player.moveGate = () => !!(gameplay.carrom?.active || gameplay.kite?.active); // kite A/D/W/S fly the string; feeding them to movement walked the legs in place and drained sprint stamina (run 95)
   const touch = createTouch({ player, settings });
   touchRef = touch;
   ui.setTouch?.(touch);
@@ -487,6 +487,7 @@ async function boot() {
     if (gameplay.carrom?.active) { gameplay.carrom.press(); return; }
     if (gameplay.seminar?.active) { gameplay.seminar.note(); return; }
     if (gameplay.adda?.active) { gameplay.adda.press(); return; }
+    if (gameplay.kite?.active) { gameplay.kite.tug(); return; }
     if (gameplay.academics?.studying) { gameplay.academics.refocus(); return; }
     if (player.seat) { if (gameplay.seminar?.near()) gameplay.seminar.open(); else gameplay.academics?.open(); return; }
     if (gameplay.washroom?.active || gameplay.washroom?.nearest()) { gameplay.washroom.use(); return; }
@@ -502,6 +503,16 @@ async function boot() {
     // closer wins, like her corner (run 93).
     const postHit = gameplay.post?.nearest();
     if (postHit && (!museHit || postHit.d < museHit.d)) { gameplay.post.interact(); return; }
+    const kiteHit = gameplay.kite?.nearest();
+    if (kiteHit && (!museHit || kiteHit.d < museHit.d)) { gameplay.kite.interact(); return; }
+    const ffHit = gameplay.fireflies?.nearest();
+    if (ffHit && (!museHit || ffHit.d < museHit.d)) { gameplay.fireflies.interact(); return; }
+    const pkHit = gameplay.parakeets?.nearest();
+    if (pkHit && (!museHit || pkHit.d < museHit.d)) { gameplay.parakeets.interact(); return; }
+    const rgHit = gameplay.rangoli?.nearest();
+    if (rgHit && (!museHit || rgHit.d < museHit.d)) { gameplay.rangoli.interact(); return; }
+    const shHit = gameplay.shelf?.nearest();
+    if (shHit && (!museHit || shHit.d < museHit.d)) { gameplay.shelf.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -511,6 +522,11 @@ async function boot() {
     if (gameplay.wall?.nearest()) { gameplay.wall.interact(); return; } // the chalk wall, at arm's length
     if (gameplay.radio?.nearest()) { gameplay.radio.interact(); return; } // the radio booth, at arm's length
     if (gameplay.post?.nearest()) { gameplay.post.interact(); return; } // the postbox, at arm's length
+    if (gameplay.kite?.nearest()) { gameplay.kite.interact(); return; } // the kite crate, at arm's length
+    if (gameplay.fireflies?.nearest()) { gameplay.fireflies.interact(); return; } // the grove lights, after dusk
+    if (gameplay.parakeets?.nearest()) { gameplay.parakeets.interact(); return; } // the green hours, dawn and dusk
+    if (gameplay.rangoli?.nearest()) { gameplay.rangoli.interact(); return; } // the dawn threshold circle
+    if (gameplay.shelf?.nearest()) { gameplay.shelf.interact(); return; } // the book-swap shelf
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -557,6 +573,7 @@ async function boot() {
     if (gameplay.adda?.active) return gameplay.adda.song
       ? (touchMode() ? `Clap on the beat · ${gameplay.adda.judgement || 'listen for the guitar'}` : `<kbd>F</kbd>Clap on the beat · ${gameplay.adda.judgement || 'listen for the guitar'} · <kbd>E</kbd>step out`)
       : 'Evening adda — next song soon';
+    if (gameplay.kite?.active) return touchMode() ? 'Interact tugs · stick banks/reels' : '<kbd>F</kbd>Tug · <kbd>A/D</kbd>bank · <kbd>W/S</kbd>reel · <kbd>E</kbd>reel in';
     if (gameplay.academics?.studying) return '<kbd>F</kbd>Refocus when distracted';
     if (player.seat) return gameplay.seminar?.near() ? '<kbd>F</kbd>Guest talk in the sem hall' : '<kbd>F</kbd>Study / sit an exam';
     if (gameplay.washroom?.active) return 'Short break — freshening up…';
@@ -571,6 +588,16 @@ async function boot() {
     if (cornerHitP && (!museHitP || cornerHitP.d <= museHitP.d)) return `<kbd>F</kbd>Muse's corner — her notes, her things`;
     const postHitP = gameplay.post?.nearest();
     if (postHitP && (!museHitP || postHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.post.promptText()}`;
+    const kiteHitP = gameplay.kite?.nearest();
+    if (kiteHitP && (!museHitP || kiteHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.kite.promptText()}`;
+    const ffHitP = gameplay.fireflies?.nearest();
+    if (ffHitP && (!museHitP || ffHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.fireflies.promptText()}`;
+    const pkHitP = gameplay.parakeets?.nearest();
+    if (pkHitP && (!museHitP || pkHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.parakeets.promptText()}`;
+    const rgHitP = gameplay.rangoli?.nearest();
+    if (rgHitP && (!museHitP || rgHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.rangoli.promptText()}`;
+    const shHitP = gameplay.shelf?.nearest();
+    if (shHitP && (!museHitP || shHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.shelf.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -587,6 +614,11 @@ async function boot() {
     if (gameplay.wall?.nearest()) return '<kbd>F</kbd>The Chalk Wall — read, chalk your line';
     if (gameplay.radio?.nearest()) return '<kbd>F</kbd>Campus Radio — request a song, dedicate it';
     if (gameplay.post?.nearest()) return `<kbd>F</kbd>${gameplay.post.promptText()}`;
+    if (gameplay.kite?.nearest()) return `<kbd>F</kbd>${gameplay.kite.promptText()}`;
+    if (gameplay.fireflies?.nearest()) return `<kbd>F</kbd>${gameplay.fireflies.promptText()}`;
+    if (gameplay.parakeets?.nearest()) return `<kbd>F</kbd>${gameplay.parakeets.promptText()}`;
+    if (gameplay.rangoli?.nearest()) return `<kbd>F</kbd>${gameplay.rangoli.promptText()}`;
+    if (gameplay.shelf?.nearest()) return `<kbd>F</kbd>${gameplay.shelf.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -614,6 +646,7 @@ async function boot() {
       : gameplay.carrom.phase === 'charging' ? 'Flick' : gameplay.carrom.phase === 'aim' ? 'Charge' : '';
     if (gameplay.seminar?.active) return 'Note';
     if (gameplay.adda?.active) return 'Clap';
+    if (gameplay.kite?.active) return 'Tug';
     if (gameplay.academics?.studying) return 'Refocus';
     if (player.seat) return gameplay.seminar?.near() ? 'Seminar' : 'Study';
     if (gameplay.washroom?.active) return 'Cut break short';
@@ -629,6 +662,16 @@ async function boot() {
     const postHitL = gameplay.post?.nearest();
     if (postHitL && (!museHitL || postHitL.d < museHitL.d))
       return gameplay.post.replyReady() ? 'Read her reply' : 'Postbox';
+    const kiteHitL = gameplay.kite?.nearest();
+    if (kiteHitL && (!museHitL || kiteHitL.d < museHitL.d)) return kiteHitL.night || kiteHitL.drizzle ? 'Kite crate' : 'Fly the kite';
+    const ffHitL = gameplay.fireflies?.nearest();
+    if (ffHitL && (!museHitL || ffHitL.d < museHitL.d)) return ffHitL.jar > 0 ? 'Let them go' : 'Catch a firefly';
+    const pkHitL = gameplay.parakeets?.nearest();
+    if (pkHitL && (!museHitL || pkHitL.d < museHitL.d)) return 'Parakeets · Mithu';
+    const rgHitL = gameplay.rangoli?.nearest();
+    if (rgHitL && (!museHitL || rgHitL.d < museHitL.d)) return 'Rangoli Circle';
+    const shHitL = gameplay.shelf?.nearest();
+    if (shHitL && (!museHitL || shHitL.d < museHitL.d)) return 'Book-Swap Shelf';
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
     if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
@@ -641,6 +684,11 @@ async function boot() {
     if (gameplay.wall?.nearest()) return 'Chalk Wall';
     if (gameplay.radio?.nearest()) return 'Campus Radio';
     if (gameplay.post?.nearest()) return gameplay.post.replyReady() ? 'Read her reply' : 'Postbox';
+    if (gameplay.kite?.nearest()) { const kh = gameplay.kite.nearest(); return kh.night || kh.drizzle ? 'Kite crate' : 'Fly the kite'; }
+    if (gameplay.fireflies?.nearest()) return gameplay.fireflies.jar > 0 ? 'Let them go' : 'Catch a firefly';
+    if (gameplay.parakeets?.nearest()) return 'Parakeets · Mithu';
+    if (gameplay.rangoli?.nearest()) return 'Rangoli Circle';
+    if (gameplay.shelf?.nearest()) return 'Book-Swap Shelf';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';
@@ -666,6 +714,7 @@ async function boot() {
     if (gameplay.tabletennis?.active) { gameplay.tabletennis.quit('You walked off mid-match.'); return; }
     if (gameplay.carrom?.active) { gameplay.carrom.quit('You walked off mid-board.'); return; }
     if (gameplay.adda?.active) { gameplay.adda.quit(); return; }
+    if (gameplay.kite?.active) { gameplay.kite.quit(); return; }
     if (player.vehicle) { if (player.creative || Math.abs(player.vehicle.v) < 3) { player.dismount(); } return; }
     if (player.seat) { player.standUp(); return; }
     if (lifts.interact(player.pos, player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))) return;
@@ -733,7 +782,7 @@ async function boot() {
       return;
     }
     setHud('speedoOn', false, () => speedo.classList.remove('on'));
-    if ((gameplay.cricket?.active || gameplay.hoops?.active || gameplay.badminton?.active || gameplay.tabletennis?.active || gameplay.carrom?.active) && mode === 'play') { setPrompt(gameplayPrompt(), true); setRide('Walk off', true, 'Walk off'); nearHit = null; return; }
+    if ((gameplay.cricket?.active || gameplay.hoops?.active || gameplay.badminton?.active || gameplay.tabletennis?.active || gameplay.carrom?.active || gameplay.kite?.active) && mode === 'play') { setPrompt(gameplayPrompt(), true); setRide('Walk off', true, 'Walk off'); nearHit = null; return; }
     if (player.seat && mode === 'play') { setPrompt(gameplay.seminar?.active ? `${gameplayPrompt()} · <kbd>E</kbd>Slip out` : gameplay.academics?.studying ? '<kbd>F</kbd>Refocus · <kbd>E</kbd>Stand up' : gameplay.seminar?.near() ? '<kbd>F</kbd>Guest talk · <kbd>E</kbd>Stand up' : '<kbd>F</kbd>Study / exam · <kbd>E</kbd>Stand up', true); setRide('Stand', true, 'Stand'); nearHit = null; return; }
     const lift = mode === 'play' && !player.vehicle ? lifts.label(player.pos) : '';
     if (lift) { setPrompt(lift.includes('walk in') ? lift : `<kbd>E</kbd>${lift}`, true); setRide('Lift', true, 'Lift'); nearHit = null; return; }

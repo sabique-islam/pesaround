@@ -524,6 +524,117 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   where no button labels it; load-slot closes a stale post panel
   and resets cooldowns; Muse following you yields F to the box
   when the box is closer (closer wins, like her corner).
+- **The Kite** (run 94, living world): Muse keeps a kite crate at the
+  open ground (cricket-ground edge at EC, clear of the pitch's F radius;
+  the lawn at RR), spare kites leaning on it and a windsock streaming
+  the wind. F launches in daylight: A/D or the stick bank her, W/S reel
+  string out/in (long string climbs higher, answers slower, pulls
+  harder), F/Interact tugs. Gusts shove the bank around; hold a hard
+  bank and she loops to crowd cheers; tug-spam at full string snaps it;
+  reel right in on a calm morning and she settles into the grass;
+  ninety seconds and you reel in. Best altitude/time/loops persist,
+  XP scales with height and loops, Muse watching a high flight gains
+  bond through her own path. Night, busy systems, panels and swimming
+  yield F; Muse following yields to the closer crate; load-slot ends a
+  flight from the old timeline recording nothing. Phone today tab
+  carries the record.
+  Interplay (run 95): the flight owns the moment — lunch, dating, Muse's
+  seek/invite, life gatherings, story scenes, buzz overhears, mission
+  starts/objective and the outbreak all yield to it; A/D/W/S and the
+  stick fly the string only (move-gated, no legs walking in place, no
+  sprint stamina drain); monsoon drizzle refuses launch with an honest
+  prompt, and night/drizzle refusals keep the prompt standing.
+- **Fireflies** (run 96, living world): after dusk a named swarm — Minnu
+  brightest — drifts over a ring of stones by the theatre (the lawn at
+  RR), breathing in sparks. They keep their own hours: gone by day,
+  sheltering in drizzle, vanished in an outbreak. F cups your hands:
+  still feet catch one into a jar (five is a lantern that glows at your
+  side), charging scatters the grove. Letting them go is a wish — once
+  a night it pays XP and, if Muse is near and met, bond through her own
+  path; later releases are just freedom. The night belongs to the
+  evening it began, so 2 a.m. is not a fresh wish. Rewards paused
+  catches and releases nothing; busy systems, panels and swimming yield
+  F; Muse following yields to the closer grove; load-slot empties the
+  old timeline's jar and closes its panel. Buzz deed "Keeper of Small
+  Lights"; phone today tab and help carry the grove. Interplay
+  (run 97): charging in scatters even though the panel parks your
+  movement before you choose (the approach is remembered); dawn
+  empties the jar on its own — no keeping yesterday's lights for
+  tonight's wish — and the jar glow hides while riding, swimming,
+  seated or flying; F is arm's length (4.5 m) so the grove never
+  claims the badminton court edge at the theatre; the first-sighting
+  line yields the dialogue lane; Muse a floor above does not count
+  as watching the wish.
+- **Parakeets** (run 98, living world): Mithu and her seventeen
+  rose-ringed cousins keep the green hours — a shrieking green ribbon
+  over the library roost tree at dawn (05:24-08:36) and dusk
+  (16:24-18:36), invisible at noon, asleep by night, sheltering in
+  drizzle, vanished in an outbreak. F at the feeding tray: scatter
+  grain (₹20, once a day) or watch quietly (once a day); trust grows
+  across days and the flock literally flies lower and closer for a
+  known person, Mithu first. Grain scattered beside a met Muse pays
+  bond through her own path. Rewards paused scatters and counts
+  nothing and spends no day; broke pockets feed nothing; busy
+  systems, panels and swimming yield F; Muse following yields to the
+  closer roost; the world is rechecked when the choice lands;
+  load-slot closes the old timeline's panel. Buzz deed "Keeper of
+  the Green Hours"; phone today tab and help carry the roost. The
+  fireflies' daytime mirror: residents with hours, not decoration.
+  Interplay (run 99): the grain burst swoops (angle accumulates and
+  the burst itself is smoothed — t*(1+burst) teleported the flock
+  5.5 m in a frame an hour into a session); a spent day (grain and
+  watch both done) yields F entirely; only labelled digits act
+  (leave is Esc); refusal lines throttle instead of spamming per
+  press; the dusk homecoming is announced even when dawn was (the
+  per-phase seen key is the once, no real-time cooldown eats it).
+  Same run, the run-78 adda "flake" was a real bug: npc steps goto
+  before sendGoal, so adda/life/story recruits carrying a routine
+  loiter goto walked there first and the ring formed late or never
+  (date-seeded slots exposed it) — recruiters now clear goto.
+- **The Rangoli Circle** (run 100, living world): a dawn threshold
+  tradition Muse authored — every morning a different day-seeded
+  pattern (Sun Wheel, Peacock Fan, Lotus Pond…) is already drawn at
+  the plaza threshold (lawn at RR) before the campus wakes, powder
+  rings and dots, petals, eight lit diyas, bright 05:48-10:12 and
+  washed away by drizzle, gone in an outbreak. The outer ring is
+  left unfinished for whoever comes first: F to help close it (free,
+  your ring stays in today's circle), lay marigolds (₹30, the flower
+  ring shows), or stand and admire it — once a day each, a spent day
+  yields F entirely. Closing the ring beside a met Muse pays bond
+  through her own path; she finishes her half opposite. Rewards
+  paused spends and marks nothing; broke pockets can still help;
+  busy systems, panels and swimming yield F; Muse following yields
+  to the closer circle; the world is rechecked when the choice
+  lands; only labelled digits act; refusal lines throttle;
+  load-slot closes the old timeline's panel and re-dresses the
+  circle. Buzz deed "Keeper of the Threshold"; phone today tab and
+  help carry it. Beauty for its own sake, on a schedule.
+  Run 101 interplay: the prompt is honest on a partial day (ring in /
+  marigolds laid, never "unfinished" after you closed it); the
+  first-sighting line respects height and never fires after you have
+  already interacted; placement clears the whole rim (r 2.95 samples:
+  carriageway, solids, slope), not just the centre; future-dated
+  last-days clamp to today so a skewed save cannot refarm.
+- **The Book-Swap Shelf** (run 102, living world): a little free
+  library Muse keeps at the library steps (GJ Block at RR) — a
+  roofed wooden shelf of other people's finished books, one of
+  fourteen day-seeded titles turned face-out each day (The Last
+  Local to Majestic, Monsoon Arithmetic, A Field Guide to Campus
+  Dogs…). F in daylight (07:00-21:00, drizzle included — it has a
+  little roof) to take today's book home, leave yesterday's back
+  for the next reader (never the same day: the shelf wants it back
+  read, not returned; your book stands on the lower shelf that
+  day), or read the first page standing there — once a day each,
+  holding persists across saves, a spent day yields F entirely.
+  Returning a book beside a met Muse pays bond through her own
+  path; she straightens it a degree. Rewards paused takes and
+  marks nothing; busy systems, panels and swimming yield F; Muse
+  following yields to the closer shelf; the world is rechecked
+  when the choice lands; only labelled digits act; refusal lines
+  throttle; placement clears the whole rim; future-dated days
+  clamp; load-slot closes the old timeline's panel and re-dresses
+  the shelf. Buzz deed "Keeper of the Shelf"; phone today tab
+  carries it.
 - **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
   mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
   faster after food and drink, and low comfort drags sprint like the other needs. F inside a

@@ -130,7 +130,7 @@ export function createStory(deps) {
 
   const playerBusy = () => api.panelOpen || player.vehicle || player.flying || player.seat ||
     api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active ||
     api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
     api.academics?.studying || api.academics?.exam;
   const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
@@ -196,7 +196,7 @@ export function createStory(deps) {
     const pr = prog(arc.id);
     scene = { arc, chapter: pr.chapter % arc.chapters.length, a, b, phase: 'summon', lineIdx: -1, lineT: 0, age: 0, pauseT: 0, x: spot.x, z: spot.z, placeName: raw.name };
     [[a, -1.1], [b, 1.1]].forEach(([p, off]) => {
-      p.story = true; p.path = null; p.wait = 0;
+      p.story = true; p.path = null; p.goto = null; p.wait = 0; // stale routine goto outranks sendGoal in npc (run 99)
       const facing = Math.atan2(off < 0 ? 1 : -1, 0);
       if (crowd.route) p.sendGoal = { x: spot.x + off, z: spot.z, facing };
       else p.goto = { x: spot.x + off, z: spot.z, facing, speed: 1.9, hold: 60, story: true };

@@ -4168,6 +4168,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         bad.requests === 0 && bad.dedications <= 99999 && bad.lastDay === '' &&
         bad.lastSong.length <= 40 && bad.lastFor === '',
         JSON.stringify(bad)); }
+
   }
 }
 
@@ -4406,6 +4407,873 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       ok('postbox: sanitize caps and whitelists topics (run 92)',
         bad.sent === 0 && bad.replies <= 99999 && bad.lastDay === '' &&
         bad.pending === null && bad.lastReply.text.length <= 400, JSON.stringify(bad).slice(0, 160)); }
+  }
+}
+
+
+// Run 94: the campus kite — wind, string, loops over the open ground.
+{
+  let kiteMod = null;
+  try { kiteMod = await import('../src/kite.js'); } catch { /* pre-feature */ }
+  if (!kiteMod?.createKite) {
+    ok('kite module exists (run 94)', false, 'src/kite.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'PES Cricket Ground': { x: 0, z: 0 }, 'PES University Cricket Ground': { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { kite: over.kite ?? { flights: 0, bestAlt: 0, bestTime: 0, loops: 0, lastDay: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, energy: 90, thirst: 80 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 }, facing: 0, yaw: 0, pitch: 0, dist: 6,
+        keys: new Set(), stick: { x: 0, y: 0 }, pad: { x: 0, y: 0 }, time: 0,
+        vehicle: null, flying: false, seat: null, swimming: !!over.swimming, creative: !!over.creative };
+      const rec = { say: [], xp: 0, banners: [], objectives: [], cheers: 0, kiteHeard: 0 };
+      const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: !!over.panel,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        earn: () => 0, setObjective: h => rec.objectives.push(h), setMarker() {},
+        zombie: { active: !!over.zombie }, missions: { active: false },
+        life: { today: () => ({ weather: over.weather ?? 'clear' }) },
+        muse: { hearKite: () => { if (!state.muse.met) return false; rec.kiteHeard++; return true; },
+          person: () => over.museAt ? { x: over.museAt[0], z: over.museAt[1] } : null } };
+      const solids = [];
+      const kite = kiteMod.createKite({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, heightAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: (sh, y0, y1) => solids.push([sh, y0, y1]) },
+        player, api, state, save() {}, say: t => rec.say.push(t),
+        dialogue: (w, t) => rec.say.push(t), banner: (a, b) => rec.banners.push([a, b]),
+        crowd: { reactNear: () => { rec.cheers++; } },
+        place: n => places[n] ?? null, sound: { blip() {}, sting() {} },
+        getHour: () => over.hour ?? 16, getMode: () => 'play' });
+      return { kite, state, player, rec, api, solids };
+    };
+    const beside = m => { m.player.pos.x = m.kite.at.x + 1.5; m.player.pos.z = m.kite.at.z; m.player.pos.y = m.kite.at.y; };
+    const fly = (m, secs, dt = 1 / 60) => { for (let t = 0; t < secs; t += dt) { m.player.time += dt; m.kite.update(dt, 'play'); } };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('kite: stand on both campuses, solid, diary (run 94)',
+        !!m.kite.at && !!r.kite.at && m.solids.length >= 1 && /kite/i.test(m.kite.diaryHtml()),
+        `ec ${!!m.kite.at} rr ${!!r.kite.at} solids ${m.solids.length}`); }
+
+    { const m = mk(); beside(m);
+      const started = m.kite.interact();
+      fly(m, 3);
+      const alt0 = m.kite.flight.alt, str0 = m.kite.flight.string;
+      m.player.keys.add('KeyW'); fly(m, 4); m.player.keys.delete('KeyW');
+      const str1 = m.kite.flight.string, alt1 = m.kite.flight.alt;
+      m.player.keys.add('KeyD'); fly(m, 1.2); m.player.keys.delete('KeyD');
+      const bankD = m.kite.flight.bank;
+      m.player.keys.add('KeyA'); fly(m, 2.4); m.player.keys.delete('KeyA');
+      const bankA = m.kite.flight.bank;
+      const ten0 = m.kite.flight.tension; m.kite.tug(); fly(m, 0.3);
+      ok('kite: launch, reel out climbs, A/D bank both ways, tug bites (run 94)',
+        started && m.kite.active && alt0 > 4 && str1 > str0 + 8 && alt1 > alt0 &&
+        bankD > 0.25 && bankA < -0.25 && m.kite.flight.tension > ten0,
+        `alt ${alt0.toFixed(1)}->${alt1.toFixed(1)} str ${str0.toFixed(0)}->${str1.toFixed(0)} bank ${bankD.toFixed(2)}/${bankA.toFixed(2)} ten ${ten0.toFixed(2)}->${m.kite.flight.tension.toFixed(2)}`);
+      m.kite.quit('done');
+      ok('kite: landing records best alt/time, pays XP once (run 94)',
+        !m.kite.active && m.state.kite.flights === 1 && m.state.kite.bestAlt >= alt1 - 1 &&
+        m.state.kite.bestTime > 5 && m.rec.xp > 0,
+        `flights ${m.state.kite.flights} bestAlt ${m.state.kite.bestAlt} xp ${m.rec.xp}`); }
+
+    { const m = mk(); beside(m); m.kite.interact();
+      m.player.keys.add('KeyW'); fly(m, 8); m.player.keys.delete('KeyW');
+      // Sustained hard steer must loop the kite (the show-off move), not pin forever.
+      m.player.keys.add('KeyD');
+      for (let t = 0; t < 14 && m.kite.active && m.kite.flight.loops < 1; t += 1 / 60) fly(m, 1 / 60);
+      m.player.keys.delete('KeyD');
+      ok('kite: sustained steer loops it, crowd reacts (run 94)',
+        m.kite.flight.loops >= 1 && m.rec.cheers > 0,
+        `loops ${m.kite.flight.loops} cheers ${m.rec.cheers} active ${m.kite.active}`); }
+
+    { const m = mk(); beside(m); m.kite.interact();
+      m.player.keys.add('KeyW'); fly(m, 9); m.player.keys.delete('KeyW');
+      // Tug-spam at full string in a gust: the string must snap, flight ends.
+      for (let t = 0; t < 20 && m.kite.active; t += 0.85) { m.kite.tug(); fly(m, 0.85); }
+      ok('kite: tug-spam at full string snaps it (run 94)',
+        !m.kite.active && m.rec.say.some(t => /snap/i.test(t)),
+        `active ${m.kite.active} say ${m.rec.say.join('|').slice(0, 160)}`); }
+
+    { const m = mk({ hour: 9 }); beside(m); m.kite.interact();
+      m.player.keys.add('KeyS'); fly(m, 6); m.player.keys.delete('KeyS');
+      for (let t = 0; t < 25 && m.kite.active; t += 0.5) fly(m, 0.5);
+      ok('kite: reeled right in with no tug, it settles and lands (run 94)',
+        !m.kite.active && m.state.kite.flights === 1,
+        `active ${m.kite.active} alt ${m.kite.flight.alt.toFixed(1)} flights ${m.state.kite.flights}`); }
+
+    { const night = mk({ hour: 22 }); beside(night);
+      const nStarted = night.kite.interact();
+      const busyM = mk({ zombie: true }); beside(busyM);
+      const panelM = mk({ panel: true }); beside(panelM);
+      const swimM = mk({ swimming: true }); beside(swimM);
+      ok('kite: night/busy/panel/swim yield F (run 94)',
+        !nStarted && !night.kite.active && busyM.kite.nearest() === null &&
+        panelM.kite.nearest() === null && swimM.kite.nearest() === null &&
+        /dark|night/i.test(night.kite.promptText()),
+        `night ${nStarted} prompt "${night.kite.promptText()}"`); }
+
+    { const m = mk({ rewardsOff: true }); beside(m); m.kite.interact(); fly(m, 6); m.kite.quit();
+      const heard = mk(); beside(heard);
+      heard.player.pos.x = heard.kite.at.x; // Muse staged beside the stand via museAt below
+      const m2 = mk({ museAt: null }); beside(m2);
+      ok('kite: rewards paused pays no XP (run 94)',
+        m.rec.xp === 0 && m.state.kite.flights === 1, `xp ${m.rec.xp}`); }
+
+    { const run = dt => { const m = mk(); beside(m); m.kite.interact();
+        m.player.keys.add('KeyW'); fly(m, 5, dt); m.player.keys.delete('KeyW');
+        m.player.keys.add('KeyD'); fly(m, 1, dt); m.player.keys.delete('KeyD');
+        return m.kite.flight; };
+      const a = run(1 / 30), b = run(1 / 120);
+      ok('kite: same hands, same flight at 30 and 120 fps (run 94)',
+        Math.abs(a.alt - b.alt) < 1.2 && Math.abs(a.bank - b.bank) < 0.25,
+        `alt ${a.alt.toFixed(1)}/${b.alt.toFixed(1)} bank ${a.bank.toFixed(2)}/${b.bank.toFixed(2)}`); }
+
+    { const m = mk(); beside(m); m.kite.interact(); fly(m, 2);
+      m.state.kite = { flights: 9, bestAlt: 30, bestTime: 40, loops: 2, lastDay: '' };
+      m.kite.update(0.1, 'play');
+      ok('kite: load-slot ends a flight from the old timeline (run 94)',
+        !m.kite.active && m.state.kite.flights === 9, `active ${m.kite.active}`); }
+
+    { const bad = kiteMod.sanitizeKite({ flights: -2, bestAlt: 1e9, bestTime: 'x', loops: 1e9, lastDay: 42 });
+      ok('kite: sanitize caps the record (run 94)',
+        bad.flights === 0 && bad.bestAlt <= 200 && bad.bestTime === 0 && bad.loops <= 99999 && bad.lastDay === '',
+        JSON.stringify(bad)); }
+
+    // Run 95 interplay: drizzle, refusal prompts, busy-list wiring.
+    { const wet = mk({ weather: 'drizzle' }); beside(wet);
+      const wetStarted = wet.kite.interact();
+      const night = mk({ hour: 22 }); beside(night); night.kite.interact();
+      ok('kite interplay: drizzle refuses launch, prompts stay honest (run 95)',
+        !wetStarted && !wet.kite.active && /drizzle|rain|wet/i.test(wet.kite.promptText()) &&
+        wet.kite.nearest() !== null && night.kite.nearest() !== null,
+        `wet ${wetStarted} prompt "${wet.kite.promptText()}" wetNear ${!!wet.kite.nearest()} nightNear ${!!night.kite.nearest()}`); }
+
+    { const src = f => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+      const gated = ['lunch.js', 'dating.js', 'muse.js', 'life.js', 'story.js', 'buzz.js', 'zombie.js', 'missions.js']
+        .filter(f => src(f).includes('kite?.active'));
+      ok('kite interplay: flight owns the moment in busy lists + moveGate (run 95)',
+        gated.length === 8 && /moveGate[^;]*kite/.test(src('main.js')),
+        `gated ${gated.join(',')} moveGate ${/moveGate[^;]*kite/.test(src('main.js'))}`); }
+  }
+}
+
+
+// Run 96: fireflies — the grove lights, caught gently, released with a wish.
+{
+  let ffMod = null;
+  try { ffMod = await import('../src/fireflies.js'); } catch { /* pre-feature */ }
+  if (!ffMod?.createFireflies) {
+    ok('fireflies module exists (run 96)', false, 'src/fireflies.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 }, 'Open-Air Theatre': { x: 30, z: 30 } };
+      const state = { fireflies: over.fireflies ?? { caught: 0, released: 0, wishes: 0, bestJar: 0, lastWish: '' },
+        muse: { met: over.met ?? 1, bond: over.bond ?? 10 } };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+        vehicle: null, flying: false, seat: null, swimming: !!over.swimming, time: 100 };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0 };
+      const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: !!over.panel,
+        panelKind: null, rewardsOff: () => !!over.rewardsOff,
+        gainXp: n => { rec.xp += n; }, onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: false },
+        life: { today: () => ({ weather: over.weather ?? 'clear' }) },
+        muse: { hearFireflies: () => { if (!state.muse.met) return false;
+          state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
+          person: () => over.museNear ? { x: 32, z: 30, y: over.museY ?? 0 } : { x: 900, z: 900, y: 0 } } };
+      const solids = [];
+      let day = over.day ?? '2026-12-25';
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
+      const scene = new THREE.Scene();
+      const ff = ffMod.createFireflies({ scene,
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: (sh, y0, y1) => solids.push([sh, y0, y1]) },
+        player, api, state, save() {}, say: t => rec.say.push(t),
+        dialogue: () => {},
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} },
+        dialogueBusy: () => !!over.dialogueBusy,
+        getHour: () => over.hourRef?.v ?? over.hour ?? 20, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      return { ff, state, player, rec, api, solids, scene, setDay: d => { day = d; } };
+    };
+    const beside = m => { m.player.pos.x = m.ff.at.x + 1.5; m.player.pos.z = m.ff.at.z; m.player.pos.y = m.ff.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false,
+        target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('fireflies: swarm on both campuses, diary (run 96)',
+        !!m.ff.at && !!r.ff.at && /firefl/i.test(m.ff.diaryHtml()),
+        `ec ${!!m.ff.at} rr ${!!r.ff.at}`); }
+
+    { const m = mk({ museNear: true }); beside(m);
+      const opened = m.ff.interact();
+      key(m, 'Digit1', { repeat: true }); // held key must not catch
+      const held = m.state.fireflies.caught;
+      key(m, 'Digit1'); // gentle catch, standing still
+      const jar1 = m.ff.jar;
+      // charging scatters: no catch at speed
+      m.ff.cd = 0; beside(m); m.player.vel.x = 6; m.ff.interact(); key(m, 'Digit1');
+      const jarFast = m.ff.jar; m.player.vel.x = 0;
+      // fill the jar, then release with a wish: pays once a night
+      for (let i = 0; i < 6 && m.ff.jar < 5; i++) { m.ff.cd = 0; beside(m); m.ff.interact(); key(m, 'Digit1'); }
+      const full = m.ff.jar;
+      m.ff.cd = 0; beside(m); m.ff.interact(); key(m, 'Digit2'); // release + wish
+      const after = [m.ff.jar, m.state.fireflies.wishes, m.rec.xp, m.rec.heard];
+      // same night: catch again, wish again pays nothing
+      m.ff.cd = 0; beside(m); m.ff.interact(); key(m, 'Digit1');
+      m.ff.cd = 0; beside(m); m.ff.interact(); key(m, 'Digit2');
+      ok('fireflies: gentle catch, jar of 5, wish pays once a night (run 96)',
+        opened && held === 0 && jar1 === 1 && jarFast === 1 && full === 5 &&
+        after[0] === 0 && after[1] === 1 && after[2] > 0 && after[3] === 1 &&
+        m.state.fireflies.wishes === 1 && m.rec.heard === 1,
+        `held ${held} jar ${jar1}/${jarFast}/${full} after ${after} wishes ${m.state.fireflies.wishes}`); }
+
+    { const day = mk({ hour: 12 }); beside(day);
+      const drizzle = mk({ weather: 'drizzle' }); beside(drizzle);
+      const out = mk({ zombie: true }); beside(out);
+      ok('fireflies: no swarm by day, in drizzle, or in an outbreak (run 96)',
+        day.ff.nearest() === null && drizzle.ff.nearest() === null && out.ff.nearest() === null &&
+        /dusk|dark/i.test(day.ff.promptText?.() ?? 'x') === false, ''); }
+
+    { const m = mk({ rewardsOff: true, museNear: true }); beside(m);
+      m.ff.interact(); key(m, 'Digit1');
+      const caughtOff = m.ff.jar;
+      m.api.rewardsOff = () => false;
+      m.ff.cd = 0; beside(m); m.ff.interact(); key(m, 'Digit1');
+      m.api.rewardsOff = () => true;
+      m.ff.cd = 0; beside(m); m.ff.interact(); key(m, 'Digit2');
+      ok('fireflies: rewards paused catches/releases nothing, night unspent (run 96)',
+        caughtOff === 0 && m.ff.jar === 1 && m.state.fireflies.wishes === 0 && !m.state.fireflies.lastWish,
+        `jar ${m.ff.jar} wishes ${m.state.fireflies.wishes}`); }
+
+    { const m = mk({ panel: true }); beside(m);
+      const p = m.ff.nearest(); m.api.panelOpen = false; m.player.swimming = true;
+      const s = m.ff.nearest(); m.player.swimming = false;
+      let crashed = false;
+      try { m.ff.act(undefined); m.ff.act('ff-junk'); m.ff.act(42); } catch { crashed = true; }
+      // load-slot: stale panel must not act on the new timeline
+      beside(m); m.ff.interact();
+      m.state.fireflies = { caught: 9, released: 9, wishes: 9, bestJar: 5, lastWish: '' };
+      m.ff.update(0.1, 'play');
+      ok('fireflies: yields F in panel/swim, junk safe, load-slot closes panel (run 96)',
+        p === null && s === null && !crashed && m.api.panelKind === null && m.ff.jar === 0,
+        `kind ${m.api.panelKind} jar ${m.ff.jar}`); }
+
+    { const bad = ffMod.sanitizeFireflies({ caught: -3, released: 1e9, wishes: 'x',
+        bestJar: 99, lastWish: 42 });
+      ok('fireflies: sanitize caps counters and jar (run 96)',
+        bad.caught === 0 && bad.released <= 99999 && bad.wishes === 0 &&
+        bad.bestJar <= 5 && bad.lastWish === '', JSON.stringify(bad)); }
+
+    // Run 97 interplay: seams the feature probe staged around.
+    { const m = mk(); beside(m);
+      // Charging in, then the panel parks movement and vel decays to 0
+      // before Digit1 — the scatter must remember the approach.
+      m.player.vel.x = 6; m.ff.interact(); m.player.vel.x = 0;
+      key(m, 'Digit1');
+      const scattered = m.ff.jar;
+      key(m, 'Digit1'); // now truly still: gentle hands work
+      ok('fireflies: charging in scatters even after the panel parks you (run 97)',
+        scattered === 0 && m.ff.jar === 1, `scattered jar ${scattered} then ${m.ff.jar}`); }
+
+    { const hourRef = { v: 20 }; const m = mk({ hourRef }); beside(m);
+      m.ff.interact(); key(m, 'Digit1'); key(m, 'Digit1');
+      const held = m.ff.jar;
+      hourRef.v = 8; m.ff.update(0.1, 'play'); // dawn: the jar empties itself
+      const dawnJar = m.ff.jar, dawnRel = m.state.fireflies.released;
+      // jar glow must not float beside a bike / in the water / on a seat
+      hourRef.v = 20; m.ff.cd = 0; beside(m); m.ff.interact(); key(m, 'Digit1');
+      const glow = m.scene.getObjectByName('firefly-jar');
+      m.player.vehicle = {}; m.ff.update(0.1, 'play'); const glowBike = glow?.visible;
+      m.player.vehicle = null; m.player.swimming = true; m.ff.update(0.1, 'play');
+      const glowSwim = glow?.visible;
+      m.player.swimming = false; m.ff.update(0.1, 'play'); const glowFoot = glow?.visible;
+      ok('fireflies: dawn empties the jar, glow hides on bike/swim (run 97)',
+        held === 2 && dawnJar === 0 && dawnRel === 2 &&
+        glowBike === false && glowSwim === false && glowFoot === true,
+        `held ${held} dawn ${dawnJar}/${dawnRel} glow ${glowBike}/${glowSwim}/${glowFoot}`); }
+
+    { const over = { dialogueBusy: true }; const m = mk(over);
+      m.player.pos.x = m.ff.at.x + 10; m.player.pos.z = m.ff.at.z; m.player.pos.y = m.ff.at.y;
+      m.ff.update(0.1, 'play');
+      const stomped = m.rec.say.length;
+      over.dialogueBusy = false; m.ff.update(0.1, 'play');
+      ok('fireflies: first-sighting line yields the dialogue lane (run 97)',
+        stomped === 0 && m.rec.say.length === 1, `stomped ${stomped} then ${m.rec.say.length}`); }
+
+    { const m = mk();
+      m.player.pos.x = m.ff.at.x + 6; m.player.pos.z = m.ff.at.z; m.player.pos.y = m.ff.at.y;
+      const farClaim = m.ff.nearest();
+      m.player.pos.x = m.ff.at.x + 3;
+      const nearClaim = m.ff.nearest();
+      ok('fireflies: F radius is arm\u2019s length, not the badminton court (run 97)',
+        farClaim === null && !!nearClaim, `6m ${!!farClaim} 3m ${!!nearClaim}`); }
+
+    { const m = mk({ museNear: true, museY: 30 }); beside(m);
+      m.ff.interact(); key(m, 'Digit1'); key(m, 'Digit2');
+      ok('fireflies: Muse a floor above does not watch the wish (run 97)',
+        m.state.fireflies.wishes === 1 && m.rec.heard === 0,
+        `wishes ${m.state.fireflies.wishes} heard ${m.rec.heard}`); }
+  }
+}
+
+
+// Run 98: parakeets — Mithu's flock keeps the dawn and dusk hours.
+{
+  let pkMod = null;
+  try { pkMod = await import('../src/parakeets.js'); } catch { /* pre-feature */ }
+  if (!pkMod?.createParakeets) {
+    ok('parakeets module exists (run 98)', false, 'src/parakeets.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 }, 'PESU Library': { x: 40, z: -40 } };
+      const state = { cash: over.cash ?? 500,
+        parakeets: over.parakeets ?? { feeds: 0, watches: 0, trust: 0, lastFeed: '', lastWatch: '' },
+        muse: { met: over.met ?? 1, bond: 10 } };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+        vehicle: null, flying: false, seat: null, swimming: !!over.swimming, time: 100 };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0 };
+      const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: !!over.panel,
+        panelKind: null, rewardsOff: () => !!over.rewardsOff,
+        gainXp: n => { rec.xp += n; }, spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: false },
+        life: { today: () => ({ weather: over.weather ?? 'clear' }) },
+        muse: { hearParakeets: () => { if (!state.muse.met) return false;
+          state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
+          person: () => over.museNear ? { x: 42, z: -40, y: over.museY ?? 0 } : { x: 900, z: 900, y: 0 } } };
+      let day = over.day ?? '2026-12-25';
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
+      const scene = new THREE.Scene();
+      const pk = pkMod.createParakeets({ scene,
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {}, addSolid() {} },
+        player, api, state, save() {}, say: t => rec.say.push(t),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} },
+        dialogueBusy: () => !!over.dialogueBusy,
+        getHour: () => over.hourRef?.v ?? over.hour ?? 7, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      return { pk, state, player, rec, api, scene, setDay: d => { day = d; } };
+    };
+    const beside = m => { m.player.pos.x = m.pk.at.x + 1.5; m.player.pos.z = m.pk.at.z; m.player.pos.y = m.pk.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false,
+        target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('parakeets: roost on both campuses, diary (run 98)',
+        !!m.pk.at && !!r.pk.at && /parakeet|Mithu/i.test(m.pk.diaryHtml()),
+        `ec ${!!m.pk.at} rr ${!!r.pk.at}`); }
+
+    { const m = mk({ museNear: true }); beside(m);
+      // museNear fixture is by the library roost; player beside roost
+      const opened = m.pk.interact();
+      key(m, 'Digit1', { repeat: true }); // held key must not feed
+      const held = m.state.parakeets.feeds;
+      key(m, 'Digit1'); // scatter grain: cash, trust, XP, Muse hears
+      const afterFeed = [m.state.parakeets.feeds, m.state.cash, m.state.parakeets.trust, m.rec.xp, m.rec.heard];
+      // same day: feeding again is refused, no second charge
+      m.pk.cd = 0; beside(m); m.pk.interact(); key(m, 'Digit1');
+      const refed = [m.state.parakeets.feeds, m.state.cash];
+      // watching quietly is its own once-a-day kindness
+      m.pk.cd = 0; beside(m); m.pk.interact(); key(m, 'Digit2');
+      const watched = [m.state.parakeets.watches, m.state.parakeets.trust];
+      m.pk.cd = 0; beside(m); m.pk.interact(); key(m, 'Digit2');
+      ok('parakeets: feed + watch once a day, trust and Muse bond (run 98)',
+        opened && held === 0 && afterFeed[0] === 1 && afterFeed[1] === 480 &&
+        afterFeed[2] >= 6 && afterFeed[3] > 0 && afterFeed[4] === 1 &&
+        refed[0] === 1 && refed[1] === 480 && watched[0] === 1 &&
+        watched[1] > afterFeed[2] && m.state.parakeets.watches === 1,
+        `held ${held} feed ${afterFeed} refed ${refed} watch ${watched}`); }
+
+    { const noon = mk({ hour: 12 }); beside(noon);
+      const night = mk({ hour: 22 }); beside(night);
+      const drizzle = mk({ weather: 'drizzle' }); beside(drizzle);
+      const out = mk({ zombie: true }); beside(out);
+      const dusk = mk({ hour: 17.5 }); beside(dusk);
+      ok('parakeets: dawn/dusk only, shelter in drizzle and outbreak (run 98)',
+        noon.pk.nearest() === null && night.pk.nearest() === null &&
+        drizzle.pk.nearest() === null && out.pk.nearest() === null &&
+        !!dusk.pk.nearest(), ''); }
+
+    { const m = mk({ rewardsOff: true }); beside(m);
+      m.pk.interact(); key(m, 'Digit1');
+      const fedOff = [m.state.parakeets.feeds, m.state.cash];
+      m.api.rewardsOff = () => false;
+      m.pk.cd = 0; beside(m); m.pk.interact(); key(m, 'Digit1');
+      ok('parakeets: rewards paused feeds nothing, day unspent (run 98)',
+        fedOff[0] === 0 && fedOff[1] === 500 && m.state.parakeets.feeds === 1,
+        `off ${fedOff} then feeds ${m.state.parakeets.feeds}`); }
+
+    { const m = mk({ cash: 5 }); beside(m);
+      m.pk.interact(); key(m, 'Digit1');
+      ok('parakeets: grain costs cash, broke feeds nothing (run 98)',
+        m.state.parakeets.feeds === 0 && m.state.cash === 5 && !m.state.parakeets.lastFeed,
+        `feeds ${m.state.parakeets.feeds} cash ${m.state.cash}`); }
+
+    { const m = mk({ panel: true }); beside(m);
+      const p = m.pk.nearest(); m.api.panelOpen = false; m.player.swimming = true;
+      const s = m.pk.nearest(); m.player.swimming = false;
+      let crashed = false;
+      try { m.pk.act(undefined); m.pk.act('pk-junk'); m.pk.act(42); } catch { crashed = true; }
+      beside(m); m.pk.interact();
+      m.state.parakeets = { feeds: 9, watches: 9, trust: 90, lastFeed: '', lastWatch: '' };
+      m.pk.update(0.1, 'play');
+      ok('parakeets: yields F in panel/swim, junk safe, load-slot closes panel (run 98)',
+        p === null && s === null && !crashed && m.api.panelKind === null,
+        `kind ${m.api.panelKind}`); }
+
+    { const bad = pkMod.sanitizeParakeets({ feeds: -3, watches: 1e9, trust: 999,
+        lastFeed: 42, lastWatch: 'junk' });
+      ok('parakeets: sanitize caps counters and trust (run 98)',
+        bad.feeds === 0 && bad.watches <= 99999 && bad.trust <= 100 &&
+        bad.lastFeed === '' && bad.lastWatch === '', JSON.stringify(bad)); }
+  }
+}
+
+
+// Run 99: parakeet interplay hunt + adda stale-goto recruitment (the
+// run-78 "flake" — date-seeded slots exposed it, npc goto outranks
+// sendGoal so a recruited member with a routine loiter goto walks
+// there first and the ring forms minutes late or never).
+{
+  const { createParakeets } = await import('../src/parakeets.js');
+  const mk = (over = {}) => {
+    const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 }, 'PESU Library': { x: 40, z: -40 } };
+    const state = { cash: over.cash ?? 500,
+      parakeets: over.parakeets ?? { feeds: 0, watches: 0, trust: 0, lastFeed: '', lastWatch: '' },
+      muse: { met: 1, bond: 10 } };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+      vehicle: null, flying: false, seat: null, swimming: false, time: over.time ?? 3600 };
+    const rec = { say: [], xp: 0, handlers: [] };
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
+      rewardsOff: () => !!over.rewardsOff,
+      gainXp: n => { rec.xp += n; },
+      spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+      onPanelClose: fn => { rec.closeHook = fn; },
+      zombie: { active: false }, missions: { active: false },
+      life: { today: () => ({ weather: 'clear' }) },
+      muse: { hearParakeets: () => true, person: () => ({ x: 900, z: 900, y: 0 }) } };
+    const realAdd = globalThis.addEventListener;
+    globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
+    const scene = new THREE.Scene();
+    const hourRef = { v: over.hour ?? 7 };
+    const pk = createParakeets({ scene, world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {}, addSolid() {} },
+      player, api, state, save() {}, say: t => rec.say.push(t),
+      openPanel: (k) => { api.panelKind = k; api.panelOpen = true; },
+      closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false;
+        rec.closeHook?.(k); },
+      place: n => places[n] ?? null, sound: { blip() {} },
+      dialogueBusy: () => false, getHour: () => hourRef.v, today: () => '2026-12-25' });
+    if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+    return { pk, state, player, rec, api, scene, hourRef };
+  };
+  const beside = m => { m.player.pos.x = m.pk.at.x + 1.5; m.player.pos.z = m.pk.at.z;
+    m.player.pos.y = m.pk.at.y; };
+  const key = (m, code) => { for (const fn of m.rec.handlers)
+    fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false,
+      target: { tagName: 'BODY' } }); };
+
+  { // Burst must swoop, not teleport: angle was t*(1+burst), so feeding
+    // an hour into a session rotated the whole flock instantly.
+    const m = mk({ time: 3600 }); beside(m);
+    m.pk.update(0.016, 'play');
+    const mithu = m.scene.getObjectByName('mithu');
+    const before = mithu.position.clone();
+    m.pk.interact(); key(m, 'Digit1'); // scatter grain -> burst
+    m.player.time += 0.016; m.pk.update(0.016, 'play');
+    const jump = mithu.position.distanceTo(before);
+    ok('parakeets99: grain burst swoops, never teleports the flock', jump < 1.2,
+      `jump ${jump.toFixed(2)} m in one frame`); }
+
+  { // Both kindnesses spent today: the roost yields F entirely instead
+    // of claiming it as a no-op over the cat/shop beside the library.
+    const m = mk({ parakeets: { feeds: 3, watches: 3, trust: 40,
+      lastFeed: '2026-12-25', lastWatch: '2026-12-25' } });
+    beside(m);
+    ok('parakeets99: spent day yields F (no no-op claim)', m.pk.nearest() === null,
+      `nearest ${JSON.stringify(m.pk.nearest())}`); }
+
+  { // Digit3 is unlabelled (the button says Esc): inert, like wall/post.
+    const m = mk(); beside(m); m.pk.interact();
+    key(m, 'Digit3');
+    ok('parakeets99: unlabelled Digit3 is inert', m.api.panelKind === 'parakeets',
+      `kind ${m.api.panelKind}`); }
+
+  { // Refusals (rewards paused / broke / already done) must not spam
+    // the say lane on every repeated press while the panel stays open.
+    const m = mk({ rewardsOff: true }); beside(m); m.pk.interact();
+    key(m, 'Digit1'); key(m, 'Digit1'); key(m, 'Digit2'); key(m, 'Digit2');
+    ok('parakeets99: refusal lines do not spam', m.rec.say.length <= 1,
+      `says ${m.rec.say.length}`); }
+
+  { // Dawn announcement must not eat the dusk one: passCd was 900 s of
+    // real time, so a time-skip to dusk stayed silent.
+    const m = mk({ hour: 7 });
+    m.player.pos.x = m.pk.at.x + 12; m.player.pos.z = m.pk.at.z; m.player.pos.y = m.pk.at.y;
+    m.pk.update(0.1, 'play');
+    const dawnSays = m.rec.say.length;
+    m.hourRef.v = 17.5; m.pk.update(0.1, 'play');
+    ok('parakeets99: dusk homecoming announced after dawn was',
+      dawnSays === 1 && m.rec.say.length === 2,
+      `dawn ${dawnSays} total ${m.rec.say.length}`); }
+
+  { // Adda/life/story recruitment clears a stale routine goto: npc
+    // steps goto before sendGoal, so recruits walked to their loiter
+    // first (run-78 ring/friendship fails, date-seeded exposure).
+    const src = f => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+    const clears = f => /p\.goto = null[^\n]*\n[^\n]*sendGoal|c\.p\.goto = null/.test(src(f)) ||
+      src(f).includes('.goto = null; c.p.wait') || src(f).includes('p.goto = null; p.wait');
+    ok('adda99: recruiters clear stale goto before sendGoal (adda/life/story)',
+      clears('adda.js') && clears('life.js') && clears('story.js'),
+      `adda ${clears('adda.js')} life ${clears('life.js')} story ${clears('story.js')}`); }
+}
+
+
+// Run 100: the Rangoli Circle — a dawn threshold tradition.
+{
+  let rgMod = null;
+  try { rgMod = await import('../src/rangoli.js'); } catch { /* pre-feature */ }
+  if (!rgMod?.createRangoli) {
+    ok('rangoli module exists (run 100)', false, 'src/rangoli.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { cash: over.cash ?? 500,
+        rangoli: over.rangoli ?? { helped: 0, marigolds: 0, admired: 0, lastHelp: '', lastMarigold: '', lastAdmire: '' },
+        muse: { met: over.met ?? 1, bond: 10 } };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+        vehicle: null, flying: false, seat: null, swimming: !!over.swimming, time: 100 };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0 };
+      const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: !!over.panel,
+        panelKind: null, rewardsOff: () => !!over.rewardsOff,
+        gainXp: n => { rec.xp += n; }, spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: false },
+        life: { today: () => ({ weather: over.weather ?? 'clear' }) },
+        muse: { hearRangoli: () => { if (!state.muse.met) return false;
+          state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
+          person: () => over.museNear ? { x: 2, z: 0, y: over.museY ?? 0 } : { x: 900, z: 900, y: 0 } } };
+      let day = over.day ?? '2026-12-25';
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
+      const scene = new THREE.Scene();
+      const rg = rgMod.createRangoli({ scene,
+        world: over.world ?? { roads: [], areas: [] },
+        spatial: { groundAt: over.groundAt ?? (() => 0), solidAt: over.solidAt ?? (() => -1), collide() {}, addSolid() {} },
+        player, api, state, save() {}, say: t => rec.say.push(t),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} },
+        dialogueBusy: () => !!over.dialogueBusy,
+        getHour: () => over.hourRef?.v ?? over.hour ?? 7.5, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      return { rg, state, player, rec, api, scene, setDay: d => { day = d; } };
+    };
+    const beside = m => { m.player.pos.x = m.rg.at.x + 1.5; m.player.pos.z = m.rg.at.z; m.player.pos.y = m.rg.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false,
+        target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      const patA = rgMod.patternFor('2026-12-25'), patB = rgMod.patternFor('2026-12-26');
+      ok('rangoli: circle on both campuses, day-seeded pattern, diary (run 100)',
+        !!m.rg.at && !!r.rg.at && patA.name !== patB.name &&
+        rgMod.patternFor('2026-12-25').name === patA.name &&
+        /rangoli/i.test(m.rg.diaryHtml()),
+        `ec ${!!m.rg.at} rr ${!!r.rg.at} ${patA.name}/${patB.name}`); }
+
+    { const m = mk({ museNear: true }); beside(m);
+      const opened = m.rg.interact();
+      key(m, 'Digit1', { repeat: true }); // held key must not help
+      const held = m.state.rangoli.helped;
+      key(m, 'Digit1'); // help finish: free, XP, Muse bond, your ring appears
+      const ring = m.scene.getObjectByName('rangoli-your-ring');
+      const afterHelp = [m.state.rangoli.helped, m.rec.xp, m.rec.heard, !!ring?.visible];
+      m.rg.cd = 0; beside(m); m.rg.interact(); key(m, 'Digit1'); // refused, no double
+      const rehelped = m.state.rangoli.helped;
+      m.rg.cd = 0; beside(m); m.rg.interact(); key(m, 'Digit2'); // marigolds cost
+      const afterMari = [m.state.rangoli.marigolds, m.state.cash];
+      m.rg.cd = 0; beside(m); m.rg.interact(); key(m, 'Digit3'); // admire free
+      const admired = m.state.rangoli.admired;
+      m.rg.cd = 0; beside(m);
+      ok('rangoli: help/marigold/admire once a day, ring + Muse bond, spent yields (run 100)',
+        opened && held === 0 && afterHelp[0] === 1 && afterHelp[1] > 0 &&
+        afterHelp[2] === 1 && afterHelp[3] && rehelped === 1 &&
+        afterMari[0] === 1 && afterMari[1] === 470 && admired === 1 &&
+        m.rg.nearest() === null,
+        `held ${held} help ${afterHelp} mari ${afterMari} admired ${admired}`); }
+
+    { const noon = mk({ hour: 12 }); beside(noon);
+      const night = mk({ hour: 22 }); beside(night);
+      const drizzle = mk({ weather: 'drizzle' }); beside(drizzle);
+      const out = mk({ zombie: true }); beside(out);
+      const late = mk({ hour: 9.8 }); beside(late);
+      ok('rangoli: dawn threshold only, washed out in drizzle/outbreak (run 100)',
+        noon.rg.nearest() === null && night.rg.nearest() === null &&
+        drizzle.rg.nearest() === null && out.rg.nearest() === null &&
+        !!late.rg.nearest(), ''); }
+
+    { const m = mk({ rewardsOff: true }); beside(m);
+      m.rg.interact(); key(m, 'Digit2');
+      const off = [m.state.rangoli.marigolds, m.state.cash];
+      m.api.rewardsOff = () => false;
+      m.rg.cd = 0; beside(m); m.rg.interact(); key(m, 'Digit2');
+      ok('rangoli: rewards paused spends nothing, day unspent (run 100)',
+        off[0] === 0 && off[1] === 500 && m.state.rangoli.marigolds === 1,
+        `off ${off} then ${m.state.rangoli.marigolds}`); }
+
+    { const m = mk({ cash: 5 }); beside(m);
+      m.rg.interact(); key(m, 'Digit2');
+      const broke = [m.state.rangoli.marigolds, m.state.cash, m.api.panelKind];
+      key(m, 'Digit1'); // helping is free even when broke, panel stayed open
+      ok('rangoli: marigolds cost cash, broke can still help (run 100)',
+        broke[0] === 0 && broke[1] === 5 && broke[2] === 'rangoli' &&
+        m.state.rangoli.helped === 1,
+        `broke ${broke} helped ${m.state.rangoli.helped}`); }
+
+    { const m = mk({ panel: true }); beside(m);
+      const p = m.rg.nearest(); m.api.panelOpen = false; m.player.swimming = true;
+      const s = m.rg.nearest(); m.player.swimming = false;
+      let crashed = false;
+      try { m.rg.act(undefined); m.rg.act('rg-junk'); m.rg.act(42); } catch { crashed = true; }
+      beside(m); m.rg.interact(); key(m, 'Digit9'); // unlabelled digit inert
+      const stillOpen = m.api.panelKind === 'rangoli';
+      m.state.rangoli = { helped: 9, marigolds: 9, admired: 9, lastHelp: '', lastMarigold: '', lastAdmire: '' };
+      m.rg.update(0.1, 'play');
+      ok('rangoli: yields F in panel/swim, junk safe, load-slot closes panel (run 100)',
+        p === null && s === null && !crashed && stillOpen && m.api.panelKind === null,
+        `kind ${m.api.panelKind}`); }
+
+    { const bad = rgMod.sanitizeRangoli({ helped: -3, marigolds: 1e9, admired: 'x',
+        lastHelp: 42, lastMarigold: 'junk', lastAdmire: '2026-12-25' });
+      ok('rangoli: sanitize caps counters (run 100)',
+        bad.helped === 0 && bad.marigolds <= 99999 && bad.admired === 0 &&
+        bad.lastHelp === '' && bad.lastMarigold === '' && bad.lastAdmire === '2026-12-25',
+        JSON.stringify(bad)); }
+
+    // Run 101 interplay probes.
+    { const m = mk(); beside(m); m.rg.interact(); key(m, 'Digit1'); // ring closed
+      m.rg.cd = 0; beside(m);
+      const p1 = m.rg.promptText();
+      m.rg.interact(); key(m, 'Digit2'); m.rg.cd = 0; beside(m);
+      const p2 = m.rg.promptText();
+      ok('rangoli: prompt honest on a partial day (run 101)',
+        !/unfinished/.test(p1) && /ring is in/.test(p1) && /marigolds/.test(p2),
+        `p1 "${p1}" p2 "${p2}"`); }
+
+    { const m = mk(); // on a roof/floor above the threshold: no announcement through it
+      m.player.pos.x = m.rg.at.x + 12; m.player.pos.z = m.rg.at.z; m.player.pos.y = m.rg.at.y + 9;
+      m.rg.update(0.1, 'play');
+      const roofSays = m.rec.say.length;
+      m.player.pos.y = m.rg.at.y; m.rg.update(0.1, 'play'); // down at ground level it announces
+      ok('rangoli: first sighting respects height (run 101)',
+        roofSays === 0 && m.rec.say.length === 1, `roof ${roofSays} ground ${m.rec.say.length}`); }
+
+    { const m = mk(); beside(m); m.rg.interact(); key(m, 'Digit3'); // arrived inside, admired
+      m.player.pos.x = m.rg.at.x + 12; m.player.pos.z = m.rg.at.z; m.player.pos.y = m.rg.at.y;
+      const before = m.rec.say.length; m.rg.update(0.1, 'play');
+      ok('rangoli: no first-sighting announcement after interacting (run 101)',
+        m.rec.say.length === before, `before ${before} after ${m.rec.say.length}: ${m.rec.say.at(-1)}`); }
+
+    { // carriageway edge 2.6 m from the first candidate centre: centre clears,
+      // the marigold ring (r 2.93) would sit on the road. Spot must move.
+      const road = { kind: 'residential', w: 6, pts: [[0.4, -100], [0.4, 100]] };
+      const m = mk({ world: { roads: [road], areas: [] } });
+      const edgeClear = m.rg.at ? (m.rg.at.x - 2.93 - 0.4) - 3 : -99;
+      ok('rangoli: whole circle footprint clears the carriageway (run 101)',
+        !!m.rg.at && edgeClear >= -0.01, `at ${m.rg.at?.x},${m.rg.at?.z} edgeClear ${edgeClear.toFixed(2)}`); }
+
+    { const m = mk({ groundAt: x => x * 0.2 }); // steep slope: powder cannot lie flat
+      ok('rangoli: no circle drawn across a steep slope (run 101)',
+        m.rg.at === null, `at ${JSON.stringify(m.rg.at)}`); }
+
+    { const m = mk({ rangoli: { helped: 3, marigolds: 2, admired: 1,
+        lastHelp: '2026-12-26', lastMarigold: '2026-12-27', lastAdmire: '2026-12-26' } });
+      beside(m); m.rg.update(0.1, 'play');
+      const spentToday = m.rg.nearest() === null;
+      m.setDay('2026-12-26'); m.rg.cd = 0; beside(m);
+      ok('rangoli: future-dated days clamp, no refarm (run 101)',
+        spentToday && m.state.rangoli.lastHelp === '2026-12-25' &&
+        m.state.rangoli.lastMarigold === '2026-12-25',
+        `spent ${spentToday} ${JSON.stringify(m.state.rangoli)}`); }
+  }
+}
+
+
+
+// Run 102: the Book-Swap Shelf — a little free library at the library steps.
+{
+  let shMod = null;
+  try { shMod = await import('../src/shelf.js'); } catch { /* pre-feature */ }
+  if (!shMod?.createShelf) {
+    ok('shelf module exists (run 102)', false, 'src/shelf.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'PESU Library': { x: 0, z: 0 }, 'Golden Jubilee Block': { x: 0, z: 0 },
+        Plaza: { x: 50, z: 50 }, 'PES Lawn': { x: 50, z: 50 } };
+      const state = { cash: over.cash ?? 500,
+        shelf: over.shelf ?? { taken: 0, left: 0, read: 0, lastTake: '', lastLeave: '',
+          lastRead: '', holding: '', holdingDay: '' },
+        muse: { met: over.met ?? 1, bond: 10 } };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+        vehicle: null, flying: false, seat: null, swimming: !!over.swimming, time: 100 };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0 };
+      const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: !!over.panel,
+        panelKind: null, rewardsOff: () => !!over.rewardsOff,
+        gainXp: n => { rec.xp += n; }, spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: false },
+        life: { today: () => ({ weather: over.weather ?? 'clear' }) },
+        muse: { hearShelf: () => { if (!state.muse.met) return false;
+          state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
+          person: () => over.museNear ? { x: 2, z: 0, y: over.museY ?? 0 } : { x: 900, z: 900, y: 0 } } };
+      let day = over.day ?? '2026-12-25';
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
+      const scene = new THREE.Scene();
+      const sh = shMod.createShelf({ scene,
+        world: over.world ?? { roads: [], areas: [] },
+        spatial: { groundAt: over.groundAt ?? (() => 0), solidAt: over.solidAt ?? (() => -1), collide() {}, addSolid() {} },
+        player, api, state, save() {}, say: t => rec.say.push(t),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} },
+        dialogueBusy: () => !!over.dialogueBusy,
+        getHour: () => over.hourRef?.v ?? over.hour ?? 11, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      return { sh, state, player, rec, api, scene, setDay: d => { day = d; } };
+    };
+    const beside = m => { m.player.pos.x = m.sh.at.x + 1.5; m.player.pos.z = m.sh.at.z; m.player.pos.y = m.sh.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false,
+        target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      const a = shMod.bookFor('2026-12-25'), b = shMod.bookFor('2026-12-26');
+      ok('shelf: shelf on both campuses, day-seeded featured book, diary (run 102)',
+        !!m.sh.at && !!r.sh.at && a.title !== b.title &&
+        shMod.bookFor('2026-12-25').title === a.title && /shelf/i.test(m.sh.diaryHtml()),
+        `ec ${!!m.sh.at} rr ${!!r.sh.at} ${a.title}/${b.title}`); }
+
+    { const m = mk({ museNear: true }); beside(m);
+      const opened = m.sh.interact();
+      key(m, 'Digit1', { repeat: true }); // held key must not take
+      const held = m.state.shelf.taken;
+      key(m, 'Digit2'); // nothing to leave yet: refused, panel stays, no count
+      const noLeave = [m.state.shelf.left, m.api.panelKind];
+      key(m, 'Digit1'); // take today's book home
+      const took = [m.state.shelf.taken, m.state.shelf.holding, m.rec.xp];
+      m.sh.cd = 0; beside(m); m.sh.interact(); key(m, 'Digit1'); // no double take
+      const retook = m.state.shelf.taken;
+      key(m, 'Digit2'); // same-day leave of the book just taken: refused (read it first)
+      const sameDay = [m.state.shelf.left, m.state.shelf.holding];
+      key(m, 'Digit3'); // read the first page standing there
+      const read = m.state.shelf.read;
+      m.setDay('2026-12-26'); m.sh.cd = 0; beside(m); m.sh.interact();
+      key(m, 'Digit2'); // leave yesterday's book for the next reader, Muse beside
+      const leftBook = m.scene.getObjectByName('shelf-your-book');
+      const left = [m.state.shelf.left, m.state.shelf.holding, m.rec.heard, !!leftBook?.visible];
+      ok('shelf: take/leave/read once a day, holding persists, Muse bond (run 102)',
+        opened && held === 0 && noLeave[0] === 0 && noLeave[1] === 'shelf' &&
+        took[0] === 1 && took[1] === shMod.bookFor('2026-12-25').title && took[2] > 0 &&
+        retook === 1 && sameDay[0] === 0 && sameDay[1] === took[1] && read === 1 &&
+        left[0] === 1 && left[1] === '' && left[2] === 1 && left[3],
+        `held ${held} noLeave ${noLeave} took ${took} sameDay ${sameDay} read ${read} left ${left}`); }
+
+    { const night = mk({ hour: 23 }); beside(night);
+      const dawn = mk({ hour: 5 }); beside(dawn);
+      const drizzle = mk({ weather: 'drizzle' }); beside(drizzle);
+      const out = mk({ zombie: true }); beside(out);
+      const eve = mk({ hour: 20.5 }); beside(eve);
+      ok('shelf: daylight hours, roofed in drizzle, gone in outbreak (run 102)',
+        night.sh.nearest() === null && dawn.sh.nearest() === null &&
+        !!drizzle.sh.nearest() && out.sh.nearest() === null && !!eve.sh.nearest(), ''); }
+
+    { const m = mk({ rewardsOff: true }); beside(m);
+      m.sh.interact(); key(m, 'Digit1');
+      const off = [m.state.shelf.taken, m.state.shelf.holding];
+      m.api.rewardsOff = () => false;
+      m.sh.cd = 0; beside(m); m.sh.interact(); key(m, 'Digit1');
+      ok('shelf: rewards paused takes nothing, day unspent (run 102)',
+        off[0] === 0 && off[1] === '' && m.state.shelf.taken === 1,
+        `off ${off} then ${m.state.shelf.taken}`); }
+
+    { const m = mk({ panel: true }); beside(m);
+      const p = m.sh.nearest(); m.api.panelOpen = false; m.player.swimming = true;
+      const s = m.sh.nearest(); m.player.swimming = false;
+      let crashed = false;
+      try { m.sh.act(undefined); m.sh.act('sh-junk'); m.sh.act(42); } catch { crashed = true; }
+      beside(m); m.sh.interact(); key(m, 'Digit9'); // unlabelled digit inert
+      const stillOpen = m.api.panelKind === 'shelf';
+      m.state.shelf = { taken: 9, left: 9, read: 9, lastTake: '', lastLeave: '',
+        lastRead: '', holding: '', holdingDay: '' };
+      m.sh.update(0.1, 'play');
+      ok('shelf: yields F in panel/swim, junk safe, load-slot closes panel (run 102)',
+        p === null && s === null && !crashed && stillOpen && m.api.panelKind === null,
+        `kind ${m.api.panelKind}`); }
+
+    { const bad = shMod.sanitizeShelf({ taken: -3, left: 1e9, read: 'x',
+        lastTake: 42, lastLeave: 'junk', lastRead: '2026-12-25',
+        holding: 'Not A Real Shelf Book', holdingDay: 'junk' });
+      const good = shMod.sanitizeShelf({ holding: shMod.BOOKS[0].title, holdingDay: '2026-12-24' });
+      ok('shelf: sanitize caps counters, holding must be a shelf book (run 102)',
+        bad.taken === 0 && bad.left <= 99999 && bad.read === 0 &&
+        bad.lastTake === '' && bad.lastLeave === '' && bad.lastRead === '2026-12-25' &&
+        bad.holding === '' && bad.holdingDay === '' &&
+        good.holding === shMod.BOOKS[0].title && good.holdingDay === '2026-12-24',
+        JSON.stringify(bad)); }
+
+    { const m = mk(); beside(m); m.sh.interact(); key(m, 'Digit1'); // took it
+      m.sh.cd = 0; beside(m);
+      const p1 = m.sh.promptText();
+      ok('shelf: prompt honest while holding today\'s book (run 102)',
+        /holding/i.test(p1) && p1.includes(shMod.bookFor('2026-12-25').title),
+        `p1 "${p1}"`); }
+
+    { const m = mk(); // on a roof above the shelf: no announcement through it
+      m.player.pos.x = m.sh.at.x + 12; m.player.pos.z = m.sh.at.z; m.player.pos.y = m.sh.at.y + 9;
+      m.sh.update(0.1, 'play');
+      const roofSays = m.rec.say.length;
+      m.player.pos.y = m.sh.at.y; m.sh.update(0.1, 'play');
+      ok('shelf: first sighting respects height (run 102)',
+        roofSays === 0 && m.rec.say.length === 1, `roof ${roofSays} ground ${m.rec.say.length}`); }
+
+    { const m = mk({ shelf: { taken: 3, left: 2, read: 1,
+        lastTake: '2026-12-26', lastLeave: '2026-12-27', lastRead: '2026-12-26',
+        holding: '', holdingDay: '' } });
+      beside(m); m.sh.update(0.1, 'play');
+      const spentToday = m.sh.nearest() === null;
+      m.setDay('2026-12-26'); m.sh.cd = 0; beside(m);
+      ok('shelf: future-dated days clamp, no refarm (run 102)',
+        spentToday && m.state.shelf.lastTake === '2026-12-25' &&
+        m.state.shelf.lastLeave === '2026-12-25',
+        `spent ${spentToday} ${JSON.stringify(m.state.shelf)}`); }
+
+
+    { const m = mk({ shelf: { taken: 1, left: 0, read: 0, lastTake: '2026-12-24',
+        lastLeave: '', lastRead: '', holding: shMod.BOOKS[0].title, holdingDay: '2026-12-24' } });
+      beside(m); m.sh.interact(); key(m, 'Digit1'); // holding yesterday's: take refused
+      const refused = [m.state.shelf.taken, m.state.shelf.holding, m.api.panelKind];
+      key(m, 'Digit2'); // leave it first
+      m.sh.cd = 0; beside(m); m.sh.interact(); key(m, 'Digit1'); // now take today's
+      ok('shelf: no take while holding an unreturned book (run 102)',
+        refused[0] === 1 && refused[1] === shMod.BOOKS[0].title && refused[2] === 'shelf' &&
+        m.state.shelf.left === 1 && m.state.shelf.taken === 2 &&
+        m.state.shelf.holding === shMod.bookFor('2026-12-25').title,
+        `refused ${refused} then left ${m.state.shelf.left} taken ${m.state.shelf.taken}`); }
+
+    { const road = { kind: 'residential', w: 6, pts: [[0.4, -100], [0.4, 100]] };
+      const m = mk({ world: { roads: [road], areas: [] } });
+      const edgeClear = m.sh.at ? (m.sh.at.x - 1.0 - 0.4) - 3 : -99;
+      ok('shelf: whole footprint clears the carriageway (run 102)',
+        !!m.sh.at && edgeClear >= -0.01, `at ${m.sh.at?.x},${m.sh.at?.z} edgeClear ${edgeClear.toFixed(2)}`); }
   }
 }
 

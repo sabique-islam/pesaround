@@ -147,7 +147,7 @@ export function createAdda(deps) {
     eligible.forEach((c, i) => {
       const a = (i / eligible.length) * Math.PI * 2 + (seed % 10) / 10;
       const slotX = spot.x + Math.sin(a) * 2.7, slotZ = spot.z + Math.cos(a) * 2.7;
-      c.p.adda = true; c.p.path = null; c.p.wait = 0;
+      c.p.adda = true; c.p.path = null; c.p.goto = null; c.p.wait = 0; // stale routine goto outranks sendGoal in npc (run 99)
       const facing = Math.atan2(spot.x - slotX, spot.z - slotZ);
       if (crowd.route) c.p.sendGoal = { x: slotX, z: slotZ, facing };
       else c.p.goto = { x: slotX, z: slotZ, facing, speed: 1.9, hold: 30, adda: true };

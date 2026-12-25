@@ -286,7 +286,7 @@ export function createMuse(deps) {
   // mid-cricket/lunch/date, invite could start mid-lunch).
   const playerBusy = (withPanel = true) => (withPanel && api.panelOpen) || player.vehicle || player.flying ||
     api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active ||
     api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
     api.academics?.studying || api.academics?.exam;
   // Teaching/inviting her before a first talk is still meeting her: the
@@ -851,6 +851,16 @@ export function createMuse(deps) {
     hearDedication: () => M().met ? reward('radio-dedication', 43200, 2, 0, 'dedicated a song to Muse') : false,
     // A letter answered at the Postbox (run 92): same bond path.
     hearLetter: () => M().met ? reward('postbox-letter', 43200, 3, 0, 'wrote to Muse, and she wrote back') : false,
+    // Her kite flown high while she watches (run 94): same bond path.
+    hearKite: () => M().met ? reward('kite-flight', 43200, 2, 0, 'flew her kite high while she watched') : false,
+    // A firefly wish let go beside her (run 96): same bond path.
+    // Grain scattered for Mithu's flock beside her (run 98): same bond path.
+    hearParakeets: () => M().met ? reward('parakeet-grain', 43200, 2, 0, 'scattered grain for the parakeets, and she watched the sky come down green') : false,
+    // The rangoli ring closed beside her at dawn (run 100): same bond path.
+    hearRangoli: () => M().met ? reward('rangoli-ring', 43200, 2, 0, 'closed the rangoli ring at dawn, and she finished her half opposite') : false,
+    // A book returned to the swap shelf beside her (run 102): same bond path.
+    hearShelf: () => M().met ? reward('shelf-book', 43200, 2, 0, 'brought a book back to the swap shelf, read and pencil-noted for the next reader') : false,
+    hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {
       if (kind === 'muse') actOn(['talk', 'walk', 'share', 'together', 'selfie', 'shaping', 'lunch', 'date', 'notebook'][n]);

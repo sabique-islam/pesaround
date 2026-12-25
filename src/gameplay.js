@@ -32,6 +32,11 @@ import { createGrove, sanitizeGrove } from './grove.js';
 import { createWall, sanitizeWall } from './wall.js';
 import { createRadio, sanitizeRadio } from './radio.js';
 import { createPostbox, sanitizePost } from './postbox.js';
+import { createKite, sanitizeKite } from './kite.js';
+import { createFireflies, sanitizeFireflies } from './fireflies.js';
+import { createParakeets, sanitizeParakeets } from './parakeets.js';
+import { createRangoli, sanitizeRangoli } from './rangoli.js';
+import { createShelf, sanitizeShelf } from './shelf.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -71,6 +76,11 @@ function freshState() {
     wall: { entries: [], writes: 0, hearts: 0, lastWrite: '', lastHeart: '', lastCampus: '', lastNila: '', seenTitle: '', seenShade: 0 },
     radio: { requests: 0, dedications: 0, lastDay: '', lastSong: '', lastFor: '' },
     post: { sent: 0, replies: 0, lastDay: '', pending: null, lastReply: null },
+    kite: { flights: 0, bestAlt: 0, bestTime: 0, loops: 0, lastDay: '' },
+    fireflies: { caught: 0, released: 0, wishes: 0, bestJar: 0, lastWish: '' },
+    parakeets: { feeds: 0, watches: 0, trust: 0, lastFeed: '', lastWatch: '' },
+    rangoli: { helped: 0, marigolds: 0, admired: 0, lastHelp: '', lastMarigold: '', lastAdmire: '' },
+    shelf: { taken: 0, left: 0, read: 0, lastTake: '', lastLeave: '', lastRead: '', holding: '', holdingDay: '' },
   };
 }
 function cleanState(raw) {
@@ -233,6 +243,11 @@ function cleanState(raw) {
   s.wall = sanitizeWall(s.wall);
   s.radio = sanitizeRadio(s.radio);
   s.post = sanitizePost(s.post);
+  s.kite = sanitizeKite(s.kite);
+  s.fireflies = sanitizeFireflies(s.fireflies);
+  s.parakeets = sanitizeParakeets(s.parakeets);
+  s.rangoli = sanitizeRangoli(s.rangoli);
+  s.shelf = sanitizeShelf(s.shelf);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -660,6 +675,11 @@ export function createGameplay(ctx) {
   api.register('wall', createWall(deps));
   api.register('radio', createRadio(deps));
   api.register('post', createPostbox(deps));
+  api.register('kite', createKite(deps));
+  api.register('fireflies', createFireflies(deps));
+  api.register('parakeets', createParakeets(deps));
+  api.register('rangoli', createRangoli(deps));
+  api.register('shelf', createShelf(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

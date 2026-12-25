@@ -40,7 +40,7 @@ export function createLunch(deps) {
       if (!(+state.lunchCd[k] > now)) delete state.lunchCd[k];
     return state.lunchCd;
   };
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.zombie?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active;
+  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active || api.zombie?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active;
   const keyOf = p => api.social?.friendKey?.(p) ?? p.name;
   const dist = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 

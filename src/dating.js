@@ -65,7 +65,7 @@ export function createDating(deps) {
     if (!state.dating || typeof state.dating !== 'object') state.dating = { dates: 0, best: 0 };
     return state.dating;
   };
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.zombie?.active ||
+  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active || api.zombie?.active ||
     api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active;
   const keyOf = p => api.social?.friendKey?.(p) ?? p.name;
   const dist = (p, x, z) => Math.hypot(p.x - x, p.z - z);

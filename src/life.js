@@ -111,7 +111,7 @@ export function createLife(deps) {
 
   const playerBusy = () => api.panelOpen || player.vehicle || player.flying || player.seat ||
     api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active ||
     api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
     api.academics?.studying || api.academics?.exam;
   const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
@@ -166,7 +166,7 @@ export function createLife(deps) {
     eligible.forEach((c, i) => {
       const a = (i / eligible.length) * Math.PI * 2 + (seed % 10) / 10;
       const slotX = spot.x + Math.sin(a) * 2.4, slotZ = spot.z + Math.cos(a) * 2.4;
-      c.p.life = true; c.p.path = null; c.p.wait = 0;
+      c.p.life = true; c.p.path = null; c.p.goto = null; c.p.wait = 0; // stale routine goto outranks sendGoal in npc (run 99)
       const facing = Math.atan2(spot.x - slotX, spot.z - slotZ);
       if (crowd.route) c.p.sendGoal = { x: slotX, z: slotZ, facing };
       else c.p.goto = { x: slotX, z: slotZ, facing, speed: 1.9, hold: 30, life: true };
