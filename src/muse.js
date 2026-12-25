@@ -860,6 +860,16 @@ export function createMuse(deps) {
     hearRangoli: () => M().met ? reward('rangoli-ring', 43200, 2, 0, 'closed the rangoli ring at dawn, and she finished her half opposite') : false,
     // A book returned to the swap shelf beside her (run 102): same bond path.
     hearShelf: () => M().met ? reward('shelf-book', 43200, 2, 0, 'brought a book back to the swap shelf, read and pencil-noted for the next reader') : false,
+    // A lost thing carried home beside her (run 104): same bond path.
+    hearLost: () => M().met ? reward('lost-return', 43200, 2, 0, 'carried a lost thing across campus to the person it belonged to') : false,
+    // A harvest shared beside her (run 106): same bond path.
+    hearGarden: () => M().met ? reward('garden-harvest', 43200, 2, 0, 'harvested what they planted days ago and shared it with the mess') : false,
+    // Tonight's constellation named beside her (run 108): same bond path.
+    hearStars: () => M().met ? reward('star-club', 43200, 2, 0, 'named tonight\'s constellation at her telescope, and she went quiet at true things') : false,
+    // A shaping inked beside her (run 110): same bond path.
+    hearShaping: () => M().met ? reward('shaping-book', 43200, 2, 0, 'inked a small shaping in her book, to be real by morning') : false,
+    // A confidence heard at the bench beside her (run 112): same bond path.
+    hearBench: () => M().met ? reward('listening-bench', 43200, 2, 0, 'sat on the Listening Bench and heard a student out, properly') : false,
     hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {

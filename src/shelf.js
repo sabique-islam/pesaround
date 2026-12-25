@@ -56,9 +56,10 @@ export function sanitizeShelf(raw) {
   const n = v => clamp(Math.floor(+v || 0), 0, 99999);
   const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   const holding = BOOKS.some(b => b.title === r.holding) ? r.holding : '';
+  const lastLeft = BOOKS.some(b => b.title === r.lastLeft) ? r.lastLeft : '';
   return { taken: n(r.taken), left: n(r.left), read: n(r.read),
     lastTake: day(r.lastTake), lastLeave: day(r.lastLeave), lastRead: day(r.lastRead),
-    holding, holdingDay: holding ? day(r.holdingDay) : '' };
+    holding, holdingDay: holding ? day(r.holdingDay) : '', lastLeft };
 }
 
 export function createShelf(deps) {
@@ -180,20 +181,23 @@ export function createShelf(deps) {
     shownDay = t;
     const s = S(), book = bookFor(t);
     featuredMat?.color.set(book.spine);
-    if (featured) featured.visible = s.lastTake !== t;
-    const held = BOOKS.find(b => b.title === s.holding);
+    // The face-out copy is one physical book: it is not on the stand
+    // while it is in your bag (the 14-day cycle can make today's
+    // title the one you are holding) or standing returned below.
+    if (featured) featured.visible = s.lastTake !== t && s.holding !== book.title &&
+      !(s.lastLeave === t && s.lastLeft === book.title);
     if (yourBook) yourBook.visible = s.lastLeave === t;
-    if (yourMat && s.lastLeave === t) yourMat.color.set(book.spine);
-    void held;
+    const returned = BOOKS.find(b => b.title === s.lastLeft);
+    if (yourMat && s.lastLeave === t && returned) yourMat.color.set(returned.spine);
   }
   dressShelf();
 
-  let cd = 0, seenDay = '', refuseCd = 0;
+  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
   let seenState = S();
   function syncTimeline() {
     if (state.shelf === seenState) return false;
     seenState = S();
-    cd = 0; seenDay = ''; refuseCd = 0; shownDay = '';
+    cd = 0; seenDay = ''; refuseCd = 0; shownDay = ''; panelDay = '';
     dressShelf();
     if (api.panelKind === 'shelf') closePanel();
     return true;
@@ -216,6 +220,7 @@ export function createShelf(deps) {
   function open() {
     syncTimeline();
     const s = S(), t = todayKey(), book = bookFor(t);
+    panelDay = t;
     const took = s.lastTake === t, left = s.lastLeave === t, read = s.lastRead === t;
     openPanel('shelf', `
       <h3>The Book-Swap Shelf</h3>
@@ -251,8 +256,17 @@ export function createShelf(deps) {
     const s = S(), t = todayKey(), book = bookFor(t);
     if (a === 'sh-leave-panel') { cd = 6; closePanel(); return true; }
     if (!['sh-take', 'sh-leave', 'sh-read'].includes(a)) return false;
+    if (panelDay && panelDay !== t) {
+      // Real midnight rolled under the open panel: it named
+      // yesterday's book, so no choice here may land on today's.
+      say('Midnight turned the shelf over — a new book is face-out now. Come and see it properly.');
+      cd = 6; closePanel(); return true;
+    }
     if (a === 'sh-take' && s.lastTake === t) {
       refuseSay('One book a day — the shelf trusts you, and trust has a pace.'); return true;
+    }
+    if (a === 'sh-take' && s.lastLeave === t && s.lastLeft === book.title) {
+      refuseSay(`You only just stood ${book.title} back there. It is the next reader's turn with that copy — yours comes tomorrow.`); return true;
     }
     if (a === 'sh-take' && s.holding) {
       refuseSay(`You are still holding ${s.holding}. Leave it back first — one reader, one book, that is the arrangement.`); return true;
@@ -289,7 +303,7 @@ export function createShelf(deps) {
         : `You take ${book.title} home. Inside the cover, in pencil: "return me read." Fair enough.`);
     } else if (a === 'sh-leave') {
       const title = s.holding;
-      s.lastLeave = t; s.left++; s.holding = ''; s.holdingDay = '';
+      s.lastLeave = t; s.left++; s.holding = ''; s.holdingDay = ''; s.lastLeft = title;
       api.gainXp(5, 'the book-swap shelf');
       if (beside) api.muse?.hearShelf?.();
       say(beside
@@ -332,6 +346,8 @@ export function createShelf(deps) {
       if (s.holding && s.holdingDay === t)
         return `The Book-Swap Shelf — holding ${s.holding}, back tomorrow`;
       if (canLeave()) return `The Book-Swap Shelf — ${s.holding} can go back today`;
+      if (s.lastLeave === t && s.lastTake !== t && s.lastLeft !== book.title)
+        return `The Book-Swap Shelf — your book is standing there; today: ${book.title}`;
       if (s.lastLeave === t) return 'The Book-Swap Shelf — your book is standing there';
       return `The Book-Swap Shelf — today: ${book.title}`;
     },
@@ -350,7 +366,15 @@ export function createShelf(deps) {
           seenDay !== todayKey() && !player.vehicle && !player.seat &&
           !player.swimming && !player.flying && !busy() && !dialogueBusy?.()) {
         seenDay = todayKey();
-        say(`At the ${rr ? 'GJ Block' : 'library steps'}, the Book-Swap Shelf has a new book face-out — ${bookFor(todayKey()).title}. Take it home; bring it back read.`);
+        const s = S(), t = todayKey();
+        if (spent() || s.lastTake === t) {
+          // Already taken / spent today: the shelf does not pitch
+          // a book that is in your bag or a day already lived.
+        } else if (canLeave()) {
+          say(`At the ${rr ? 'GJ Block' : 'library steps'}, the Book-Swap Shelf is waiting — ${s.holding} can go back today, for whoever is next.`);
+        } else {
+          say(`At the ${rr ? 'GJ Block' : 'library steps'}, the Book-Swap Shelf has a new book face-out — ${bookFor(t).title}. Take it home; bring it back read.`);
+        }
       }
     },
   });

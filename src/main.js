@@ -493,6 +493,10 @@ async function boot() {
     if (gameplay.washroom?.active || gameplay.washroom?.nearest()) { gameplay.washroom.use(); return; }
     if (metro?.interact(player)) return;
     if (gameplay.ghost?.nearest() && gameplay.ghost.interact()) return; // fall through if she will not talk (run 81) // Nila: within 3.6 m at night, you came slowly for her — she outranks the library cat
+    // A lost thing's owner waiting for the hand-back outranks a dog
+    // at your feet (run 104: Biscuit claimed F at the Mini Canteen
+    // owner spot and the return never opened).
+    if (gameplay.lost?.nearest()?.kind === 'owner') { gameplay.lost.interact(); return; }
     if (gameplay.animals?.nearest()) { gameplay.animals.interact(); return; } // at your feet beats a 9-18 m shop/giver radius
     // Muse is a person, not a generic student menu — but standing on her
     // mat with her 3 m off, F means the corner; closer wins (run 74, else
@@ -513,6 +517,15 @@ async function boot() {
     if (rgHit && (!museHit || rgHit.d < museHit.d)) { gameplay.rangoli.interact(); return; }
     const shHit = gameplay.shelf?.nearest();
     if (shHit && (!museHit || shHit.d < museHit.d)) { gameplay.shelf.interact(); return; }
+    const lfHit = gameplay.lost?.nearest();
+    if (lfHit && (!museHit || lfHit.d < museHit.d)) { gameplay.lost.interact(); return; }
+    const gdHit = gameplay.garden?.nearest();
+    if (gdHit && (!museHit || gdHit.d < museHit.d)) { gameplay.garden.interact(); return; }
+    const stHit = gameplay.stars?.nearest(), sbHit = gameplay.shaping?.nearest();
+    if (stHit && (!sbHit || stHit.d <= sbHit.d) && (!museHit || stHit.d < museHit.d)) { gameplay.stars.interact(); return; }
+    if (sbHit && (!museHit || sbHit.d < museHit.d)) { gameplay.shaping.interact(); return; }
+    const bnHit = gameplay.bench?.nearest();
+    if (bnHit && (!museHit || bnHit.d < museHit.d)) { gameplay.bench.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -527,6 +540,12 @@ async function boot() {
     if (gameplay.parakeets?.nearest()) { gameplay.parakeets.interact(); return; } // the green hours, dawn and dusk
     if (gameplay.rangoli?.nearest()) { gameplay.rangoli.interact(); return; } // the dawn threshold circle
     if (gameplay.shelf?.nearest()) { gameplay.shelf.interact(); return; } // the book-swap shelf
+    if (gameplay.lost?.nearest()) { gameplay.lost.interact(); return; } // the lost & found box / its owner
+    if (gameplay.garden?.nearest()) { gameplay.garden.interact(); return; } // the mess garden beds
+    const stFb = gameplay.stars?.nearest(), sbFb = gameplay.shaping?.nearest();
+    if (stFb && (!sbFb || stFb.d <= sbFb.d)) { gameplay.stars.interact(); return; } // the star club telescope
+    if (sbFb) { gameplay.shaping.interact(); return; } // the shaping book lectern
+    if (gameplay.bench?.nearest()) { gameplay.bench.interact(); return; } // the listening bench
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -580,6 +599,7 @@ async function boot() {
     if (gameplay.washroom?.nearest()) return '<kbd>F</kbd>Washroom — short break, freshen up';
     const mp = metro?.prompt(player); if (mp) return mp;
     if (gameplay.ghost?.nearest()) return `<kbd>F</kbd>Nila — the night librarian, speak softly`;
+    if (gameplay.lost?.nearest()?.kind === 'owner') return `<kbd>F</kbd>${gameplay.lost.promptText()}`;
     const fetchHit = gameplay.animals?.fetchOffer();
     if (fetchHit) return `<kbd>F</kbd>Throw the stick for ${fetchHit.a.name}`;
     const animal = gameplay.animals?.nearest();
@@ -598,6 +618,15 @@ async function boot() {
     if (rgHitP && (!museHitP || rgHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.rangoli.promptText()}`;
     const shHitP = gameplay.shelf?.nearest();
     if (shHitP && (!museHitP || shHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.shelf.promptText()}`;
+    const lfHitP = gameplay.lost?.nearest();
+    if (lfHitP && (!museHitP || lfHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.lost.promptText()}`;
+    const gdHitP = gameplay.garden?.nearest();
+    if (gdHitP && (!museHitP || gdHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.garden.promptText()}`;
+    const stHitP = gameplay.stars?.nearest(), sbHitP = gameplay.shaping?.nearest();
+    if (stHitP && (!sbHitP || stHitP.d <= sbHitP.d) && (!museHitP || stHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.stars.promptText()}`;
+    if (sbHitP && (!museHitP || sbHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.shaping.promptText()}`;
+    const bnHitP = gameplay.bench?.nearest();
+    if (bnHitP && (!museHitP || bnHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.bench.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -619,6 +648,12 @@ async function boot() {
     if (gameplay.parakeets?.nearest()) return `<kbd>F</kbd>${gameplay.parakeets.promptText()}`;
     if (gameplay.rangoli?.nearest()) return `<kbd>F</kbd>${gameplay.rangoli.promptText()}`;
     if (gameplay.shelf?.nearest()) return `<kbd>F</kbd>${gameplay.shelf.promptText()}`;
+    if (gameplay.lost?.nearest()) return `<kbd>F</kbd>${gameplay.lost.promptText()}`;
+    if (gameplay.garden?.nearest()) return `<kbd>F</kbd>${gameplay.garden.promptText()}`;
+    const stFbP = gameplay.stars?.nearest(), sbFbP = gameplay.shaping?.nearest();
+    if (stFbP && (!sbFbP || stFbP.d <= sbFbP.d)) return `<kbd>F</kbd>${gameplay.stars.promptText()}`;
+    if (sbFbP) return `<kbd>F</kbd>${gameplay.shaping.promptText()}`;
+    if (gameplay.bench?.nearest()) return `<kbd>F</kbd>${gameplay.bench.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -653,6 +688,7 @@ async function boot() {
     if (gameplay.washroom?.nearest()) return 'Washroom break';
     if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
     if (gameplay.ghost?.nearest()) return 'Nila — speak softly';
+    if (gameplay.lost?.nearest()?.kind === 'owner') return 'Return the lost thing';
     const fetchLabel = gameplay.animals?.fetchOffer();
     if (fetchLabel) return `Throw stick · ${fetchLabel.a.name}`;
     const animal = gameplay.animals?.nearest();
@@ -672,6 +708,15 @@ async function boot() {
     if (rgHitL && (!museHitL || rgHitL.d < museHitL.d)) return 'Rangoli Circle';
     const shHitL = gameplay.shelf?.nearest();
     if (shHitL && (!museHitL || shHitL.d < museHitL.d)) return 'Book-Swap Shelf';
+    const lfHitL = gameplay.lost?.nearest();
+    if (lfHitL && (!museHitL || lfHitL.d < museHitL.d)) return lfHitL.kind === 'owner' ? 'Return the lost thing' : 'Lost & Found';
+    const gdHitL = gameplay.garden?.nearest();
+    if (gdHitL && (!museHitL || gdHitL.d < museHitL.d)) return 'Mess Garden';
+    const stHitL = gameplay.stars?.nearest(), sbHitL = gameplay.shaping?.nearest();
+    if (stHitL && (!sbHitL || stHitL.d <= sbHitL.d) && (!museHitL || stHitL.d < museHitL.d)) return 'Star Club';
+    if (sbHitL && (!museHitL || sbHitL.d < museHitL.d)) return 'Shaping Book';
+    const bnHitL = gameplay.bench?.nearest();
+    if (bnHitL && (!museHitL || bnHitL.d < museHitL.d)) return 'Listening Bench';
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
     if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
@@ -689,6 +734,12 @@ async function boot() {
     if (gameplay.parakeets?.nearest()) return 'Parakeets · Mithu';
     if (gameplay.rangoli?.nearest()) return 'Rangoli Circle';
     if (gameplay.shelf?.nearest()) return 'Book-Swap Shelf';
+    if (gameplay.lost?.nearest()) return gameplay.lost.nearest().kind === 'owner' ? 'Return the lost thing' : 'Lost & Found';
+    if (gameplay.garden?.nearest()) return 'Mess Garden';
+    const stFbL = gameplay.stars?.nearest(), sbFbL = gameplay.shaping?.nearest();
+    if (stFbL && (!sbFbL || stFbL.d <= sbFbL.d)) return 'Star Club';
+    if (sbFbL) return 'Shaping Book';
+    if (gameplay.bench?.nearest()) return 'Listening Bench';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

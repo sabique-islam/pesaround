@@ -37,6 +37,11 @@ import { createFireflies, sanitizeFireflies } from './fireflies.js';
 import { createParakeets, sanitizeParakeets } from './parakeets.js';
 import { createRangoli, sanitizeRangoli } from './rangoli.js';
 import { createShelf, sanitizeShelf } from './shelf.js';
+import { createLost, sanitizeLost } from './lost.js';
+import { createGarden, sanitizeGarden } from './garden.js';
+import { createStars, sanitizeStars } from './stars.js';
+import { createShaping, sanitizeShaping } from './shaping.js';
+import { createBench, sanitizeBench } from './bench.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -81,6 +86,11 @@ function freshState() {
     parakeets: { feeds: 0, watches: 0, trust: 0, lastFeed: '', lastWatch: '' },
     rangoli: { helped: 0, marigolds: 0, admired: 0, lastHelp: '', lastMarigold: '', lastAdmire: '' },
     shelf: { taken: 0, left: 0, read: 0, lastTake: '', lastLeave: '', lastRead: '', holding: '', holdingDay: '' },
+    lost: { taken: 0, returned: 0, left: 0, read: 0, lastTake: '', lastReturn: '', lastLeave: '', lastRead: '', holding: '', holdingDay: '' },
+    garden: { planted: 0, waters: 0, harvests: 0, lastPlant: '', lastWater: '', lastHarvest: '', beds: [null, null, null, null] },
+    stars: { identified: 0, sketches: 0, lastLook: '', lastSketch: '', log: [] },
+    shaping: { shaped: 0, lastDay: '', pending: '', pendingDay: '', alive: '', aliveDay: '', seenAlive: '' },
+    bench: { listened: 0, lastDay: '', pending: '', pendingChoice: -1, pendingDay: '', follow: '', followChoice: -1, followDay: '', seenFollow: '' },
   };
 }
 function cleanState(raw) {
@@ -248,6 +258,11 @@ function cleanState(raw) {
   s.parakeets = sanitizeParakeets(s.parakeets);
   s.rangoli = sanitizeRangoli(s.rangoli);
   s.shelf = sanitizeShelf(s.shelf);
+  s.lost = sanitizeLost(s.lost);
+  s.garden = sanitizeGarden(s.garden);
+  s.stars = sanitizeStars(s.stars);
+  s.shaping = sanitizeShaping(s.shaping);
+  s.bench = sanitizeBench(s.bench);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -680,6 +695,11 @@ export function createGameplay(ctx) {
   api.register('parakeets', createParakeets(deps));
   api.register('rangoli', createRangoli(deps));
   api.register('shelf', createShelf(deps));
+  api.register('lost', createLost(deps));
+  api.register('garden', createGarden(deps));
+  api.register('stars', createStars(deps));
+  api.register('shaping', createShaping(deps));
+  api.register('bench', createBench(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

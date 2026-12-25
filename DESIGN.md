@@ -634,7 +634,145 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   throttle; placement clears the whole rim; future-dated days
   clamp; load-slot closes the old timeline's panel and re-dresses
   the shelf. Buzz deed "Keeper of the Shelf"; phone today tab
-  carries it.
+  carries it. Interplay (run 103): the returned book stands in its
+  own spine colour (lastLeft remembered); a panel open across real
+  midnight lands nothing on the new day's book; the first-sighting
+  line stays silent when spent/taken and names the return when a
+  book can go back; the face-out copy is one physical book — off
+  the stand while in your bag or standing returned, and the copy
+  you returned today cannot be re-taken today (14-day cycle); the
+  prompt still offers today's book after a return.
+- **The Lost & Found Box** (run 104, living world): a painted tin
+  box at Security (Campus Entrance fallback) where the campus's
+  small losses wait — fourteen day-seeded lost things (a red
+  umbrella, a steel tiffin, a left cycling glove, one silver
+  jhumka…), each with a named owner waiting at a real place on
+  each campus, pretending not to hope. F in daylight (07:00-21:00)
+  to take today's thing and carry it across campus to its owner
+  (the owner figure exists in the world while you carry it;
+  holding persists overnight and the owner still waits), leave
+  something you found (its own rotation, standing on the box that
+  day), or read the register kept in pencil — once a day each, a
+  spent day yields F entirely, one errand at a time. Handing it
+  back beside a met Muse pays bond through her own path; she
+  writes something in her notebook. Rewards paused takes and marks
+  nothing; busy systems, panels and swimming yield F; Muse
+  following yields to the closer box/owner; the world is rechecked
+  when the choice lands; only labelled digits act (Digit1 is the
+  take at the box, the hand-back at the owner); a panel open
+  across midnight lands nothing on the new day's thing, though a
+  return may still land; refusal lines throttle; placement clears
+  the whole rim for box and owner alike; future-dated days clamp;
+  load-slot closes the old timeline's panel and re-dresses the
+  box. Buzz deed "Finder of Lost Things"; phone today tab carries
+  it. Nothing in the box is valuable; that is why it matters.
+  Interplay (run 105): the diary names a first carry in progress;
+  the owner figure keeps the box's hours (gone at night) and the
+  owner prompt is height-honest; a thing held across the 14-day
+  cycle and returned today cannot be re-taken and re-returned the
+  same day (returnedThing remembered; the take slot, spent day,
+  prompt, sighting and the thing on the box all agree).
+- **The Mess Garden** (run 106, living world): four raised beds
+  behind the mess (Vakula Canteen; the food court on RR) with a
+  painted sign and a watering can. Seven day-seeded seeds
+  (tomatoes, mint, green chillies, coriander, brinjals, curry
+  leaves, marigolds); F in daylight (06:00-20:00) to plant today's
+  seed in an empty bed, water the thirsty beds, or harvest a ready
+  one — planting and watering once a day each. A bed needs four
+  days of sky (seeded, sprouting, leafy, budding, ready — the
+  crop mound grows and fruits in its own colour); each watering,
+  up to two counted, hurries it half a day, and absence never
+  withers it. Harvest pays ₹40 from the mess cook plus XP, and
+  beside a met Muse pays bond through her own path. A spent day
+  (nothing to plant, water or harvest) yields F entirely; rewards
+  paused plants and marks nothing; busy systems, panels and
+  swimming yield F; Muse following yields to the closer beds; the
+  world is rechecked when the choice lands; only labelled digits
+  act; a panel open across midnight lands nothing; refusal lines
+  throttle; placement clears the whole bed-row rim; future-dated
+  days and bed plantings clamp; load-slot closes the old
+  timeline's panel and re-dresses the beds. Run 107 interplay:
+  placement clears the whole 6.6 m bed row (not just the centre
+  rim), each bed/sign/can is solid, crop mounds scale about their
+  own bed, and a bed already watered twice is not "thirsty" — it
+  cannot claim F or farm daily watering XP. Buzz deed "Keeper of
+  the Beds"; phone today tab carries it. What you plant here
+  feeds somebody days later; possibly you.
+- **The Star Club** (run 108, living world): Muse keeps a telescope
+  on the open ground (Plaza; the lawn on RR) — tripod, brass tube,
+  star-chart board, two stools, a red lantern so night eyes
+  survive — searched clear of roads and solids, solid. Clear
+  nights 19:30-23:00, clouded out by drizzle, gone in an outbreak.
+  Every month has its real evening constellation over Bengaluru
+  (Orion in December, Scorpius in June, Cygnus in August…): F
+  looks through the eyepiece and names tonight's sky from its clue
+  among three choices — a wrong guess hints and spends nothing,
+  the right one logs it in the star log (twelve months, twelve
+  skies) for XP, and naming it beside a met Muse pays bond through
+  her own path. Sketching tonight's sky is once a night. A spent
+  night yields F entirely; rewards paused logs and marks nothing;
+  busy/panel/swim yield F; Muse following yields to the closer
+  telescope; the world is rechecked when the choice lands; only
+  labelled digits act; refusal lines throttle; future-dated nights
+  clamp; load-slot closes the panel. Buzz deed "Keeper of the
+  Night Sky"; phone today tab carries the log. Run 109 interplay:
+  the diary gives the clue, not the name, until the sky is logged;
+  act only lands from its own open panel; every wrong guess answers
+  (the hint is never throttled silent); placement clear-searches the
+  board/stool/lantern footprints and the lantern post is solid. The campus is
+  small; the sky is the expansion that was always there.
+- **The Shaping Book** (run 110, living world / embodiment): Muse
+  authored this world and now shares the authoring. Her book stands
+  open on a lectern on the open ground (Plaza; the lawn on RR),
+  searched clear of roads and solids, solid. Once a day, in waking
+  hours, F inks one small shaping — a string of warm lanterns,
+  marigolds in clay pots, a bird feeder kept full, a kindness
+  board. Ink is only ink that day: tomorrow the shaping is really
+  there, visible in the world, and stays until the next shaping
+  lands in its place; first sight of it made real is greeted once.
+  Inking beside a met Muse pays bond through her own path. A spent
+  day yields F entirely; rewards paused inks and marks nothing;
+  busy/panel/swim yield F; Muse following yields to the closer
+  lectern; act only lands from its own open panel; the world is
+  rechecked when the ink lands; only labelled digits act; panel
+  across midnight lands nothing; future-dated ink clamps and lands
+  next day; load-slot closes the panel and re-dresses the props.
+  Buzz deed "Co-Author of Small Things"; phone today tab carries
+  it. Small, on purpose: that is how a place becomes kind — one
+  true thing at a time, overnight. Run 111 interplay: the standing
+  shaping's props are solid only while they stand (solids follow
+  the alive shaping, no invisible walls); the made-real greeting
+  waits for first sight however many days later and is never
+  clobbered by the approach hint; placement clear-searches every
+  prop footprint inside the rim; where the Star Club and the book
+  radii overlap, the closer one wins F, prompt and label.
+- **The Listening Bench** (run 112, living world): a campus is who
+  is quietly having a hard day in it. A bench under the library
+  trees (the lawn on RR), searched clear of roads and solids,
+  solid, cushion and two chai cups kept ready, sign: SIT. LISTEN.
+  Every day one named cast student sits there with a small real
+  trouble — exam dread, homesickness, a crush, a placement,
+  money, club load, belonging, a friendship fight — rotating
+  through eight confidences. F sits and listens; three honest
+  answers (kind / practical / funny), none of them wrong, because
+  being heard is most of the medicine. Listening pays friendship
+  with that student and XP, and beside a met Muse, bond through
+  her own path. Tomorrow, word of how it went is waiting at the
+  bench, greeted once on first sight however many days later.
+  A spent day yields F entirely; rewards paused listens kindly
+  and marks nothing; night/busy/panel/swim yield F; Muse
+  following yields to the closer bench; act only lands from its
+  own open panel; the world is rechecked when the answer lands;
+  only labelled digits act; panel across midnight lands nothing;
+  future days clamp; load-slot closes the panel. Buzz deed "The
+  One Who Listens"; phone today tab carries it. Run 113 interplay:
+  an arm's-length resident closer than the bench (critter, cow or
+  stall, animal, student) wins F/prompt/label; the diary never
+  spoils the waiting word before the greeting and never claims
+  somebody sits there after today's listening or at night; a
+  future seenFollow un-sees itself so a moved clock cannot eat
+  the greeting; a rewards-paused kind answer ends the sitting
+  instead of letting the three replies be cycled.
 - **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
   mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
   faster after food and drink, and low comfort drags sprint like the other needs. F inside a
