@@ -266,7 +266,8 @@ export function createBench(deps) {
     // must not lose the key to a bench 4 m off. Prompt/label call
     // nearest() too, so they inherit the yield.
     const closer = [api.critters?.nearest?.()?.d, api.street?.nearest?.()?.d,
-      api.animals?.nearest?.()?.d, api.social?.nearestStudent?.()?.dist];
+      api.animals?.nearest?.()?.d, api.social?.nearestStudent?.()?.dist,
+      api.tale?.nearest?.()?.d]; // closer Story Hour wins F (run 117)
     if (closer.some(cd2 => cd2 != null && cd2 < d)) return null;
     return { d, kind: 'bench' };
   }

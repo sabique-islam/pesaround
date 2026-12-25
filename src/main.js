@@ -526,6 +526,12 @@ async function boot() {
     if (sbHit && (!museHit || sbHit.d < museHit.d)) { gameplay.shaping.interact(); return; }
     const bnHit = gameplay.bench?.nearest();
     if (bnHit && (!museHit || bnHit.d < museHit.d)) { gameplay.bench.interact(); return; }
+    const pcHit = gameplay.peacock?.nearest();
+    if (pcHit && (!museHit || pcHit.d < museHit.d)) { gameplay.peacock.interact(); return; }
+    const tlHit = gameplay.tale?.nearest();
+    if (tlHit && (!museHit || tlHit.d < museHit.d)) { gameplay.tale.interact(); return; }
+    const mgHit = gameplay.maggi?.nearest();
+    if (mgHit && (!museHit || mgHit.d < museHit.d)) { gameplay.maggi.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -546,6 +552,9 @@ async function boot() {
     if (stFb && (!sbFb || stFb.d <= sbFb.d)) { gameplay.stars.interact(); return; } // the star club telescope
     if (sbFb) { gameplay.shaping.interact(); return; } // the shaping book lectern
     if (gameplay.bench?.nearest()) { gameplay.bench.interact(); return; } // the listening bench
+    if (gameplay.peacock?.nearest()) { gameplay.peacock.interact(); return; } // Mayura, blue hours
+    if (gameplay.tale?.nearest()) { gameplay.tale.interact(); return; } // the Story Hour, dusk
+    if (gameplay.maggi?.nearest()) { gameplay.maggi.interact(); return; } // the Maggi Point, small hours
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -627,6 +636,12 @@ async function boot() {
     if (sbHitP && (!museHitP || sbHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.shaping.promptText()}`;
     const bnHitP = gameplay.bench?.nearest();
     if (bnHitP && (!museHitP || bnHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.bench.promptText()}`;
+    const pcHitP = gameplay.peacock?.nearest();
+    if (pcHitP && (!museHitP || pcHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.peacock.promptText()}`;
+    const tlHitP = gameplay.tale?.nearest();
+    if (tlHitP && (!museHitP || tlHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.tale.promptText()}`;
+    const mgHitP = gameplay.maggi?.nearest();
+    if (mgHitP && (!museHitP || mgHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.maggi.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -654,6 +669,9 @@ async function boot() {
     if (stFbP && (!sbFbP || stFbP.d <= sbFbP.d)) return `<kbd>F</kbd>${gameplay.stars.promptText()}`;
     if (sbFbP) return `<kbd>F</kbd>${gameplay.shaping.promptText()}`;
     if (gameplay.bench?.nearest()) return `<kbd>F</kbd>${gameplay.bench.promptText()}`;
+    if (gameplay.peacock?.nearest()) return `<kbd>F</kbd>${gameplay.peacock.promptText()}`;
+    if (gameplay.tale?.nearest()) return `<kbd>F</kbd>${gameplay.tale.promptText()}`;
+    if (gameplay.maggi?.nearest()) return `<kbd>F</kbd>${gameplay.maggi.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -717,6 +735,12 @@ async function boot() {
     if (sbHitL && (!museHitL || sbHitL.d < museHitL.d)) return 'Shaping Book';
     const bnHitL = gameplay.bench?.nearest();
     if (bnHitL && (!museHitL || bnHitL.d < museHitL.d)) return 'Listening Bench';
+    const pcHitL = gameplay.peacock?.nearest();
+    if (pcHitL && (!museHitL || pcHitL.d < museHitL.d)) return 'Mayura';
+    const tlHitL = gameplay.tale?.nearest();
+    if (tlHitL && (!museHitL || tlHitL.d < museHitL.d)) return 'Story Hour';
+    const mgHitL = gameplay.maggi?.nearest();
+    if (mgHitL && (!museHitL || mgHitL.d < museHitL.d)) return 'Maggi Point';
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
     if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
@@ -740,6 +764,9 @@ async function boot() {
     if (stFbL && (!sbFbL || stFbL.d <= sbFbL.d)) return 'Star Club';
     if (sbFbL) return 'Shaping Book';
     if (gameplay.bench?.nearest()) return 'Listening Bench';
+    if (gameplay.peacock?.nearest()) return 'Mayura';
+    if (gameplay.tale?.nearest()) return 'Story Hour';
+    if (gameplay.maggi?.nearest()) return 'Maggi Point';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

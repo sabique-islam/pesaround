@@ -229,7 +229,9 @@ export function createShaping(deps) {
     if (!at || cd > 0 || !openHours() || busy() || spent() ||
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
-    return d < 4.2 && Math.abs(at.y - player.pos.y) < 3 ? { d, kind: 'shaping' } : null;
+    if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
+    const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)
+    return td != null && td < d ? null : { d, kind: 'shaping' };
   }
 
   const wirePanel = () => {

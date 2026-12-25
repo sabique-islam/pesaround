@@ -129,7 +129,9 @@ export function createParakeets(deps) {
     if (!at || cd > 0 || !phase() || drizzle() || busy() ||
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
-    return d < 4.5 && Math.abs(at.y - player.pos.y) < 3 ? { d, phase: phase() } : null;
+    if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
+    const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)
+    return td != null && td < d ? null : { d, phase: phase() };
   }
 
   const wirePanel = () => {

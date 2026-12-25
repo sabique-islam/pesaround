@@ -4306,7 +4306,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         muse: { hearLetter: () => { if (!state.muse.met) return false;
           state.muse.bond = Math.min(100, state.muse.bond + 3); rec.letters++; return true; } } };
       const solids = [];
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
       const post = postMod.createPostbox({ scene: new THREE.Scene(),
@@ -4579,7 +4579,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
           state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
           person: () => over.museNear ? { x: 32, z: 30, y: over.museY ?? 0 } : { x: 900, z: 900, y: 0 } } };
       const solids = [];
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
       const scene = new THREE.Scene();
@@ -4744,7 +4744,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         muse: { hearParakeets: () => { if (!state.muse.met) return false;
           state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
           person: () => over.museNear ? { x: 42, z: -40, y: over.museY ?? 0 } : { x: 900, z: 900, y: 0 } } };
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
       const scene = new THREE.Scene();
@@ -4960,7 +4960,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         muse: { hearRangoli: () => { if (!state.muse.met) return false;
           state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
           person: () => over.museNear ? { x: 2, z: 0, y: over.museY ?? 0 } : { x: 900, z: 900, y: 0 } } };
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
       const scene = new THREE.Scene();
@@ -5134,7 +5134,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         muse: { hearShelf: () => { if (!state.muse.met) return false;
           state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
           person: () => over.museNear ? { x: 2, z: 0, y: over.museY ?? 0 } : { x: 900, z: 900, y: 0 } } };
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
       const scene = new THREE.Scene();
@@ -5375,7 +5375,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
           state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
           person: () => over.museNear ? { x: player.pos.x + 2, z: player.pos.z, y: 0 }
             : { x: 900, z: 900, y: 0 } } };
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
       const scene = new THREE.Scene();
@@ -5581,7 +5581,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
           state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
           person: () => over.museNear ? { x: player.pos.x + 2, z: player.pos.z, y: 0 }
             : { x: 900, z: 900, y: 0 } } };
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
       const scene = new THREE.Scene();
@@ -5788,7 +5788,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
           state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
           person: () => over.museNear ? { x: player.pos.x + 2, z: player.pos.z, y: 0 }
             : { x: 900, z: 900, y: 0 } } };
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
       const scene = new THREE.Scene();
@@ -5960,7 +5960,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
           state.muse.bond = Math.min(100, state.muse.bond + 2); rec.heard++; return true; },
           person: () => over.museNear ? { x: player.pos.x + 2, z: player.pos.z, y: 0 }
             : { x: 900, z: 900, y: 0 } } };
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
       const scene = new THREE.Scene();
@@ -6169,13 +6169,14 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         onPanelClose: fn => rec.closeHooks.push(fn),
         zombie: { active: !!over.zombie }, missions: { active: false },
         critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
+        adda: over.addaD != null ? { active: false, nearest: () => ({ d: over.addaD }) } : { active: false },
         street: over.streetD != null ? { nearest: () => ({ kind: 'cow', d: over.streetD }) } : undefined,
         animals: over.animalD != null ? { nearest: () => ({ a: {}, d: over.animalD }) } : undefined,
         social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null,
           befriend: (p, d) => { rec.befriended.push([p.name, d]); state.friends[p.name] = (state.friends[p.name] ?? 0) + d; } },
         muse: { hearBench: () => { if (!state.muse.met) return false; rec.heard++; return true; },
           person: () => over.museNear ? { x: player.pos.x + 2, z: player.pos.z, y: 0 } : { x: 900, z: 900, y: 0 } } };
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
       const bn = bnMod.createBench({ scene: new THREE.Scene(), crowd: { cast },
@@ -6287,13 +6288,14 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         onPanelClose: fn => rec.closeHooks.push(fn),
         zombie: { active: false }, missions: { active: false },
         critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
+        adda: over.addaD != null ? { active: false, nearest: () => ({ d: over.addaD }) } : { active: false },
         street: over.streetD != null ? { nearest: () => ({ kind: 'cow', d: over.streetD }) } : undefined,
         animals: over.animalD != null ? { nearest: () => ({ a: {}, d: over.animalD }) } : undefined,
         social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null,
           befriend: (p, d) => { rec.befriended.push([p.name, d]); } },
         muse: { hearBench: () => { rec.heard++; return true; },
           person: () => ({ x: 900, z: 900, y: 0 }) } };
-      let day = over.day ?? '2026-12-25';
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
       const bn = bnMod.createBench({ scene: new THREE.Scene(), crowd: { cast },
@@ -6351,6 +6353,595 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       ok('bench: rewards-paused kind answer ends the sitting, no cycling replies (run 113)',
         closed && m.state.bench.listened === 0 && m.rec.say.length === said,
         `closed ${closed} listened ${m.state.bench.listened} say ${said}->${m.rec.say.length}`); }
+  }
+}
+
+// Run 114: Mayura the peacock — proud resident, dawn/dusk display,
+// grain/watch/call, trust, shed feather, closer-wins from birth.
+{
+  let pcMod = null;
+  try { pcMod = await import('../src/peacock.js'); } catch { /* pre-feature */ }
+  if (!pcMod?.createPeacock) {
+    ok('peacock module exists (run 114)', false, 'src/peacock.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'Open Air Theatre': { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 }, Plaza: { x: 0, z: 0 } };
+      const state = { peacock: over.peacock ?? { trust: 0, grains: 0, watches: 0, calls: 0, displays: 0, feathers: 0, lastGrain: '', lastWatch: '', lastCall: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0 };
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: false },
+        critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
+        adda: over.addaD != null ? { active: false, nearest: () => ({ d: over.addaD }) } : { active: false },
+        animals: over.animalD != null ? { nearest: () => ({ a: {}, d: over.animalD }) } : undefined,
+        social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
+        muse: { hearPeacock: () => { if (!state.muse.met) return false; rec.heard++; return true; },
+          person: () => over.museNear ? { x: player.pos.x + 2, z: player.pos.z, y: 0 } : { x: 900, z: 900, y: 0 } } };
+      let day = over.day ?? '2026-12-25'; let hour = over.hour ?? 7;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const pc = pcMod.createPeacock({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {}, addSolid: () => 1, removeSolid() {} },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => !!over.dialogueBusy,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      return { pc, state, player, rec, api, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    const beside = (m, d = 3) => { m.player.pos.x = m.pc.at.x + d; m.player.pos.z = m.pc.at.z; m.player.pos.y = m.pc.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('peacock: Mayura on both campuses, diary (run 114)',
+        !!m.pc.at && !!r.pc.at && /mayura/i.test(m.pc.diaryHtml()),
+        `ec ${!!m.pc.at} rr ${!!r.pc.at}`); }
+
+    { const m = mk({ museNear: true }); beside(m);
+      const opened = m.pc.interact();
+      key(m, 'Digit1', { repeat: true });
+      const held = m.state.peacock.grains;
+      key(m, 'Digit1');
+      const fed = { grains: m.state.peacock.grains, trust: m.state.peacock.trust,
+        spent: m.rec.spent, xp: m.rec.xp, bond: m.rec.heard };
+      m.pc.cd = 0; beside(m); m.pc.interact(); key(m, 'Digit1');
+      const again = m.state.peacock.grains;
+      key(m, 'Digit2');
+      ok('peacock: grain once a day (held digit safe), watch same day, bond+XP (run 114)',
+        opened && held === 0 && fed.grains === 1 && fed.trust > 0 && fed.spent > 0 &&
+        fed.xp > 0 && fed.bond === 1 && again === 1 && m.state.peacock.watches === 1 &&
+        m.state.peacock.displays >= 1,
+        `held ${held} fed ${JSON.stringify(fed)} again ${again} watches ${m.state.peacock.watches} displays ${m.state.peacock.displays}`); }
+
+    { const shy = mk(); beside(shy); shy.pc.interact(); key(shy, 'Digit3');
+      const shyTrust = shy.state.peacock.trust, shyCalls = shy.state.peacock.calls;
+      const bold = mk({ peacock: { trust: 30, grains: 5, watches: 5, calls: 0, displays: 5, feathers: 0, lastGrain: '', lastWatch: '', lastCall: '' } });
+      beside(bold); bold.pc.interact(); key(bold, 'Digit3');
+      ok('peacock: soft call startles a stranger, answers a friend (run 114)',
+        shyCalls === 0 && shyTrust === 0 && bold.state.peacock.calls === 1 && bold.state.peacock.trust > 30,
+        `shy ${shyCalls}/${shyTrust} bold ${bold.state.peacock.calls}/${bold.state.peacock.trust}`); }
+
+    { const m = mk({ peacock: { trust: 24, grains: 4, watches: 4, calls: 0, displays: 4, feathers: 0, lastGrain: '', lastWatch: '', lastCall: '' } });
+      beside(m); m.pc.interact(); key(m, 'Digit2');
+      ok('peacock: trust crossing sheds a feather, kept (run 114)',
+        m.state.peacock.trust >= 25 && m.state.peacock.feathers === 1 &&
+        m.rec.say.some(s => /feather/i.test(s)),
+        `trust ${m.state.peacock.trust} feathers ${m.state.peacock.feathers}`); }
+
+    { const noon = mk({ hour: 13 }); beside(noon);
+      const night = mk({ hour: 2 }); beside(night);
+      const z = mk({ zombie: true }); beside(z);
+      const swim = mk({ swimming: true }); beside(swim);
+      const closer = mk({ critterD: 1 }); beside(closer, 3.5);
+      ok('peacock: roosts midday/night, gone in outbreak/swim, closer resident wins F (run 114)',
+        noon.pc.nearest() === null && night.pc.nearest() === null &&
+        z.pc.nearest() === null && swim.pc.nearest() === null && closer.pc.nearest() === null,
+        `noon ${!!noon.pc.nearest()} night ${!!night.pc.nearest()} closer ${!!closer.pc.nearest()}`); }
+
+    { const broke = mk({ cash: 0 }); beside(broke); broke.pc.interact(); key(broke, 'Digit1');
+      const off = mk({ rewardsOff: true }); beside(off); off.pc.interact(); key(off, 'Digit2');
+      const offClosed = off.api.panelKind === null;
+      ok('peacock: broke grain spends/marks nothing; rewards-paused watch marks nothing, ends sitting (run 114)',
+        broke.state.peacock.grains === 0 && broke.state.peacock.trust === 0 &&
+        off.state.peacock.watches === 0 && off.state.peacock.trust === 0 && offClosed,
+        `broke ${broke.state.peacock.grains} off ${off.state.peacock.watches} closed ${offClosed}`); }
+
+    { const m = mk(); beside(m); m.pc.interact(); m.setDay('2026-12-26'); key(m, 'Digit2');
+      const s = pcMod.sanitizePeacock({ trust: 1e9, grains: -3, lastGrain: 'junk', feathers: 2.7 });
+      ok('peacock: panel across midnight lands nothing; sanitize caps (run 114)',
+        m.state.peacock.watches === 0 && m.api.panelKind === null &&
+        s.trust === 100 && s.grains === 0 && s.lastGrain === '' && s.feathers === 2,
+        `watches ${m.state.peacock.watches} s ${JSON.stringify(s)}`); }
+
+    { const m = mk(); beside(m, 9);
+      for (let i = 0; i < 40; i++) m.pc.update(0.25, 'play');
+      const stillDisplay = m.pc.displaying;
+      const fast = mk(); beside(fast, 6); fast.player.vel.x = -6;
+      for (let i = 0; i < 8; i++) fast.pc.update(0.25, 'play');
+      ok('peacock: stillness earns the fan, charging in startles her off (run 114)',
+        stillDisplay === true && fast.pc.startled === true,
+        `still ${stillDisplay} startled ${fast.pc.startled}`); }
+    // Run 115 interplay: panel/world seams, startle truth, prompt truth.
+    { const m = mk(); beside(m); m.pc.interact(); m.setHour(10);
+      m.pc.update(0.25, 'play');
+      const dawnClosed = m.api.panelKind === null;
+      const z = mk(); beside(z); z.pc.interact(); z.api.zombie.active = true;
+      z.pc.update(0.25, 'play');
+      const far = mk(); beside(far); far.pc.interact(); far.player.pos.x += 40;
+      far.pc.update(0.25, 'play');
+      ok('peacock interplay: panel closes when blue hour ends, outbreak starts, player leaves (run 115)',
+        dawnClosed && z.api.panelKind === null && far.api.panelKind === null,
+        `dawn ${dawnClosed} zombie ${z.api.panelKind} far ${far.api.panelKind}`); }
+
+    { const m = mk({ rewardsOff: true }); beside(m); m.pc.interact(); key(m, 'Digit3');
+      const pausedStartle = m.pc.startled;
+      const far = mk(); beside(far); far.pc.interact(); far.player.pos.x += 40; key(far, 'Digit3');
+      ok('peacock interplay: stranger call startles nobody when rewards paused or she is gone (run 115)',
+        pausedStartle === false && far.pc.startled === false && far.state.peacock.calls === 0,
+        `paused ${pausedStartle} far ${far.pc.startled}`); }
+
+    { const m = mk(); beside(m, 6);
+      m.player.vel.x = -6; m.pc.update(0.25, 'play'); // charge in: startled
+      const fled = m.pc.startled;
+      m.player.vel.x = 0; beside(m, 9);
+      for (let i = 0; i < 20; i++) m.pc.update(0.25, "play"); // stand still while she is fled
+      ok('peacock interplay: no stillness fan or greeting while she is startled away (run 115)',
+        fled === true && m.pc.displaying === false &&
+        !m.rec.say.some(s2 => /still long enough|holding .* court/.test(s2)),
+        `fled ${fled} displaying ${m.pc.displaying} say ${JSON.stringify(m.rec.say)}`); }
+
+    { const away = mk(); beside(away, 6); away.player.vel.x = 6; // sprinting away
+      for (let i = 0; i < 8; i++) away.pc.update(0.25, 'play');
+      const past = mk(); beside(past, 6); past.player.vel.z = 6; // sprinting past, not at her
+      for (let i = 0; i < 8; i++) past.pc.update(0.25, 'play');
+      const atHer = mk(); beside(atHer, 6); atHer.player.vel.x = -6;
+      atHer.pc.update(0.25, 'play');
+      ok('peacock interplay: only charging at her startles her, not sprinting away/past (run 115)',
+        away.pc.startled === false && past.pc.startled === false && atHer.pc.startled === true,
+        `away ${away.pc.startled} past ${past.pc.startled} atHer ${atHer.pc.startled}`); }
+
+    { const m = mk({ peacock: { trust: 30, grains: 5, watches: 5, calls: 0, displays: 5, feathers: 1, lastGrain: '2026-12-25', lastWatch: '2026-12-25', lastCall: '' } });
+      beside(m);
+      const prompt = m.pc.promptText();
+      const shy = mk({ peacock: { trust: 5, grains: 1, watches: 1, calls: 0, displays: 1, feathers: 0, lastGrain: '2026-12-25', lastWatch: '2026-12-25', lastCall: '' } });
+      const diary = shy.pc.diaryHtml();
+      const closer = mk({ addaD: 1 }); beside(closer, 3.5);
+      ok('peacock interplay: prompt/diary truthful while call remains or is unearned; closer adda wins F (run 115)',
+        !/day is complete/.test(prompt) && !/her answer today/.test(diary) && closer.pc.nearest() === null,
+        `prompt ${prompt} diaryAnswer ${/her answer today/.test(diary)} closer ${!!closer.pc.nearest()}`); }
+
+  }
+}
+
+
+// Run 116: the Story Hour — Muse hosts a dusk story circle; listen,
+// tell (she remembers your theme and echoes it tomorrow), chai round.
+{
+  let tlMod = null;
+  try { tlMod = await import('../src/tale.js'); } catch { /* pre-feature */ }
+  if (!tlMod?.createTale) {
+    ok('tale module exists (run 116)', false, 'src/tale.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 }, 'Open Air Theatre': { x: 0, z: 0 } };
+      const state = { tale: over.tale ?? { heard: 0, told: 0, chais: 0, lastListen: '', lastTell: '', lastChai: '', theme: '', themeDay: '', echoedDay: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0 };
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: false },
+        critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
+        peacock: over.peacockD != null ? { nearest: () => ({ d: over.peacockD }) } : undefined,
+        adda: { active: false },
+        social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
+        muse: { hearTale: () => { if (!state.muse.met) return false; rec.heard++; return true; },
+          person: () => over.museNear ? { x: player.pos.x + 2, z: player.pos.z, y: 0 } : { x: 900, z: 900, y: 0 } } };
+      let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 19.5;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const tl = tlMod.createTale({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {}, addSolid: () => 1, removeSolid() {} },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      return { tl, state, player, rec, api, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    const beside = (m, d = 3) => { m.player.pos.x = m.tl.at.x + d; m.player.pos.z = m.tl.at.z; m.player.pos.y = m.tl.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('tale: Story Hour circle on both campuses, diary (run 116)',
+        !!m.tl.at && !!r.tl.at && /story hour/i.test(m.tl.diaryHtml()),
+        `ec ${!!m.tl.at} rr ${!!r.tl.at}`); }
+
+    { const m = mk(); beside(m);
+      const opened = m.tl.interact();
+      key(m, 'Digit1', { repeat: true });
+      const held = m.state.tale.heard;
+      key(m, 'Digit1');
+      const heard = { n: m.state.tale.heard, xp: m.rec.xp, bond: m.rec.heard };
+      m.tl.cd = 0; beside(m); m.tl.interact(); key(m, 'Digit1');
+      const again = m.state.tale.heard;
+      key(m, 'Digit2'); // tell: opens theme stage
+      const stage = m.api.panelKind;
+      key(m, 'Digit2'); // pick second theme
+      ok('tale: listen once a night (held digit safe), tell a theme, bond+XP (run 116)',
+        opened && held === 0 && heard.n === 1 && heard.xp > 0 && heard.bond >= 1 &&
+        again === 1 && stage === 'tale-tell' && m.state.tale.told === 1 &&
+        !!m.state.tale.theme && m.state.tale.themeDay === '2026-12-26',
+        `held ${held} heard ${JSON.stringify(heard)} again ${again} stage ${stage} told ${m.state.tale.told} theme ${m.state.tale.theme}`); }
+
+    { const m = mk({ tale: { heard: 3, told: 1, chais: 0, lastListen: '', lastTell: '2026-12-25', lastChai: '', theme: 'river', themeDay: '2026-12-25', echoedDay: '' } });
+      beside(m); m.tl.interact(); key(m, 'Digit1');
+      const echoed = m.rec.say.some(s2 => /river/i.test(s2));
+      m.tl.cd = 0; m.setDay('2026-12-27'); beside(m); m.tl.interact(); key(m, 'Digit1');
+      const echoes = m.rec.say.filter(s2 => /your river/i.test(s2)).length;
+      ok('tale: Muse remembers your theme and echoes it once, next night (run 116)',
+        echoed && echoes === 1 && m.state.tale.heard === 5,
+        `echoed ${echoed} echoes ${echoes} heard ${m.state.tale.heard} say ${JSON.stringify(m.rec.say)}`); }
+
+    { const m = mk(); beside(m); m.tl.interact(); key(m, 'Digit3');
+      const chai = { n: m.state.tale.chais, spent: m.rec.spent };
+      const broke = mk({ cash: 0 }); beside(broke); broke.tl.interact(); key(broke, 'Digit3');
+      ok('tale: chai round for the circle; broke spends/marks nothing (run 116)',
+        chai.n === 1 && chai.spent > 0 && broke.state.tale.chais === 0 && broke.rec.spent === 0,
+        `chai ${JSON.stringify(chai)} broke ${broke.state.tale.chais}/${broke.rec.spent}`); }
+
+    { const noon = mk({ hour: 13 }); beside(noon);
+      const late = mk({ hour: 23 }); beside(late);
+      const z = mk({ zombie: true }); beside(z);
+      const swim = mk({ swimming: true }); beside(swim);
+      const closer = mk({ peacockD: 1 }); beside(closer, 3.5);
+      const spent = mk({ tale: { heard: 1, told: 1, chais: 1, lastListen: '2026-12-26', lastTell: '2026-12-26', lastChai: '2026-12-26', theme: '', themeDay: '', echoedDay: '' } });
+      beside(spent);
+      ok('tale: dusk only, gone in outbreak/swim, closer resident wins F, spent night yields (run 116)',
+        noon.tl.nearest() === null && late.tl.nearest() === null && z.tl.nearest() === null &&
+        swim.tl.nearest() === null && closer.tl.nearest() === null && spent.tl.nearest() === null,
+        `noon ${!!noon.tl.nearest()} late ${!!late.tl.nearest()} closer ${!!closer.tl.nearest()} spent ${!!spent.tl.nearest()}`); }
+
+    { const off = mk({ rewardsOff: true }); beside(off); off.tl.interact(); key(off, 'Digit1');
+      const offClosed = off.api.panelKind === null;
+      const m = mk(); beside(m); m.tl.interact(); m.setDay('2026-12-27'); key(m, 'Digit1');
+      const s = tlMod.sanitizeTale({ heard: -2, told: 1e9, theme: 'junk', lastListen: 'x' });
+      ok('tale: rewards-paused marks nothing ends sitting; midnight panel lands nothing; sanitize (run 116)',
+        off.state.tale.heard === 0 && offClosed && m.state.tale.heard === 0 &&
+        m.api.panelKind === null && s.heard === 0 && s.told === 99999 && s.theme === '' && s.lastListen === '',
+        `off ${off.state.tale.heard}/${offClosed} midnight ${m.state.tale.heard} s ${JSON.stringify(s)}`); }
+
+    { const m = mk(); beside(m); m.tl.interact(); m.setHour(22);
+      m.tl.update(0.25, 'play');
+      const closedLate = m.api.panelKind === null;
+      const far = mk(); beside(far); far.tl.interact(); far.player.pos.x += 40;
+      far.tl.update(0.25, 'play');
+      const greet = mk(); beside(greet, 14);
+      for (let i = 0; i < 4; i++) greet.tl.update(0.25, 'play');
+      ok('tale: panel closes when hour ends/player leaves; circle greets passers-by once (run 116)',
+        closedLate && far.api.panelKind === null &&
+        greet.rec.say.filter(s2 => /story hour/i.test(s2)).length === 1,
+        `late ${closedLate} far ${far.api.panelKind} greet ${JSON.stringify(greet.rec.say)}`); }
+  }
+}
+
+
+// Run 117: Story Hour interplay — plaza cluster F priority (shaping
+// lectern 2.2 m from the circle centre), peacock<->tale recursion,
+// invisible daytime lantern solids, diary/echo/greeting honesty.
+{
+  const tlMod = await import('../src/tale.js');
+  const mk = (over = {}) => {
+    const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 }, 'Open Air Theatre': { x: 0, z: 0 } };
+    const state = { tale: over.tale ?? { heard: 0, told: 0, chais: 0, lastListen: '', lastTell: '', lastChai: '', theme: '', themeDay: '', echoedDay: '' },
+      muse: { met: 1, bond: 10 }, cash: 500 };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null, swimming: false };
+    const rec = { say: [], handlers: [], liveSolids: new Set() };
+    let nextSolid = 1;
+    const api = { campus: 'ec', panelOpen: false, panelKind: null,
+      rewardsOff: () => false, gainXp() {},
+      spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+      onPanelClose() {}, zombie: { active: !!over.zombie }, missions: { active: false },
+      adda: { active: false }, social: { nearestStudent: () => null },
+      muse: { hearTale: () => true } };
+    for (const k of ['shaping', 'stars', 'fireflies', 'parakeets'])
+      if (over[k + 'D'] != null) api[k] = { at: over[k + 'At'] ?? { x: 900, z: 900 }, nearest: () => ({ d: over[k + 'D'] }) };
+    if (over.shapingAt && !api.shaping) api.shaping = { at: over.shapingAt, nearest: () => null };
+    if (over.peacockRecurse != null) api.peacock = { nearest: () => {
+      const td = api.tale?.nearest?.()?.d; // mirrors src/peacock.js closer list
+      return td != null && td < over.peacockRecurse ? null : { d: over.peacockRecurse }; } };
+    let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 19.5;
+    const realAdd = globalThis.addEventListener;
+    globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+    const tl = tlMod.createTale({ scene: new THREE.Scene(),
+      world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+        addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+        removeSolid: h => rec.liveSolids.delete(h) },
+      player, api, state, save() {}, say: t2 => rec.say.push(t2),
+      openPanel: k => { api.panelKind = k; api.panelOpen = true; },
+      closePanel: () => { api.panelKind = null; api.panelOpen = false; },
+      place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+      getHour: () => hour, today: () => day });
+    if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+    api.tale = tl;
+    return { tl, state, player, rec, api, setHour: h => { hour = h; } };
+  };
+  const beside = (m, d = 3) => { m.player.pos.x = m.tl.at.x + d; m.player.pos.z = m.tl.at.z; m.player.pos.y = m.tl.at.y; };
+  const key = (m, code) => { for (const fn of m.rec.handlers)
+    fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' } }); };
+
+  { const m = mk({ shapingAt: { x: 20, z: 16 } }); // lectern on the old anchor
+    const dist = Math.hypot(m.tl.at.x - 20, m.tl.at.z - 16);
+    ok('tale117: circle clear-searched away from shaping/stars/bench/peacock spots',
+      dist >= 9, `at ${m.tl.at.x},${m.tl.at.z} dist ${dist.toFixed(1)}`); }
+
+  { const closer = ['shaping', 'stars', 'fireflies', 'parakeets'].map(k => {
+      const m = mk({ [k + 'D']: 1 }); beside(m, 3.5); return m.tl.nearest() === null; });
+    const farther = mk({ shapingD: 4.0 }); beside(farther, 2);
+    ok('tale117: closer dusk neighbours win F, farther shaping yields to circle',
+      closer.every(Boolean) && !!farther.tl.nearest(),
+      `closer ${closer.join(',')} farther ${!!farther.tl.nearest()}`); }
+
+  { let near = 'unset', far = 'unset';
+    try { const m = mk({ peacockRecurse: 1 }); beside(m, 3.5); near = m.tl.nearest(); } catch (e) { near = 'threw ' + e.constructor.name; }
+    try { const m = mk({ peacockRecurse: 4 }); beside(m, 2); far = m.tl.nearest(); } catch (e) { far = 'threw ' + e.constructor.name; }
+    ok('tale117: peacock<->tale nearest does not recurse; closer wins both ways',
+      near === null && !!far && far.d === 2, `near ${JSON.stringify(near)} far ${JSON.stringify(far)}`); }
+
+  { const m = mk({ hour: 13 }); beside(m, 10);
+    const daySolids = m.rec.liveSolids.size;
+    m.setHour(19.5); m.tl.update(0.25, 'play');
+    const duskSolids = m.rec.liveSolids.size;
+    m.setHour(13); m.tl.update(0.25, 'play');
+    ok('tale117: lantern+sitter solids exist only while circle is awake',
+      daySolids === 0 && duskSolids >= 8 && m.rec.liveSolids.size === 0,
+      `day ${daySolids} dusk ${duskSolids} after ${m.rec.liveSolids.size}`); }
+
+  { const z = mk({ zombie: true });
+    const old = mk({ tale: { heard: 1, told: 1, chais: 0, lastListen: '', lastTell: '2026-12-23', lastChai: '', theme: 'river', themeDay: '2026-12-23', echoedDay: '' } });
+    beside(old); old.tl.interact(); key(old, 'Digit1');
+    const echo = old.rec.say.filter(s2 => /your river/i.test(s2));
+    const greet = mk(); beside(greet, 5); greet.tl.update(0.25, 'play');
+    beside(greet, 14); greet.tl.update(0.25, 'play');
+    ok('tale117: diary honest in outbreak; old theme echo not "last night"; no greeting after sitting close',
+      !/story hour now/i.test(z.tl.diaryHtml()) && echo.length === 1 && !/last night/i.test(echo[0]) &&
+      !greet.rec.say.some(s2 => /story hour/i.test(s2)),
+      `diary ${JSON.stringify(z.tl.diaryHtml().slice(-90))} echo ${JSON.stringify(echo)} greet ${JSON.stringify(greet.rec.say)}`); }
+}
+
+
+// Run 118: the 2 a.m. Maggi Point — Muse's night stall by the hostel.
+// Bowl / chai / listen, once each per night (23:00 and 01:00 same night).
+{
+  let mgMod = null;
+  try { mgMod = await import('../src/maggi.js'); } catch { /* pre-feature */ }
+  if (!mgMod?.createMaggi) {
+    ok('maggi module exists (run 118)', false, 'src/maggi.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'Boys Hostel': { x: 0, z: 0 }, 'PES Boys Hostel': { x: 0, z: 0 }, Plaza: { x: 0, z: 0 } };
+      const state = { maggi: over.maggi ?? { bowls: 0, chais: 0, listens: 0, lastBowl: '', lastChai: '', lastListen: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500,
+        hunger: over.hunger ?? 40, thirst: 40, energy: 40, comfort: 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set() };
+      let nextSolid = 1;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: false },
+        critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
+        adda: { active: false },
+        social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
+        muse: { hearMaggi: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 23.5;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const mg = mgMod.createMaggi({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.maggi = mg;
+      return { mg, state, player, rec, api, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    const beside = (m, d = 3) => { m.player.pos.x = m.mg.at.x + d; m.player.pos.z = m.mg.at.z; m.player.pos.y = m.mg.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('maggi: night stall on both campuses, diary (run 118)',
+        !!m.mg.at && !!r.mg.at && /maggi/i.test(m.mg.diaryHtml()),
+        `ec ${!!m.mg.at} rr ${!!r.mg.at}`); }
+
+    { const m = mk(); beside(m);
+      const opened = m.mg.interact();
+      key(m, 'Digit1', { repeat: true });
+      const held = m.state.maggi.bowls;
+      key(m, 'Digit1');
+      const bowl = { n: m.state.maggi.bowls, spent: m.rec.spent, hunger: m.state.hunger, bond: m.rec.heard };
+      m.mg.cd = 0; beside(m); m.mg.interact(); key(m, 'Digit1');
+      const again = m.state.maggi.bowls;
+      key(m, 'Digit2'); const chai = { n: m.state.maggi.chais, thirst: m.state.thirst };
+      m.mg.cd = 0; beside(m); m.mg.interact(); key(m, 'Digit3');
+      ok('maggi: bowl feeds, chai, listen — once each, held digit safe, bond+XP (run 118)',
+        opened && held === 0 && bowl.n === 1 && bowl.spent > 0 && bowl.hunger > 40 && bowl.bond >= 1 &&
+        again === 1 && chai.n === 1 && chai.thirst > 40 && m.state.maggi.listens === 1 && m.rec.xp > 0,
+        `held ${held} bowl ${JSON.stringify(bowl)} again ${again} chai ${JSON.stringify(chai)} listens ${m.state.maggi.listens}`); }
+
+    { const m = mk({ hour: 23 }); beside(m); m.mg.interact(); key(m, 'Digit1');
+      m.mg.cd = 0; m.setDay('2026-12-27'); m.setHour(1); beside(m); m.mg.interact(); key(m, 'Digit1');
+      const sameNight = m.state.maggi.bowls;
+      m.mg.act('mg-leave-panel'); m.mg.cd = 0; m.setHour(23); beside(m); m.mg.interact(); key(m, 'Digit1');
+      ok('maggi: 23:00 and 01:00 are the same night; next evening refills (run 118)',
+        sameNight === 1 && m.state.maggi.bowls === 2,
+        `sameNight ${sameNight} bowls ${m.state.maggi.bowls} last ${m.state.maggi.lastBowl}`); }
+
+    { const broke = mk({ cash: 0 }); beside(broke); broke.mg.interact(); key(broke, 'Digit1');
+      const off = mk({ rewardsOff: true }); beside(off); off.mg.interact(); key(off, 'Digit3');
+      const s = mgMod.sanitizeMaggi({ bowls: -2, chais: 1e9, lastBowl: 'x' });
+      ok('maggi: broke spends/marks nothing; rewards-paused ends sitting; sanitize (run 118)',
+        broke.state.maggi.bowls === 0 && broke.rec.spent === 0 &&
+        off.state.maggi.listens === 0 && off.api.panelKind === null &&
+        s.bowls === 0 && s.chais === 99999 && s.lastBowl === '',
+        `broke ${broke.state.maggi.bowls}/${broke.rec.spent} off ${off.state.maggi.listens} s ${JSON.stringify(s)}`); }
+
+    { const noon = mk({ hour: 13 }); beside(noon);
+      const dawn = mk({ hour: 5 }); beside(dawn);
+      const z = mk({ zombie: true }); beside(z);
+      const swim = mk({ swimming: true }); beside(swim);
+      const closer = mk({ critterD: 1 }); beside(closer, 3.5);
+      const spent = mk({ maggi: { bowls: 1, chais: 1, listens: 1, lastBowl: '2026-12-26', lastChai: '2026-12-26', lastListen: '2026-12-26' } });
+      beside(spent);
+      const day = mk({ hour: 13 }); beside(day, 10); day.mg.update(0.25, 'play');
+      const daySolids = day.rec.liveSolids.size;
+      day.setHour(23.5); day.mg.update(0.25, 'play');
+      ok('maggi: night only, gone in outbreak/swim, closer resident wins F, spent yields, solids follow awake (run 118)',
+        noon.mg.nearest() === null && dawn.mg.nearest() === null && z.mg.nearest() === null &&
+        swim.mg.nearest() === null && closer.mg.nearest() === null && spent.mg.nearest() === null &&
+        daySolids === 0 && day.rec.liveSolids.size > 0,
+        `noon ${!!noon.mg.nearest()} dawn ${!!dawn.mg.nearest()} closer ${!!closer.mg.nearest()} spent ${!!spent.mg.nearest()} solids ${daySolids}->${day.rec.liveSolids.size}`); }
+
+    { const m = mk(); beside(m); m.mg.interact(); m.setHour(3);
+      m.mg.update(0.25, 'play');
+      const closedLate = m.api.panelKind === null;
+      const far = mk(); beside(far); far.mg.interact(); far.player.pos.x += 40;
+      far.mg.update(0.25, 'play');
+      const greet = mk(); beside(greet, 14);
+      for (let i = 0; i < 4; i++) greet.mg.update(0.25, 'play');
+      const shy = mk(); beside(shy, 5); shy.mg.update(0.25, 'play');
+      beside(shy, 14); shy.mg.update(0.25, 'play');
+      ok('maggi: panel closes when night ends/player leaves; steam greets passers-by once (run 118)',
+        closedLate && far.api.panelKind === null &&
+        greet.rec.say.filter(s2 => /maggi/i.test(s2)).length === 1 &&
+        !shy.rec.say.some(s2 => /maggi/i.test(s2)),
+        `late ${closedLate} far ${far.api.panelKind} greet ${JSON.stringify(greet.rec.say)} shy ${JSON.stringify(shy.rec.say)}`); }
+  }
+}
+
+
+// Run 119: Maggi Point interplay hunt — night-key clamp, closer
+// shop/giver, guard order, full stomach, diary truth, placement.
+{
+  let mgMod = null;
+  try { mgMod = await import('../src/maggi.js'); } catch { /* pre-feature */ }
+  if (!mgMod?.createMaggi) {
+    ok('maggi interplay module exists (run 119)', false, 'src/maggi.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'Boys Hostel': { x: 0, z: 0 }, 'PES Boys Hostel': { x: 0, z: 0 }, Plaza: { x: 0, z: 0 } };
+      const state = { maggi: over.maggi ?? { bowls: 0, chais: 0, listens: 0, lastBowl: '', lastChai: '', lastListen: '' },
+        muse: { met: 1, bond: 10 }, cash: over.cash ?? 500,
+        hunger: over.hunger ?? 40, thirst: over.thirst ?? 40, energy: over.energy ?? 40, comfort: 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null, swimming: false };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set() };
+      let nextSolid = 1;
+      const api = { campus: 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: !!over.mission,
+          nearestGiver: () => over.giverD != null ? { def: {}, dist: over.giverD } : null },
+        shops: over.shopD != null ? { nearest: () => ({ shop: {}, dist: over.shopD }) } : undefined,
+        fireflies: over.fireflyAt ? { at: over.fireflyAt, nearest: () => null } : undefined,
+        adda: { active: false },
+        social: { nearestStudent: () => null },
+        muse: { hearMaggi: () => { rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 23.5;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const mg = mgMod.createMaggi({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.maggi = mg;
+      return { mg, state, player, rec, api, over, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    const beside = (m, d = 3) => { m.player.pos.x = m.mg.at.x + d; m.player.pos.z = m.mg.at.z; m.player.pos.y = m.mg.at.y; };
+    const key = (m, code) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' } }); };
+
+    { // A stamp from "tomorrow night" read at 01:00 must not grant a
+      // second bowl tonight (nightKey is yesterday; clamp must use it).
+      const m = mk({ day: '2026-12-27', hour: 1,
+        maggi: { bowls: 1, chais: 1, listens: 1, lastBowl: '2026-12-27', lastChai: '2026-12-27', lastListen: '2026-12-27' } });
+      beside(m);
+      const near = m.mg.nearest();
+      const opened = m.mg.interact();
+      if (opened) key(m, 'Digit1');
+      ok('maggi interplay: future-night stamp at 01:00 grants no second bowl (run 119)',
+        near === null && m.state.maggi.bowls === 1 && m.rec.spent === 0,
+        `near ${!!near} bowls ${m.state.maggi.bowls} spent ${m.rec.spent} last ${m.state.maggi.lastBowl}`); }
+
+    { const shop = mk({ shopD: 1 }); beside(shop, 3.5);
+      const giver = mk({ giverD: 1 }); beside(giver, 3.5);
+      const farShop = mk({ shopD: 9 }); beside(farShop, 3.5);
+      ok('maggi interplay: closer shop/mission-giver wins F, farther does not (run 119)',
+        shop.mg.nearest() === null && giver.mg.nearest() === null && !!farShop.mg.nearest(),
+        `shop ${!!shop.mg.nearest()} giver ${!!giver.mg.nearest()} far ${!!farShop.mg.nearest()}`); }
+
+    { // Rewards paused / outbreak lands behind the open panel; even a
+      // spent press must end the sitting, not refuse-and-stay.
+      const m = mk(); beside(m); m.mg.interact(); key(m, 'Digit1');
+      m.mg.cd = 0; beside(m); m.mg.interact();
+      m.over.rewardsOff = true; key(m, 'Digit1');
+      const closedRewards = m.api.panelKind === null;
+      const z = mk(); beside(z); z.mg.interact(); key(z, 'Digit1');
+      z.mg.cd = 0; beside(z); z.mg.interact();
+      z.api.zombie.active = true; key(z, 'Digit1');
+      ok('maggi interplay: guard runs before spent-refusal, panel ends (run 119)',
+        closedRewards && z.api.panelKind === null && m.state.maggi.bowls === 1,
+        `rewardsClosed ${closedRewards} zombiePanel ${z.api.panelKind} bowls ${m.state.maggi.bowls}`); }
+
+    { const full = mk({ hunger: 100, thirst: 100, energy: 100 });
+      beside(full); full.mg.interact(); key(full, 'Digit1');
+      const bowlKept = full.state.maggi.bowls === 0 && full.rec.spent === 0 && full.api.panelKind === 'maggi';
+      key(full, 'Digit2');
+      const chaiKept = full.state.maggi.chais === 0 && full.rec.spent === 0;
+      key(full, 'Digit3'); // sitting is still fine on a full stomach
+      ok('maggi interplay: full stomach is not charged nor marked (run 119)',
+        bowlKept && chaiKept && full.state.maggi.listens === 1,
+        `bowlKept ${bowlKept} chaiKept ${chaiKept} listens ${full.state.maggi.listens} spent ${full.rec.spent}`); }
+
+    { const m = mk({ mission: true }); beside(m);
+      const diary = m.mg.diaryHtml();
+      ok('maggi interplay: diary does not invite mid-mission (run 119)',
+        !/open now/i.test(diary) && m.mg.nearest() === null,
+        `diary ${diary.slice(-120)}`); }
+
+    { // Candidate spot is hostel+(14,10); a firefly grove there must
+      // push the stall at least 9 m away, like the other residents.
+      const m = mk({ fireflyAt: { x: 14, z: 10 } });
+      const d = m.mg.at ? Math.hypot(m.mg.at.x - 14, m.mg.at.z - 10) : -1;
+      ok('maggi interplay: stall keeps 9 m from firefly grove spot (run 119)',
+        !!m.mg.at && d >= 9, `at ${JSON.stringify(m.mg.at)} d ${d.toFixed(1)}`); }
   }
 }
 

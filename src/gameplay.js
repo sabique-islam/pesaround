@@ -42,6 +42,9 @@ import { createGarden, sanitizeGarden } from './garden.js';
 import { createStars, sanitizeStars } from './stars.js';
 import { createShaping, sanitizeShaping } from './shaping.js';
 import { createBench, sanitizeBench } from './bench.js';
+import { createPeacock, sanitizePeacock } from './peacock.js';
+import { createTale, sanitizeTale } from './tale.js';
+import { createMaggi, sanitizeMaggi } from './maggi.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -91,6 +94,9 @@ function freshState() {
     stars: { identified: 0, sketches: 0, lastLook: '', lastSketch: '', log: [] },
     shaping: { shaped: 0, lastDay: '', pending: '', pendingDay: '', alive: '', aliveDay: '', seenAlive: '' },
     bench: { listened: 0, lastDay: '', pending: '', pendingChoice: -1, pendingDay: '', follow: '', followChoice: -1, followDay: '', seenFollow: '' },
+    peacock: { trust: 0, grains: 0, watches: 0, calls: 0, displays: 0, feathers: 0, lastGrain: '', lastWatch: '', lastCall: '' },
+    tale: { heard: 0, told: 0, chais: 0, lastListen: '', lastTell: '', lastChai: '', theme: '', themeDay: '', echoedDay: '' },
+    maggi: { bowls: 0, chais: 0, listens: 0, lastBowl: '', lastChai: '', lastListen: '' },
   };
 }
 function cleanState(raw) {
@@ -263,6 +269,9 @@ function cleanState(raw) {
   s.stars = sanitizeStars(s.stars);
   s.shaping = sanitizeShaping(s.shaping);
   s.bench = sanitizeBench(s.bench);
+  s.peacock = sanitizePeacock(s.peacock);
+  s.tale = sanitizeTale(s.tale);
+  s.maggi = sanitizeMaggi(s.maggi);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -700,6 +709,9 @@ export function createGameplay(ctx) {
   api.register('stars', createStars(deps));
   api.register('shaping', createShaping(deps));
   api.register('bench', createBench(deps));
+  api.register('peacock', createPeacock(deps));
+  api.register('tale', createTale(deps));
+  api.register('maggi', createMaggi(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

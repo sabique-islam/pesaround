@@ -764,7 +764,14 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   following yields to the closer bench; act only lands from its
   own open panel; the world is rechecked when the answer lands;
   only labelled digits act; panel across midnight lands nothing;
-  future days clamp; load-slot closes the panel. Buzz deed "The
+  future days clamp; load-slot closes the panel. Interplay
+  (run 115): panel closes when the blue hour ends, an outbreak
+  starts or the player leaves; a stranger call startles nobody
+  when the world moved on or rewards are paused; no stillness
+  fan or greeting while she is startled away; only charging
+  *at* her startles her (sprinting away/past does not); prompt
+  and diary stay truthful while the call remains or is unearned;
+  closer adda/grove/wall/radio/lake-watcher win F. Buzz deed "The
   One Who Listens"; phone today tab carries it. Run 113 interplay:
   an arm's-length resident closer than the bench (critter, cow or
   stall, animal, student) wins F/prompt/label; the diary never
@@ -773,6 +780,74 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   future seenFollow un-sees itself so a moved clock cannot eat
   the greeting; a rewards-paused kind answer ends the sitting
   instead of letting the three replies be cycled.
+- **Mayura the peacock** (run 114, animals as residents): every
+  Bengaluru campus worth its trees has one proud resident who owns
+  a lawn at dawn. Mayura keeps the blue hours (dawn and dusk,
+  never noon, never drizzle, gone in an outbreak) by the open air
+  theatre, the lawn on RR, searched clear of roads and solids,
+  log solid. Grain once a day (₹15), sitting still once a day for
+  the full thirteen-eye fan, a soft call she only answers once
+  trust is earned — strangers who call startle her off the lawn,
+  as does charging in at speed; standing quiet nearby earns the
+  fan unprompted. Trust across days; at 25/50/75/100 she sheds a
+  feather and you keep it. Spent day yields F; closer arm's-length
+  residents win F/prompt/label from birth; Muse following yields
+  to the closer peacock; beside a met Muse, bond through her own
+  path; rewards paused marks nothing and ends the sitting; broke
+  grain spends nothing; panel across midnight lands nothing;
+  future days clamp; load-slot closes the panel. Buzz deed
+  "Courtier of the Blue Hours"; phone today tab and help carry her.
+- **The Story Hour** (run 116, living world / embodiment): every
+  dusk (18:24-21:12, never drizzle, gone in an outbreak) Muse keeps
+  a story circle by the plaza, the lawn on RR — lanterns on posts
+  (solid), cushions, her own carrying her book, five seated students
+  who sway and listen, clear-searched footprint. Ten original tales
+  rotate by day. Listen once a night; tell one of your own (river /
+  hostel / star) and she remembers the theme and weaves it into
+  tomorrow night's tale exactly once; stand the circle chai (₹40)
+  once a night. Spent night yields F; closer arm's-length residents
+  win F/prompt/label from birth; Muse following yields to the closer
+  circle; a sitting beside a met Muse bonds through her own path;
+  rewards paused marks nothing and ends the sitting; broke chai
+  spends nothing; panel across midnight or past the hour lands
+  nothing and closes; future days clamp; load-slot closes the panel.
+  Buzz deed "Keeper of the Story Hour"; phone today tab and help
+  carry it. Interplay (run 117): the circle clear-searches at least
+  9 m from the shaping lectern / telescope / bench / Mayura (the
+  lectern originally stood 2.2 m from its centre and stole F all
+  dusk); closer-wins F against shaping/stars/fireflies/parakeets/
+  bench/peacock both ways, with a reentrancy guard so mutual
+  nearest() checks cannot recurse; lantern and seated-student
+  solids exist only while the circle is awake (no invisible posts
+  by day); diary honest in an outbreak; an old theme's echo does
+  not claim "last night"; no greeting after already sitting close.
+- **The 2 a.m. Maggi Point** (run 118, living world / embodiment):
+  when the Story Hour lanterns go out, Muse wheels a night stall to
+  the hostel wall (boys' hostel both campuses), 21:30-02:30, awning
+  shrugging at drizzle, gone in an outbreak — cart, kettle, steaming
+  pot, one warm bulb, three stools with night owls, clear-searched
+  footprint at least 9 m from tale/shaping/stars/bench/peacock/
+  shelf/garden spots. A bowl of maggi (₹40, hunger), kadak chai
+  (₹20, thirst/energy), or sit and hear tonight's 2 a.m. vignette
+  (ten rotate by night; comfort) — once each per night, where a
+  night belongs to its evening (23:00 and 01:00 are one sitting).
+  Spent night yields F; closer arm's-length residents win
+  F/prompt/label; Muse following yields to the closer stall; a
+  sitting beside a met Muse bonds through her own path; rewards
+  paused marks nothing and ends the sitting; broke spends nothing;
+  panel past the hour or across the night boundary lands nothing
+  and closes; solids exist only while the stall is awake; future
+  days clamp; load-slot closes the panel. Buzz deed "Night Owl of
+  the Maggi Point"; phone today tab and help carry it.
+  Interplay (run 119): in the small hours future stamps clamp to
+  the night key, not the calendar day (a stamp dated today at
+  01:00 is a night that has not happened and must not grant a
+  second bowl); a closer shop or mission giver wins F; the guard
+  runs before the spent refusal, so rewards-paused/outbreak
+  behind the panel ends the sitting even on a spent press; a full
+  stomach is neither charged nor marked; the diary does not
+  invite mid-mission; placement keeps 9 m from ghost/fireflies/
+  lost/rangoli/post/wall/radio/grove/adda/street/lake spots too.
 - **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
   mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
   faster after food and drink, and low comfort drags sprint like the other needs. F inside a

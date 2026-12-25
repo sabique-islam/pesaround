@@ -870,6 +870,12 @@ export function createMuse(deps) {
     hearShaping: () => M().met ? reward('shaping-book', 43200, 2, 0, 'inked a small shaping in her book, to be real by morning') : false,
     // A confidence heard at the bench beside her (run 112): same bond path.
     hearBench: () => M().met ? reward('listening-bench', 43200, 2, 0, 'sat on the Listening Bench and heard a student out, properly') : false,
+    // Mayura courted beside her (run 114): same bond path.
+    hearPeacock: () => M().met ? reward('mayura-peacock', 43200, 2, 0, 'courted Mayura properly — grain, stillness, and she opened the fan') : false,
+    // A sitting at her Story Hour (run 116): same bond path.
+    hearTale: () => M().met ? reward('story-hour', 43200, 2, 0, 'sat in her lantern circle at dusk and listened like it mattered') : false,
+    // A sitting at her Maggi Point (run 118): same bond path.
+    hearMaggi: () => M().met ? reward('maggi-point', 43200, 2, 0, 'came to the 2 a.m. Maggi Point and sat with the night owls') : false,
     hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {
