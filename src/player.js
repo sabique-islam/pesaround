@@ -978,7 +978,7 @@ export class Player {
       const x = px * c + lz * s, z = -px * s + lz * c;
       return new THREE.Vector3(x, py + comp, z + m.wb / 2);
     });
-    v.tilt.updateMatrixWorld(true);
+    v.tilt.updateWorldMatrix(true, true); // parents too: v.root moved this step
     for (const t of targets) t.applyMatrix4(v.tilt.matrixWorld);
     this.gripError = this.student.hold(targets[0], targets[1]);
     this.gripTargets = targets;

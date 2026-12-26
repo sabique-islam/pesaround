@@ -911,6 +911,13 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   ok('bus mount slide capped near hurry speed, not 20 m/s through the hull',
     maxRoot < 9 && !p._trans && bus.v > 2,
     `peak root speed during blend ${maxRoot.toFixed(1)} m/s (was 21.5), bus v ${bus.v.toFixed(1)}`);
+  for (const key of ['cycle', 'scooter', 'duke']) { // no frame is drawn here, so nothing but the grip itself refreshes the bike
+    const v = new Vehicle(key, '#c33', 60, 0, -58, 1); v.id = key; gg.live.push(v);
+    p.vehicle = null; p._trans = null; p.keys.clear(); p.place(61, -58, 0); p.update(1 / 60); p.mount(v);
+    for (let i = 0; i < 120 && !p.seated; i++) p.update(1 / 60);
+    p.update(1 / 60);
+    ok(`${key} hands reach the grips on the first seated step`, p.seated && p.gripError < 0.07, `err ${p.gripError?.toFixed(3)} m`);
+  }
 }
 
 // Run 35 (perf of the run 24-34 systems): crash candidates + crowd bump are
