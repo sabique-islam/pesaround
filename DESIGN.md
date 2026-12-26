@@ -1105,6 +1105,21 @@ starts tablets at a capped resolution with medium shadows and adjusts from real 
   wait till the player steps out of the spot instead of spawning
   around them; parakeet dawn greeting height-gated + found-it safe.
 
+- The Pani Puri Cart (run 136): Bhaskar bhaiya's evening cart by the
+  plaza, four till half nine, gone in an outbreak — painted cart,
+  steel pani pots, puri heap, umbrella, sign, stools, queue,
+  clear-searched >=9 m from every stall/resident spot and Muse's
+  corner. F: Digit1 a plate of puris (₹40, real hunger+comfort,
+  refused uncharged/unmarked on a full stomach), Digit2 help crush
+  the puris, Digit3 cart talk (ten rotate by day) — once each a day,
+  broke refused uncharged+unmarked panel stays, spent yields F,
+  CLAIMS+STALLS from birth, Muse bond via hearPuri, buzz deed
+  "Extra Teekha, No Flinching", phone today+help, height-gated
+  greeting on the lane, spent diary outranks busy, diary names only
+  what is left, midnight/outbreak/rewards gates, labelled digits
+  only, cart+solids roll home at half nine (solids wait till the
+  player steps out), future clamp, load-slot panel close.
+
 ## Hosting
 
 Not chosen yet. The game is a static build in `dist/`, so any static host works.

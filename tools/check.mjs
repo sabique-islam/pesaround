@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture|watchman|parrot|flower
+//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture|watchman|parrot|flower|puri
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -4646,6 +4646,50 @@ const checkFlower = async pg => {
     `flower: real F in the morning, Digit1 jasmine strand, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
 };
 
+// The Pani Puri Cart (run 136), standalone subset: real F at the cart
+// in the evening, Digit1 plate, Digit3 cart talk.
+const checkPuri = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, PU = G.puri;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.puri = { plates: 0, crushes: 0, talks: 0, lastPlate: '', lastCrush: '', lastTalk: '' };
+    G.state.cash = 500; G.state.hunger = 40; G.state.muse.met = 1;
+    pes.time(18);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = PU.at.x + 60; mp.z = PU.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - PU.at.x, n.z - PU.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(PU.at.x + 3.4, PU.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    PU.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { plates: G.state.puri.plates, talks: G.state.puri.talks,
+      cash: G.state.cash, hunger: G.state.hunger, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(PU.at.x), z: Math.round(PU.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Pani Puri Cart/i.test(panel), done,
+      diary: /Pani Puri Cart/i.test(PU.diaryHtml()), phone: /Pani Puri Cart/i.test(phone) };
+  });
+  console.log('puri diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/puri.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.done.plates === 1 && r.done.talks === 1 &&
+    r.done.cash === 460 && r.done.hunger > 40 && r.diary && r.phone,
+    `puri: real F in the evening, Digit1 plate, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
+};
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') { await checkPanelButtons(page); await checkPhone(page); }
@@ -4688,6 +4732,7 @@ if (only) {
   else if (only === 'watchman') await checkWatchman(page);
   else if (only === 'parrot') await checkParrot(page);
   else if (only === 'flower') await checkFlower(page);
+  else if (only === 'puri') await checkPuri(page);
   else if (only === 'audit') { await checkPlacement(page); await checkStallsApart(page, 'Electronic City'); }
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

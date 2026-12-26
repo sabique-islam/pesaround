@@ -872,6 +872,8 @@ export function createMuse(deps) {
     hearParrot: () => M().met ? reward('parrot-astrologer', 43200, 2, 0, 'sat on Velu anna\'s mat and let Raja the parrot pick their card without flinching') : false,
     // A jasmine strand worn beside her (run 134): same bond path.
     hearFlower: () => M().met ? reward('flower-akka', 43200, 2, 0, 'wore Selvi akka\'s jasmine and let the morning know they were coming') : false,
+    // A plate eaten beside her (run 136): same bond path.
+    hearPuri: () => M().met ? reward('pani-puri-cart', 43200, 2, 0, 'stood in Bhaskar bhaiya\'s queue and took the pani exactly as teekha as their courage') : false,
     hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {

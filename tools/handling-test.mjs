@@ -8504,6 +8504,126 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       `roof ${roofSaid}->${roof.rec.say.length} found ${found.rec.say.length}`); }
 }
 
+// Run 136: The Pani Puri Cart — Bhaskar bhaiya's evening cart.
+{
+  let puMod = null;
+  try { puMod = await import('../src/puri.js'); } catch { /* pre-feature */ }
+  if (!puMod?.createPuri) {
+    ok('puri module exists (run 136)', false, 'src/puri.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 }, 'Campus Entrance': { x: 0, z: 0 } };
+      const state = { puri: over.puri ?? { plates: 0, crushes: 0, talks: 0, lastPlate: '', lastCrush: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        flower: over.flowerD != null ? { nearest: () => ({ d: over.flowerD }) } : undefined,
+        muse: { hearPuri: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 18;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const pu = puMod.createPuri({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.puri = pu;
+      const beside = (d = 3) => { player.pos.x = pu.at.x + d; player.pos.z = pu.at.z; player.pos.y = pu.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { pu, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('puri: cart on both campuses, diary (run 136)',
+        !!m.pu.at && !!r.pu.at && /puri|bhaskar/i.test(m.pu.diaryHtml()), `ec ${!!m.pu.at} rr ${!!r.pu.at}`); }
+    { const m = mk(); m.beside(); m.pu.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.puri.plates; m.key('Digit1');
+      const plate = { n: m.state.puri.plates, spent: m.rec.spent, hunger: m.state.hunger, bond: m.rec.heard };
+      m.pu.cd = 0; m.beside(); m.pu.interact(); m.key('Digit1');
+      const again = { n: m.state.puri.plates, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const crushed = { n: m.state.puri.crushes, spent: m.rec.spent };
+      m.pu.cd = 0; m.beside(); m.pu.interact(); m.key('Digit3');
+      ok('puri: plate once a day priced+feeds, crush puris, talk, held digit safe, bond+XP (run 136)',
+        held === 0 && plate.n === 1 && plate.spent === 40 && plate.hunger > 40 && plate.bond >= 1 &&
+        again.n === 1 && again.spent === 40 && again.panel === 'puri' &&
+        crushed.n === 1 && crushed.spent === 40 && m.state.puri.talks === 1 && m.rec.xp > 0,
+        `held ${held} plate ${JSON.stringify(plate)} again ${JSON.stringify(again)} talks ${m.state.puri.talks}`); }
+    { const broke = mk({ cash: 10 }); broke.beside(); broke.pu.interact(); broke.key('Digit1');
+      const full = mk({ hunger: 100 }); full.beside(); full.pu.interact(); full.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.pu.interact(); off.key('Digit3');
+      const s = puMod.sanitizePuri({ plates: -2, crushes: 1e9, lastPlate: 'x' });
+      ok('puri: broke/full refused uncharged+unmarked panel stays; rewards-paused ends visit; sanitize (run 136)',
+        broke.state.puri.plates === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'puri' &&
+        full.state.puri.plates === 0 && full.rec.spent === 0 && full.api.panelKind === 'puri' &&
+        off.state.puri.talks === 0 && off.api.panelKind === null &&
+        s.plates === 0 && s.crushes === 99999 && s.lastPlate === '',
+        `broke ${broke.state.puri.plates}/${broke.rec.spent} full ${full.state.puri.plates}/${full.rec.spent}`); }
+    { const noon = mk({ hour: 12 }); noon.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ flowerD: 1 }); closer.beside(3);
+      const farther = mk({ flowerD: 4.4 }); farther.beside(3);
+      const spent = mk({ puri: { plates: 3, crushes: 1, talks: 1, lastPlate: '2026-12-26', lastCrush: '2026-12-26', lastTalk: '2026-12-26' } });
+      spent.beside();
+      const eve = mk(); eve.beside(); eve.pu.update(0.1, 'play');
+      const solidsEve = eve.rec.liveSolids.size;
+      eve.setHour(22); eve.pu.update(0.1, 'play');
+      const cart = eve.rec.scene.getObjectByName('puri-cart');
+      ok('puri: four till half nine only, gone in outbreak/swim, closer basket wins F, spent yields, cart solid by evening only (run 136)',
+        noon.pu.nearest() === null && zed.pu.nearest() === null && swim.pu.nearest() === null &&
+        closer.pu.nearest() === null && !!farther.pu.nearest() &&
+        spent.pu.nearest() === null && !!cart && solidsEve > 0 && eve.rec.liveSolids.size === 0,
+        `noon ${!!noon.pu.nearest()} closer ${!!closer.pu.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 21.4 }); m.beside(); m.pu.interact(); m.setHour(21.6); m.pu.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.puri.talks === 0;
+      const greet = mk(); greet.player.pos.x = greet.pu.at.x + 14; greet.player.pos.z = greet.pu.at.z;
+      greet.player.pos.y = greet.pu.at.y; greet.pu.update(0.1, 'play'); greet.pu.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.pu.at.x + 5; roof.player.pos.z = roof.pu.at.z;
+      roof.player.pos.y = roof.pu.at.y + 12; roof.pu.update(0.1, 'play');
+      roof.player.pos.x = roof.pu.at.x + 14; roof.player.pos.y = roof.pu.at.y; roof.pu.update(0.1, 'play');
+      const future = mk({ puri: { plates: 1, crushes: 1, talks: 1, lastPlate: '2026-12-27', lastCrush: '2026-12-27', lastTalk: '2026-12-27' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ puri: { nearest: () => ({ d: 1 }) } }, 'flower', 3);
+      const apart = stallsSoFar({ puri: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ puri: { plates: 1, crushes: 1, talks: 1, lastPlate: '2026-12-26', lastCrush: '2026-12-26', lastTalk: '2026-12-26' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.pu.diaryHtml();
+      ok('puri: panel closes at half nine; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 136)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /puri|bhaskar/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /puri|bhaskar/i.test(s2)).length === 1 &&
+        future.pu.nearest() === null && future.state.puri.plates === 1 &&
+        claimants.includes('puri') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /complete evening/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('puri')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 21.4 }); mid.beside(); mid.pu.interact();
+      mid.setDay('2026-12-27'); mid.setHour(18); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.pu.interact(); zed.api.zombie.active = true;
+      zed.pu.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.pu.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'puri' && part.state.puri.plates === 0;
+      part.key('Digit1'); part.pu.cd = 0; part.beside();
+      const prompt = part.pu.promptText();
+      ok('puri: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest (run 136)',
+        mid.state.puri.talks === 0 && mid.api.panelKind === null &&
+        zed.state.puri.plates === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /crush/i.test(prompt) && /cart talk/i.test(prompt) && !/plate of puris/i.test(prompt),
+        `mid talks ${mid.state.puri.talks} zed ${zed.state.puri.plates}/${zed.rec.spent} stray ${straySafe} prompt ${prompt}`); }
+  }
+}
+
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

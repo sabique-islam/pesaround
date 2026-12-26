@@ -55,6 +55,7 @@ import { createPuncture, sanitizePuncture } from './puncture.js';
 import { createWatchman, sanitizeWatchman } from './watchman.js';
 import { createParrot, sanitizeParrot } from './parrot.js';
 import { createFlower, sanitizeFlower } from './flower.js';
+import { createPuri, sanitizePuri } from './puri.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -113,6 +114,7 @@ function freshState() {
     watchman: { settles: 0, chais: 0, talks: 0, lastChai: '', lastTalk: '' },
     parrot: { fortunes: 0, feeds: 0, talks: 0, lastFortune: '', lastFeed: '', lastTalk: '' },
     flower: { strands: 0, strings: 0, talks: 0, lastStrand: '', lastString: '', lastTalk: '' },
+    puri: { plates: 0, crushes: 0, talks: 0, lastPlate: '', lastCrush: '', lastTalk: '' },
   };
 }
 function cleanState(raw) {
@@ -296,6 +298,7 @@ function cleanState(raw) {
   s.watchman = sanitizeWatchman(s.watchman);
   s.parrot = sanitizeParrot(s.parrot);
   s.flower = sanitizeFlower(s.flower);
+  s.puri = sanitizePuri(s.puri);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -721,6 +724,7 @@ export function createGameplay(ctx) {
   api.register('watchman', createWatchman(deps));
   api.register('parrot', createParrot(deps));
   api.register('flower', createFlower(deps));
+  api.register('puri', createPuri(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

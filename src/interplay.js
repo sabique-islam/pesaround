@@ -16,7 +16,7 @@ export const busyWorld = (api, ...except) =>
 // A new claimant goes in one of these groups, and everyone who yields to that group yields to it.
 const at = (...a) => x => x.nearest?.(...a)?.d, shop = x => x.nearest?.()?.dist;
 export const CLAIMS = {
-  stall: { barber: at(), tailor: at(), xerox: at(), maggi: at(), cobbler: at(), puncture: at(), watchman: at(), parrot: at(), flower: at(), tale: at() },
+  stall: { barber: at(), tailor: at(), xerox: at(), maggi: at(), cobbler: at(), puncture: at(), watchman: at(), parrot: at(), flower: at(), puri: at(), tale: at() },
   resident: { critters: at(), street: at(), animals: at(), social: x => x.nearestStudent?.()?.dist, adda: at(),
     grove: at(), wall: at(), radio: at(), lake: at('watcher') },
   hobby: { peacock: at(), bench: at(), shaping: at(), stars: at(), fireflies: at(), parakeets: at() },

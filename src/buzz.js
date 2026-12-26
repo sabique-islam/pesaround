@@ -187,6 +187,11 @@ export const DEEDS = [
     lines: ['Somebody stopped at Selvi akka\'s basket again, trusting jasmine with the whole morning.',
       'The Flower Akka has a regular now. Strands worn, marigolds strung, and they stay for the basket talk.',
       'Jasmine in Their Hair, that one. Their mornings have their own page in her string.'] },
+  { id: 'puri', at: [1, 4, 10, 20], title: 'Extra Teekha, No Flinching',
+    count: s => (s.puri?.plates ?? 0) + (s.puri?.crushes ?? 0) + (s.puri?.talks ?? 0),
+    lines: ['Somebody stood in Bhaskar bhaiya\'s queue again, ordering pani like it was a personality test.',
+      'The Pani Puri Cart has a regular now. Plates eaten, puris crushed, and they stay for the cart talk.',
+      'Extra Teekha, No Flinching, that one. Their courage has its own page in his ladle.'] },
   // state.fines is rupees paid (₹150/₹300 a fine), not a count — thresholds are rupees.
   { id: 'fines', at: [150, 450, 900, 1800], title: "Security's Favourite Headache", menace: true,
     count: s => (s.fines ?? 0),
