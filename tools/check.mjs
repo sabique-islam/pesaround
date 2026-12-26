@@ -4739,7 +4739,8 @@ const studentTraffic = await page.evaluate(() => {
   a.state = 'run'; a.v = a.cruise;
   const pos = ST.at(a, a.s + a.dir * 11);
   pes.tp(pos.x, pos.z, 0);
-  pes.sim(3.5);
+  // It rolls up to 5.5 m, slower and slower: how long that takes depends on who else is in the lane.
+  pes.simUntil(() => a.v < 0.6, 10);
   return { n: ST.agents.length, inside: ST.agents.filter(q => q.inside).length,
     bikes: ST.agents.filter(q => !q.isCar).length, cars: ST.agents.filter(q => q.isCar).length,
     pillion: ST.agents.filter(q => q.pillion).length, moved, offRoad,
