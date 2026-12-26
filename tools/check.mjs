@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor
+//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -22,10 +22,14 @@ if (!useDist) await server.listen();
 const base = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: gpu ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
-const page = await context.newPage();
 const errors = [];
-page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-page.on('pageerror', e => errors.push(e.message));
+const newPage = async () => {
+  const pg = await context.newPage();
+  pg.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  pg.on('pageerror', e => errors.push(e.message));
+  return pg;
+};
+const page = await newPage();
 
 const fails = [];
 const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails.push(msg); };
@@ -129,6 +133,38 @@ const checkQwave = async pg => {
   const q = await qwaveProbe(pg);
   if (only) console.log('qwave diag', JSON.stringify(q));
   check(q.wave && q.back > 0, `Q waves and nearby students wave back (${q.back}, hour ${q.hour})`);
+};
+
+// Ring Road is the same code on another world: everything above runs on Electronic City only, so anything that
+// assumes its places or its spawn breaks /rr without a word. Boots the page, walks, rides and draws.
+const checkRingRoad = async () => {
+  const pg = await newPage();
+  await pg.goto(`${base}rr.html?q=low&step`, { waitUntil: 'commit', timeout: 180_000 });
+  await pg.waitForFunction(() => window.pes?.ready, null, { timeout: 600_000 });
+  await pg.click('[data-act=play]');
+  const rr = await pg.evaluate(() => {
+    const pes = window.pes, P = pes.player, s = pes.world.spawn;
+    pes.sim(1);
+    const cam = P.distNow;
+    let walked = 0;
+    for (const turn of [0, 1, 2, 3]) {
+      pes.tp(s.x, s.z, s.yaw + turn * Math.PI / 2);
+      P.keys.add('KeyW'); pes.sim(2); P.keys.clear();
+      walked = Math.max(walked, Math.hypot(P.pos.x - s.x, P.pos.z - s.z));
+    }
+    pes.tp(s.x, s.z, s.yaw);
+    const seated = pes.seat(pes.garage.spawn('duke', s.x + 2, s.z, 0));
+    P.dismount(); pes.sim(1.5);
+    pes.frames(3, true);
+    return { title: document.title, spawn: [s.x, s.z], walked: +walked.toFixed(1), seated, cam: +cam.toFixed(2),
+      hud: getComputedStyle(document.getElementById('hud')).display !== 'none', gl: pes.renderer.getContext().getError(), ...pes.stats() };
+  });
+  const own = JSON.parse(readFileSync('public/data/rr/world.json', 'utf8')).spawn;
+  check(/Ring Road/.test(rr.title) && rr.spawn[0] === own.x && rr.spawn[1] === own.z && rr.hud,
+    `Ring Road boots its own world (${rr.title}, spawn ${rr.spawn})`);
+  check(rr.walked > 3 && rr.seated, `Ring Road: the student walks and rides (${rr.walked} m, seated ${rr.seated}, camera ${rr.cam} m)`);
+  check(rr.gl === 0 && rr.tris > 10_000, `Ring Road draws (${rr.calls} calls, ${rr.tris} triangles, GL error ${rr.gl})`);
+  await pg.close();
 };
 
 // Placement, exhaustive: registered placements AND every ground-band collision
@@ -4380,6 +4416,7 @@ if (only) {
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);
+  else if (only === 'rr') { await page.close(); await checkRingRoad(); }
   else if (only === 'tail') {
     // Save slot + second-page reload + GL/console + sutta: the suite tail, standalone.
     const saved = await page.evaluate(() => {
@@ -4396,9 +4433,7 @@ if (only) {
     check(Math.abs(saved.x - 12) < 1.5 && Math.abs(saved.z - 34) < 1.5 && saved.cash === 4321 && saved.mission,
       `save slot restores position, cash and missions (${saved.x}, ${saved.z}, ₹${saved.cash})`);
     await page.close(); // see the full-suite tail: free page 1 before page 2 boots
-    const page2 = await context.newPage();
-    page2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    page2.on('pageerror', e => errors.push(e.message));
+    const page2 = await newPage();
     await page2.goto(`${base}?q=low&step`, { waitUntil: 'commit', timeout: 180000 });
     await page2.waitForFunction(() => window.pes?.ready, null, { timeout: 600_000 });
     await page2.click('[data-act=play]');
@@ -4417,7 +4452,7 @@ if (only) {
     console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
     await checkSutta(page2);
   }
-  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta, pillion, qwave, tail, audit, phone, vehicles, economy, perf, systems)`);
+  else check(false, `unknown CHECK_ONLY=${only} (supported: rr, sutta, pillion, qwave, tail, audit, phone, vehicles, economy, perf, systems)`);
   const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
   check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
   await browser.close();
@@ -5173,9 +5208,7 @@ check(Math.abs(saved.x - 12) < 1.5 && Math.abs(saved.z - 34) < 1.5 && saved.cash
 // SwiftShader (ready timed out at 600 s in the full suite; the tail subset, with a
 // light page 1, booted fine). localStorage lives on the context, so the save survives.
 await page.close();
-const page2 = await context.newPage();
-page2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-page2.on('pageerror', e => errors.push(e.message));
+const page2 = await newPage();
 await page2.goto(`${base}?q=low&step`, { waitUntil: 'commit', timeout: 180000 });
 await page2.waitForFunction(() => window.pes?.ready, null, { timeout: 600_000 });
 await page2.click('[data-act=play]');
@@ -5193,11 +5226,14 @@ await page2.keyboard.press('Escape');
 await page2.evaluate(() => window.pes.frames(1, true));
 const gl = await page2.evaluate(() => window.pes.renderer.getContext().getError());
 check(gl === 0, `no WebGL error (${gl})`);
-const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
-check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
 console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
 
 await checkSutta(page2);
+await page2.close();
+await checkRingRoad();
+
+const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
+check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
 
 await browser.close();
 await (useDist ? server.httpServer.close() : server.close());
