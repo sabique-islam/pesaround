@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot, ring } from './world/spot.js';
+import { busyWorld } from './interplay.js';
+import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
 // tradition Muse authored for this world: every morning before the
@@ -11,9 +13,6 @@ import { roadClearance } from './world/placement.js';
 // threshold. Beauty for its own sake, on a schedule, like the
 // parakeets keep — the campus greeting its own morning.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const MARIGOLD_COST = 30;
 
 export const PATTERNS = [
@@ -33,15 +32,13 @@ export function patternFor(day) {
 
 export function sanitizeRangoli(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  return { helped: n(r.helped), marigolds: n(r.marigolds), admired: n(r.admired),
-    lastHelp: day(r.lastHelp), lastMarigold: day(r.lastMarigold),
-    lastAdmire: day(r.lastAdmire) };
+  return { helped: savedCount(r.helped), marigolds: savedCount(r.marigolds), admired: savedCount(r.admired),
+    lastHelp: savedDay(r.lastHelp), lastMarigold: savedDay(r.lastMarigold),
+    lastAdmire: savedDay(r.lastAdmire) };
 }
 
 export function createRangoli(deps) {
-  const { scene, world, spatial, player, api, state, save, say,
+  const { scene, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -60,50 +57,14 @@ export function createRangoli(deps) {
   // crowd's feet have had their say.
   const awake = () => hour() >= 5.8 && hour() < 10.2;
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const spent = () => {
     const s = S(), t = todayKey();
     return s.lastHelp === t && s.lastMarigold === t && s.lastAdmire === t;
   };
 
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 2.6) continue;
-        // The whole circle must lie clear, not just its centre: marigolds
-        // reach r 2.93, so sample the rim for carriageway, solids and
-        // slope — powder cannot lie flat across a bank (run 101).
-        let rimClear = true;
-        for (let k = 0; k < 12 && rimClear; k++) {
-          const a = (k / 12) * Math.PI * 2;
-          const px = x + Math.sin(a) * 2.95, pz = z + Math.cos(a) * 2.95;
-          const py = spatial.groundAt(px, pz);
-          if (Math.abs(py - y) > 0.35) rimClear = false;
-          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-        }
-        if (!rimClear) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 1.6, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place(rr ? 'PES Lawn' : 'Plaza') ?? place('Plaza') ?? place('PES Lawn');
-  const spot = home && clearSpot(home.x + 6, home.z + 6);
+  const spot = home && clearSpot(deps, home.x + 6, home.z + 6, { road: 2.6, body: 1.6, feet: ring(2.95) });
   const at = spot ? { ...spot, name: 'The Rangoli Circle' } : null;
 
   // The circle itself: powder rings and dots flat on the ground,
@@ -235,7 +196,7 @@ export function createRangoli(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6.5 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !awake() || drizzle() ||
+    return busyWorld(api) || far || !awake() || drizzle() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Cobbler by the Gate (run 126, god mandate) — Basanna sits on
 // his mat where the campus meets the road, awl in hand, a rack of
@@ -9,9 +11,6 @@ import { roadClearance } from './world/placement.js';
 // repair puts the spring back in your sprint; a polish puts the
 // shine back in your day; the mat talk is free and worth more.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const REPAIR_COST = 70;
 export const POLISH_COST = 40;
 const MAT_TALK = [
@@ -29,14 +28,12 @@ const MAT_TALK = [
 
 export function sanitizeCobbler(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  return { repairs: n(r.repairs), polishes: n(r.polishes), talks: n(r.talks),
-    lastRepair: day(r.lastRepair), lastPolish: day(r.lastPolish), lastTalk: day(r.lastTalk) };
+  return { repairs: savedCount(r.repairs), polishes: savedCount(r.polishes), talks: savedCount(r.talks),
+    lastRepair: savedDay(r.lastRepair), lastPolish: savedDay(r.lastPolish), lastTalk: savedDay(r.lastTalk) };
 }
 
 export function createCobbler(deps) {
-  const { scene, world, spatial, player, api, state, save, say, spend,
+  const { scene, spatial, player, api, state, save, say, spend,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const todayKey = () => today?.() ?? dayKeyOf();
   const hour = () => getHour?.() ?? 11;
@@ -48,12 +45,7 @@ export function createCobbler(deps) {
       if (st[k] > t) st[k] = t;
     return st;
   };
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastRepair === t && s.lastPolish === t && s.lastTalk === t; };
   const talkToday = () => {
@@ -62,46 +54,8 @@ export function createCobbler(deps) {
     return MAT_TALK[h % MAT_TALK.length];
   };
 
-  function clearSpot(cx, cz, rim = 3.2) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        let neighbour = false;
-        for (const k2 of ['tailor', 'barber', 'xerox', 'maggi', 'shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
-          'ghost', 'fireflies', 'lost', 'rangoli', 'post', 'kite', 'parakeets',
-          'wall', 'radio', 'grove', 'adda', 'street', 'lake']) {
-          const o = api[k2]?.at;
-          if (o && Math.hypot(o.x - x, o.z - z) < 9) { neighbour = true; break; }
-        }
-        const corner = api.muse?.corner;
-        if (corner && Math.hypot(corner.x - x, corner.z - z) < 9) continue;
-        if (neighbour) continue;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.6) continue;
-        let rimClear = true;
-        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
-          const a2 = (k2 / 12) * Math.PI * 2;
-          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
-          const py = spatial.groundAt(px, pz);
-          if (Math.abs(py - y) > 0.35) rimClear = false;
-          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-        }
-        if (!rimClear) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place('Campus Entrance') ?? place('Plaza');
-  const spot = home && clearSpot(home.x + 10, home.z + 8);
+  const spot = home && clearSpot(deps, home.x + 10, home.z + 8, { feet: ring(3.2), apart: [...stallsSoFar(api), api.muse?.corner] });
   const at = spot ? { ...spot, name: 'The Cobbler by the Gate' } : null;
 
   let group = null; const figures = []; let awl = null;
@@ -262,7 +216,7 @@ export function createCobbler(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !openHours() ||
+    return busyWorld(api) || far || !openHours() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
@@ -359,7 +313,7 @@ export function createCobbler(deps) {
       ? 'The mat stays rolled while the outbreak lasts — even Basanna has limits.'
       : !openHours()
       ? `The mat is rolled till eight ${hour() < 8 ? 'today' : 'tomorrow'}.`
-      : busyWorld()
+      : busyWorld(api)
       ? 'The awl is working, but your day is spoken for — finish what you are in the middle of first.'
       : spentAll() ? 'Soles, shine and mat talk done. Basanna would call that a complete gate education.'
       : 'It is open now — Basanna has already read your soles from across the path, kindly, if you go and sit.';

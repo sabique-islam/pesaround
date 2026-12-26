@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
 // has one: Raju, a chair, a mirror nailed to the trunk, a striped
@@ -8,9 +10,6 @@ import { roadClearance } from './world/placement.js';
 // work the exam-week knots out of your head, or just talk while
 // the scissors keep time. The chair hears everything first.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const CUT_COST = 80;
 export const MASSAGE_COST = 60;
 const STYLES = ['short', 'long', 'tied'];
@@ -34,15 +33,13 @@ const CHAIR_TALK = [
 
 export function sanitizeBarber(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  return { cuts: n(r.cuts), massages: n(r.massages), talks: n(r.talks),
-    lastCut: day(r.lastCut), lastMassage: day(r.lastMassage), lastTalk: day(r.lastTalk),
+  return { cuts: savedCount(r.cuts), massages: savedCount(r.massages), talks: savedCount(r.talks),
+    lastCut: savedDay(r.lastCut), lastMassage: savedDay(r.lastMassage), lastTalk: savedDay(r.lastTalk),
     lastStyle: STYLES.includes(r.lastStyle) ? r.lastStyle : '' };
 }
 
 export function createBarber(deps) {
-  const { scene, world, spatial, player, api, state, save, say, spend, store,
+  const { scene, spatial, player, api, state, save, say, spend, store,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -55,12 +52,7 @@ export function createBarber(deps) {
       if (st[k] > t) st[k] = t;
     return st;
   };
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastCut === t && s.lastMassage === t && s.lastTalk === t; };
   const curStyle = () => STYLES.includes(player.student?.look?.hairStyle)
@@ -72,45 +64,9 @@ export function createBarber(deps) {
     return CHAIR_TALK[h % CHAIR_TALK.length];
   };
 
-  function clearSpot(cx, cz, rim = 3.2) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        let neighbour = false;
-        for (const k2 of ['tailor', 'cobbler', 'xerox', 'maggi', 'shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
-          'ghost', 'fireflies', 'lost', 'rangoli', 'post', 'kite', 'parakeets',
-          'wall', 'radio', 'grove', 'adda', 'street', 'lake']) {
-          const o = api[k2]?.at;
-          if (o && Math.hypot(o.x - x, o.z - z) < 9) { neighbour = true; break; }
-        }
-        if (neighbour) continue;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.6) continue;
-        let rimClear = true;
-        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
-          const a2 = (k2 / 12) * Math.PI * 2;
-          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
-          const py = spatial.groundAt(px, pz);
-          if (Math.abs(py - y) > 0.35) rimClear = false;
-          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-        }
-        if (!rimClear) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = (rr ? place('PES Boys Hostel') : place('Boys Hostel')) ??
     place('Boys Hostel') ?? place('Plaza');
-  const spot = home && clearSpot(home.x + 16, home.z + 12);
+  const spot = home && clearSpot(deps, home.x + 16, home.z + 12, { feet: ring(3.2), apart: stallsSoFar(api) });
   const at = spot ? { ...spot, name: 'The Barber under the Tree' } : null;
 
   let group = null; const figures = []; let pole = null; let scissors = null;
@@ -264,7 +220,7 @@ export function createBarber(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !openHours() ||
+    return busyWorld(api) || far || !openHours() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
@@ -358,7 +314,7 @@ export function createBarber(deps) {
       ? 'The chair stays folded while the outbreak lasts — even Raju has limits.'
       : !openHours()
       ? `The chair is folded till nine ${hour() < 9 ? 'today' : 'tomorrow'}.`
-      : busyWorld()
+      : busyWorld(api)
       ? 'The scissors are snipping, but your day is spoken for — finish what you are in the middle of first.'
       : spentAll() ? 'Cut, massage and chair talk done. Raju would call that a complete hostel education.'
       : `It is open now — your hair is ${curStyle()}, and Raju has opinions, if you go and sit.`;

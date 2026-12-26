@@ -13,13 +13,14 @@ import { createSocial } from '../src/social.js';
 import { createMissions } from '../src/missions.js';
 import { createMuse } from '../src/muse.js';
 import { createAnimals } from '../src/animals.js';
-import { createLife, calendarFor, EVENTS } from '../src/life.js';
-import { createStreet, DISTRICTS } from '../src/street.js';
+import { createLife, calendarFor } from '../src/life.js';
+import { createStreet } from '../src/street.js';
 import { createGhost, CHAPTERS as GHOST_CHAPTERS } from '../src/ghost.js';
 import * as ghostMod from '../src/ghost.js';
-import { createStory, ARCS } from '../src/story.js';
-import { createLake, SPECIES as LAKE_SPECIES } from '../src/lake.js';
+import { createStory } from '../src/story.js';
+import { createLake } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
+import { OWNERS, busyWorld } from '../src/interplay.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
 const wall = { x0: -50, x1: 50, z0: 120, z1: 121 };
@@ -910,6 +911,13 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   ok('bus mount slide capped near hurry speed, not 20 m/s through the hull',
     maxRoot < 9 && !p._trans && bus.v > 2,
     `peak root speed during blend ${maxRoot.toFixed(1)} m/s (was 21.5), bus v ${bus.v.toFixed(1)}`);
+  for (const key of ['cycle', 'scooter', 'duke']) { // no frame is drawn here, so nothing but the grip itself refreshes the bike
+    const v = new Vehicle(key, '#c33', 60, 0, -58, 1); v.id = key; gg.live.push(v);
+    p.vehicle = null; p._trans = null; p.keys.clear(); p.place(61, -58, 0); p.update(1 / 60); p.mount(v);
+    for (let i = 0; i < 120 && !p.seated; i++) p.update(1 / 60);
+    p.update(1 / 60);
+    ok(`${key} hands reach the grips on the first seated step`, p.seated && p.gripError < 0.07, `err ${p.gripError?.toFixed(3)} m`);
+  }
 }
 
 // Run 35 (perf of the run 24-34 systems): crash candidates + crowd bump are
@@ -2674,7 +2682,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       !/skipping stone/i.test(before) && /skipping stone/i.test(after),
       `before stone ${/skipping stone/i.test(before)} after ${/skipping stone/i.test(after)}`); }
   { const m = mk(); m.mu.actOn('invite');
-    const listed = /Muse's corner/.test(m.rec.panel?.html ?? '');
+    const listed = /Muse&#39;s corner/.test(m.rec.panel?.html ?? '');
     const idx = ((m.rec.panel?.html ?? '').match(/data-act="invite:/g) ?? []).length - 1;
     m.mu.actOn(`invite:${idx}`);
     ok('you can invite her to her own corner, destination is the corner (run 73)',
@@ -4547,11 +4555,17 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         `wet ${wetStarted} prompt "${wet.kite.promptText()}" wetNear ${!!wet.kite.nearest()} nightNear ${!!night.kite.nearest()}`); }
 
     { const src = f => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-      const gated = ['lunch.js', 'dating.js', 'muse.js', 'life.js', 'story.js', 'buzz.js', 'zombie.js', 'missions.js']
-        .filter(f => src(f).includes('kite?.active'));
-      ok('kite interplay: flight owns the moment in busy lists + moveGate (run 95)',
-        gated.length === 8 && /moveGate[^;]*kite/.test(src('main.js')),
-        `gated ${gated.join(',')} moveGate ${/moveGate[^;]*kite/.test(src('main.js'))}`); }
+      const keys = Object.keys(OWNERS), on = { active: true, studying: true };
+      const ignored = keys.filter(k => !busyWorld({ [k]: on }) || busyWorld({ [k]: on }, k) || busyWorld({ [k]: {} }));
+      ok('interplay: every activity owns the moment, and yields when named or idle', keys.length > 0 && !ignored.length && !busyWorld({}),
+        `ignored ${ignored.join(',')}`);
+      const unlisted = fs.readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.js') &&
+        /\bget active\(\)/.test(src(f)) && !(f.slice(0, -3) in OWNERS));
+      ok('interplay: every module with an active state is in the OWNERS table', !unlisted.length,
+        `add to OWNERS in src/interplay.js: ${unlisted.join(',')}`);
+      ok('kite interplay: flight holds campus news and the player (run 95)',
+        src('buzz.js').includes('kite?.active') && /moveGate[^;]*kite/.test(src('main.js')),
+        `buzz ${src('buzz.js').includes('kite?.active')} moveGate ${/moveGate[^;]*kite/.test(src('main.js'))}`); }
   }
 }
 

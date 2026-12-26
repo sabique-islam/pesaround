@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
 // keeps his stall where the campus parks: a workbench, a stack of
@@ -9,9 +11,6 @@ import { roadClearance } from './world/placement.js';
 // scaled to how bent it is. Air and a true-up for the pull, and
 // workshop talk while the spanner turns.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const AIR_COST = 30;
 export const repairCost = v => 50 + Math.round(250 * clamp(+v?.damage || 0, 0, 1));
 const WORKSHOP_TALK = [
@@ -29,14 +28,12 @@ const WORKSHOP_TALK = [
 
 export function sanitizePuncture(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  return { repairs: n(r.repairs), airs: n(r.airs), talks: n(r.talks),
-    lastAir: day(r.lastAir), lastTalk: day(r.lastTalk) };
+  return { repairs: savedCount(r.repairs), airs: savedCount(r.airs), talks: savedCount(r.talks),
+    lastAir: savedDay(r.lastAir), lastTalk: savedDay(r.lastTalk) };
 }
 
 export function createPuncture(deps) {
-  const { scene, world, spatial, player, api, state, save, say, spend,
+  const { scene, spatial, player, api, state, save, say, spend,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy, garage } = deps;
   const todayKey = () => today?.() ?? dayKeyOf();
   const hour = () => getHour?.() ?? 11;
@@ -48,12 +45,7 @@ export function createPuncture(deps) {
       if (st[k] > t) st[k] = t;
     return st;
   };
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   // The machine Salim would work on: the most bent live vehicle
   // stopped within reach of the bench, never one being ridden or
   // still rolling past (run 129: a coasting wreck used to heal
@@ -98,46 +90,8 @@ export function createPuncture(deps) {
     return WORKSHOP_TALK[h % WORKSHOP_TALK.length];
   };
 
-  function clearSpot(cx, cz, rim = 3.2) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        let neighbour = false;
-        for (const k2 of ['cobbler', 'tailor', 'barber', 'xerox', 'maggi', 'shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
-          'ghost', 'fireflies', 'lost', 'rangoli', 'post', 'kite', 'parakeets',
-          'wall', 'radio', 'grove', 'adda', 'street', 'lake']) {
-          const o = api[k2]?.at;
-          if (o && Math.hypot(o.x - x, o.z - z) < 9) { neighbour = true; break; }
-        }
-        const corner = api.muse?.corner;
-        if (corner && Math.hypot(corner.x - x, corner.z - z) < 9) continue;
-        if (neighbour) continue;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.6) continue;
-        let rimClear = true;
-        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
-          const a2 = (k2 / 12) * Math.PI * 2;
-          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
-          const py = spatial.groundAt(px, pz);
-          if (Math.abs(py - y) > 0.35) rimClear = false;
-          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-        }
-        if (!rimClear) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place('Parking Lot') ?? place('Plaza');
-  const spot = home && clearSpot(home.x + 12, home.z + 10);
+  const spot = home && clearSpot(deps, home.x + 12, home.z + 10, { feet: ring(3.2), apart: [...stallsSoFar(api), api.muse?.corner] });
   const at = spot ? { ...spot, name: 'Puncture Point' } : null;
 
   let group = null; const figures = []; let spanner = null;
@@ -300,7 +254,7 @@ export function createPuncture(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !openHours() ||
+    return busyWorld(api) || far || !openHours() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
@@ -400,7 +354,7 @@ export function createPuncture(deps) {
       ? 'The bench stays covered while the outbreak lasts — even Salim has limits.'
       : !openHours()
       ? `The bench is covered till seven ${hour() < 7 ? 'today' : 'tomorrow'}.`
-      : busyWorld()
+      : busyWorld(api)
       ? 'The spanner is turning, but your day is spoken for — finish what you are in the middle of first.'
       : w ? `Your ${w.m?.name ?? 'machine'} sits ${Math.round(w.damage * 100)}% bent within his hearing — ₹${repairCost(w)} and it rolls straight.`
       : spentAll() ? 'Nothing bent, nothing pulling, and today\'s talk already heard. Salim would call that a complete parking education.'

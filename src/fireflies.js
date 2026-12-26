@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot } from './world/spot.js';
+import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
 // named swarm drifts over the theatre trees (the lawn at RR), Minnu
@@ -10,23 +12,18 @@ import { roadClearance } from './world/placement.js';
 // They shelter in drizzle, sleep by day, and vanish in an outbreak:
 // fellow residents with hours of their own, not decoration.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const JAR_MAX = 5;
 
 export function sanitizeFireflies(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  return { caught: n(r.caught), released: n(r.released), wishes: n(r.wishes),
+  return { caught: savedCount(r.caught), released: savedCount(r.released), wishes: savedCount(r.wishes),
     bestJar: clamp(Math.floor(+r.bestJar || 0), 0, JAR_MAX),
     lastWish: typeof r.lastWish === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.lastWish) ? r.lastWish : '' };
 }
 
 export function createFireflies(deps) {
-  const { scene, world, spatial, player, api, state, save, say,
+  const { scene, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
-  const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
   const S = () => (state.fireflies ??= sanitizeFireflies(null));
   S();
@@ -43,35 +40,12 @@ export function createFireflies(deps) {
   const hour = () => getHour?.() ?? 20;
   const night = () => hour() >= 18.2 || hour() < 5.4;
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const speed = () => Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
-
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.8) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.7, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
 
   const home = place('Open-Air Theatre') ?? place(rr ? 'PES Lawn' : 'Plaza') ??
     place('Plaza') ?? place('PES Lawn');
-  const spot = home && clearSpot(home.x + (rr ? -7 : 7), home.z + (rr ? 7 : -7));
+  const spot = home && clearSpot(deps, home.x + (rr ? -7 : 7), home.z + (rr ? 7 : -7), { road: 1.8, body: 0.7 });
   const at = spot ? { ...spot, name: 'The Firefly Grove' } : null;
 
   // The grove itself: a ring of low stones and a little sign, so the
@@ -163,7 +137,7 @@ export function createFireflies(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6.5 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !night() || drizzle() ||
+    return busyWorld(api) || far || !night() || drizzle() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

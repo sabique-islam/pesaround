@@ -1,15 +1,13 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot } from './world/spot.js';
+import { busyWorld } from './interplay.js';
+import { dayKeyOf, savedCount, savedDay, esc } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
 // Once a day you post Muse a letter by mood; she writes back by hand
 // overnight and her reply waits in the box from tomorrow. Slow mail
 // in a fast game: the world keeps your words while you sleep, and
 // she answers like a resident, not a menu.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const TOPICS = {
   thanks: { label: 'A thank-you', sub: 'for something small she did',
@@ -32,53 +30,27 @@ export const TOPICS = {
 
 export function sanitizePost(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
-  const pending = r.pending && TOPICS[r.pending.topic] && day(r.pending.day)
+  const pending = r.pending && TOPICS[r.pending.topic] && savedDay(r.pending.day)
     ? { topic: r.pending.topic, day: r.pending.day } : null;
   const lastReply = r.lastReply && TOPICS[r.lastReply.topic]
-    ? { topic: r.lastReply.topic, day: day(r.lastReply.day),
+    ? { topic: r.lastReply.topic, day: savedDay(r.lastReply.day),
         text: typeof r.lastReply.text === 'string' ? r.lastReply.text.slice(0, 400) : '' }
     : null;
-  return { sent: n(r.sent), replies: n(r.replies), lastDay: day(r.lastDay), pending, lastReply };
+  return { sent: savedCount(r.sent), replies: savedCount(r.replies), lastDay: savedDay(r.lastDay), pending, lastReply };
 }
 
 export function createPostbox(deps) {
-  const { scene, world, spatial, player, api, state, save, say,
-    openPanel, closePanel, place, sound, getHour, today } = deps;
-  const esc = api.esc ?? (s => s);
+  const { scene, spatial, player, api, state, save, say,
+    openPanel, closePanel, place, sound, today } = deps;
   const rr = api.campus === 'rr';
   const S = () => (state.post ??= sanitizePost(null));
   S();
   const todayKey = () => today?.() ?? dayKeyOf();
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const replyReady = () => { const s = S(); return !!(s.pending && s.pending.day < todayKey()); };
 
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.8) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.7, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place(rr ? 'PES Lawn' : 'Plaza') ?? place('Plaza') ?? place('PES Lawn');
-  const spot = home && clearSpot(home.x + (rr ? -8 : 8), home.z + (rr ? 8 : -8));
+  const spot = home && clearSpot(deps, home.x + (rr ? -8 : 8), home.z + (rr ? 8 : -8), { road: 1.8, body: 0.7 });
   const at = spot ? { ...spot, name: 'The Postbox' } : null;
 
   let group = null, flagMat = null;
@@ -186,7 +158,7 @@ export function createPostbox(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6 ||
       Math.abs(at.y - player.pos.y) > 3;
-    return busyWorld() || far || player.vehicle || player.flying || player.seat || player.swimming;
+    return busyWorld(api) || far || player.vehicle || player.flying || player.seat || player.swimming;
   }
 
   function act(a) {

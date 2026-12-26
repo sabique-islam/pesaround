@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot, ring } from './world/spot.js';
+import { busyWorld } from './interplay.js';
+import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
 // Security where the campus's small losses wait: one umbrella, one
@@ -9,10 +11,6 @@ import { roadClearance } from './world/placement.js';
 // to, leave something you found for whoever comes looking, or read
 // the register — half the campus's biography is in that book, in
 // pencil. Nothing here is valuable. That is exactly why it matters.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // ec/rr: where the owner waits (real places on each campus).
 export const LOST = [
@@ -73,18 +71,16 @@ const REGISTER = [
 
 export function sanitizeLost(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   const holding = LOST.some(b => b.thing === r.holding) ? r.holding : '';
   const returnedThing = LOST.some(b => b.thing === r.returnedThing) ? r.returnedThing : '';
-  return { taken: n(r.taken), returned: n(r.returned), left: n(r.left), read: n(r.read),
-    lastTake: day(r.lastTake), lastReturn: day(r.lastReturn),
-    lastLeave: day(r.lastLeave), lastRead: day(r.lastRead),
-    holding, holdingDay: holding ? day(r.holdingDay) : '', returnedThing };
+  return { taken: savedCount(r.taken), returned: savedCount(r.returned), left: savedCount(r.left), read: savedCount(r.read),
+    lastTake: savedDay(r.lastTake), lastReturn: savedDay(r.lastReturn),
+    lastLeave: savedDay(r.lastLeave), lastRead: savedDay(r.lastRead),
+    holding, holdingDay: holding ? savedDay(r.holdingDay) : '', returnedThing };
 }
 
 export function createLost(deps) {
-  const { scene, world, spatial, player, api, state, save, say,
+  const { scene, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -98,12 +94,7 @@ export function createLost(deps) {
   S();
   const hour = () => getHour?.() ?? 11;
   const awake = () => hour() >= 7 && hour() < 21;
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   // Today's take slot is spent by taking today — or by returning
   // the same-named thing today after holding it across the 14-day
   // cycle (run 105: no take-and-return-again the same day).
@@ -116,37 +107,9 @@ export function createLost(deps) {
   const heldItem = () => { const s = S();
     return s.holding ? LOST.find(b => b.thing === s.holding) ?? null : null; };
 
-  function clearSpot(cx, cz, rim = 0.85) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.4) continue;
-        let rimClear = true;
-        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
-          const a2 = (k2 / 12) * Math.PI * 2;
-          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
-          const py = spatial.groundAt(px, pz);
-          if (Math.abs(py - y) > 0.35) rimClear = false;
-          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-        }
-        if (!rimClear) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place('Security') ?? place('Campus Entrance') ??
     place('Plaza') ?? place('PES Lawn');
-  const spot = home && clearSpot(home.x + 5, home.z + 5);
+  const spot = home && clearSpot(deps, home.x + 5, home.z + 5, { road: 1.4, feet: ring(0.85) });
   const at = spot ? { ...spot, name: 'The Lost & Found Box' } : null;
 
   // Owner waiting spots, resolved lazily per item (place names are
@@ -157,7 +120,7 @@ export function createLost(deps) {
     if (!item) return null;
     if (!ownerSpots.has(item.thing)) {
       const p = place(rr ? item.rr : item.ec) ?? place('Plaza') ?? place('PES Lawn');
-      const s2 = p && clearSpot(p.x + 4, p.z + 4, 0.6);
+      const s2 = p && clearSpot(deps, p.x + 4, p.z + 4, { road: 1.4, feet: ring(0.6) });
       ownerSpots.set(item.thing, s2 ? { ...s2, name: item.owner } : null);
     }
     return ownerSpots.get(item.thing);
@@ -303,7 +266,7 @@ export function createLost(deps) {
     const target = kind === 'owner' ? ownerAt() : at;
     const far = !target || Math.hypot(target.x - player.pos.x, target.z - player.pos.z) > 5.5 ||
       Math.abs(target.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !awake() ||
+    return busyWorld(api) || far || !awake() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

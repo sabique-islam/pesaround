@@ -48,6 +48,7 @@ import { createMaggi, sanitizeMaggi } from './maggi.js';
 import { createXerox, sanitizeXerox } from './xerox.js';
 import { createBarber, sanitizeBarber } from './barber.js';
 import { createTailor, sanitizeTailor } from './tailor.js';
+import { clamp, esc } from './util.js';
 import { createCobbler, sanitizeCobbler } from './cobbler.js';
 import { createPuncture, sanitizePuncture } from './puncture.js';
 
@@ -58,8 +59,6 @@ import { createPuncture, sanitizePuncture } from './puncture.js';
 // frame; player/vehicle/NPC systems expose small hooks (mods, statMul, act, react, events)
 // that this module drives.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const inr = n => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const SAVE_KEY = 'gameplay-v1';
 
@@ -319,7 +318,7 @@ export function placePoint(world, name) {
 }
 
 export function createGameplay(ctx) {
-  const { scene, world, player, crowd, garage, spatial, store, sound, ui } = ctx;
+  const { scene, world, player, spatial, store, sound, ui } = ctx;
   const state = cleanState(store.get(SAVE_KEY, null));
   let saveT = 0;
   const save = (now = false) => {
@@ -400,11 +399,9 @@ export function createGameplay(ctx) {
   beam.renderOrder = 2; diamond.renderOrder = 3; // depth-tested: never a slab through buildings
   marker.add(beam, ring, diamond);
   scene.add(marker);
-  let markerTarget = null;
   function setMarker(x, z, label = '') {
-    if (x == null) { markerTarget = null; marker.visible = false; return; }
+    if (x == null) { marker.visible = false; return; }
     const y = spatial.groundAt(x, z, spatial.heightAt(x, z) + 2);
-    markerTarget = { x, z, y, label };
     marker.position.set(x, y, z);
     marker.visible = true;
   }
@@ -531,7 +528,7 @@ export function createGameplay(ctx) {
     campus: CAMPUS.id,
     get panelOpen() { return !!panelKind; },
     get panelKind() { return panelKind; },
-    openPanel, closePanel, save, refreshHud, esc, inr,
+    openPanel, closePanel, save, refreshHud, inr,
     onPanelClose: fn => panelCloseHooks.push(fn),
     get objective() { return objectiveHtml; },
     setObjective(html) {

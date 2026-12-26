@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture
+//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -22,10 +22,14 @@ if (!useDist) await server.listen();
 const base = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: gpu ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
-const page = await context.newPage();
 const errors = [];
-page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-page.on('pageerror', e => errors.push(e.message));
+const newPage = async () => {
+  const pg = await context.newPage();
+  pg.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  pg.on('pageerror', e => errors.push(e.message));
+  return pg;
+};
+const page = await newPage();
 
 const fails = [];
 const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails.push(msg); };
@@ -67,7 +71,7 @@ const checkSutta = async pg => {
 // Full suite hands over already mounted (jitter probe); the subset mounts first, same spot.
 const pillionProbe = (pg, mountFirst) => pg.evaluate(mountFirst => {
   const pes = window.pes, P = pes.player, G = pes.gameplay;
-  if (mountFirst) { pes.tp(47.5, -58.5, 2.4); pes.ride(); pes.sim(0.5); }
+  if (mountFirst) { pes.tp(47.5, -58.5, 2.4); pes.seat(); }
   const mate = pes.crowd.cast[0];
   const bike0 = P.vehicle ? { key: P.vehicle.key, x: +P.vehicle.x.toFixed(1), z: +P.vehicle.z.toFixed(1), heading: +P.vehicle.heading.toFixed(2) } : null;
   const parkedNear = pes.garage.parked.filter(r => !r.taken && P.vehicle && Math.hypot(r.x - P.vehicle.x, r.z - P.vehicle.z) < 3)
@@ -129,6 +133,38 @@ const checkQwave = async pg => {
   const q = await qwaveProbe(pg);
   if (only) console.log('qwave diag', JSON.stringify(q));
   check(q.wave && q.back > 0, `Q waves and nearby students wave back (${q.back}, hour ${q.hour})`);
+};
+
+// Ring Road is the same code on another world: everything above runs on Electronic City only, so anything that
+// assumes its places or its spawn breaks /rr without a word. Boots the page, walks, rides and draws.
+const checkRingRoad = async () => {
+  const pg = await newPage();
+  await pg.goto(`${base}rr.html?q=low&step`, { waitUntil: 'commit', timeout: 180_000 });
+  await pg.waitForFunction(() => window.pes?.ready, null, { timeout: 600_000 });
+  await pg.click('[data-act=play]');
+  const rr = await pg.evaluate(() => {
+    const pes = window.pes, P = pes.player, s = pes.world.spawn;
+    pes.sim(1);
+    const cam = P.distNow;
+    let walked = 0;
+    for (const turn of [0, 1, 2, 3]) {
+      pes.tp(s.x, s.z, s.yaw + turn * Math.PI / 2);
+      P.keys.add('KeyW'); pes.sim(2); P.keys.clear();
+      walked = Math.max(walked, Math.hypot(P.pos.x - s.x, P.pos.z - s.z));
+    }
+    pes.tp(s.x, s.z, s.yaw);
+    const seated = pes.seat(pes.garage.spawn('duke', s.x + 2, s.z, 0));
+    P.dismount(); pes.sim(1.5);
+    pes.frames(3, true);
+    return { title: document.title, spawn: [s.x, s.z], walked: +walked.toFixed(1), seated, cam: +cam.toFixed(2),
+      hud: getComputedStyle(document.getElementById('hud')).display !== 'none', gl: pes.renderer.getContext().getError(), ...pes.stats() };
+  });
+  const own = JSON.parse(readFileSync('public/data/rr/world.json', 'utf8')).spawn;
+  check(/Ring Road/.test(rr.title) && rr.spawn[0] === own.x && rr.spawn[1] === own.z && rr.hud,
+    `Ring Road boots its own world (${rr.title}, spawn ${rr.spawn})`);
+  check(rr.walked > 3 && rr.seated, `Ring Road: the student walks and rides (${rr.walked} m, seated ${rr.seated}, camera ${rr.cam} m)`);
+  check(rr.gl === 0 && rr.tris > 10_000, `Ring Road draws (${rr.calls} calls, ${rr.tris} triangles, GL error ${rr.gl})`);
+  await pg.close();
 };
 
 // Placement, exhaustive: registered placements AND every ground-band collision
@@ -471,7 +507,7 @@ const checkEconomy = async pg => {
     // Driving off mid-fill cancels it with a refund (it used to fill remotely)
     const st = G.fuel.stations[0];
     const fv = pes.garage.spawn('duke', st.x + 5, st.z + 3, 0);
-    P.mount(pes.garage.take({ live: fv })); pes.sim(0.8);
+    pes.seat(fv);
     fv.vx = 0; fv.vz = 0; fv.fuel = 0.1; S.cash = 2000;
     key('KeyF'); pes.sim(0.2);
     panel.querySelector('[data-fuel="300"]')?.click(); pes.sim(0.4);
@@ -1627,7 +1663,7 @@ const checkSystems = async pg => {
     reset(); pes.tp(-20, 140, 0); pes.sim(0.3); pes.frames(3, true);
     const car22b = pes.garage.spawn('sedan', -17.4, 140, 0); car22b.fuel = 1; pes.sim(0.3); pes.frames(3, true);
     key('KeyE', 'e'); pes.sim(0.8);
-    if (!P.vehicle) { pes.ride(); pes.sim(0.8); }
+    if (!P.vehicle) pes.seat();
     R.beamMount = P.vehicle?.key ?? null;
     const beamCar = P.vehicle ?? car22b; // nearest() may pick the sedan abandoned here earlier
     pes.time(10); if (!beamCar.lightsOn) key('KeyL', 'l'); pes.frames(30, true);
@@ -3121,7 +3157,7 @@ const checkStreet = async pg => {
     const driveInto = (model, back, dir = 1) => {
       pes.tp(cowAt.x - dir * (back + 2), cowAt.z, dir * Math.PI / 2); pes.sim(0.2);
       const v = pes.garage.spawn(model, cowAt.x - dir * back, cowAt.z, dir * Math.PI / 2);
-      v.fuel = 1; P.mount(pes.garage.take({ live: v })); pes.sim(0.4);
+      v.fuel = 1; pes.seat(v);
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));
       let minD = 1e9;
       for (let i = 0; i < 14; i++) { pes.sim(0.4); minD = Math.min(minD, Math.hypot(v.x - cow.x, v.z - cow.z)); }
@@ -4477,6 +4513,7 @@ if (only) {
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);
+  else if (only === 'rr') { await page.close(); await checkRingRoad(); }
   else if (only === 'tail') {
     // Save slot + second-page reload + GL/console + sutta: the suite tail, standalone.
     const saved = await page.evaluate(() => {
@@ -4493,9 +4530,7 @@ if (only) {
     check(Math.abs(saved.x - 12) < 1.5 && Math.abs(saved.z - 34) < 1.5 && saved.cash === 4321 && saved.mission,
       `save slot restores position, cash and missions (${saved.x}, ${saved.z}, ₹${saved.cash})`);
     await page.close(); // see the full-suite tail: free page 1 before page 2 boots
-    const page2 = await context.newPage();
-    page2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    page2.on('pageerror', e => errors.push(e.message));
+    const page2 = await newPage();
     await page2.goto(`${base}?q=low&step`, { waitUntil: 'commit', timeout: 180000 });
     await page2.waitForFunction(() => window.pes?.ready, null, { timeout: 600_000 });
     await page2.click('[data-act=play]');
@@ -4514,7 +4549,7 @@ if (only) {
     console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
     await checkSutta(page2);
   }
-  else check(false, `unknown CHECK_ONLY=${only} (supported: sutta, pillion, qwave, tail, audit, phone, vehicles, economy, perf, systems)`);
+  else check(false, `unknown CHECK_ONLY=${only} (supported: rr, sutta, pillion, qwave, tail, audit, phone, vehicles, economy, perf, systems)`);
   const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
   check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
   await browser.close();
@@ -4669,8 +4704,7 @@ const entrance = await page.evaluate(() => {
   const pes = window.pes, P = pes.player;
   // Drive the entrance route: Hosur Road -> gate -> entrance drive -> south road.
   const v = pes.garage.spawn('hatch', -238, 322, 2.5);
-  P.mount(pes.garage.take({ live: v }));
-  pes.sim(0.8);
+  pes.seat(v);
   const route = [[-224, 303], [-190, 278], [-150, 248], [-110, 222], [-88, 202], [-87, 190], [-92, 172], [-97, 158], [-99, 132], [-93, 104], [-74, 76], [-56, 44], [-5, 50], [30, 60]];
   let maxStep = 0, prevY = v.y;
   let stuckT = 0, reverseT = 0;
@@ -4707,7 +4741,7 @@ const entrance = await page.evaluate(() => {
   }
   const lift = pes.props.userData.barrierLift ? 1 : 0; // no purposeless boom barrier at the gate
   const hv = pes.garage.spawn('hatch', 66, 7, 3.14);
-  P.mount(pes.garage.take({ live: hv })); pes.sim(0.5); // hand back seated in a hatchback
+  pes.seat(hv); // hand back seated in a hatchback
   const fobY = pes.spatial.groundAt(-598, -163, 999);
   const gateY = pes.spatial.groundAt(-221, 306, 999);
   return { endDist: Math.round(endDist), maxStep: +Math.max(maxStep, routeStep).toFixed(2), lift: +lift.toFixed(2),
@@ -4802,7 +4836,8 @@ const studentTraffic = await page.evaluate(() => {
   a.state = 'run'; a.v = a.cruise;
   const pos = ST.at(a, a.s + a.dir * 11);
   pes.tp(pos.x, pos.z, 0);
-  pes.sim(3.5);
+  // It rolls up to 5.5 m, slower and slower: how long that takes depends on who else is in the lane.
+  pes.simUntil(() => a.v < 0.6, 10);
   return { n: ST.agents.length, inside: ST.agents.filter(q => q.inside).length,
     bikes: ST.agents.filter(q => !q.isCar).length, cars: ST.agents.filter(q => q.isCar).length,
     pillion: ST.agents.filter(q => q.pillion).length, moved, offRoad,
@@ -5002,15 +5037,15 @@ check(body.drained > 3 && body.crouched, `sprint drains stamina and Ctrl crouche
 // Bike hands: palms on the grips, elbows hanging below the shoulder line (not ninja-flared).
 const grip = await page.evaluate(() => {
   const pes = window.pes, P = pes.player;
-  pes.tp(47.5, -58.5, 2.4); pes.ride(); pes.sim(1.2);
+  pes.tp(47.5, -58.5, 2.4); pes.seat();
   const st = P.student;
   const sh = st.joint('shoulderL'), el = st.joint('elbowL'), pa = st.joint('palmL');
   const out = { err: +(P.gripError ?? 9).toFixed(3), elbowBelow: +(sh.y - el.y).toFixed(2),
-    palmFwd: pa && P.gripTargets ? +pa.distanceTo(P.gripTargets[0]).toFixed(3) : 9, bike: P.vehicle?.key };
+    palmOff: pa && P.gripTargets ? +pa.distanceTo(P.gripTargets[0]).toFixed(3) : 9, bike: P.vehicle?.key };
   return out;
 });
-check(grip.err < 0.07 && grip.palmFwd < 0.07 && grip.elbowBelow > 0.05,
-  `rider hands grip the bars, elbows down (${grip.bike}, err ${grip.err} m, elbow ${grip.elbowBelow} m below shoulder)`);
+check(grip.err < 0.07 && grip.palmOff < 0.07 && grip.elbowBelow > 0.05,
+  `rider hands grip the bars, elbows down (${grip.bike}, err ${grip.err} m, palm ${grip.palmOff} m off the grip, elbow ${grip.elbowBelow} m below shoulder)`);
 
 // Camera stability at speed: with a jittery frame rate the follow lag must stay put
 // (frame-rate-dependent smoothing pumped the camera and read as screen shake).
@@ -5018,7 +5053,7 @@ const jitter = await page.evaluate(() => {
   const pes = window.pes, P = pes.player;
   const v = pes.garage.spawn('duke', -20, 220, Math.PI);
   P.enabled = true; P.view = 'third'; P.dist = 6; P.distNow = 6.72; P.shake = 0;
-  P.mount(pes.garage.take({ live: v })); pes.sim(1); // finish the enter slide
+  pes.seat(v);
   const out = {};
   for (const [name, dtOf] of Object.entries({
     const60: () => 1 / 60,
@@ -5043,7 +5078,7 @@ const jitter = await page.evaluate(() => {
     out[name] = { mean: +m.toFixed(3), sd: +Math.sqrt(res.reduce((a, x) => a + (x - m) ** 2, 0) / res.length).toFixed(3), speed: +Math.abs(v.v).toFixed(1), view: P.view };
   }
   P.creative = false; P.dismount();
-  pes.tp(47.5, -58.5, 2.4); pes.ride(); pes.sim(0.5); // hand back mounted, as the pillion probe expects
+  pes.tp(47.5, -58.5, 2.4); pes.seat(); // hand back mounted, as the pillion probe expects
   return out;
 });
 check(jitter.jitter.sd < 0.08 && Math.abs(jitter.jitter.mean - jitter.const60.mean) < 0.15,
@@ -5060,8 +5095,7 @@ const fuel = await page.evaluate(() => {
   const out = {};
   for (const [key, st] of [['duke', G.fuel.stations[0]], ['sedan', G.fuel.stations[1] ?? G.fuel.stations[0]]]) {
     const v = pes.garage.spawn(key, st.x + 5, st.z + 3, 0);
-    P.mount(pes.garage.take({ live: v }));
-    pes.sim(0.8);
+    pes.seat(v);
     v.vx = 0; v.vz = 0; v.fuel = 0.2; G.state.cash = 2000;
     const cash0 = G.state.cash, fuel0 = v.fuel;
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
@@ -5083,7 +5117,7 @@ const fuel = await page.evaluate(() => {
 const gripSpeed = await page.evaluate(() => {
   const pes = window.pes, P = pes.player;
   const v = pes.garage.spawn('duke', -288, 290, -0.65);
-  P.mount(pes.garage.take({ live: v })); pes.sim(1.2);
+  pes.seat(v);
   let maxErr = 0, maxBack = -9, minBelow = 9, maxKmh = 0;
   const phases = [[['KeyW', 'ShiftLeft'], 6], [['KeyW', 'KeyA'], 0.5], [['KeyW'], 1.5],
     [['KeyW', 'KeyD'], 0.5], [['KeyW', 'ShiftLeft'], 3]];
@@ -5272,9 +5306,7 @@ check(Math.abs(saved.x - 12) < 1.5 && Math.abs(saved.z - 34) < 1.5 && saved.cash
 // SwiftShader (ready timed out at 600 s in the full suite; the tail subset, with a
 // light page 1, booted fine). localStorage lives on the context, so the save survives.
 await page.close();
-const page2 = await context.newPage();
-page2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-page2.on('pageerror', e => errors.push(e.message));
+const page2 = await newPage();
 await page2.goto(`${base}?q=low&step`, { waitUntil: 'commit', timeout: 180000 });
 await page2.waitForFunction(() => window.pes?.ready, null, { timeout: 600_000 });
 await page2.click('[data-act=play]');
@@ -5292,11 +5324,14 @@ await page2.keyboard.press('Escape');
 await page2.evaluate(() => window.pes.frames(1, true));
 const gl = await page2.evaluate(() => window.pes.renderer.getContext().getError());
 check(gl === 0, `no WebGL error (${gl})`);
-const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
-check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
 console.log(JSON.stringify(await page2.evaluate(() => window.pes.stats())));
 
 await checkSutta(page2);
+await page2.close();
+await checkRingRoad();
+
+const realErrors = errors.filter(e => !e.includes('ERR_TUNNEL_CONNECTION_FAILED'));
+check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
 
 await browser.close();
 await (useDist ? server.httpServer.close() : server.close());

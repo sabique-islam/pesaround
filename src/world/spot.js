@@ -8,7 +8,7 @@ export const ring = (r, n = 12, x = 0, z = 0) => Array.from({ length: n }, (_, k
 });
 
 const APART = 9; // metres; any closer and two stalls compete for the same F prompt
-const STALLS = ['tailor', 'barber', 'xerox', 'maggi', 'shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
+const STALLS = ['puncture', 'cobbler', 'tailor', 'barber', 'xerox', 'maggi', 'shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
   'fireflies', 'lost', 'rangoli', 'post', 'kite', 'parakeets', 'wall', 'radio'];
 /** Where the stalls and props built so far stand, for `apart`. */
 export const stallsSoFar = (api, ...except) => STALLS.filter(k => !except.includes(k)).map(k => api[k]?.at);
