@@ -205,7 +205,7 @@ export function createTale(deps) {
         api.lake?.nearest?.('watcher')?.d, api.peacock?.nearest?.()?.d,
         api.bench?.nearest?.()?.d, api.shaping?.nearest?.()?.d,
         api.stars?.nearest?.()?.d, api.fireflies?.nearest?.()?.d,
-        api.parakeets?.nearest?.()?.d];
+        api.parakeets?.nearest?.()?.d, api.tailor?.nearest?.()?.d]; // closer tailor wins F (run 125)
       if (closer.some(c2 => c2 != null && c2 < d)) return null;
       return { d, kind: 'tale' };
     } finally { nearestBusy = false; }

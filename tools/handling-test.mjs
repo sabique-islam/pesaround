@@ -6945,6 +6945,549 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   }
 }
 
+
+// Run 120: The Xerox Counter — print-shop anna by the library.
+// Notes for weakest subject / spiral bind / queue gossip, once each a day.
+{
+  let xrMod = null;
+  try { xrMod = await import('../src/xerox.js'); } catch { /* pre-feature */ }
+  if (!xrMod?.createXerox) {
+    ok('xerox module exists (run 120)', false, 'src/xerox.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'PESU Library': { x: 0, z: 0 }, 'Golden Jubilee Block': { x: 0, z: 0 }, Plaza: { x: 0, z: 0 } };
+      const state = { xerox: over.xerox ?? { notes: 0, binds: 0, queues: 0, lastNotes: '', lastBind: '', lastQueue: '', lastSubject: '' },
+        academics: { know: over.know ?? { dsa: 10, dbms: 30, os: 50, cn: 60, maths: 70 }, exams: 0, bestGrade: null },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500,
+        hunger: 40, thirst: 40, energy: 40, comfort: over.comfort ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set() };
+      let nextSolid = 1;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: !!over.mission,
+          nearestGiver: () => over.giverD != null ? { def: {}, dist: over.giverD } : null },
+        shops: over.shopD != null ? { nearest: () => ({ shop: {}, dist: over.shopD }) } : undefined,
+        maggi: over.maggiAt ? { at: over.maggiAt, nearest: () => null } : undefined,
+        critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
+        adda: { active: false },
+        cricket: over.cricketD != null ? { nearest: () => ({ dist: over.cricketD }) } : undefined,
+        hoops: over.hoopsD != null ? { nearest: () => ({ dist: over.hoopsD }) } : undefined,
+        academics: { SUBJECTS: [{ id: 'dsa', name: 'Data Structures' }, { id: 'dbms', name: 'Database Systems' },
+          { id: 'os', name: 'Operating Systems' }, { id: 'cn', name: 'Computer Networks' }, { id: 'maths', name: 'Mathematics' }],
+          know: id => Math.max(0, Math.min(100, +state.academics.know[id] || 0)) },
+        social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
+        muse: { hearXerox: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 10;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const xr = xrMod.createXerox({ scene: new THREE.Scene(),
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.xerox = xr;
+      return { xr, state, player, rec, api, over, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    const beside = (m, d = 3) => { m.player.pos.x = m.xr.at.x + d; m.player.pos.z = m.xr.at.z; m.player.pos.y = m.xr.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('xerox: counter on both campuses, diary (run 120)',
+        !!m.xr.at && !!r.xr.at && /xerox/i.test(m.xr.diaryHtml()),
+        `ec ${!!m.xr.at} rr ${!!r.xr.at}`); }
+
+    { const m = mk(); beside(m);
+      const opened = m.xr.interact();
+      key(m, 'Digit1', { repeat: true });
+      const held = m.state.xerox.notes;
+      key(m, 'Digit1');
+      const notes = { n: m.state.xerox.notes, spent: m.rec.spent, dsa: m.state.academics.know.dsa, bond: m.rec.heard, subj: m.state.xerox.lastSubject };
+      m.xr.cd = 0; beside(m); m.xr.interact(); key(m, 'Digit1');
+      const again = m.state.xerox.notes;
+      key(m, 'Digit2'); const bind = { n: m.state.xerox.binds, spent: m.rec.spent };
+      m.xr.cd = 0; beside(m); m.xr.interact(); key(m, 'Digit3');
+      ok('xerox: notes lift weakest subject, bind, queue — once each, held digit safe, bond+XP (run 120)',
+        opened && held === 0 && notes.n === 1 && notes.spent === 30 && notes.dsa > 10 && notes.subj === 'dsa' && notes.bond >= 1 &&
+        again === 1 && bind.n === 1 && bind.spent === 80 && m.state.xerox.queues === 1 && m.rec.xp > 0,
+        `held ${held} notes ${JSON.stringify(notes)} again ${again} bind ${JSON.stringify(bind)} queues ${m.state.xerox.queues}`); }
+
+    { const broke = mk({ cash: 0 }); beside(broke); broke.xr.interact(); key(broke, 'Digit1');
+      const off = mk({ rewardsOff: true }); beside(off); off.xr.interact(); key(off, 'Digit3');
+      const maxed = mk({ know: { dsa: 100, dbms: 100, os: 100, cn: 100, maths: 100 } });
+      beside(maxed); maxed.xr.interact(); key(maxed, 'Digit1');
+      const s = xrMod.sanitizeXerox({ notes: -2, binds: 1e9, lastNotes: 'x', lastSubject: 7 });
+      ok('xerox: broke/maxed spend+mark nothing; rewards-paused ends sitting; sanitize (run 120)',
+        broke.state.xerox.notes === 0 && broke.rec.spent === 0 &&
+        off.state.xerox.queues === 0 && off.api.panelKind === null &&
+        maxed.state.xerox.notes === 0 && maxed.rec.spent === 0 && maxed.api.panelKind === 'xerox' &&
+        s.notes === 0 && s.binds === 99999 && s.lastNotes === '' && s.lastSubject === '',
+        `broke ${broke.state.xerox.notes}/${broke.rec.spent} off ${off.state.xerox.queues} maxed ${maxed.state.xerox.notes}/${maxed.rec.spent} s ${JSON.stringify(s)}`); }
+
+    { const night = mk({ hour: 23 }); beside(night);
+      const dawn = mk({ hour: 6 }); beside(dawn);
+      const z = mk({ zombie: true }); beside(z);
+      const swim = mk({ swimming: true }); beside(swim);
+      const closer = mk({ critterD: 1 }); beside(closer, 3.5);
+      const shop = mk({ shopD: 1 }); beside(shop, 3.5);
+      const spent = mk({ xerox: { notes: 1, binds: 1, queues: 1, lastNotes: '2026-12-26', lastBind: '2026-12-26', lastQueue: '2026-12-26', lastSubject: 'dsa' } });
+      beside(spent);
+      const day = mk({ hour: 23 }); beside(day, 10); day.xr.update(0.25, 'play');
+      const nightSolids = day.rec.liveSolids.size;
+      day.setHour(10); day.xr.update(0.25, 'play');
+      ok('xerox: daytime only, gone in outbreak/swim, closer resident/shop wins F, spent yields, solids follow awake (run 120)',
+        night.xr.nearest() === null && dawn.xr.nearest() === null && z.xr.nearest() === null &&
+        swim.xr.nearest() === null && closer.xr.nearest() === null && shop.xr.nearest() === null &&
+        spent.xr.nearest() === null && nightSolids === 0 && day.rec.liveSolids.size > 0,
+        `night ${!!night.xr.nearest()} closer ${!!closer.xr.nearest()} shop ${!!shop.xr.nearest()} spent ${!!spent.xr.nearest()} solids ${nightSolids}->${day.rec.liveSolids.size}`); }
+
+    { const m = mk(); beside(m); m.xr.interact(); m.setHour(21);
+      m.xr.update(0.25, 'play');
+      const closedLate = m.api.panelKind === null;
+      const far = mk(); beside(far); far.xr.interact(); far.player.pos.x += 40;
+      far.xr.update(0.25, 'play');
+      const greet = mk(); beside(greet, 14);
+      for (let i = 0; i < 4; i++) greet.xr.update(0.25, 'play');
+      const shy = mk(); beside(shy, 5); shy.xr.update(0.25, 'play');
+      beside(shy, 14); shy.xr.update(0.25, 'play');
+      const future = mk({ xerox: { notes: 1, binds: 1, queues: 1, lastNotes: '2026-12-27', lastBind: '2026-12-27', lastQueue: '2026-12-27', lastSubject: 'dsa' } });
+      beside(future);
+      ok('xerox: panel closes at closing/player leaves; copier greets passers-by once; future stamps clamp (run 120)',
+        closedLate && far.api.panelKind === null &&
+        greet.rec.say.filter(s2 => /xerox/i.test(s2)).length === 1 &&
+        !shy.rec.say.some(s2 => /xerox/i.test(s2)) &&
+        future.xr.nearest() === null && future.state.xerox.notes === 1,
+        `late ${closedLate} far ${far.api.panelKind} greet ${JSON.stringify(greet.rec.say)} future ${!!future.xr.nearest()}`); }
+    // Run 121 interplay: paid bind into full comfort, diary honesty
+    // before opening / when mastered, closer sports start wins F.
+    { const full = mk({ comfort: 100 }); beside(full); full.xr.interact(); key(full, 'Digit2');
+      ok('xerox interplay: bind at full comfort refused uncharged/unmarked (run 121)',
+        full.state.xerox.binds === 0 && full.rec.spent === 0 && full.api.panelKind === 'xerox',
+        `binds ${full.state.xerox.binds} spent ${full.rec.spent} panel ${full.api.panelKind}`); }
+    { const early = mk({ hour: 6 }); const late = mk({ hour: 21 });
+      const mastered = mk({ know: { dsa: 100, dbms: 100, os: 100, cn: 100, maths: 100 } });
+      beside(mastered); mastered.xr.interact();
+      const panel = mastered.rec.panels.at(-1)?.[1] ?? '';
+      ok('xerox interplay: diary/panel honest before opening and when mastered (run 121)',
+        /half seven today/.test(early.xr.diaryHtml()) && /half seven tomorrow/.test(late.xr.diaryHtml()) &&
+        !/notes would do you good/.test(mastered.xr.diaryHtml()) && !/your weakest/.test(panel),
+        `early ${early.xr.diaryHtml().slice(-90)} mastered ${mastered.xr.diaryHtml().slice(-90)}`); }
+    { const cric = mk({ cricketD: 1 }); beside(cric, 3.5);
+      const hoop = mk({ hoopsD: 1 }); beside(hoop, 3.5);
+      const far = mk({ cricketD: 12 }); beside(far, 3.5);
+      ok('xerox interplay: closer sports start wins F, farther does not block (run 121)',
+        cric.xr.nearest() === null && hoop.xr.nearest() === null && !!far.xr.nearest(),
+        `cric ${!!cric.xr.nearest()} hoop ${!!hoop.xr.nearest()} far ${!!far.xr.nearest()}`); }
+
+  }
+}
+
+// Run 122: The Barber under the Tree — Raju's chair by the hostel.
+// Haircut changes the real hair style / head massage / chair talk.
+{
+  let bbMod = null;
+  try { bbMod = await import('../src/barber.js'); } catch { /* pre-feature */ }
+  if (!bbMod?.createBarber) {
+    ok('barber module exists (run 122)', false, 'src/barber.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'Boys Hostel': { x: 0, z: 0 }, 'PES Boys Hostel': { x: 0, z: 0 }, Plaza: { x: 0, z: 0 } };
+      const state = { barber: over.barber ?? { cuts: 0, massages: 0, talks: 0, lastCut: '', lastMassage: '', lastTalk: '', lastStyle: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500,
+        hunger: 40, thirst: 40, energy: over.energy ?? 40, comfort: over.comfort ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null,
+        swimming: !!over.swimming,
+        student: { look: { hairStyle: over.style ?? 'short', beard: false, gender: 'male' },
+          apply(l) { this.look = { ...this.look, ...l }; } } };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), stored: null, scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: !!over.mission,
+          nearestGiver: () => over.giverD != null ? { def: {}, dist: over.giverD } : null },
+        shops: over.shopD != null ? { nearest: () => ({ shop: {}, dist: over.shopD }) } : undefined,
+        xerox: over.xeroxAt ? { at: over.xeroxAt, nearest: () => null } : undefined,
+        post: over.nearAt ? { at: over.nearAt, nearest: () => null } : undefined,
+        kite: over.nearAt ? { at: over.nearAt, nearest: () => null } : undefined,
+        parakeets: over.nearAt ? { at: over.nearAt, nearest: () => null } : undefined,
+        rangoli: over.nearAt ? { at: over.nearAt, nearest: () => null } : undefined,
+        lost: over.nearAt ? { at: over.nearAt, nearest: () => null } : undefined,
+        critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
+        adda: { active: false },
+        cricket: over.cricketD != null ? { nearest: () => ({ dist: over.cricketD }) } : undefined,
+        social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
+        muse: { hearBarber: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 11;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const bb = bbMod.createBarber({ scene: rec.scene,
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        store: { get: (k, d) => d, set: (k, v) => { if (k === 'look') rec.stored = v; } },
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.barber = bb;
+      return { bb, state, player, rec, api, over, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    const beside = (m, d = 3) => { m.player.pos.x = m.bb.at.x + d; m.player.pos.z = m.bb.at.z; m.player.pos.y = m.bb.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('barber: chair on both campuses, diary (run 122)',
+        !!m.bb.at && !!r.bb.at && /barber/i.test(m.bb.diaryHtml()),
+        `ec ${!!m.bb.at} rr ${!!r.bb.at}`); }
+
+    { const m = mk(); beside(m);
+      const opened = m.bb.interact();
+      key(m, 'Digit1', { repeat: true });
+      const held = m.state.barber.cuts;
+      key(m, 'Digit1');
+      const cut = { n: m.state.barber.cuts, spent: m.rec.spent, style: m.player.student.look.hairStyle,
+        stored: m.rec.stored?.hairStyle, last: m.state.barber.lastStyle, bond: m.rec.heard };
+      m.bb.cd = 0; beside(m); m.bb.interact(); key(m, 'Digit1');
+      const again = m.state.barber.cuts;
+      key(m, 'Digit2'); const massage = { n: m.state.barber.massages, spent: m.rec.spent, comfort: m.state.comfort, energy: m.state.energy };
+      m.bb.cd = 0; beside(m); m.bb.interact(); key(m, 'Digit3');
+      ok('barber: haircut restyles + persists, massage, talk — once each, held digit safe, bond+XP (run 122)',
+        opened && held === 0 && cut.n === 1 && cut.spent === 80 && cut.style === 'long' &&
+        cut.stored === 'long' && cut.last === 'long' && cut.bond >= 1 &&
+        again === 1 && massage.n === 1 && massage.spent === 140 && massage.comfort > 40 && massage.energy > 40 &&
+        m.state.barber.talks === 1 && m.rec.xp > 0,
+        `held ${held} cut ${JSON.stringify(cut)} again ${again} massage ${JSON.stringify(massage)} talks ${m.state.barber.talks}`); }
+
+    { const broke = mk({ cash: 0 }); beside(broke); broke.bb.interact(); key(broke, 'Digit1');
+      const off = mk({ rewardsOff: true }); beside(off); off.bb.interact(); key(off, 'Digit3');
+      const full = mk({ comfort: 100, energy: 100 }); beside(full); full.bb.interact(); key(full, 'Digit2');
+      const s = bbMod.sanitizeBarber({ cuts: -2, massages: 1e9, lastCut: 'x', lastStyle: 7 });
+      ok('barber: broke/full spend+mark nothing, style untouched; rewards-paused ends sitting; sanitize (run 122)',
+        broke.state.barber.cuts === 0 && broke.rec.spent === 0 && broke.player.student.look.hairStyle === 'short' &&
+        off.state.barber.talks === 0 && off.api.panelKind === null &&
+        full.state.barber.massages === 0 && full.rec.spent === 0 && full.api.panelKind === 'barber' &&
+        s.cuts === 0 && s.massages === 99999 && s.lastCut === '' && s.lastStyle === '',
+        `broke ${broke.state.barber.cuts}/${broke.rec.spent} off ${off.state.barber.talks} full ${full.state.barber.massages}/${full.rec.spent} s ${JSON.stringify(s)}`); }
+
+    { const night = mk({ hour: 23 }); beside(night);
+      const dawn = mk({ hour: 7 }); beside(dawn);
+      const z = mk({ zombie: true }); beside(z);
+      const swim = mk({ swimming: true }); beside(swim);
+      const closer = mk({ critterD: 1 }); beside(closer, 3.5);
+      const shop = mk({ shopD: 1 }); beside(shop, 3.5);
+      const cric = mk({ cricketD: 1 }); beside(cric, 3.5);
+      const spent = mk({ barber: { cuts: 1, massages: 1, talks: 1, lastCut: '2026-12-26', lastMassage: '2026-12-26', lastTalk: '2026-12-26', lastStyle: 'long' } });
+      beside(spent);
+      const day = mk({ hour: 23 }); beside(day, 10); day.bb.update(0.25, 'play');
+      const nightSolids = day.rec.liveSolids.size;
+      day.setHour(11); day.bb.update(0.25, 'play');
+      ok('barber: daytime only, gone in outbreak/swim, closer resident/shop/sport wins F, spent yields, solids follow awake (run 122)',
+        night.bb.nearest() === null && dawn.bb.nearest() === null && z.bb.nearest() === null &&
+        swim.bb.nearest() === null && closer.bb.nearest() === null && shop.bb.nearest() === null &&
+        cric.bb.nearest() === null && spent.bb.nearest() === null &&
+        nightSolids === 1 && day.rec.liveSolids.size > 1, // trunk stays solid at night (run 123)
+        `night ${!!night.bb.nearest()} closer ${!!closer.bb.nearest()} spent ${!!spent.bb.nearest()} solids ${nightSolids}->${day.rec.liveSolids.size}`); }
+
+    { const m = mk(); beside(m); m.bb.interact(); m.setHour(21.5);
+      m.bb.update(0.25, 'play');
+      const closedLate = m.api.panelKind === null;
+      const far = mk(); beside(far); far.bb.interact(); far.player.pos.x += 40;
+      far.bb.update(0.25, 'play');
+      const greet = mk(); beside(greet, 14);
+      for (let i = 0; i < 4; i++) greet.bb.update(0.25, 'play');
+      const shy = mk(); beside(shy, 5); shy.bb.update(0.25, 'play');
+      beside(shy, 14); shy.bb.update(0.25, 'play');
+      const future = mk({ barber: { cuts: 1, massages: 1, talks: 1, lastCut: '2026-12-27', lastMassage: '2026-12-27', lastTalk: '2026-12-27', lastStyle: 'long' } });
+      beside(future);
+      const nearX = mk({ xeroxAt: { x: 14, z: 10 } });
+      const dx = nearX.bb.at ? Math.hypot(nearX.bb.at.x - 14, nearX.bb.at.z - 10) : -1;
+      ok('barber: panel closes at closing/player leaves; scissors greet passers-by once; future stamps clamp; 9 m from xerox (run 122)',
+        closedLate && far.api.panelKind === null &&
+        greet.rec.say.filter(s2 => /barber/i.test(s2)).length === 1 &&
+        !shy.rec.say.some(s2 => /barber/i.test(s2)) &&
+        future.bb.nearest() === null && future.state.barber.cuts === 1 && dx >= 9,
+        `late ${closedLate} far ${far.api.panelKind} greet ${JSON.stringify(greet.rec.say)} dx ${dx.toFixed(1)}`); }
+
+    // Run 123 interplay: placement vs post/kite/parakeets/rangoli/lost,
+    // prompt/diary honesty in partial states, tree stays at night.
+    { const near = mk({ nearAt: { x: 14, z: 10 } });
+      const dn = near.bb.at ? Math.hypot(near.bb.at.x - 14, near.bb.at.z - 10) : -1;
+      const part = mk({ barber: { cuts: 1, massages: 0, talks: 7, lastCut: '2026-12-26', lastMassage: '', lastTalk: '2026-12-26', lastStyle: 'long' } });
+      const part2 = mk({ barber: { cuts: 0, massages: 1, talks: 1, lastCut: '', lastMassage: '2026-12-26', lastTalk: '2026-12-26', lastStyle: '' } });
+      const night = mk({ hour: 23 }); beside(night, 10); night.bb.update(0.25, 'play');
+      const tree = night.rec.scene.getObjectByName('barber-tree');
+      ok('barber interplay: 9 m from post/kite/parakeets/rangoli/lost; prompt/diary honest partial; tree stays at night (run 123)',
+        dn >= 9 && !/still talks/.test(part.bb.promptText()) && /massage/i.test(part.bb.promptText()) &&
+        /restyle|cut/i.test(part2.bb.promptText()) && /talks 7/.test(part.bb.diaryHtml()) &&
+        !!tree && tree.visible === true,
+        `dn ${dn.toFixed(1)} p1 ${part.bb.promptText()} p2 ${part2.bb.promptText()} tree ${tree?.visible}`); }
+  }
+}
+
+// Run 123 interplay: post/kite/parakeets/rangoli/lost are checked
+// before the barber in main, so each must yield F to a closer chair
+// (and survive the barber asking them back — no recursion).
+{
+  const mods = [];
+  for (const [name, file, fn, hour] of [
+    ['post', 'postbox', 'createPostbox', 11], ['kite', 'kite', 'createKite', 11],
+    ['parakeets', 'parakeets', 'createParakeets', 17.5],
+    ['rangoli', 'rangoli', 'createRangoli', 9.5], ['lost', 'lost', 'createLost', 11]]) {
+    try { mods.push([name, (await import(`../src/${file}.js`))[fn], hour]); } catch { /* missing */ }
+  }
+  const mkSys = (create, hour, barberD, recurse = false) => {
+    const state = {}; const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, z: 0 },
+      vehicle: null, flying: false, seat: null, swimming: false, time: 0 };
+    const api = { campus: 'ec', panelOpen: false, panelKind: null, esc: x => x,
+      gainXp() {}, rewardsOff: () => false, onPanelClose() {}, setObjective() {},
+      barber: { nearest: () => ({ d: barberD }) } };
+    const sys = create({ scene: new THREE.Scene(), world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+        addSolid: () => 1, removeSolid() {} },
+      player, api, state, save() {}, say() {}, openPanel() {}, closePanel() {},
+      place: () => ({ x: 0, z: 0 }), sound: { blip() {} },
+      store: { get: (k, d) => d, set() {} }, spend: () => true,
+      dialogue: {}, banner() {}, crowd: { people: [] }, getMode: () => 'play',
+      dialogueBusy: () => false, getHour: () => hour, today: () => '2026-12-26' });
+    if (sys.at) { player.pos.x = sys.at.x + 3; player.pos.z = sys.at.z; player.pos.y = sys.at.y; }
+    if (recurse) api.barber = { nearest: () => { sys.nearest(); return { d: 1 }; } };
+    return sys;
+  };
+  const nearer = [], farther = []; let recurseOk = true;
+  for (const [name, create, hour] of mods) {
+    try { nearer.push([name, mkSys(create, hour, 1).nearest()]); } catch (e) { nearer.push([name, 'ERR ' + e.message]); }
+    try { farther.push([name, mkSys(create, hour, 99).nearest()]); } catch (e) { farther.push([name, 'ERR ' + e.message]); }
+    try { mkSys(create, hour, 1, true).nearest(); } catch { recurseOk = false; }
+  }
+  ok('barber interplay: post/kite/parakeets/rangoli/lost yield F to closer chair, recursion-safe (run 123)',
+    mods.length === 5 && nearer.every(([, v]) => v === null) &&
+    farther.every(([, v]) => v && typeof v === 'object') && recurseOk,
+    `nearer ${JSON.stringify(nearer.map(([n, v]) => [n, !!v]))} farther ${JSON.stringify(farther.map(([n, v]) => [n, !!v]))} recurse ${recurseOk}`);
+}
+
+
+// Run 124: Masterji's Tailoring Table — real shirt colour + fit by the plaza.
+{
+  let tlMod = null;
+  try { tlMod = await import('../src/tailor.js'); } catch { /* pre-feature */ }
+  if (!tlMod?.createTailor) {
+    ok('tailor module exists (run 124)', false, 'src/tailor.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'Campus Entrance': { x: 0, z: 0 } };
+      const state = { tailor: over.tailor ?? { shirts: 0, fits: 0, talks: 0, lastShirt: '', lastFit: '', lastTalk: '', lastShirtIdx: -1 },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500,
+        hunger: 40, thirst: 40, energy: 40, comfort: over.comfort ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null,
+        swimming: !!over.swimming,
+        student: { look: { shirt: over.shirt ?? 1, fit: over.fit ?? 'straight', hairStyle: 'short', gender: 'male' },
+          apply(l) { this.look = { ...this.look, ...l }; } } };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), stored: null, scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: !!over.mission,
+          nearestGiver: () => over.giverD != null ? { def: {}, dist: over.giverD } : null },
+        shops: over.shopD != null ? { nearest: () => ({ shop: {}, dist: over.shopD }) } : undefined,
+        barber: over.barberAt ? { at: over.barberAt, nearest: () => over.barberD != null ? { d: over.barberD } : null }
+          : over.barberD != null ? { nearest: () => ({ d: over.barberD }) } : undefined,
+        critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
+        adda: { active: false },
+        cricket: over.cricketD != null ? { nearest: () => ({ dist: over.cricketD }) } : undefined,
+        social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
+        muse: { hearTailor: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 11;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const tl = tlMod.createTailor({ scene: rec.scene,
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        store: { get: (k, d) => d, set: (k, v) => { if (k === 'look') rec.stored = v; } },
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.tailor = tl;
+      return { tl, state, player, rec, api, over, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    const beside = (m, d = 3) => { m.player.pos.x = m.tl.at.x + d; m.player.pos.z = m.tl.at.z; m.player.pos.y = m.tl.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('tailor: table on both campuses, diary (run 124)',
+        !!m.tl.at && !!r.tl.at && /tailor|masterji/i.test(m.tl.diaryHtml()),
+        `ec ${!!m.tl.at} rr ${!!r.tl.at}`); }
+
+    { const m = mk(); beside(m);
+      const opened = m.tl.interact();
+      key(m, 'Digit1', { repeat: true });
+      const held = m.state.tailor.shirts;
+      key(m, 'Digit1');
+      const shirt = { n: m.state.tailor.shirts, spent: m.rec.spent, idx: m.player.student.look.shirt,
+        stored: m.rec.stored?.shirt, last: m.state.tailor.lastShirtIdx, bond: m.rec.heard };
+      m.tl.cd = 0; beside(m); m.tl.interact(); key(m, 'Digit1');
+      const again = m.state.tailor.shirts;
+      key(m, 'Digit2'); const fit = { n: m.state.tailor.fits, spent: m.rec.spent, fit: m.player.student.look.fit, stored: m.rec.stored?.fit };
+      m.tl.cd = 0; beside(m); m.tl.interact(); key(m, 'Digit3');
+      ok('tailor: shirt colour + fit change for real + persist, talk — once each, held digit safe, bond+XP (run 124)',
+        opened && held === 0 && shirt.n === 1 && shirt.spent === 150 && shirt.idx === 2 &&
+        shirt.stored === 2 && shirt.last === 2 && shirt.bond >= 1 &&
+        again === 1 && fit.n === 1 && fit.spent === 250 && fit.fit === 'cargo' && fit.stored === 'cargo' &&
+        m.state.tailor.talks === 1 && m.state.comfort > 40 && m.rec.xp > 0,
+        `held ${held} shirt ${JSON.stringify(shirt)} again ${again} fit ${JSON.stringify(fit)} talks ${m.state.tailor.talks}`); }
+
+    { const broke = mk({ cash: 0 }); beside(broke); broke.tl.interact(); key(broke, 'Digit1');
+      const off = mk({ rewardsOff: true }); beside(off); off.tl.interact(); key(off, 'Digit3');
+      const s = tlMod.sanitizeTailor({ shirts: -2, fits: 1e9, lastShirt: 'x', lastShirtIdx: 99 });
+      const s2 = tlMod.sanitizeTailor({ lastShirtIdx: 'x' });
+      ok('tailor: broke spends+marks nothing, look untouched; rewards-paused ends sitting; sanitize (run 124)',
+        broke.state.tailor.shirts === 0 && broke.rec.spent === 0 && broke.player.student.look.shirt === 1 &&
+        off.state.tailor.talks === 0 && off.api.panelKind === null &&
+        s.shirts === 0 && s.fits === 99999 && s.lastShirt === '' && s.lastShirtIdx === -1 && s2.lastShirtIdx === -1,
+        `broke ${broke.state.tailor.shirts}/${broke.rec.spent} off ${off.state.tailor.talks} s ${JSON.stringify(s)}`); }
+
+    { const early = mk({ hour: 9 }); beside(early);
+      const late = mk({ hour: 21 }); beside(late);
+      const z = mk({ zombie: true }); beside(z);
+      const swim = mk({ swimming: true }); beside(swim);
+      const closer = mk({ critterD: 1 }); beside(closer, 3.5);
+      const shop = mk({ shopD: 1 }); beside(shop, 3.5);
+      const cric = mk({ cricketD: 1 }); beside(cric, 3.5);
+      const barb = mk({ barberD: 1 }); beside(barb, 3.5);
+      const spent = mk({ tailor: { shirts: 1, fits: 1, talks: 1, lastShirt: '2026-12-26', lastFit: '2026-12-26', lastTalk: '2026-12-26', lastShirtIdx: 2 } });
+      beside(spent);
+      const day = mk({ hour: 23 }); beside(day, 10); day.tl.update(0.25, 'play');
+      const nightSolids = day.rec.liveSolids.size;
+      const table = day.rec.scene.getObjectByName('tailor-table');
+      day.setHour(11); day.tl.update(0.25, 'play');
+      ok('tailor: ten till eight only, gone in outbreak/swim, closer resident/shop/sport/barber wins F, spent yields, table stays solid at night (run 124)',
+        early.tl.nearest() === null && late.tl.nearest() === null && z.tl.nearest() === null &&
+        swim.tl.nearest() === null && closer.tl.nearest() === null && shop.tl.nearest() === null &&
+        cric.tl.nearest() === null && barb.tl.nearest() === null && spent.tl.nearest() === null &&
+        nightSolids === 4 && day.rec.liveSolids.size > 4 && !!table && table.visible === true,
+        `early ${!!early.tl.nearest()} closer ${!!closer.tl.nearest()} spent ${!!spent.tl.nearest()} solids ${nightSolids}->${day.rec.liveSolids.size}`); }
+
+    { const m = mk(); beside(m); m.tl.interact(); m.setHour(20.5);
+      m.tl.update(0.25, 'play');
+      const closedLate = m.api.panelKind === null;
+      const far = mk(); beside(far); far.tl.interact(); far.player.pos.x += 40;
+      far.tl.update(0.25, 'play');
+      const greet = mk(); beside(greet, 14);
+      for (let i = 0; i < 4; i++) greet.tl.update(0.25, 'play');
+      const shy = mk(); beside(shy, 5); shy.tl.update(0.25, 'play');
+      beside(shy, 14); shy.tl.update(0.25, 'play');
+      const future = mk({ tailor: { shirts: 1, fits: 1, talks: 1, lastShirt: '2026-12-27', lastFit: '2026-12-27', lastTalk: '2026-12-27', lastShirtIdx: 2 } });
+      beside(future);
+      const nearB = mk({ barberAt: { x: 14, z: 10 } });
+      const db = nearB.tl.at ? Math.hypot(nearB.tl.at.x - 14, nearB.tl.at.z - 10) : -1;
+      const part = mk({ tailor: { shirts: 1, fits: 0, talks: 7, lastShirt: '2026-12-26', lastFit: '', lastTalk: '2026-12-26', lastShirtIdx: 2 } });
+      ok('tailor: panel closes at closing/player leaves; machine greets passers-by once; future stamps clamp; 9 m from barber; prompt/diary honest partial (run 124)',
+        closedLate && far.api.panelKind === null &&
+        greet.rec.say.filter(s2 => /tailor|masterji/i.test(s2)).length === 1 &&
+        !shy.rec.say.some(s2 => /tailor|masterji/i.test(s2)) &&
+        future.tl.nearest() === null && future.state.tailor.shirts === 1 && db >= 9 &&
+        /fit/i.test(part.tl.promptText()) && !/talk/i.test(part.tl.promptText()) && /talks 7/.test(part.tl.diaryHtml()),
+        `late ${closedLate} far ${far.api.panelKind} greet ${JSON.stringify(greet.rec.say)} db ${db.toFixed(1)} p ${part.tl.promptText()}`); }
+  }
+}
+
+
+
+// Run 125: Tailor interplay — peacock/tale/fireflies yield to a closer
+// table (checked before it in main, radii overlap the 9 m clear ring),
+// shirt-line poles + cloth bolts stay solid at night like the table,
+// and the table keeps 9 m from Muse's corner by the plaza.
+{
+  const [pcMod, taleMod, ffMod, tlMod] = await Promise.all([
+    import('../src/peacock.js'), import('../src/tale.js'),
+    import('../src/fireflies.js'), import('../src/tailor.js')]);
+  const mk = (create, over = {}) => {
+    const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 },
+      'Open Air Theatre': { x: 0, z: 0 }, 'Open-Air Theatre': { x: 30, z: 30 },
+      'Campus Entrance': { x: 0, z: 0 } };
+    const state = { muse: { met: 1, bond: 10 }, cash: 500, comfort: 40,
+      peacock: { trust: 0, grains: 0, watches: 0, calls: 0, displays: 0, feathers: 0, lastGrain: '', lastWatch: '', lastCall: '' },
+      tale: { heard: 0, told: 0, chais: 0, lastListen: '', lastTell: '', lastChai: '', theme: '', themeDay: '', echoedDay: '' },
+      fireflies: { caught: 0, released: 0, wishes: 0, bestJar: 0, lastWish: '' },
+      tailor: { shirts: 0, fits: 0, talks: 0, lastShirt: '', lastFit: '', lastTalk: '', lastShirtIdx: -1 } };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+      vehicle: null, flying: false, seat: null, swimming: false, time: 100,
+      student: { look: { shirt: 1, fit: 'straight', hairStyle: 'short', gender: 'male' },
+        apply(l) { this.look = { ...this.look, ...l }; } } };
+    const rec = { say: [], liveSolids: new Set() };
+    let nextSolid = 1;
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
+      rewardsOff: () => false, gainXp() {}, onPanelClose() {},
+      spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+      zombie: { active: false }, missions: { active: false },
+      adda: { active: false }, life: { today: () => ({ weather: 'clear' }) },
+      tailor: over.tailorD != null ? { nearest: () => ({ d: over.tailorD }) } : undefined,
+      muse: { hearTailor() {}, hearPeacock() {}, hearTale() {}, hearFireflies() {},
+        corner: over.corner ?? null,
+        person: () => ({ x: 900, z: 900, y: 0 }) } };
+    const realAdd = globalThis.addEventListener;
+    globalThis.addEventListener = () => {};
+    const sys = create({ scene: new THREE.Scene(), world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+        addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+        removeSolid: h => rec.liveSolids.delete(h) },
+      player, api, state, save() {}, say: t => rec.say.push(t), dialogue() {},
+      openPanel: k => { api.panelKind = k; api.panelOpen = true; },
+      closePanel: () => { api.panelKind = null; api.panelOpen = false; },
+      place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+      store: { get: (k, d) => d, set() {} },
+      getHour: () => over.hour ?? 11, today: () => '2026-12-26' });
+    if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+    const beside = (d = 3.5) => { player.pos.x = sys.at.x + d; player.pos.z = sys.at.z; player.pos.y = sys.at.y; };
+    return { sys, state, player, rec, api, beside };
+  };
+
+  { const pcNear = mk(pcMod.createPeacock, { hour: 7, tailorD: 1 }); pcNear.beside();
+    const pcFar = mk(pcMod.createPeacock, { hour: 7, tailorD: 4.4 }); pcFar.beside();
+    const taleNear = mk(taleMod.createTale, { hour: 19.5, tailorD: 1 }); taleNear.beside();
+    const taleFar = mk(taleMod.createTale, { hour: 19.5, tailorD: 4.4 }); taleFar.beside();
+    const ffNear = mk(ffMod.createFireflies, { hour: 19, tailorD: 1 }); ffNear.beside(3);
+    const ffFar = mk(ffMod.createFireflies, { hour: 19, tailorD: 4.4 }); ffFar.beside(3);
+    ok('tailor interplay: peacock/tale/fireflies yield F to a closer table, keep it from a farther one (run 125)',
+      pcNear.sys.nearest() === null && !!pcFar.sys.nearest() &&
+      taleNear.sys.nearest() === null && !!taleFar.sys.nearest() &&
+      ffNear.sys.nearest() === null && !!ffFar.sys.nearest(),
+      `pc ${!!pcNear.sys.nearest()}/${!!pcFar.sys.nearest()} tale ${!!taleNear.sys.nearest()}/${!!taleFar.sys.nearest()} ff ${!!ffNear.sys.nearest()}/${!!ffFar.sys.nearest()}`); }
+
+  { const night = mk(tlMod.createTailor, { hour: 23 }); night.beside(10);
+    night.sys.update(0.25, 'play');
+    const nightSolids = night.rec.liveSolids.size;
+    const cornered = mk(tlMod.createTailor, { corner: { x: 14, z: 10, y: 0 } });
+    const dc = cornered.sys.at
+      ? Math.hypot(cornered.sys.at.x - 14, cornered.sys.at.z - 10) : -1;
+    ok('tailor interplay: poles+bolts solid at night with the table; 9 m from Muse corner (run 125)',
+      nightSolids === 4 && dc >= 9,
+      `nightSolids ${nightSolids} cornerDist ${dc.toFixed(1)}`); }
+}
+
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

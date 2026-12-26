@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi
+//   CHECK_ONLY=pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -4198,6 +4198,148 @@ const checkMaggi = async pg => {
     `maggi: real F at night, Digit1 bowl, Digit3 listen, diary carries it (${JSON.stringify(r)})`);
 };
 
+// The Xerox Counter (run 120), standalone subset: real F in office
+// hours, Digit1 notes for weakest subject, Digit3 queue, diary + phone.
+const checkXerox = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, XR = G.xerox;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.xerox = { notes: 0, binds: 0, queues: 0, lastNotes: '', lastBind: '', lastQueue: '', lastSubject: '' };
+    G.state.academics.know = { dsa: 10, dbms: 30, os: 50, cn: 60, maths: 70 };
+    G.state.cash = 500; G.state.muse.met = 1;
+    pes.time(10);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = XR.at.x + 60; mp.z = XR.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - XR.at.x, n.z - XR.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(XR.at.x + 3.4, XR.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    XR.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { notes: G.state.xerox.notes, queues: G.state.xerox.queues,
+      subj: G.state.xerox.lastSubject, dsa: Math.round(G.state.academics.know.dsa),
+      cash: G.state.cash, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(XR.at.x), z: Math.round(XR.at.z) },
+      prompt: prompt.slice(0, 80), panel: /Xerox Counter/i.test(panel), done,
+      diary: /Xerox Counter/i.test(XR.diaryHtml()), phone: /Xerox Counter/i.test(phone) };
+  });
+  console.log('xerox diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/xerox.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.done.notes === 1 && r.done.queues === 1 &&
+    r.done.subj === 'dsa' && r.done.dsa === 14 && r.done.cash === 470 && r.diary && r.phone,
+    `xerox: real F in office hours, Digit1 notes lift weakest, Digit3 queue, diary carries it (${JSON.stringify(r)})`);
+};
+
+// The Barber under the Tree (run 122), standalone subset: real F in
+// barber hours, Digit1 restyles the real hair, Digit3 chair talk.
+const checkBarber = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, BB = G.barber;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.barber = { cuts: 0, massages: 0, talks: 0, lastCut: '', lastMassage: '', lastTalk: '', lastStyle: '' };
+    G.state.cash = 500; G.state.muse.met = 1;
+    pes.time(11);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = BB.at.x + 60; mp.z = BB.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - BB.at.x, n.z - BB.at.z) < 30) { n.x += 90; n.z += 90; }
+    const styleBefore = pes.player.student.look.hairStyle;
+    pes.tp(BB.at.x + 3.4, BB.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    const styleAfter = pes.player.student.look.hairStyle;
+    BB.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { cuts: G.state.barber.cuts, talks: G.state.barber.talks,
+      cash: G.state.cash, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(BB.at.x), z: Math.round(BB.at.z) },
+      prompt: prompt.slice(0, 80), panel: /Barber under the Tree/i.test(panel),
+      styleBefore, styleAfter, done,
+      diary: /Barber under the Tree/i.test(BB.diaryHtml()), phone: /Barber under the Tree/i.test(phone) };
+  });
+  console.log('barber diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/barber.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.done.cuts === 1 && r.done.talks === 1 &&
+    r.styleAfter !== r.styleBefore && r.done.cash === 420 && r.diary && r.phone,
+    `barber: real F in barber hours, Digit1 restyles hair, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+
+
+// Masterji's Tailoring Table (run 124), standalone subset: real F in
+// tailor hours, Digit1 stitches a new shirt colour, Digit3 table talk.
+const checkTailor = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, TL = G.tailor;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.tailor = { shirts: 0, fits: 0, talks: 0, lastShirt: '', lastFit: '', lastTalk: '', lastShirtIdx: -1 };
+    G.state.cash = 500; G.state.muse.met = 1;
+    pes.time(11);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = TL.at.x + 60; mp.z = TL.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - TL.at.x, n.z - TL.at.z) < 30) { n.x += 90; n.z += 90; }
+    const shirtBefore = pes.player.student.look.shirt;
+    pes.tp(TL.at.x + 3.4, TL.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    const shirtAfter = pes.player.student.look.shirt;
+    TL.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { shirts: G.state.tailor.shirts, talks: G.state.tailor.talks,
+      cash: G.state.cash, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(TL.at.x), z: Math.round(TL.at.z) },
+      prompt: prompt.slice(0, 80), panel: /Tailoring Table/i.test(panel),
+      shirtBefore, shirtAfter, done,
+      diary: /Tailoring Table/i.test(TL.diaryHtml()), phone: /Tailoring Table/i.test(phone) };
+  });
+  console.log('tailor diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/tailor.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.done.shirts === 1 && r.done.talks === 1 &&
+    r.shirtAfter !== r.shirtBefore && r.done.cash === 350 && r.diary && r.phone,
+    `tailor: real F in tailor hours, Digit1 stitches new shirt colour, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
+};
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') await checkPhone(page);
@@ -4232,6 +4374,9 @@ if (only) {
   else if (only === 'peacock') await checkPeacock(page);
   else if (only === 'tale') await checkTale(page);
   else if (only === 'maggi') await checkMaggi(page);
+  else if (only === 'xerox') await checkXerox(page);
+  else if (only === 'barber') await checkBarber(page);
+  else if (only === 'tailor') await checkTailor(page);
   else if (only === 'audit') await checkPlacement(page);
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

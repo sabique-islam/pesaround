@@ -242,17 +242,27 @@ export function createLost(deps) {
   }
   const lf = { at, ownerAt, get cd() { return cd; }, set cd(v) { cd = v; } };
 
+  let nearestBusy = false;
   function nearest() {
     if (!at || cd > 0 || !awake() || busy() ||
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const oa = ownerAt();
+    let hit = null;
     if (oa) {
       const d = Math.hypot(oa.x - player.pos.x, oa.z - player.pos.z);
-      if (d < 3.6 && Math.abs(oa.y - player.pos.y) < 3) return { d, kind: 'owner' };
+      if (d < 3.6 && Math.abs(oa.y - player.pos.y) < 3) hit = { d, kind: 'owner' };
     }
-    if (spent()) return null; // spent day yields F entirely (run 99 rule)
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
-    return d < 3.6 && Math.abs(at.y - player.pos.y) < 3 ? { d, kind: 'box' } : null;
+    if (!hit) {
+      if (spent()) return null; // spent day yields F entirely (run 99 rule)
+      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      if (d < 3.6 && Math.abs(at.y - player.pos.y) < 3) hit = { d, kind: 'box' };
+    }
+    if (!hit || nearestBusy) return hit;
+    nearestBusy = true;
+    try { // a closer barber chair wins F (run 123)
+      const bd = api.barber?.nearest?.()?.d; const td2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 124)
+      return (bd != null && bd < hit.d) || (td2 != null && td2 < hit.d) ? null : hit;
+    } finally { nearestBusy = false; }
   }
 
   const wirePanel = () => {

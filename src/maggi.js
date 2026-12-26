@@ -82,7 +82,7 @@ export function createMaggi(deps) {
         const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
         let neighbour = false;
         for (const k2 of ['shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
-          'ghost', 'fireflies', 'lost', 'rangoli', 'post', 'wall', 'radio', 'grove', 'adda', 'street', 'lake']) {
+          'barber', 'tailor', 'ghost', 'fireflies', 'lost', 'rangoli', 'post', 'wall', 'radio', 'grove', 'adda', 'street', 'lake']) {
           const o = api[k2]?.at;
           if (o && Math.hypot(o.x - x, o.z - z) < 9) { neighbour = true; break; }
         }
@@ -210,11 +210,14 @@ export function createMaggi(deps) {
         api.lake?.nearest?.('watcher')?.d, api.peacock?.nearest?.()?.d,
         api.bench?.nearest?.()?.d, api.shaping?.nearest?.()?.d,
         api.stars?.nearest?.()?.d, api.fireflies?.nearest?.()?.d,
-        api.parakeets?.nearest?.()?.d, api.tale?.nearest?.()?.d,
+        api.parakeets?.nearest?.()?.d, api.tale?.nearest?.()?.d, api.barber?.nearest?.()?.d, api.tailor?.nearest?.()?.d,
         api.ghost?.nearest?.()?.d, api.shelf?.nearest?.()?.d,
         api.lost?.nearest?.()?.d, api.garden?.nearest?.()?.d,
-        api.rangoli?.nearest?.()?.d, api.kite?.nearest?.()?.d,
+        api.rangoli?.nearest?.()?.d, api.kite?.nearest?.()?.d, api.xerox?.nearest?.()?.d,
         api.post?.nearest?.()?.d, api.shops?.nearest?.()?.dist,
+        api.cricket?.nearest?.()?.dist, api.hoops?.nearest?.()?.dist,
+        api.badminton?.nearest?.()?.dist, api.tabletennis?.nearest?.()?.dist,
+        api.carrom?.nearest?.()?.dist,
         api.missions?.nearestGiver?.()?.dist];
       if (closer.some(c2 => c2 != null && c2 < d)) return null;
       return { d, kind: 'maggi' };

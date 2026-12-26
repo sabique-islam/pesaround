@@ -45,6 +45,9 @@ import { createBench, sanitizeBench } from './bench.js';
 import { createPeacock, sanitizePeacock } from './peacock.js';
 import { createTale, sanitizeTale } from './tale.js';
 import { createMaggi, sanitizeMaggi } from './maggi.js';
+import { createXerox, sanitizeXerox } from './xerox.js';
+import { createBarber, sanitizeBarber } from './barber.js';
+import { createTailor, sanitizeTailor } from './tailor.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -97,6 +100,9 @@ function freshState() {
     peacock: { trust: 0, grains: 0, watches: 0, calls: 0, displays: 0, feathers: 0, lastGrain: '', lastWatch: '', lastCall: '' },
     tale: { heard: 0, told: 0, chais: 0, lastListen: '', lastTell: '', lastChai: '', theme: '', themeDay: '', echoedDay: '' },
     maggi: { bowls: 0, chais: 0, listens: 0, lastBowl: '', lastChai: '', lastListen: '' },
+    xerox: { notes: 0, binds: 0, queues: 0, lastNotes: '', lastBind: '', lastQueue: '', lastSubject: '' },
+    barber: { cuts: 0, massages: 0, talks: 0, lastCut: '', lastMassage: '', lastTalk: '', lastStyle: '' },
+    tailor: { shirts: 0, fits: 0, talks: 0, lastShirt: '', lastFit: '', lastTalk: '', lastShirtIdx: -1 },
   };
 }
 function cleanState(raw) {
@@ -272,6 +278,9 @@ function cleanState(raw) {
   s.peacock = sanitizePeacock(s.peacock);
   s.tale = sanitizeTale(s.tale);
   s.maggi = sanitizeMaggi(s.maggi);
+  s.xerox = sanitizeXerox(s.xerox);
+  s.barber = sanitizeBarber(s.barber);
+  s.tailor = sanitizeTailor(s.tailor);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -712,6 +721,9 @@ export function createGameplay(ctx) {
   api.register('peacock', createPeacock(deps));
   api.register('tale', createTale(deps));
   api.register('maggi', createMaggi(deps));
+  api.register('xerox', createXerox(deps));
+  api.register('barber', createBarber(deps));
+  api.register('tailor', createTailor(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

@@ -130,10 +130,17 @@ export function createPostbox(deps) {
   }
   const post = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
+  let nearestBusy = false;
   function nearest() {
     if (!at || cd > 0 || player.vehicle || player.flying || player.seat || player.swimming || busy()) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
-    return d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4 ? { d, reply: replyReady() } : null;
+    if (!(d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
+    if (nearestBusy) return { d, reply: replyReady() };
+    nearestBusy = true;
+    try { // a closer barber chair wins F (run 123)
+      const bd = api.barber?.nearest?.()?.d; const td2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 124)
+      return (bd != null && bd < d) || (td2 != null && td2 < d) ? null : { d, reply: replyReady() };
+    } finally { nearestBusy = false; }
   }
 
   const wirePanel = () => {

@@ -123,6 +123,7 @@ export function createParakeets(deps) {
   }
   const pk = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
+  let nearestBusy = false;
   function nearest() {
     const s = S(), t = todayKey();
     if (s.lastFeed === t && s.lastWatch === t) return null; // spent: yield F (run 99)
@@ -130,8 +131,14 @@ export function createParakeets(deps) {
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)
-    return td != null && td < d ? null : { d, phase: phase() };
+    if (nearestBusy) return { d, phase: phase() };
+    nearestBusy = true;
+    try {
+      const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)
+      const bd = api.barber?.nearest?.()?.d; // closer barber chair wins F (run 123)
+      const td2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 124)
+      return (td != null && td < d) || (bd != null && bd < d) || (td2 != null && td2 < d) ? null : { d, phase: phase() };
+    } finally { nearestBusy = false; }
   }
 
   const wirePanel = () => {

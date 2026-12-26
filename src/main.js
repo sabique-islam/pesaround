@@ -532,6 +532,12 @@ async function boot() {
     if (tlHit && (!museHit || tlHit.d < museHit.d)) { gameplay.tale.interact(); return; }
     const mgHit = gameplay.maggi?.nearest();
     if (mgHit && (!museHit || mgHit.d < museHit.d)) { gameplay.maggi.interact(); return; }
+    const xrHit = gameplay.xerox?.nearest();
+    if (xrHit && (!museHit || xrHit.d < museHit.d)) { gameplay.xerox.interact(); return; }
+    const bbHit = gameplay.barber?.nearest();
+    if (bbHit && (!museHit || bbHit.d < museHit.d)) { gameplay.barber.interact(); return; }
+    const tl2Hit = gameplay.tailor?.nearest();
+    if (tl2Hit && (!museHit || tl2Hit.d < museHit.d)) { gameplay.tailor.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -555,6 +561,9 @@ async function boot() {
     if (gameplay.peacock?.nearest()) { gameplay.peacock.interact(); return; } // Mayura, blue hours
     if (gameplay.tale?.nearest()) { gameplay.tale.interact(); return; } // the Story Hour, dusk
     if (gameplay.maggi?.nearest()) { gameplay.maggi.interact(); return; } // the Maggi Point, small hours
+    if (gameplay.xerox?.nearest()) { gameplay.xerox.interact(); return; } // the Xerox Counter, office hours
+    if (gameplay.barber?.nearest()) { gameplay.barber.interact(); return; } // the Barber under the Tree, nine till nine
+    if (gameplay.tailor?.nearest()) { gameplay.tailor.interact(); return; } // Masterji's Tailoring Table, ten till eight
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -642,6 +651,12 @@ async function boot() {
     if (tlHitP && (!museHitP || tlHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.tale.promptText()}`;
     const mgHitP = gameplay.maggi?.nearest();
     if (mgHitP && (!museHitP || mgHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.maggi.promptText()}`;
+    const xrHitP = gameplay.xerox?.nearest();
+    if (xrHitP && (!museHitP || xrHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.xerox.promptText()}`;
+    const bbHitP = gameplay.barber?.nearest();
+    if (bbHitP && (!museHitP || bbHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.barber.promptText()}`;
+    const tl2HitP = gameplay.tailor?.nearest();
+    if (tl2HitP && (!museHitP || tl2HitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.tailor.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -672,6 +687,9 @@ async function boot() {
     if (gameplay.peacock?.nearest()) return `<kbd>F</kbd>${gameplay.peacock.promptText()}`;
     if (gameplay.tale?.nearest()) return `<kbd>F</kbd>${gameplay.tale.promptText()}`;
     if (gameplay.maggi?.nearest()) return `<kbd>F</kbd>${gameplay.maggi.promptText()}`;
+    if (gameplay.xerox?.nearest()) return `<kbd>F</kbd>${gameplay.xerox.promptText()}`;
+    if (gameplay.barber?.nearest()) return `<kbd>F</kbd>${gameplay.barber.promptText()}`;
+    if (gameplay.tailor?.nearest()) return `<kbd>F</kbd>${gameplay.tailor.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -741,6 +759,12 @@ async function boot() {
     if (tlHitL && (!museHitL || tlHitL.d < museHitL.d)) return 'Story Hour';
     const mgHitL = gameplay.maggi?.nearest();
     if (mgHitL && (!museHitL || mgHitL.d < museHitL.d)) return 'Maggi Point';
+    const xrHitL = gameplay.xerox?.nearest();
+    const bbHitL = gameplay.barber?.nearest();
+    if (bbHitL && (!museHitL || bbHitL.d < museHitL.d)) return 'Barber';
+    const tl2HitL = gameplay.tailor?.nearest();
+    if (tl2HitL && (!museHitL || tl2HitL.d < museHitL.d)) return 'Tailor';
+    if (xrHitL && (!museHitL || xrHitL.d < museHitL.d)) return 'Xerox Counter';
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
     if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
@@ -767,6 +791,9 @@ async function boot() {
     if (gameplay.peacock?.nearest()) return 'Mayura';
     if (gameplay.tale?.nearest()) return 'Story Hour';
     if (gameplay.maggi?.nearest()) return 'Maggi Point';
+    if (gameplay.xerox?.nearest()) return 'Xerox Counter';
+    if (gameplay.barber?.nearest()) return 'Barber';
+    if (gameplay.tailor?.nearest()) return 'Tailor';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

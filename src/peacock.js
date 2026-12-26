@@ -173,7 +173,8 @@ export function createPeacock(deps) {
       api.animals?.nearest?.()?.d, api.social?.nearestStudent?.()?.dist,
       api.adda?.nearest?.()?.d, api.grove?.nearest?.()?.d,
       api.wall?.nearest?.()?.d, api.radio?.nearest?.()?.d,
-      api.lake?.nearest?.('watcher')?.d, api.tale?.nearest?.()?.d];
+      api.lake?.nearest?.('watcher')?.d, api.tale?.nearest?.()?.d,
+      api.tailor?.nearest?.()?.d]; // closer tailor table wins F (run 125)
     if (closer.some(c2 => c2 != null && c2 < d)) return null;
     return { d, kind: 'peacock' };
   }

@@ -848,6 +848,88 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   stomach is neither charged nor marked; the diary does not
   invite mid-mission; placement keeps 9 m from ghost/fireflies/
   lost/rangoli/post/wall/radio/grove/adda/street/lake spots too.
+- **The Xerox Counter** (run 120, living world / student life):
+  anna's print counter by the library (old block at RR),
+  07:30-20:30, gone in an outbreak — counter, awning, copier with
+  a sheet forever emerging, paper stacks, anna and a three-student
+  queue, clear-searched footprint at least 9 m from
+  maggi/tale/shaping/stars/bench/peacock/shelf/garden spots.
+  Print notes for your weakest subject (₹30, +4 knowledge to that
+  subject, interlocked with academics — anna refuses, uncharged,
+  when every subject is mastered), spiral-bind a report (₹50,
+  comfort), or stand in the queue and hear today's campus talk
+  (ten rotate by day; comfort) — once each per day. Spent day
+  yields F; closer arm's-length residents (and a closer shop or
+  mission giver) win F/prompt/label from birth; Muse following
+  yields to the closer counter; a queue stood in beside a met
+  Muse bonds through her own path; rewards paused marks nothing
+  and ends the sitting; broke spends nothing; panel past closing
+  or across midnight lands nothing and closes; solids exist only
+  while the counter is awake; future days clamp; load-slot closes
+  the panel. Buzz deed "Regular at the Xerox Counter"; phone
+  today tab and help carry it. Interplay (run 121): a bind into
+  full comfort is refused uncharged/unmarked (maggi pattern);
+  the diary says half seven today before opening, tomorrow after
+  closing, and neither diary, panel nor first-sighting pitches
+  weakest-subject notes to a player who has mastered everything;
+  a closer sports start (cricket/hoops/badminton/table-tennis/
+  carrom, dist-shaped) wins F from the counter and from the
+  Maggi Point alike.
+- **The Barber under the Tree** (run 122, living world / embodiment):
+  Raju's chair by the hostel (both campuses), 09:00-21:00, gone in
+  an outbreak — tree with mirror on the trunk, striped pole,
+  cape-draped customer, waiting bench, clear-searched footprint at
+  least 9 m from xerox/maggi/tale/shaping/stars/bench/peacock/
+  shelf/garden spots. A restyle (₹80) cycles the player's real hair
+  short → long → tied and persists it to the look store, so the
+  campus sees the new silhouette; a head massage (₹60, comfort +
+  energy, refused uncharged into a full head); or sit and hear
+  today's chair talk (ten rotate by day; comfort) — once each per
+  day. Spent day yields F; closer arm's-length residents, shops,
+  mission givers and sports starts win F/prompt/label from birth;
+  Muse following yields to the closer chair; a sitting beside a
+  met Muse bonds through her own path; rewards paused marks
+  nothing and ends the sitting; broke spends nothing and the hair
+  is untouched; panel past closing or across midnight lands
+  nothing and closes; solids exist only while the chair is awake;
+  future days clamp; load-slot closes the panel. Buzz deed
+  "Regular in Raju's Chair"; phone today tab and help carry it.
+  Interplay (run 123): post/kite/parakeets/rangoli/lost are checked
+  before the chair in main, so each yields F to a closer chair
+  (recursion-guarded both ways) and the chair's clear-search also
+  keeps 9 m from the kite crate and parakeet roost; the prompt
+  names only what is still on offer in partial states and the
+  diary counts chair talks; the tree, chair, bench and pole are
+  fixtures that stay at night with the trunk always solid — only
+  Raju, the queue and the scissors keep barber hours.
+- **Masterji's Tailoring Table** (run 124): by the plaza, ten till
+  eight, gone in an outbreak — treadle machine with a bobbing
+  needle, bolts of cloth in every shirt colour, finished shirts
+  breathing on a line, clear-searched footprint at least 9 m from
+  barber/xerox/maggi/tale/shaping/stars/bench/peacock/shelf/
+  garden/ghost/fireflies/lost/rangoli/post/kite/parakeets/wall/
+  radio/grove/adda/street/lake spots. A stitched shirt (₹150)
+  cycles the player's real shirt colour through the look palette
+  and persists it to the look store; a fit alteration (₹100)
+  cycles straight → cargo → baggy, likewise real and persisted;
+  or stand and hear today's table talk (ten rotate by day;
+  comfort) — once each per day. Spent day yields F; closer
+  arm's-length residents (barber included), shops, mission givers
+  and sports starts win F/prompt/label from birth, and
+  post/kite/parakeets/rangoli/lost yield to a closer table, as do
+  peacock/tale/fireflies (checked before it in main, radii overlap
+  the 9 m clear ring; run 125); the table also keeps 9 m from
+  Muse's corner by the plaza;
+  Muse following yields to the closer table; a standing beside a
+  met Muse bonds through her own path; rewards paused marks
+  nothing and ends the standing; broke spends nothing and the
+  look is untouched; panel past closing or across midnight lands
+  nothing and closes; the table, machine and shirt line are
+  fixtures that stay at night, table, cloth bolts and shirt-line
+  poles always solid — only
+  Masterji, the queue and the needle keep tailor hours; future
+  days clamp; load-slot closes the panel. Buzz deed "Masterji's
+  Measuring Tape"; phone today tab and help carry it.
 - **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
   mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
   faster after food and drink, and low comfort drags sprint like the other needs. F inside a

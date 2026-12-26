@@ -149,12 +149,19 @@ export function createKite(deps) {
     return true;
   }
 
+  let nearestBusy = false;
   function nearest() {
     syncTimeline();
     if (!at || phase !== 'idle' || cd > 0 || player.vehicle || player.flying ||
         player.seat || player.swimming || api.panelOpen || busyWorld()) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
-    return d < 3.8 && Math.abs(at.y - player.pos.y) < 2.4 ? { d, night: night(), drizzle: drizzle() } : null;
+    if (!(d < 3.8 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
+    if (nearestBusy) return { d, night: night(), drizzle: drizzle() };
+    nearestBusy = true;
+    try { // a closer barber chair wins F (run 123)
+      const bd = api.barber?.nearest?.()?.d; const td2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 124)
+      return (bd != null && bd < d) || (td2 != null && td2 < d) ? null : { d, night: night(), drizzle: drizzle() };
+    } finally { nearestBusy = false; }
   }
 
   function objective() {
