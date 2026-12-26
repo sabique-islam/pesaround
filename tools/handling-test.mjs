@@ -21,6 +21,7 @@ import { createStory } from '../src/story.js';
 import { createLake } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
 import { OWNERS, busyWorld } from '../src/interplay.js';
+import { stallsSoFar } from '../src/world/spot.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
 const wall = { x0: -50, x1: 50, z0: 120, z1: 121 };
@@ -3847,7 +3848,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         rewardsOff: () => false, gainXp: n => { rec.xp += n; },
         spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
         zombie: { active: false }, missions: { active: null },
-        adda: { active: false }, washroom: { active: false } };
+        adda: { active: false, stands: [] }, washroom: { active: false } };
       const solids = [];
       const grove = groveMod.createGrove({ scene: new THREE.Scene(),
         world: { roads: [], areas: [] },
@@ -4197,7 +4198,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     const api = { campus: over.campus ?? 'ec', esc: x => x, panelOpen: false,
       panelKind: null, rewardsOff: () => !!over.rewardsOff,
       gainXp: n => { rec.xp += n; }, onPanelClose: fn => rec.closeHooks.push(fn),
-      zombie: { active: false }, missions: { active: false }, adda: { active: false },
+      zombie: { active: false }, missions: { active: false }, adda: { active: false, stands: [] },
       social: { follower: over.follower ?? null, befriend: (p, d) => { rec.befriend += d; } },
       muse: { person: () => over.musePerson ?? null } };
     const scene = new THREE.Scene();
@@ -4563,6 +4564,13 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         /\bget active\(\)/.test(src(f)) && !(f.slice(0, -3) in OWNERS));
       ok('interplay: every module with an active state is in the OWNERS table', !unlisted.length,
         `add to OWNERS in src/interplay.js: ${unlisted.join(',')}`);
+      const said = [], keepErr = console.error; console.error = m => said.push(m);
+      const spots = stallsSoFar({ grove: { stands: [{ x: 0, z: 0 }, { x: 20, z: 0 }] }, barber: { at: { x: 5, z: 5 } },
+        kite: { at: { x: 9, z: 9 } }, lake: {} }, 'kite').filter(Boolean);
+      console.error = keepErr;
+      ok('stalls: a hangout with several places counts at each one, and one that gives none is reported',
+        spots.length === 3 && spots.some(p => p.x === 20) && !spots.some(p => p.x === 9) && said.length === 1 && /^lake /.test(said[0]),
+        `spots ${JSON.stringify(spots)} said ${said.join(' / ')}`);
       ok('kite interplay: flight holds campus news and the player (run 95)',
         src('buzz.js').includes('kite?.active') && /moveGate[^;]*kite/.test(src('main.js')),
         `buzz ${src('buzz.js').includes('kite?.active')} moveGate ${/moveGate[^;]*kite/.test(src('main.js'))}`); }
@@ -6556,7 +6564,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         zombie: { active: !!over.zombie }, missions: { active: false },
         critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
         peacock: over.peacockD != null ? { nearest: () => ({ d: over.peacockD }) } : undefined,
-        adda: { active: false },
+        adda: { active: false, stands: [] },
         social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
         muse: { hearTale: () => { if (!state.muse.met) return false; rec.heard++; return true; },
           person: () => over.museNear ? { x: player.pos.x + 2, z: player.pos.z, y: 0 } : { x: 900, z: 900, y: 0 } } };
@@ -6668,7 +6676,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       rewardsOff: () => false, gainXp() {},
       spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
       onPanelClose() {}, zombie: { active: !!over.zombie }, missions: { active: false },
-      adda: { active: false }, social: { nearestStudent: () => null },
+      adda: { active: false, stands: [] }, social: { nearestStudent: () => null },
       muse: { hearTale: () => true } };
     for (const k of ['shaping', 'stars', 'fireflies', 'parakeets'])
       if (over[k + 'D'] != null) api[k] = { at: over[k + 'At'] ?? { x: 900, z: 900 }, nearest: () => ({ d: over[k + 'D'] }) };
@@ -6759,7 +6767,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         onPanelClose: fn => rec.closeHooks.push(fn),
         zombie: { active: !!over.zombie }, missions: { active: false },
         critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
-        adda: { active: false },
+        adda: { active: false, stands: [] },
         social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
         muse: { hearMaggi: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
       let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 23.5;
@@ -6878,7 +6886,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
           nearestGiver: () => over.giverD != null ? { def: {}, dist: over.giverD } : null },
         shops: over.shopD != null ? { nearest: () => ({ shop: {}, dist: over.shopD }) } : undefined,
         fireflies: over.fireflyAt ? { at: over.fireflyAt, nearest: () => null } : undefined,
-        adda: { active: false },
+        adda: { active: false, stands: [] },
         social: { nearestStudent: () => null },
         muse: { hearMaggi: () => { rec.heard++; return true; } } };
       let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 23.5;
@@ -6986,7 +6994,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         shops: over.shopD != null ? { nearest: () => ({ shop: {}, dist: over.shopD }) } : undefined,
         maggi: over.maggiAt ? { at: over.maggiAt, nearest: () => null } : undefined,
         critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
-        adda: { active: false },
+        adda: { active: false, stands: [] },
         cricket: over.cricketD != null ? { nearest: () => ({ dist: over.cricketD }) } : undefined,
         hoops: over.hoopsD != null ? { nearest: () => ({ dist: over.hoopsD }) } : undefined,
         academics: { SUBJECTS: [{ id: 'dsa', name: 'Data Structures' }, { id: 'dbms', name: 'Database Systems' },
@@ -7138,7 +7146,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         rangoli: over.nearAt ? { at: over.nearAt, nearest: () => null } : undefined,
         lost: over.nearAt ? { at: over.nearAt, nearest: () => null } : undefined,
         critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
-        adda: { active: false },
+        adda: { active: false, stands: [] },
         cricket: over.cricketD != null ? { nearest: () => ({ dist: over.cricketD }) } : undefined,
         social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
         muse: { hearBarber: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
@@ -7269,7 +7277,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       vehicle: null, flying: false, seat: null, swimming: false, time: 0 };
     const api = { campus: 'ec', panelOpen: false, panelKind: null, esc: x => x,
       gainXp() {}, rewardsOff: () => false, onPanelClose() {}, setObjective() {},
-      barber: { nearest: () => ({ d: barberD }) } };
+      barber: { at: null, nearest: () => ({ d: barberD }) } };
     const sys = create({ scene: new THREE.Scene(), world: { roads: [], areas: [] },
       spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
         addSolid: () => 1, removeSolid() {} },
@@ -7279,7 +7287,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       dialogue: {}, banner() {}, crowd: { people: [] }, getMode: () => 'play',
       dialogueBusy: () => false, getHour: () => hour, today: () => '2026-12-26' });
     if (sys.at) { player.pos.x = sys.at.x + 3; player.pos.z = sys.at.z; player.pos.y = sys.at.y; }
-    if (recurse) api.barber = { nearest: () => { sys.nearest(); return { d: 1 }; } };
+    if (recurse) api.barber = { at: null, nearest: () => { sys.nearest(); return { d: 1 }; } };
     return sys;
   };
   const nearer = [], farther = []; let recurseOk = true;
@@ -7323,7 +7331,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         barber: over.barberAt ? { at: over.barberAt, nearest: () => over.barberD != null ? { d: over.barberD } : null }
           : over.barberD != null ? { nearest: () => ({ d: over.barberD }) } : undefined,
         critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
-        adda: { active: false },
+        adda: { active: false, stands: [] },
         cricket: over.cricketD != null ? { nearest: () => ({ dist: over.cricketD }) } : undefined,
         social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
         muse: { hearTailor: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
@@ -7456,8 +7464,8 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       rewardsOff: () => false, gainXp() {}, onPanelClose() {},
       spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
       zombie: { active: false }, missions: { active: false },
-      adda: { active: false }, life: { today: () => ({ weather: 'clear' }) },
-      tailor: over.tailorD != null ? { nearest: () => ({ d: over.tailorD }) } : undefined,
+      adda: { active: false, stands: [] }, life: { today: () => ({ weather: 'clear' }) },
+      tailor: over.tailorD != null ? { at: null, nearest: () => ({ d: over.tailorD }) } : undefined,
       muse: { hearTailor() {}, hearPeacock() {}, hearTale() {}, hearFireflies() {},
         corner: over.corner ?? null,
         person: () => ({ x: 900, z: 900, y: 0 }) } };
@@ -7530,7 +7538,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         tailor: over.tailorAt ? { at: over.tailorAt, nearest: () => over.tailorD != null ? { d: over.tailorD } : null }
           : over.tailorD != null ? { nearest: () => ({ d: over.tailorD }) } : undefined,
         critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
-        adda: { active: false },
+        adda: { active: false, stands: [] },
         cricket: over.cricketD != null ? { nearest: () => ({ dist: over.cricketD }) } : undefined,
         social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
         muse: { hearCobbler: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
@@ -7658,7 +7666,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         rewardsOff: () => false, gainXp() {},
         spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
         onPanelClose() {}, zombie: { active: false }, missions: { active: false },
-        adda: { active: false }, muse: { hearCobbler: () => true } };
+        adda: { active: false, stands: [] }, muse: { hearCobbler: () => true } };
       const realAdd = globalThis.addEventListener;
       globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
       const cb = cbMod.createCobbler({ scene: rec.scene, world: { roads: [], areas: [] },
@@ -7719,9 +7727,9 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         zombie: { active: !!over.zombie }, missions: { active: false,
           nearestGiver: () => over.giverD != null ? { def: {}, dist: over.giverD } : null },
         shops: over.shopD != null ? { nearest: () => ({ shop: {}, dist: over.shopD }) } : undefined,
-        cobbler: over.cobblerD != null ? { nearest: () => ({ d: over.cobblerD }) } : undefined,
+        cobbler: over.cobblerD != null ? { at: null, nearest: () => ({ d: over.cobblerD }) } : undefined,
         critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
-        adda: { active: false },
+        adda: { active: false, stands: [] },
         social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
         muse: { hearPuncture: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
       let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 11;
@@ -7878,9 +7886,9 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
       rewardsOff: () => false, gainXp() {}, onPanelClose() {},
       spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
-      zombie: { active: false }, missions: { active: false }, adda: { active: false },
+      zombie: { active: false }, missions: { active: false }, adda: { active: false, stands: [] },
       life: { today: () => ({ weather: 'clear' }) },
-      puncture: over.punctureD != null ? { nearest: () => ({ d: over.punctureD }) } : undefined,
+      puncture: over.punctureD != null ? { at: null, nearest: () => ({ d: over.punctureD }) } : undefined,
       muse: new Proxy({ corner: null, person: () => ({ x: 900, z: 900, y: 0 }) },
         { get: (t, k) => k in t ? t[k] : () => {} }) };
     const realAdd = globalThis.addEventListener;

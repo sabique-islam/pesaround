@@ -135,6 +135,28 @@ const checkQwave = async pg => {
   check(q.wave && q.back > 0, `Q waves and nearby students wave back (${q.back}, hour ${q.hour})`);
 };
 
+// The stalls were written to keep 9 m from the ghost, grove, adda, street and lake, but those never said where they
+// stand, so the list was silently empty and the Xerox counter landed 6 m from the rain tree on both campuses.
+const checkStallsApart = async (pg, campus) => {
+  const r = await pg.evaluate(() => {
+    const G = window.pes.gameplay, near = [], silent = [], stood = [];
+    const hangouts = ['ghost', 'grove', 'adda', 'street', 'lake'];
+    for (const h of hangouts) if (!Array.isArray(G[h]?.stands)) silent.push(h);
+    for (const s of ['barber', 'tailor', 'xerox', 'maggi', 'cobbler', 'puncture']) {
+      const at = G[s]?.at;
+      if (!at) continue;
+      stood.push(s);
+      for (const h of hangouts) for (const p of G[h]?.stands ?? []) {
+        const d = Math.hypot(p.x - at.x, p.z - at.z);
+        if (d < 9) near.push(`${s} ${d.toFixed(1)} m from ${h}`);
+      }
+    }
+    return { near, silent, stood };
+  });
+  check(!r.near.length && !r.silent.length && r.stood.length >= 3,
+    `${campus}: stalls keep 9 m from the ghost, grove, adda, street and lake (standing: ${r.stood.join(', ')}; too close: ${r.near.join(', ') || 'none'}; no place given: ${r.silent.join(', ') || 'none'})`);
+};
+
 // Ring Road is the same code on another world: everything above runs on Electronic City only, so anything that
 // assumes its places or its spawn breaks /rr without a word. Boots the page, walks, rides and draws.
 const checkRingRoad = async () => {
@@ -163,6 +185,7 @@ const checkRingRoad = async () => {
   check(/Ring Road/.test(rr.title) && rr.spawn[0] === own.x && rr.spawn[1] === own.z && rr.hud,
     `Ring Road boots its own world (${rr.title}, spawn ${rr.spawn})`);
   check(rr.walked > 3 && rr.seated, `Ring Road: the student walks and rides (${rr.walked} m, seated ${rr.seated}, camera ${rr.cam} m)`);
+  await checkStallsApart(pg, 'Ring Road');
   check(rr.gl === 0 && rr.tris > 10_000, `Ring Road draws (${rr.calls} calls, ${rr.tris} triangles, GL error ${rr.gl})`);
   await pg.close();
 };
@@ -4510,7 +4533,7 @@ if (only) {
   else if (only === 'tailor') await checkTailor(page);
   else if (only === 'cobbler') await checkCobbler(page);
   else if (only === 'puncture') await checkPuncture(page);
-  else if (only === 'audit') await checkPlacement(page);
+  else if (only === 'audit') { await checkPlacement(page); await checkStallsApart(page, 'Electronic City'); }
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);
   else if (only === 'rr') { await page.close(); await checkRingRoad(); }
@@ -4669,6 +4692,7 @@ const park = await page.evaluate(() => {
 check(park.n < park.baked * 0.7 && park.close === 0, `parked vehicles are thinned and never stacked (${park.n} of ${park.baked}, ${park.close} stacked)`);
 
 await checkPlacement(page);
+await checkStallsApart(page, 'Electronic City');
 // Corridor clearance: sample solidAt along entrance entry AND exit lanes (the
 // booth blocked exit; entry-only probing missed it), campus loop and Hosur Rd.
 const corridor = await page.evaluate(() => {

@@ -260,7 +260,7 @@ export function createGrove(deps) {
   }
 
   return {
-    list, nearest, interact, diaryHtml, promptFor,
+    list, stands: list, nearest, interact, diaryHtml, promptFor,
     update(dt, mode) {
       if (mode && mode !== 'play' && mode !== 'title') return;
       for (const t of list) {

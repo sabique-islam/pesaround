@@ -389,6 +389,7 @@ export function createGhost(deps) {
 
   return {
     update, nearest, interact, openTalk, choose, diaryHtml, haunts,
+    get stands() { return haunts.flatMap(h => h.points); },
     get her() { return her; }, get present() { return her.state === 'present'; },
     isNight, shyRadius,
     debugForce(on = true) { forced = on; if (on && her.state === 'gone') her.t = 0; },

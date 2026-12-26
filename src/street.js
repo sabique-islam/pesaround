@@ -587,7 +587,7 @@ export function createStreet(deps) {
 
   return {
     update, nearest, interact, obstacles, pushOut, districts, commuters, buy, openStall,
-    get cow() { return cow; }, get stall() { return stall; },
+    get cow() { return cow; }, get stall() { return stall; }, get stands() { return districts.map(d => d.centre); },
     activeFrac, peak, night,
     debugCross() { if (cow) { cow.state = 'graze'; cow.t = 0; } },
   };

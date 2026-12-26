@@ -9,9 +9,12 @@ export const ring = (r, n = 12, x = 0, z = 0) => Array.from({ length: n }, (_, k
 
 const APART = 9; // metres; any closer and two stalls compete for the same F prompt
 const STALLS = ['puncture', 'cobbler', 'tailor', 'barber', 'xerox', 'maggi', 'shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
-  'fireflies', 'lost', 'rangoli', 'post', 'kite', 'parakeets', 'wall', 'radio'];
-/** Where the stalls and props built so far stand, for `apart`. */
-export const stallsSoFar = (api, ...except) => STALLS.filter(k => !except.includes(k)).map(k => api[k]?.at);
+  'fireflies', 'lost', 'rangoli', 'post', 'kite', 'parakeets', 'wall', 'radio', 'ghost', 'grove', 'adda', 'street', 'lake'];
+/** Where the stalls, props and hangouts built so far stand, for `apart`. Each says so with `at` (one place) or `stands` (several). */
+export const stallsSoFar = (api, ...except) => STALLS.filter(k => api[k] && !except.includes(k)).flatMap(k => {
+  if (!('at' in api[k]) && !('stands' in api[k])) console.error(`${k} does not say where it stands: give it an at or a stands`);
+  return api[k].stands ?? [api[k].at];
+});
 
 /**
  * First clear spot around (cx, cz), searched outwards in rings, or null when nothing within `reach` is clear.

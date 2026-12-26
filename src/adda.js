@@ -272,6 +272,7 @@ export function createAdda(deps) {
   }
 
   return {
+    get stands() { const home = at(); return home ? [clearCentre(home)] : []; },
     get circle() {
       return circle ? { x: circle.x, z: circle.z, members: circle.members.map(m => m.p.name),
         guitarist: circle.guitarist, arrived: circle.members.filter(m => m.arrived).length } : null;

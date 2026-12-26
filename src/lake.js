@@ -542,6 +542,6 @@ export function createLake(deps) {
   return {
     update, nearest, interact, pushOut, diaryHtml, lakes, walkers, waders, skyBirds,
     speciesNow, walkerFrac, logSighting, openWatcher, flush,
-    get watcher() { return watcher; },
+    get watcher() { return watcher; }, get stands() { return watcher ? [watcher] : []; },
   };
 }
