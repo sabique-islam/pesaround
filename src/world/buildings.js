@@ -1,3 +1,4 @@
+import { randomFrom } from '../util.js';
 import * as THREE from 'three';
 import { ENV, SKY_GLSL } from '../env.js';
 import { PAL } from '../palette.js';
@@ -199,7 +200,7 @@ function entrance(batch, phys, cx, cz, ux, uz, nx, nz, doorW, y0, gh = 3.35) {
 function roofClutter(batch, phys, b, inner, yr) {
   const skips = [];
   let seed = 7; for (const ch of String(b.id ?? '')) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483646;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(seed);
   const ac = new THREE.Color('#cfd2d0'), grille = new THREE.Color('#555a5e'), tank = new THREE.Color('#26282a');
   let placed = 0;
   for (let i = 0; i < inner.length && placed < 12; i++) {

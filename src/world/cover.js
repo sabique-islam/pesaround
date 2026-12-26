@@ -1,3 +1,4 @@
+import { randomFrom } from '../util.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ENV } from '../env.js';
@@ -183,7 +184,7 @@ export function buildCover(world, heightAt) {
     const key = gx * 100003 + gz;
     if (cache.has(key)) return cache.get(key).out;
     const out = {}; for (const n of PARTS) out[n] = [];
-    let s = (key * 2654435761) >>> 0 || 1; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const rnd = randomFrom((key * 2654435761) >>> 0 || 1);
     for (let i = 0; i < CELL; i++) for (let j = 0; j < CELL; j++) {
       const x = gx * CELL + i + rnd(), z = gz * CELL + j + rnd();
       const roll = rnd();

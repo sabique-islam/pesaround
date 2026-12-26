@@ -3,7 +3,7 @@ import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
-import { clamp, lerpAngle, dayKeyOf, esc } from './util.js';
+import { clamp, dayKeyOf, esc, lerpAngle, randomFrom } from './util.js';
 
 // Squirrels and crows (run 82, god mandate: "animals as fellow residents"
 // — the dogs, cats, pigeons and lake birds were here, but no campus is
@@ -166,8 +166,7 @@ export function createCritters(deps) {
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
   const S = () => (state.critters ??= { trust: {}, feeds: 0, watches: 0, gifts: 0, watched: {}, lastDay: '' });
   S();
-  let seed = campusId === 'rr' ? 31337 : 90210;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(campusId === 'rr' ? 31337 : 90210);
   const hour = () => getHour?.() ?? 10;
   const isNight = () => hour() >= 19.5 || hour() < 5.5;
   const trust = c => S().trust[c.id] ?? 0;

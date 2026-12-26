@@ -1,3 +1,4 @@
+import { randomFrom } from '../util.js';
 import * as THREE from 'three';
 import { PAL } from '../palette.js';
 
@@ -13,7 +14,7 @@ export function paintGround(world, size, opts = {}) {
   const P = ([x, z]) => [(x - bx0) * sx, (z - bz0) * sz];
   const poly = pts => { g.beginPath(); pts.forEach((p, i) => { const [a, b] = P(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); };
   const path = pts => { g.beginPath(); pts.forEach((p, i) => { const [a, b] = P(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); };
-  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(11);
   const map = !!opts.map;
 
   // Base: dry Deccan grass over red earth, broken up in large soft patches.
@@ -332,7 +333,7 @@ function cricketPitch(g, pts, P, sx) {
   for (let i = 0; i < 6; i++) { g.fillStyle = i % 2 ? 'rgba(150,104,72,0.55)' : 'rgba(214,170,128,0.45)'; g.fillRect((-7 + i * 2.4) * sx, -15 * sx, 2.2 * sx, 30 * sx); }
   // The match strip down the middle, paler and cracked from play.
   g.fillStyle = 'rgba(228,198,152,0.4)'; g.fillRect(-1.5 * sx, -13 * sx, 3 * sx, 26 * sx);
-  let seed = 23; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(23);
   g.strokeStyle = 'rgba(120,84,56,0.35)'; g.lineWidth = 0.045 * sx;
   for (let i = 0; i < 26; i++) {
     const x = (rnd() - 0.5) * 2.6 * sx, y = (rnd() - 0.5) * 24 * sx;
@@ -360,7 +361,7 @@ function cricketPitch(g, pts, P, sx) {
   // Outfield wear: straw and laterite showing through, heaviest near the rope where fielders
   // patrol and around the 30-yard circle, clear of the square.
   {
-    let seed = 41; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = randomFrom(41);
     const tones = ['198,180,112', '178,140,90', '164,124,84', '210,194,132'];
     g.save(); g.translate(px, pz);
     for (let i = 0; i < 170; i++) {
@@ -392,7 +393,7 @@ function cricketPitch(g, pts, P, sx) {
 /** Small tiling value-noise texture for fine ground grain and grass breakup (read in shaders). */
 export function noiseTexture(n = 256) {
   const data = new Uint8Array(n * n * 4);
-  let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(3);
   for (let i = 0; i < n * n; i++) { const v = (rnd() * 255) | 0; data[i * 4] = v; data[i * 4 + 1] = (rnd() * 255) | 0; data[i * 4 + 2] = (rnd() * 255) | 0; data[i * 4 + 3] = 255; }
   const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;

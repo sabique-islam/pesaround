@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
-import { clamp, lerpAngle, esc } from './util.js';
+import { clamp, esc, lerpAngle, randomFrom } from './util.js';
 
 // The campus ghost (run 80, god decision 2026-12-24: "I dont know, you're
 // the god, pls act like one, i need high ownership from u" — decided, not
@@ -102,8 +102,7 @@ export function createGhost(deps) {
   const { scene, world, spatial, player, api, state, save, say, dialogue, banner, place, sound, getHour } = deps;
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
   const G = () => (state.ghost ??= { trust: 0, nights: 0, talks: 0, gifts: 0, chapter: 0, met: 0, lastNight: '', bookmark: 0, nightTrust: 0 });
-  let seed = campusId === 'rr' ? 777 : 4242;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(campusId === 'rr' ? 777 : 4242);
   const hour = () => getHour?.() ?? 23;
   let forced = false;
   const isNight = () => forced || hour() >= GHOST_FROM || hour() < GHOST_TO;

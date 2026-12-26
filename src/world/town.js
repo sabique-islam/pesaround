@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { asset } from '../url.js';
-import { hash } from '../util.js';
+import { hash, randomFrom } from '../util.js';
 
 // The streets around campus, dressed with the Blender building kit (tools/blender/town.py): a sunshade over every
 // window the facade shader draws, balconies on apartment blocks, stair rooms, water tanks, solar water heaters,
@@ -94,7 +94,7 @@ class Out {
   }
 }
 
-const rng = seed => { let s = seed % 2147483646 + 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+const rng = seed => randomFrom(seed % 2147483646 + 1);
 const orient = pts => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return a > 0 ? pts : [...pts].reverse(); };
 const area = pts => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return Math.abs(a) / 2; };
 const inside = ([x, z], pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };

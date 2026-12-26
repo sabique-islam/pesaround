@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { busyWorld } from './interplay.js';
-import { clamp, lerpAngle } from './util.js';
+import { clamp, lerpAngle, randomFrom } from './util.js';
 
 // Campus animals (run 56, Ivy's god mandate: "animals as fellow residents").
 // Named dogs and cats live at real campus places — each has a territory, a
@@ -125,8 +125,7 @@ function buildBody(def) {
 export function createAnimals(deps) {
   const { scene, world, player, crowd, spatial, api, state, save, say, dialogue, place, sound, getHour, traffic } = deps;
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
-  let seed = campusId === 'rr' ? 777 : 4242;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(campusId === 'rr' ? 777 : 4242);
   state.animals ??= { bonds: {}, pets: 0, feeds: 0, throws: 0, fetchDay: '', fetchToday: 0 };
 
   const animals = [];

@@ -1,3 +1,4 @@
+import { randomFrom } from './util.js';
 import * as THREE from 'three';
 import { ENV, SKY_GLSL } from './env.js';
 
@@ -11,7 +12,7 @@ let noiseTex = null;
 function surfaceNoise() {
   if (noiseTex) return noiseTex;
   const n = 256, data = new Uint8Array(n * n * 4);
-  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(7);
   // Three channels of wrapped value noise at different cell sizes: fine grain, mid blotches, broad patches.
   const grids = [64, 24, 8].map(cells => {
     const g = new Float32Array(cells * cells);

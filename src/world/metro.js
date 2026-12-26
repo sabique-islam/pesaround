@@ -1,3 +1,4 @@
+import { randomFrom } from '../util.js';
 import * as THREE from 'three';
 import { detailMaterial } from '../surface.js';
 import { partGeometry } from '../character.js';
@@ -360,7 +361,7 @@ export function buildMetro(world, heightAt, phys) {
   // stations sit in a real corridor rather than floating over the outer plane.
   {
     const b = new Batch();
-    let seed = 991; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = randomFrom(991);
     extDecks.forEach((d, ti) => {
       const tr = tracks[ti];
       for (let i = 1; i < d.pts.length; i++) {
@@ -929,7 +930,7 @@ export function buildMetro(world, heightAt, phys) {
   pax.frustumCulled = false; pax.castShadow = true; group.add(pax);
   const paxState = [];
   {
-    let seed = 777; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = randomFrom(777);
     const cols = ['#c0392b', '#2471a3', '#229954', '#b7950b', '#7d3c98', '#ca6f1e', '#2e6b6b', '#884ea0', '#a93226', '#1a5276'];
     const c = new THREE.Color();
     stations.forEach((st, si) => {

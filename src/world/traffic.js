@@ -1,3 +1,4 @@
+import { randomFrom } from '../util.js';
 import * as THREE from 'three';
 import { MODELS, lowGeometry, pushOutOfBox } from '../vehicles.js';
 import { detailMaterial } from '../surface.js';
@@ -106,7 +107,7 @@ export class Traffic {
   constructor(scene, world, heightAt) {
     this.lanes = []; this.cars = []; this.meshes = {};
     const lanes = world.traffic?.lanes ?? [];
-    let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = randomFrom(11);
     for (const l of lanes) {
       const pts = l.pts, n = pts.length, cum = new Float32Array(n), ys = new Float32Array(n);
       for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
@@ -324,7 +325,7 @@ export class StudentTraffic {
     const routes = [...campus.map(r => ({ r, inside: true })), ...outside.map(r => ({ r, inside: false }))];
     const bikes = ['duke', 'guerrilla', 'scooter', 'mt15'];
     const cars = ['hatch', 'sedan', 'suv'];
-    let seed = 4242; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = randomFrom(4242);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     detailMaterial(mat, { key: 'student-traffic', mode: 'paint', grain: 0.06, scale: 0.9, bump: 0.25, env: 0.15 });
     const plan = [

@@ -1,3 +1,4 @@
+import { randomFrom } from '../util.js';
 import * as THREE from 'three';
 import { ENV } from '../env.js';
 import { pushOffRoad } from './placement.js';
@@ -226,7 +227,7 @@ export function createLife(world, heightAt) {
 
   // --- Birds ---
   const birds = [];
-  let seed = 31; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(31);
   for (const f of FLOCKS) for (let i = 0; i < f.n; i++) {
     birds.push({ f, a: rnd() * Math.PI * 2, r: f.r * (0.55 + rnd() * 0.7), h: (rnd() - 0.5) * 16, ph: rnd() * 20, glide: rnd() });
   }

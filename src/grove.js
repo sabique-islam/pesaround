@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, esc } from './util.js';
+import { clamp, dayKeyOf, esc, savedCount, randomFrom } from './util.js';
 
 // Muse's grove (run 86, god mandate: "shape how life is seen") — the campus
 // already remembers you in rumours and in a notebook; now it remembers you
@@ -106,8 +106,7 @@ export function createGrove(deps) {
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
   const S = () => (state.grove ??= { trees: {}, planted: 0, waters: 0, shade: 0 });
   S();
-  let seed = campusId === 'rr' ? 424243 : 171717;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(campusId === 'rr' ? 424243 : 171717);
   const busy = () => api.panelOpen || busyWorld(api);
 
   const list = [];

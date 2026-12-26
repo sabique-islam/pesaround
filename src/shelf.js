@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, museBeside } from './interplay.js';
-import { dayKeyOf, savedCount, savedDay } from './util.js';
+import { dayKeyOf, savedCount, savedDay, randomFrom } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
 // Muse keeps at the library steps (the GJ Block at RR): a roofed
@@ -110,8 +110,7 @@ export function createShelf(deps) {
     box(0.85, 0.05, 0.6, darkWood, -0.36, 1.82, 0, 0.42);
     box(0.85, 0.05, 0.6, darkWood, 0.36, 1.82, 0, -0.42);
     // Spines of the permanent residents, both boards.
-    let seed = 7;
-    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const rnd = randomFrom(7);
     for (const boardY of [0.58, 1.15]) {
       let x = -0.6;
       while (x < 0.42) {

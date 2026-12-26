@@ -1,6 +1,6 @@
 import { hint } from './touch.js';
 import { busyWorld } from './interplay.js';
-import { esc } from './util.js';
+import { esc, randomFrom } from './util.js';
 
 // Mission framework + story chain. Markers in the world and on the minimap, objective HUD,
 // timers, pass/fail/retry, rewards, persisted progress, repeatable side activities with
@@ -126,8 +126,7 @@ export function createMissions(deps) {
         pts.push({ x, z });
       }
     } else {
-      let seed = obj.place.length * 7919 + obj.n * 104729;
-      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const rnd = randomFrom(obj.place.length * 7919 + obj.n * 104729);
       for (let i = 0; i < obj.n; i++) {
         let x = c.x, z = c.z;
         for (let tries = 0; tries < 40; tries++) {

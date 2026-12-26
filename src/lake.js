@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
-import { clamp, lerpAngle, esc } from './util.js';
+import { clamp, esc, lerpAngle, randomFrom } from './util.js';
 
 // Lake life (run 69, god mandate: world expansion + animals as residents).
 //
@@ -122,8 +122,7 @@ export function createLake(deps) {
   const { scene, world, player, spatial, api, state, save, dialogue, banner,
     openPanel, closePanel, sound, getHour } = deps;
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
-  let seed = campusId === 'rr' ? 424243 : 1717;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(campusId === 'rr' ? 424243 : 1717);
   state.lake ??= { seen: {}, watches: 0, dawns: 0, lastDawn: '' };
   const hour = () => getHour?.() ?? 10;
   const speciesNow = () => presentAt(hour());

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
-import { clamp, lerpAngle, esc } from './util.js';
+import { clamp, esc, lerpAngle, randomFrom } from './util.js';
 
 // Street life beyond the gate (run 63, god mandate: world expansion —
 // "expand outward in real geography... inhabited and playable, not empty
@@ -171,8 +171,7 @@ export function createStreet(deps) {
   const { scene, world, player, crowd, spatial, api, state, save, spend, say, dialogue,
     openPanel, closePanel, place, sound, getHour, traffic } = deps;
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
-  let seed = campusId === 'rr' ? 31337 : 2718;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(campusId === 'rr' ? 31337 : 2718);
   state.street ??= { chais: 0, cowBond: 0, cowPets: 0 };
   const hour = () => getHour?.() ?? 10;
   const peak = () => { const h = hour(); return (h >= 7.5 && h < 10.5) || (h >= 16.5 && h < 20.5); };

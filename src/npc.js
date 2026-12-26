@@ -1,3 +1,4 @@
+import { randomFrom } from './util.js';
 import * as THREE from 'three';
 import { LOOKS, hang, limbPose, metricsOf, normalizeLook, gaitFor, partGeometry, strideFor } from './character.js';
 import { detailMaterial } from './surface.js';
@@ -163,7 +164,7 @@ export class Crowd {
     const nav = world.nav ?? { nodes: [], edges: [] };
     this.nodes = nav.nodes; this.adj = nav.nodes.map(() => []);
     for (const [a, b, w] of nav.edges) { const d = Math.hypot(nav.nodes[a][0] - nav.nodes[b][0], nav.nodes[a][1] - nav.nodes[b][1]); this.adj[a].push([b, d, w ?? 3]); this.adj[b].push([a, d, w ?? 3]); }
-    let seed = 1234; this.rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    this.rnd = randomFrom(1234);
     const rnd = this.rnd;
     // Coordinator-set state: hour (0..24), followTarget {x,z,inVehicle?}|null, avoid {x,z,r}|null, playerSpeed.
     this.hour = 9.5; this.followTarget = undefined; // undefined = track update() player, null = wait

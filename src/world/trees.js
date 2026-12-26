@@ -1,3 +1,4 @@
+import { randomFrom } from '../util.js';
 import * as THREE from 'three';
 import { PAL } from '../palette.js';
 import { ENV } from '../env.js';
@@ -10,7 +11,7 @@ import { loadAround } from './stream.js';
 // silhouette breaks up instead of reading as one smooth lollipop. Far crowns keep the main blobs only.
 function crown(blobs, seed, detail = 1, sats = null) {
   const parts = [];
-  let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(seed);
   const entries = blobs.map(b => [...b, detail, 0.3]);
   if (sats) for (const b of sats) entries.push([...b, 0, 0.46]);
   for (const [x, y, z, r, sy, det, amp] of entries) {
@@ -178,7 +179,7 @@ function trunkGeometry(kind) {
     { n: 4, spread: 0.95, y0: 0.5, y1: 1.0, r: 0.08 },
     { n: 3, spread: 0.52, y0: 0.55, y1: 1.05, r: 0.07 },
   ][kind];
-  let s = 31 + kind * 17; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const rnd = randomFrom(31 + kind * 17);
   for (let i = 0; i < conf.n; i++) {
     const a = (i / conf.n) * Math.PI * 2 + rnd() * 0.9, dx = Math.cos(a), dz = Math.sin(a);
     const y0 = conf.y0 + rnd() * 0.18, sp = conf.spread * (0.8 + rnd() * 0.45), y1 = conf.y1 + (rnd() - 0.5) * 0.12;
@@ -440,7 +441,7 @@ export function buildTrees(world, heightAt, phys) {
   const add = (im, shadow = true) => { im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im); if (shadow) onMesh(im); };
 
   group.userData.loadAround = (x, z, radius, budget = 1) => loadAround(pending, 200, x, z, radius, budget, (key, list) => {
-    let seed = chunkSeed(key); const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = randomFrom(chunkSeed(key));
     const type = Number(key.split(',')[2]);
     if (type === 9) {
       const fr = new THREE.InstancedMesh(palm, palmMat, list.length), tr = new THREE.InstancedMesh(palmTrunk, palmTrunkMat, list.length);

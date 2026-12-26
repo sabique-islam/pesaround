@@ -15,6 +15,9 @@ export const hash = s => {
   return h >>> 0;
 };
 
+/** A repeatable stream of numbers in 0..1: the same seed always gives the same campus. */
+export const randomFrom = seed => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
 /** Local calendar day, YYYY-MM-DD. */
 export const dayKeyOf = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
