@@ -90,7 +90,7 @@ export function createPuncture(deps) {
     return WORKSHOP_TALK[h % WORKSHOP_TALK.length];
   };
 
-  const home = place('Parking Lot') ?? place('Plaza');
+  const home = place('Parking Lot') ?? place('Plaza') ?? place('PES Lawn');
   const spot = home && clearSpot(deps, home.x + 12, home.z + 10, { feet: ring(3.2), apart: [...stallsSoFar(api), api.muse?.corner] });
   const at = spot ? { ...spot, name: 'Puncture Point' } : null;
 

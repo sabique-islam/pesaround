@@ -54,7 +54,7 @@ export function createCobbler(deps) {
     return MAT_TALK[h % MAT_TALK.length];
   };
 
-  const home = place('Campus Entrance') ?? place('Plaza');
+  const home = place('Campus Entrance') ?? place('Plaza') ?? place('PES Lawn');
   const spot = home && clearSpot(deps, home.x + 10, home.z + 8, { feet: ring(3.2), apart: [...stallsSoFar(api), api.muse?.corner] });
   const at = spot ? { ...spot, name: 'The Cobbler by the Gate' } : null;
 

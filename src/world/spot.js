@@ -16,6 +16,28 @@ export const stallsSoFar = (api, ...except) => STALLS.filter(k => api[k] && !exc
   return api[k].stands ?? [api[k].at];
 });
 
+/** Centroid of a named place in the baked world, or null. Names come from world data only.
+ *  Cached per world+name: missions.blips() asks every frame for the minimap
+ *  key, and the uncached scan + centroid ran each time (run 47). A fresh
+ *  object is returned so callers can never mutate the cache. */
+const placeCache = new WeakMap();
+export function placePoint(world, name) {
+  let byName = placeCache.get(world);
+  if (!byName) placeCache.set(world, byName = new Map());
+  if (!byName.has(name)) {
+    const p = (world.places ?? []).find(q => q.name === name)
+      ?? (world.places ?? []).find(q => q.name.toLowerCase().includes(name.toLowerCase()));
+    if (!p?.pts?.length) byName.set(name, null);
+    else {
+      let x = 0, z = 0;
+      for (const q of p.pts) { x += q[0]; z += q[1]; }
+      byName.set(name, { x: x / p.pts.length, z: z / p.pts.length, name: p.name, rank: p.rank });
+    }
+  }
+  const hit = byName.get(name);
+  return hit ? { ...hit } : null;
+}
+
 /**
  * First clear spot around (cx, cz), searched outwards in rings, or null when nothing within `reach` is clear.
  * @param {{ world: object, spatial: object }} ground

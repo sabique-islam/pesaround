@@ -72,7 +72,7 @@ export function createTailor(deps) {
     return TABLE_TALK[h % TABLE_TALK.length];
   };
 
-  const home = place('Plaza') ?? place('Campus Entrance');
+  const home = place('Plaza') ?? place('Campus Entrance') ?? place('PES Lawn');
   const spot = home && clearSpot(deps, home.x + 14, home.z + 10, { feet: ring(3.2), apart: [...stallsSoFar(api), api.muse?.corner] });
   const at = spot ? { ...spot, name: "Masterji's Tailoring Table" } : null;
 

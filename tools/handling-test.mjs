@@ -21,7 +21,7 @@ import { createStory } from '../src/story.js';
 import { createLake } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
 import { OWNERS, busyWorld } from '../src/interplay.js';
-import { stallsSoFar } from '../src/world/spot.js';
+import { placePoint, stallsSoFar } from '../src/world/spot.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
 const wall = { x0: -50, x1: 50, z0: 120, z1: 121 };
@@ -4564,6 +4564,15 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         /\bget active\(\)/.test(src(f)) && !(f.slice(0, -3) in OWNERS));
       ok('interplay: every module with an active state is in the OWNERS table', !unlisted.length,
         `add to OWNERS in src/interplay.js: ${unlisted.join(',')}`);
+      const homeless = [];
+      for (const campus of ['ec', 'rr']) {
+        const world = JSON.parse(fs.readFileSync(new URL(`../public/data/${campus}/world.json`, import.meta.url), 'utf8'));
+        for (const f of fs.readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.js')))
+          for (const [, home] of src(f).matchAll(/const home = ([^;]*\bplace\([^;]*);/g))
+            if (!new Function('place', 'rr', `return ${home}`)(name => placePoint(world, name), campus === 'rr')) homeless.push(`${f} on ${campus}`);
+      }
+      ok('stalls: every stall and prop has a home on both campuses', !homeless.length,
+        `end its list of homes with a place the campus has, such as ?? place('PES Lawn'): ${homeless.join(', ')}`);
       const said = [], keepErr = console.error; console.error = m => said.push(m);
       const spots = stallsSoFar({ grove: { stands: [{ x: 0, z: 0 }, { x: 20, z: 0 }] }, barber: { at: { x: 5, z: 5 } },
         kite: { at: { x: 9, z: 9 } }, lake: {} }, 'kite').filter(Boolean);

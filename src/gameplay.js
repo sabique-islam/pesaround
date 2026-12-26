@@ -49,6 +49,7 @@ import { createXerox, sanitizeXerox } from './xerox.js';
 import { createBarber, sanitizeBarber } from './barber.js';
 import { createTailor, sanitizeTailor } from './tailor.js';
 import { clamp, esc } from './util.js';
+import { placePoint } from './world/spot.js';
 import { createCobbler, sanitizeCobbler } from './cobbler.js';
 import { createPuncture, sanitizePuncture } from './puncture.js';
 
@@ -293,28 +294,6 @@ function cleanState(raw) {
     else s.dateCd[k] = Math.min(until, Date.now() + 600000);
   }
   return s;
-}
-
-/** Centroid of a named place in the baked world, or null. Names come from world data only.
- *  Cached per world+name: missions.blips() asks every frame for the minimap
- *  key, and the uncached scan + centroid ran each time (run 47). A fresh
- *  object is returned so callers can never mutate the cache. */
-const placeCache = new WeakMap();
-export function placePoint(world, name) {
-  let byName = placeCache.get(world);
-  if (!byName) placeCache.set(world, byName = new Map());
-  if (!byName.has(name)) {
-    const p = (world.places ?? []).find(q => q.name === name)
-      ?? (world.places ?? []).find(q => q.name.toLowerCase().includes(name.toLowerCase()));
-    if (!p?.pts?.length) byName.set(name, null);
-    else {
-      let x = 0, z = 0;
-      for (const q of p.pts) { x += q[0]; z += q[1]; }
-      byName.set(name, { x: x / p.pts.length, z: z / p.pts.length, name: p.name, rank: p.rank });
-    }
-  }
-  const hit = byName.get(name);
-  return hit ? { ...hit } : null;
 }
 
 export function createGameplay(ctx) {

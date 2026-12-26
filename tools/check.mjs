@@ -140,6 +140,7 @@ const checkQwave = async pg => {
 const checkStallsApart = async (pg, campus) => {
   const r = await pg.evaluate(() => {
     const G = window.pes.gameplay, near = [], silent = [], stood = [];
+    const absent = Object.keys(G).filter(k => G[k] && typeof G[k] === 'object' && 'at' in G[k] && !G[k].at);
     const hangouts = ['ghost', 'grove', 'adda', 'street', 'lake'];
     for (const h of hangouts) if (!Array.isArray(G[h]?.stands)) silent.push(h);
     for (const s of ['barber', 'tailor', 'xerox', 'maggi', 'cobbler', 'puncture']) {
@@ -151,9 +152,10 @@ const checkStallsApart = async (pg, campus) => {
         if (d < 9) near.push(`${s} ${d.toFixed(1)} m from ${h}`);
       }
     }
-    return { near, silent, stood };
+    return { near, silent, stood, absent };
   });
-  check(!r.near.length && !r.silent.length && r.stood.length >= 3,
+  check(!r.absent.length, `${campus}: every stall and prop found a place to stand (missing: ${r.absent.join(', ') || 'none'})`);
+  check(!r.near.length && !r.silent.length && r.stood.length > 0,
     `${campus}: stalls keep 9 m from the ghost, grove, adda, street and lake (standing: ${r.stood.join(', ')}; too close: ${r.near.join(', ') || 'none'}; no place given: ${r.silent.join(', ') || 'none'})`);
 };
 
