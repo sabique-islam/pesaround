@@ -1,4 +1,4 @@
-import { hint, touchMode } from './touch.js';
+import { hint } from './touch.js';
 import { busyWorld } from './interplay.js';
 
 // Mission framework + story chain. Markers in the world and on the minimap, objective HUD,

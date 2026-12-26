@@ -7,6 +7,13 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
+function* unusedImports(text) {
+  for (const m of text.matchAll(/^import\s+([^;'"]+?)\s+from\s/gm)) {
+    const names = m[1].replace(/[\w$*]+\s+as\s+/g, '').match(/[\w$]+/g);
+    if (names.some(n => text.split(new RegExp(`(?<![\\w$])${n.replaceAll('$', '\\$')}(?![\\w$])`)).length < 3)) yield m;
+  }
+}
+
 const RULES = [
   {
     id: 'seat-then-wait',
@@ -40,6 +47,20 @@ const RULES = [
     fix: 'import it from src/util.js: clamp, lerpAngle, hash, dayKeyOf, savedCount, savedDay',
     was: "const clamp = (v, a, b) => Math.max(a, Math.min(b, v));",
   },
+  {
+    id: 'suppression',
+    in: /./,
+    bad: /eslint-disable|@ts-(?:ignore|nocheck|expect-error)/g,
+    fix: 'nothing here reads this comment: delete it, and fix what it was hiding',
+    was: '// eslint-disable-next-line no-undef',
+  },
+  {
+    id: 'unused-import',
+    in: /./,
+    bad: unusedImports,
+    fix: 'this file never uses one of these names: drop it from the import',
+    was: "import { hint, touchMode } from './touch.js';\nif (touchMode()) go();",
+  },
 ];
 
 const files = ['src', 'tools', '.'].flatMap(dir =>
@@ -48,15 +69,16 @@ const files = ['src', 'tools', '.'].flatMap(dir =>
     .map(e => relative(root, join(e.parentPath, e.name)).replaceAll('\\', '/')))
   .filter(f => f !== 'tools/lint.mjs');
 
+const find = (rule, text) => [...(typeof rule.bad === 'function' ? rule.bad(text) : text.matchAll(rule.bad))];
 const fails = [];
 for (const r of RULES) {
-  if (!r.was.match(r.bad)) fails.push(`tools/lint.mjs: ${r.id} no longer catches the mistake it was written for`);
+  if (!find(r, r.was).length) fails.push(`tools/lint.mjs: ${r.id} no longer catches the mistake it was written for`);
 }
 for (const file of files) {
   const rules = RULES.filter(r => r.in.test(file));
   if (!rules.length) continue;
   const text = readFileSync(join(root, file), 'utf8');
-  for (const r of rules) for (const m of text.matchAll(r.bad)) {
+  for (const r of rules) for (const m of find(r, text)) {
     fails.push(`${file}:${text.slice(0, m.index).split('\n').length}: ${r.id}: ${r.fix}`);
   }
 }

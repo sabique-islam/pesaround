@@ -275,7 +275,7 @@ export function buildProps(world, material, heightAt, phys) {
   // Kit instances register like everything else: ground-level parts (cricket
   // nets) are pushed off carriageways and collide; overhead parts (facade fins,
   // bridge, gate, skylights) record an explicit overhead allow.
-  for (const [model, parts] of Object.entries(kits))
+  for (const parts of Object.values(kits))
     for (const [part, list] of Object.entries(parts))
       list.forEach((inst, i) => {
         const [x, y, z, rot] = inst;

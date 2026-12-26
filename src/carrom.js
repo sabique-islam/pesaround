@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hint, touchMode } from './touch.js';
+import { touchMode } from './touch.js';
 import { busyWorld } from './interplay.js';
 
 // Playable carrom at the baked games-room boards (Ivy's god-mode licence,

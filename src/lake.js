@@ -119,7 +119,7 @@ function buildBird(kind) {
 }
 
 export function createLake(deps) {
-  const { scene, world, player, spatial, api, state, save, say, dialogue, banner,
+  const { scene, world, player, spatial, api, state, save, dialogue, banner,
     openPanel, closePanel, sound, getHour } = deps;
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
   let seed = campusId === 'rr' ? 424243 : 1717;

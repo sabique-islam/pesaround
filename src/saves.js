@@ -8,7 +8,7 @@ const SLOTS = ['auto', '1', '2', '3'];
 
 export function createSaves(deps) {
   const { api, state, store, say, banner, openPanel, closePanel, player, crowd, garage, world } = deps;
-  const esc = api.esc, inr = api.inr;
+  const inr = api.inr;
   let data = load();
   let autoT = 45, played = false;
 

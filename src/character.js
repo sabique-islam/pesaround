@@ -835,39 +835,10 @@ export function makeStudent(look) {
 
   // Two-bone reach so the palms sit on a pair of world-space points (the handlebar grips).
   // Elbows are kept out and slightly back, so the arms don't cross the chest or the tank.
-  const _gO = new THREE.Vector3(), _gA = new THREE.Vector3(), _gB = new THREE.Vector3();
+  const _gO = new THREE.Vector3(), _gA = new THREE.Vector3();
   const _gQ = new THREE.Quaternion(), _gP = new THREE.Quaternion();
   const _gS = new THREE.Vector3(), _gE = new THREE.Vector3(), _gH = new THREE.Vector3();
   const _gEff = new THREE.Vector3();
-  function ccd(bone, effector, target) {
-    bone.parent.updateWorldMatrix(true, false);
-    bone.getWorldPosition(_gO);
-    _gA.copy(effector).sub(_gO); _gB.copy(target).sub(_gO);
-    if (_gA.lengthSq() < 1e-6 || _gB.lengthSq() < 1e-6) return;
-    _gA.normalize(); _gB.normalize();
-    if (_gA.dot(_gB) > 0.9995) return;
-    _gQ.setFromUnitVectors(_gA, _gB);
-    bone.parent.getWorldQuaternion(_gP);
-    bone.quaternion.premultiply(_gP.clone().invert().multiply(_gQ).multiply(_gP));
-  }
-  function pole(arm, fore, palm, side) {
-    root.updateMatrixWorld(true);
-    arm.getWorldPosition(_gS); fore.getWorldPosition(_gE); palm.getWorldPosition(_gH);
-    const axis = _gH.clone().sub(_gS); if (axis.lengthSq() < 1e-6) return; axis.normalize();
-    const project = v => v.clone().sub(axis.clone().multiplyScalar(v.dot(axis)));
-    // Elbow pole in CHARACTER space (down, a little out, a little back), rotated into the world by the
-    // root. The old code added the offset in world axes, so the elbow solution depended on the bike's
-    // heading: elbows flared horizontal on one heading, tucked across the chest on the opposite one.
-    root.getWorldQuaternion(_gP);
-    const want = _gS.clone().add(new THREE.Vector3(side * 0.5, -0.85, -0.4).applyQuaternion(_gP));
-    const c = project(_gE.clone().sub(_gS)), d = project(want.sub(_gS));
-    if (c.lengthSq() < 1e-6 || d.lengthSq() < 1e-6) return;
-    c.normalize(); d.normalize(); if (c.dot(d) > 0.999) return;
-    _gQ.setFromUnitVectors(c, d);
-    arm.parent.updateWorldMatrix(true, false);
-    arm.parent.getWorldQuaternion(_gP);
-    arm.quaternion.premultiply(_gP.clone().invert().multiply(_gQ).multiply(_gP));
-  }
   function solveArms(left, right) {
     // Analytic two-bone IK: elbow target is computed on the shoulder->grip axis
     // circle, in the direction of a WORLD-down pole (plus a little out/back).

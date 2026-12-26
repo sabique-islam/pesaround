@@ -24,7 +24,6 @@ export function sanitizeFireflies(raw) {
 export function createFireflies(deps) {
   const { scene, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
-  const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
   const S = () => (state.fireflies ??= sanitizeFireflies(null));
   S();

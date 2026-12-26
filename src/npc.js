@@ -12,7 +12,6 @@ const PART_NAMES = ['torso', 'hoodie', 'head', 'hair', 'hairL', 'beard', 'glasse
   'thigh', 'shin', 'foot', 'bag', 'hipbag', 'lanyard'];
 const KEYS = PART_NAMES;
 const DOUBLED = new Set(['sleeve', 'fore', 'thigh', 'shin', 'foot']);
-const UP = new THREE.Vector3(0, 1, 0);
 const HI = 45, CAP = 36;
 const fill = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.16;'); }; m.customProgramCacheKey = () => 'npcfill'; return m; };
 

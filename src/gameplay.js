@@ -313,7 +313,7 @@ export function placePoint(world, name) {
 }
 
 export function createGameplay(ctx) {
-  const { scene, world, player, crowd, garage, spatial, store, sound, ui } = ctx;
+  const { scene, world, player, spatial, store, sound, ui } = ctx;
   const state = cleanState(store.get(SAVE_KEY, null));
   let saveT = 0;
   const save = (now = false) => {
@@ -394,11 +394,9 @@ export function createGameplay(ctx) {
   beam.renderOrder = 2; diamond.renderOrder = 3; // depth-tested: never a slab through buildings
   marker.add(beam, ring, diamond);
   scene.add(marker);
-  let markerTarget = null;
   function setMarker(x, z, label = '') {
-    if (x == null) { markerTarget = null; marker.visible = false; return; }
+    if (x == null) { marker.visible = false; return; }
     const y = spatial.groundAt(x, z, spatial.heightAt(x, z) + 2);
-    markerTarget = { x, z, y, label };
     marker.position.set(x, y, z);
     marker.visible = true;
   }

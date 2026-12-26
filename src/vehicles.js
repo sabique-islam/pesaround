@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { boxPts } from './physics/collide.js';
 import { modelParts } from './models.js';
-import { rideBike, airBike, driveCar, specFor, indicatorStep, setIndicator } from './physics/handling.js';
+import { rideBike, airBike, driveCar, indicatorStep, setIndicator } from './physics/handling.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
 import { pushOffRoad, roadClearance, footprintPoints } from './world/placement.js';
 
@@ -643,7 +643,6 @@ export function lowGeometry(key) { return (LOW[key] ??= merge(MODELS[key].build(
 const paintMat = () => detailMaterial(
   new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 0.7 }),
   { key: 'veh-paint', mode: 'paint', grain: 0.06, scale: 0.9, bump: 0.25, env: 0.12 });
-const vmat = paintMat();
 // Live vehicles clone this and tint it. The clone must NOT inherit detailMaterial (clone() drops
 // onBeforeCompile but copies userData), so the base stays plain and each clone gets the detail applied.
 const vmatTint = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, envMapIntensity: 0.7 });

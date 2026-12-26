@@ -440,7 +440,7 @@ export function createTableTennis(deps) {
     moveOpponent(dt);
     if (phase === 'serve') {
       t = Math.max(0, t - dt);
-      const [su, sv] = server() === 'player' ? table.toUV(player.pos.x, player.pos.z) : table.toUV(opp.x, opp.z);
+      const [su] = server() === 'player' ? table.toUV(player.pos.x, player.pos.z) : table.toUV(opp.x, opp.z);
       ballAt(su, server() === 'player' ? 1.72 : -1.72, 1.0 + Math.sin(player.time * 5) * 0.03);
       if (server() === 'opp' && t <= 0) {
         const [ou] = table.toUV(opp.x, opp.z);

@@ -4,12 +4,6 @@
 // entries may carry an explicit `allow` reason (forecourt aprons, wall-mounted boards…).
 const NON_DRIVABLE = /^(footway|path|steps|cycleway|pedestrian)$/;
 
-function segDist(px, pz, a, b) {
-  const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
-  const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / l2));
-  return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t);
-}
-
 /** Signed clearance (m) from a point to the nearest drivable carriageway edge; negative = on the road. */
 const grids = new WeakMap();
 function roadGrid(world) {

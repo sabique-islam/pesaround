@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id);
 export function createUI({ world, player, spectator, settings, store, applyQuality, paintGround, spatial, setMode, setCreative, drop }) {
   const title = $('title'), hud = $('hud'), banner = $('banner'), panel = $('panel'), panelBody = $('panel-body');
   const mini = $('minimap'), mctx = mini.getContext('2d'), clock = $('clock'), hint = $('hint');
-  const [bx0, bz0, bx1, bz1] = world.bounds;
+  const [bx0, bz0, bx1] = world.bounds;
   const mapCanvas = paintGround(world, 1600, { map: true });
   const mpx = mapCanvas.width / (bx1 - bx0);
   let mode = 'title', placeT = 0, curPlace = -2, bannerTimer = 0, playT = 0, panelKind = null, returnTo = 'play';

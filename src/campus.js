@@ -19,7 +19,6 @@ const ALL = {
 };
 
 // The build lists the campuses that have a baked world (vite.config.js), with a hash of each world.
-// eslint-disable-next-line no-undef
 const VERSIONS = typeof __PES_WORLD_VERSIONS__ === 'object' ? __PES_WORLD_VERSIONS__ : {};
 
 const id = document.documentElement.dataset.campus;

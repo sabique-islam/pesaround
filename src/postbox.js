@@ -41,7 +41,7 @@ export function sanitizePost(raw) {
 
 export function createPostbox(deps) {
   const { scene, spatial, player, api, state, save, say,
-    openPanel, closePanel, place, sound, getHour, today } = deps;
+    openPanel, closePanel, place, sound, today } = deps;
   const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
   const S = () => (state.post ??= sanitizePost(null));

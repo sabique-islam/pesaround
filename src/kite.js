@@ -27,8 +27,7 @@ export function sanitizeKite(raw) {
 
 export function createKite(deps) {
   const { scene, spatial, player, api, state, save, say, dialogue, banner,
-    crowd, place, sound, getHour, getMode } = deps;
-  const esc = api.esc ?? (s => s);
+    crowd, place, sound, getHour } = deps;
   const rr = api.campus === 'rr';
   const S = () => (state.kite ??= sanitizeKite(null));
   S();

@@ -226,7 +226,7 @@ export function createHoops(deps) {
   }
   function stepBallOnce(dt) {
     const prevY = ball.position.y;
-    const [prevU, prevV] = toUV(ball.position.x, ball.position.z);
+    const [, prevV] = toUV(ball.position.x, ball.position.z);
     vel.y -= 9.81 * dt;
     ball.position.addScaledVector(vel, dt);
     ball.rotation.x += dt * 6; ball.rotation.z += dt * 2;

@@ -5,7 +5,7 @@ import { hint, touchMode } from './touch.js';
 // cheat is active, mission/stunt rewards are disabled (the GTA rule), and the HUD says so.
 
 export function createPhone(deps) {
-  const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, sound } = deps;
+  const { api, state, save, say, banner, openPanel, closePanel, player, sound } = deps;
   const esc = api.esc, inr = api.inr;
   let tab = 'missions';
   let tourIdx = 0, rainbowT = 0, typed = '', typedT = 0;

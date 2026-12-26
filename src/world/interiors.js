@@ -231,7 +231,7 @@ function merged(parts) {
   const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return out;
 }
-const WOOD = '#8a5a36', WOOD_L = '#a77a4f', STEEL = '#6d7378', DARK = '#2b2d31', GREEN = '#2f4f3a', CREAM = '#efe9dd';
+const WOOD = '#8a5a36', WOOD_L = '#a77a4f', STEEL = '#6d7378', DARK = '#2b2d31', GREEN = '#2f4f3a';
 const FURN = {
   // Classic three-seater desk-bench: sloped desk in front, bench behind, steel frame.
   // PES EC lecture row (from a campus classroom photo): one continuous dark laminated desk with a modesty panel,
