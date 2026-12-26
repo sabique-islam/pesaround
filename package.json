@@ -13,6 +13,8 @@
     "sheets": "node tools/sheets.mjs",
     "check": "node tools/check.mjs",
     "check:tablet": "node tools/tablet-check.mjs",
+    "lint": "node tools/lint.mjs",
+    "pretest:handling": "npm run lint",
     "test:handling": "node tools/handling-test.mjs"
   },
   "dependencies": {

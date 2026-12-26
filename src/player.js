@@ -404,8 +404,11 @@ export class Player {
     const drop = m.kind === 'car' ? 0.42 : 0; // car seat height is the cushion; the root is at the feet
     return out.set(v.x + sx * c + sz * s, v.y + sy - drop, v.z - sx * s + sz * c);
   }
+  /** On a vehicle with the enter slide finished; the riding pose and grip start on the next update. */
+  get seated() { return !!this.vehicle && this._trans?.dir !== 'in'; }
   mount(v) {
     if (this.rag?.active && this.rag.owner === 'player') return;
+    this.gripError = this.gripTargets = null;
     this.#cancelMotion(); this.stopAct(); this.seat = null; this.sneakToggle = false; this.aiming = false; this.aimAmt = 0;
     const from = this.pos.clone();
     this.vehicle = v; v.ridden = true; v.down = false; v.crash = false;

@@ -916,6 +916,7 @@ async function boot() {
   }
 
   // ---------- debug / automation handles ----------
+  const simStep = () => { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); metro?.update(1 / 60, player); studentTraffic.update(1 / 60, player, crowd); gameplay.update(1 / 60, mode); };
   const api = window.pes = {
     ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight, beamPool, gameplay, metro, traffic, studentTraffic, props,
     settings, applyQuality, ui, post: () => post, groundSize: () => groundSizeCur,
@@ -935,7 +936,16 @@ async function boot() {
     ride() { const hit = garage.nearest(player.pos.x, player.pos.z, 6, player.pos.y); if (hit) player.mount(garage.take(hit)); return !!hit; },
     frames(n = 1, withUI = false) { for (let i = 0; i < n; i++) frame(1 / 60, !withUI); },
     /** Advance the simulation by `seconds` in fixed 1/60 s steps without rendering (deterministic tests). */
-    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); metro?.update(1 / 60, player); studentTraffic.update(1 / 60, player, crowd); gameplay.update(1 / 60, mode); } },
+    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) simStep(); },
+    /** Step until `done()` holds; false if it still doesn't after `max` seconds. */
+    simUntil(done, max = 5) { for (let i = 0, n = Math.round(max * 60); i < n && !done(); i++) simStep(); return done(); },
+    /** Mount `v` (default: the nearest ride) and step until the student is in the seat, in the riding pose. */
+    seat(v) {
+      if (v) player.mount(garage.take({ live: v })); else api.ride();
+      const seated = api.simUntil(() => player.seated);
+      simStep(); // the slide's last step returns before the riding pose is set
+      return seated;
+    },
     stats() { const i = renderer.info; return { ms: +frameMs.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, dpr: renderer.getPixelRatio() }; },
     bench(n = 60) {
       const gl = renderer.getContext(), pix = new Uint8Array(4);

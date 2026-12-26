@@ -67,7 +67,7 @@ const checkSutta = async pg => {
 // Full suite hands over already mounted (jitter probe); the subset mounts first, same spot.
 const pillionProbe = (pg, mountFirst) => pg.evaluate(mountFirst => {
   const pes = window.pes, P = pes.player, G = pes.gameplay;
-  if (mountFirst) { pes.tp(47.5, -58.5, 2.4); pes.ride(); pes.sim(0.5); }
+  if (mountFirst) { pes.tp(47.5, -58.5, 2.4); pes.seat(); }
   const mate = pes.crowd.cast[0];
   const bike0 = P.vehicle ? { key: P.vehicle.key, x: +P.vehicle.x.toFixed(1), z: +P.vehicle.z.toFixed(1), heading: +P.vehicle.heading.toFixed(2) } : null;
   const parkedNear = pes.garage.parked.filter(r => !r.taken && P.vehicle && Math.hypot(r.x - P.vehicle.x, r.z - P.vehicle.z) < 3)
@@ -471,7 +471,7 @@ const checkEconomy = async pg => {
     // Driving off mid-fill cancels it with a refund (it used to fill remotely)
     const st = G.fuel.stations[0];
     const fv = pes.garage.spawn('duke', st.x + 5, st.z + 3, 0);
-    P.mount(pes.garage.take({ live: fv })); pes.sim(0.8);
+    pes.seat(fv);
     fv.vx = 0; fv.vz = 0; fv.fuel = 0.1; S.cash = 2000;
     key('KeyF'); pes.sim(0.2);
     panel.querySelector('[data-fuel="300"]')?.click(); pes.sim(0.4);
@@ -1627,7 +1627,7 @@ const checkSystems = async pg => {
     reset(); pes.tp(-20, 140, 0); pes.sim(0.3); pes.frames(3, true);
     const car22b = pes.garage.spawn('sedan', -17.4, 140, 0); car22b.fuel = 1; pes.sim(0.3); pes.frames(3, true);
     key('KeyE', 'e'); pes.sim(0.8);
-    if (!P.vehicle) { pes.ride(); pes.sim(0.8); }
+    if (!P.vehicle) pes.seat();
     R.beamMount = P.vehicle?.key ?? null;
     const beamCar = P.vehicle ?? car22b; // nearest() may pick the sedan abandoned here earlier
     pes.time(10); if (!beamCar.lightsOn) key('KeyL', 'l'); pes.frames(30, true);
@@ -3121,7 +3121,7 @@ const checkStreet = async pg => {
     const driveInto = (model, back, dir = 1) => {
       pes.tp(cowAt.x - dir * (back + 2), cowAt.z, dir * Math.PI / 2); pes.sim(0.2);
       const v = pes.garage.spawn(model, cowAt.x - dir * back, cowAt.z, dir * Math.PI / 2);
-      v.fuel = 1; P.mount(pes.garage.take({ live: v })); pes.sim(0.4);
+      v.fuel = 1; pes.seat(v);
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));
       let minD = 1e9;
       for (let i = 0; i < 14; i++) { pes.sim(0.4); minD = Math.min(minD, Math.hypot(v.x - cow.x, v.z - cow.z)); }
@@ -4572,8 +4572,7 @@ const entrance = await page.evaluate(() => {
   const pes = window.pes, P = pes.player;
   // Drive the entrance route: Hosur Road -> gate -> entrance drive -> south road.
   const v = pes.garage.spawn('hatch', -238, 322, 2.5);
-  P.mount(pes.garage.take({ live: v }));
-  pes.sim(0.8);
+  pes.seat(v);
   const route = [[-224, 303], [-190, 278], [-150, 248], [-110, 222], [-88, 202], [-87, 190], [-92, 172], [-97, 158], [-99, 132], [-93, 104], [-74, 76], [-56, 44], [-5, 50], [30, 60]];
   let maxStep = 0, prevY = v.y;
   let stuckT = 0, reverseT = 0;
@@ -4610,7 +4609,7 @@ const entrance = await page.evaluate(() => {
   }
   const lift = pes.props.userData.barrierLift ? 1 : 0; // no purposeless boom barrier at the gate
   const hv = pes.garage.spawn('hatch', 66, 7, 3.14);
-  P.mount(pes.garage.take({ live: hv })); pes.sim(0.5); // hand back seated in a hatchback
+  pes.seat(hv); // hand back seated in a hatchback
   const fobY = pes.spatial.groundAt(-598, -163, 999);
   const gateY = pes.spatial.groundAt(-221, 306, 999);
   return { endDist: Math.round(endDist), maxStep: +Math.max(maxStep, routeStep).toFixed(2), lift: +lift.toFixed(2),
@@ -4905,15 +4904,15 @@ check(body.drained > 3 && body.crouched, `sprint drains stamina and Ctrl crouche
 // Bike hands: palms on the grips, elbows hanging below the shoulder line (not ninja-flared).
 const grip = await page.evaluate(() => {
   const pes = window.pes, P = pes.player;
-  pes.tp(47.5, -58.5, 2.4); pes.ride(); pes.sim(1.2);
+  pes.tp(47.5, -58.5, 2.4); pes.seat();
   const st = P.student;
   const sh = st.joint('shoulderL'), el = st.joint('elbowL'), pa = st.joint('palmL');
   const out = { err: +(P.gripError ?? 9).toFixed(3), elbowBelow: +(sh.y - el.y).toFixed(2),
-    palmFwd: pa && P.gripTargets ? +pa.distanceTo(P.gripTargets[0]).toFixed(3) : 9, bike: P.vehicle?.key };
+    palmOff: pa && P.gripTargets ? +pa.distanceTo(P.gripTargets[0]).toFixed(3) : 9, bike: P.vehicle?.key };
   return out;
 });
-check(grip.err < 0.07 && grip.palmFwd < 0.07 && grip.elbowBelow > 0.05,
-  `rider hands grip the bars, elbows down (${grip.bike}, err ${grip.err} m, elbow ${grip.elbowBelow} m below shoulder)`);
+check(grip.err < 0.07 && grip.palmOff < 0.07 && grip.elbowBelow > 0.05,
+  `rider hands grip the bars, elbows down (${grip.bike}, err ${grip.err} m, palm ${grip.palmOff} m off the grip, elbow ${grip.elbowBelow} m below shoulder)`);
 
 // Camera stability at speed: with a jittery frame rate the follow lag must stay put
 // (frame-rate-dependent smoothing pumped the camera and read as screen shake).
@@ -4921,7 +4920,7 @@ const jitter = await page.evaluate(() => {
   const pes = window.pes, P = pes.player;
   const v = pes.garage.spawn('duke', -20, 220, Math.PI);
   P.enabled = true; P.view = 'third'; P.dist = 6; P.distNow = 6.72; P.shake = 0;
-  P.mount(pes.garage.take({ live: v })); pes.sim(1); // finish the enter slide
+  pes.seat(v);
   const out = {};
   for (const [name, dtOf] of Object.entries({
     const60: () => 1 / 60,
@@ -4946,7 +4945,7 @@ const jitter = await page.evaluate(() => {
     out[name] = { mean: +m.toFixed(3), sd: +Math.sqrt(res.reduce((a, x) => a + (x - m) ** 2, 0) / res.length).toFixed(3), speed: +Math.abs(v.v).toFixed(1), view: P.view };
   }
   P.creative = false; P.dismount();
-  pes.tp(47.5, -58.5, 2.4); pes.ride(); pes.sim(0.5); // hand back mounted, as the pillion probe expects
+  pes.tp(47.5, -58.5, 2.4); pes.seat(); // hand back mounted, as the pillion probe expects
   return out;
 });
 check(jitter.jitter.sd < 0.08 && Math.abs(jitter.jitter.mean - jitter.const60.mean) < 0.15,
@@ -4963,8 +4962,7 @@ const fuel = await page.evaluate(() => {
   const out = {};
   for (const [key, st] of [['duke', G.fuel.stations[0]], ['sedan', G.fuel.stations[1] ?? G.fuel.stations[0]]]) {
     const v = pes.garage.spawn(key, st.x + 5, st.z + 3, 0);
-    P.mount(pes.garage.take({ live: v }));
-    pes.sim(0.8);
+    pes.seat(v);
     v.vx = 0; v.vz = 0; v.fuel = 0.2; G.state.cash = 2000;
     const cash0 = G.state.cash, fuel0 = v.fuel;
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
@@ -4986,7 +4984,7 @@ const fuel = await page.evaluate(() => {
 const gripSpeed = await page.evaluate(() => {
   const pes = window.pes, P = pes.player;
   const v = pes.garage.spawn('duke', -288, 290, -0.65);
-  P.mount(pes.garage.take({ live: v })); pes.sim(1.2);
+  pes.seat(v);
   let maxErr = 0, maxBack = -9, minBelow = 9, maxKmh = 0;
   const phases = [[['KeyW', 'ShiftLeft'], 6], [['KeyW', 'KeyA'], 0.5], [['KeyW'], 1.5],
     [['KeyW', 'KeyD'], 0.5], [['KeyW', 'ShiftLeft'], 3]];
