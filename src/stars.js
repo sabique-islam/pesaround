@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
@@ -159,8 +159,7 @@ export function createStars(deps) {
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)
-    return td != null && td < d ? null : { d, kind: 'stars' };
+    return outbid(api, 'stars', d, 'stall') ? null : { d, kind: 'stars' };
   }
 
   const wirePanel = () => {

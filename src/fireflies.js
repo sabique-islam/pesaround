@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedCount } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
@@ -103,11 +103,7 @@ export function createFireflies(deps) {
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)
-    const tl2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 125)
-    const cb2 = api.cobbler?.nearest?.()?.d; // closer cobbler mat wins F (run 126)
-    const pp2 = api.puncture?.nearest?.()?.d; // closer Puncture bench wins F (run 129)
-    return (td != null && td < d) || (tl2 != null && tl2 < d) || (cb2 != null && cb2 < d) || (pp2 != null && pp2 < d) ? null : { d, jar };
+    return outbid(api, 'fireflies', d, 'stall') ? null : { d, jar };
   }
 
   const wirePanel = () => {

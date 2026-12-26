@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
@@ -97,7 +97,6 @@ export function createParakeets(deps) {
   }
   const pk = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
-  let nearestBusy = false;
   function nearest() {
     const s = S(), t = todayKey();
     if (s.lastFeed === t && s.lastWatch === t) return null; // spent: yield F (run 99)
@@ -105,16 +104,7 @@ export function createParakeets(deps) {
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    if (nearestBusy) return { d, phase: phase() };
-    nearestBusy = true;
-    try {
-      const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)
-      const bd = api.barber?.nearest?.()?.d; // closer barber chair wins F (run 123)
-      const td2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 124)
-      const cb2 = api.cobbler?.nearest?.()?.d; // closer cobbler mat wins F (run 126)
-      const pp2 = api.puncture?.nearest?.()?.d; // closer Puncture bench wins F (run 129)
-      return (td != null && td < d) || (bd != null && bd < d) || (td2 != null && td2 < d) || (cb2 != null && cb2 < d) || (pp2 != null && pp2 < d) ? null : { d, phase: phase() };
-    } finally { nearestBusy = false; }
+    return outbid(api, 'parakeets', d, 'stall') ? null : { d, phase: phase() };
   }
 
   const wirePanel = () => {

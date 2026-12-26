@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
@@ -164,36 +164,12 @@ export function createBarber(deps) {
   }
   const bb = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
-  let nearestBusy = false;
   function nearest() {
     if (!at || cd > 0 || !openHours() || busy() || spentAll() ||
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.8 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    if (nearestBusy) return { d, kind: 'barber' };
-    nearestBusy = true;
-    try {
-      const closer = [api.critters?.nearest?.()?.d, api.street?.nearest?.()?.d,
-        api.animals?.nearest?.()?.d, api.social?.nearestStudent?.()?.dist,
-        api.adda?.nearest?.()?.d, api.grove?.nearest?.()?.d,
-        api.wall?.nearest?.()?.d, api.radio?.nearest?.()?.d,
-        api.lake?.nearest?.('watcher')?.d, api.peacock?.nearest?.()?.d,
-        api.bench?.nearest?.()?.d, api.shaping?.nearest?.()?.d,
-        api.stars?.nearest?.()?.d, api.fireflies?.nearest?.()?.d,
-        api.parakeets?.nearest?.()?.d, api.tale?.nearest?.()?.d,
-        api.maggi?.nearest?.()?.d, api.xerox?.nearest?.()?.d, api.tailor?.nearest?.()?.d, api.cobbler?.nearest?.()?.d,
-        api.ghost?.nearest?.()?.d, api.shelf?.nearest?.()?.d,
-        api.lost?.nearest?.()?.d, api.garden?.nearest?.()?.d,
-        api.rangoli?.nearest?.()?.d, api.kite?.nearest?.()?.d,
-        api.post?.nearest?.()?.d, api.shops?.nearest?.()?.dist,
-        api.cricket?.nearest?.()?.dist, api.hoops?.nearest?.()?.dist,
-        api.badminton?.nearest?.()?.dist, api.tabletennis?.nearest?.()?.dist,
-        api.carrom?.nearest?.()?.dist,
-        api.puncture?.nearest?.()?.d, // closer Puncture bench wins F (run 129)
-        api.missions?.nearestGiver?.()?.dist];
-      if (closer.some(c2 => c2 != null && c2 < d)) return null;
-      return { d, kind: 'barber' };
-    } finally { nearestBusy = false; }
+    return outbid(api, 'barber', d) ? null : { d, kind: 'barber' };
   }
 
   const wirePanel = () => {

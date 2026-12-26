@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { clamp, dayKeyOf } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
@@ -123,21 +123,13 @@ export function createKite(deps) {
     return true;
   }
 
-  let nearestBusy = false;
   function nearest() {
     syncTimeline();
     if (!at || phase !== 'idle' || cd > 0 || player.vehicle || player.flying ||
         player.seat || player.swimming || api.panelOpen || busyWorld(api, 'kite')) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 3.8 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
-    if (nearestBusy) return { d, night: night(), drizzle: drizzle() };
-    nearestBusy = true;
-    try { // a closer barber chair wins F (run 123)
-      const bd = api.barber?.nearest?.()?.d; const td2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 124)
-      const cb2 = api.cobbler?.nearest?.()?.d; // closer cobbler mat wins F (run 126)
-      const pp2 = api.puncture?.nearest?.()?.d; // closer Puncture bench wins F (run 129)
-      return (bd != null && bd < d) || (td2 != null && td2 < d) || (cb2 != null && cb2 < d) || (pp2 != null && pp2 < d) ? null : { d, night: night(), drizzle: drizzle() };
-    } finally { nearestBusy = false; }
+    return outbid(api, 'kite', d, 'stall') ? null : { d, night: night(), drizzle: drizzle() };
   }
 
   function objective() {

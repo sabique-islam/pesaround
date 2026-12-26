@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
@@ -155,21 +155,13 @@ export function createRangoli(deps) {
   }
   const rg = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
-  let nearestBusy = false;
   function nearest() {
     if (spent()) return null; // spent day yields F entirely (run 99 rule)
     if (!at || cd > 0 || !awake() || drizzle() || busy() ||
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    if (nearestBusy) return { d };
-    nearestBusy = true;
-    try { // a closer barber chair wins F (run 123)
-      const bd = api.barber?.nearest?.()?.d; const td2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 124)
-      const cb2 = api.cobbler?.nearest?.()?.d; // closer cobbler mat wins F (run 126)
-      const pp2 = api.puncture?.nearest?.()?.d; // closer Puncture bench wins F (run 129)
-      return (bd != null && bd < d) || (td2 != null && td2 < d) || (cb2 != null && cb2 < d) || (pp2 != null && pp2 < d) ? null : { d };
-    } finally { nearestBusy = false; }
+    return outbid(api, 'rangoli', d, 'stall') ? null : { d };
   }
 
   const wirePanel = () => {

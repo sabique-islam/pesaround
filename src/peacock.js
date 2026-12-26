@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
@@ -133,15 +133,7 @@ export function createPeacock(deps) {
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
     // Arm's-length residents closer than Mayura win F (run 113 rule).
-    const closer = [api.critters?.nearest?.()?.d, api.street?.nearest?.()?.d,
-      api.animals?.nearest?.()?.d, api.social?.nearestStudent?.()?.dist,
-      api.adda?.nearest?.()?.d, api.grove?.nearest?.()?.d,
-      api.wall?.nearest?.()?.d, api.radio?.nearest?.()?.d,
-      api.lake?.nearest?.('watcher')?.d, api.tale?.nearest?.()?.d,
-      api.tailor?.nearest?.()?.d, api.cobbler?.nearest?.()?.d,
-      api.puncture?.nearest?.()?.d]; // closer tailor/cobbler/Puncture bench wins F (runs 125-129)
-    if (closer.some(c2 => c2 != null && c2 < d)) return null;
-    return { d, kind: 'peacock' };
+    return outbid(api, 'peacock', d, 'stall', 'resident') ? null : { d, kind: 'peacock' };
   }
 
   const wirePanel = () => {

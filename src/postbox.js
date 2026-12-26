@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { dayKeyOf, savedCount, savedDay, esc } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
@@ -102,19 +102,11 @@ export function createPostbox(deps) {
   }
   const post = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
-  let nearestBusy = false;
   function nearest() {
     if (!at || cd > 0 || player.vehicle || player.flying || player.seat || player.swimming || busy()) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
-    if (nearestBusy) return { d, reply: replyReady() };
-    nearestBusy = true;
-    try { // a closer barber chair wins F (run 123)
-      const bd = api.barber?.nearest?.()?.d; const td2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 124)
-      const cb2 = api.cobbler?.nearest?.()?.d; // closer cobbler mat wins F (run 126)
-      const pp2 = api.puncture?.nearest?.()?.d; // closer Puncture bench wins F (run 129)
-      return (bd != null && bd < d) || (td2 != null && td2 < d) || (cb2 != null && cb2 < d) || (pp2 != null && pp2 < d) ? null : { d, reply: replyReady() };
-    } finally { nearestBusy = false; }
+    return outbid(api, 'post', d, 'stall') ? null : { d, reply: replyReady() };
   }
 
   const wirePanel = () => {

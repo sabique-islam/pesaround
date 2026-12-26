@@ -32,6 +32,14 @@ const RULES = [
     api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||`,
   },
   {
+    id: 'claim-list-copy',
+    in: /^src\/(?!interplay\.js)/,
+    // 17 hand-kept lists of who wins F: the barber (run 123) reached 5 of the 11 neighbours, Maggi and Xerox none.
+    bad: /\bapi\.\w+\?\.nearest\w*\?\.\([^)]*\)\?\.d(?:ist)?\b/g,
+    fix: "call outbid(api, 'me', d, 'stall') from src/interplay.js; a new claimant of F goes in its CLAIMS table",
+    was: 'const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)',
+  },
+  {
     id: 'clear-spot-copy',
     in: /^src\/(?!world\/spot\.js)/,
     // 23 copies: the checks added in runs 101, 107, 109, 111 and 117 each reached only the copy that had failed.

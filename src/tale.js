@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
@@ -140,31 +140,12 @@ export function createTale(deps) {
   }
   const tl = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
-  let nearestBusy = false;
   function nearest() {
     if (!at || cd > 0 || !openHours() || drizzle() || busy() || spentAll() ||
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.8 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    // Neighbours yield to a closer circle by asking us (peacock since
-    // run 116); answer raw while already computing, or the mutual
-    // closer-check recurses until the stack gives out (run 117).
-    if (nearestBusy) return { d, kind: 'tale' };
-    nearestBusy = true;
-    try {
-      // Arm's-length residents closer than the circle win F (run 113).
-      const closer = [api.critters?.nearest?.()?.d, api.street?.nearest?.()?.d,
-        api.animals?.nearest?.()?.d, api.social?.nearestStudent?.()?.dist,
-        api.adda?.nearest?.()?.d, api.grove?.nearest?.()?.d,
-        api.wall?.nearest?.()?.d, api.radio?.nearest?.()?.d,
-        api.lake?.nearest?.('watcher')?.d, api.peacock?.nearest?.()?.d,
-        api.bench?.nearest?.()?.d, api.shaping?.nearest?.()?.d,
-        api.stars?.nearest?.()?.d, api.fireflies?.nearest?.()?.d,
-        api.parakeets?.nearest?.()?.d, api.tailor?.nearest?.()?.d, api.cobbler?.nearest?.()?.d,
-        api.puncture?.nearest?.()?.d]; // closer tailor/cobbler/Puncture bench wins F (runs 125-129)
-      if (closer.some(c2 => c2 != null && c2 < d)) return null;
-      return { d, kind: 'tale' };
-    } finally { nearestBusy = false; }
+    return outbid(api, 'tale', d, 'stall', 'resident', 'hobby') ? null : { d, kind: 'tale' };
   }
 
   const wirePanel = () => {

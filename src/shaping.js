@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedDay } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
@@ -187,8 +187,7 @@ export function createShaping(deps) {
         player.vehicle || player.flying || player.seat || player.swimming) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)
-    return td != null && td < d ? null : { d, kind: 'shaping' };
+    return outbid(api, 'shaping', d, 'stall') ? null : { d, kind: 'shaping' };
   }
 
   const wirePanel = () => {

@@ -20,7 +20,7 @@ import * as ghostMod from '../src/ghost.js';
 import { createStory } from '../src/story.js';
 import { createLake } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
-import { OWNERS, busyWorld } from '../src/interplay.js';
+import { CLAIMS, OWNERS, busyWorld, outbid } from '../src/interplay.js';
 import { placePoint, stallsSoFar } from '../src/world/spot.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -4564,6 +4564,17 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         /\bget active\(\)/.test(src(f)) && !(f.slice(0, -3) in OWNERS));
       ok('interplay: every module with an active state is in the OWNERS table', !unlisted.length,
         `add to OWNERS in src/interplay.js: ${unlisted.join(',')}`);
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const first = ['washroom', 'muse', 'fuel']; // main.js serves these before anyone else is asked
+      const uncounted = [...new Set([...src('main.js').matchAll(/\bgameplay\.(\w+)\??\.nearest\w*/g)].map(m => m[1]))]
+        .filter(k => !claimants.includes(k) && !first.includes(k));
+      ok('interplay: everyone who can claim F is in the CLAIMS table', claimants.length > 20 && !uncounted.length,
+        `add to CLAIMS in src/interplay.js: ${uncounted.join(',')}`);
+      const one = d => ({ nearest: () => ({ d, dist: d }), nearestStudent: () => ({ dist: d }), nearestGiver: () => ({ dist: d }) });
+      const deaf = claimants.filter(k => !outbid({ [k]: one(1) }, 'me', 2) || outbid({ [k]: one(3) }, 'me', 2) || outbid({ [k]: one(1) }, k, 2));
+      const pair = {}; for (const [k, d] of [['bench', 2], ['tale', 1]]) pair[k] = { nearest: () => outbid(pair, k, d) ? null : { d } };
+      ok('interplay: the nearer claimant takes F, and two who ask each other both get an answer',
+        !deaf.length && !pair.bench.nearest() && pair.tale.nearest()?.d === 1, `wrong for ${deaf.join(',')}`);
       const homeless = [];
       for (const campus of ['ec', 'rr']) {
         const world = JSON.parse(fs.readFileSync(new URL(`../public/data/${campus}/world.json`, import.meta.url), 'utf8'));
@@ -5839,6 +5850,12 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
       fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false,
         target: { tagName: 'BODY' }, ...over }); };
+    { const m = mk({ hour: 20.5 }); beside(m);
+      const wrong = ['barber', 'tailor', 'xerox', 'maggi', 'cobbler', 'puncture', 'tale'].filter(k => {
+        m.api[k] = { nearest: () => ({ d: 0.4 }) }; const kept = m.st.nearest();
+        m.api[k] = { nearest: () => ({ d: 3 }) }; const lost = !m.st.nearest();
+        delete m.api[k]; return kept || lost; });
+      ok('stars: a closer stall takes F from the telescope, a farther one does not', !wrong.length, `wrong for ${wrong.join(',')}`); }
     const rightDigit = day => 'Digit' + (stMod.skyFor(day).choices.indexOf(stMod.skyFor(day).name) + 1);
     const wrongDigit = day => 'Digit' + ((stMod.skyFor(day).choices.indexOf(stMod.skyFor(day).name) + 1) % 3 + 1);
 

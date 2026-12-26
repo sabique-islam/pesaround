@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedDay } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
@@ -229,11 +229,7 @@ export function createBench(deps) {
     // a squirrel at your feet, the cow, a dog, a student beside you
     // must not lose the key to a bench 4 m off. Prompt/label call
     // nearest() too, so they inherit the yield.
-    const closer = [api.critters?.nearest?.()?.d, api.street?.nearest?.()?.d,
-      api.animals?.nearest?.()?.d, api.social?.nearestStudent?.()?.dist,
-      api.tale?.nearest?.()?.d]; // closer Story Hour wins F (run 117)
-    if (closer.some(cd2 => cd2 != null && cd2 < d)) return null;
-    return { d, kind: 'bench' };
+    return outbid(api, 'bench', d, 'stall', 'resident') ? null : { d, kind: 'bench' };
   }
 
   const wirePanel = () => {
