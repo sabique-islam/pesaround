@@ -167,11 +167,6 @@ export function createCobbler(deps) {
     return outbid(api, 'cobbler', d) ? null : { d, kind: 'cobbler' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey();
@@ -183,8 +178,7 @@ export function createCobbler(deps) {
       <button data-act="cb-repair"><span>Heal the soles (₹${REPAIR_COST})${s.lastRepair === t ? ' — healed today' : ''}</span><small>1</small></button>
       <button data-act="cb-polish"><span>A proper polish (₹${POLISH_COST})${s.lastPolish === t ? ' — polished today' : ''}</span><small>2</small></button>
       <button data-act="cb-talk"><span>Sit a while, hear the mat talk${s.lastTalk === t ? ' — heard today' : ''}</span><small>3</small></button>
-      <button data-act="cb-leave-panel"><span>Leave the awl to its queue</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="cb-leave-panel"><span>Leave the awl to its queue</span><small>Esc</small></button>`, act);
     return true;
   }
 

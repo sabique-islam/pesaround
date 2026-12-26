@@ -232,11 +232,6 @@ export function createBench(deps) {
     return outbid(api, 'bench', d, 'stall', 'resident') ? null : { d, kind: 'bench' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const c = todayConfidence();
@@ -250,8 +245,7 @@ export function createBench(deps) {
       <p class="gp-note"><b>${c.who}</b> is sitting with something today. "${c.trouble}"</p>
       ${c.choices.map((ch, i) =>
         `<button data-act="lb-${i}"><span>${ch.label}</span><small>${i + 1}</small></button>`).join('')}
-      <button data-act="lb-leave-panel"><span>Sit a while, say nothing yet</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="lb-leave-panel"><span>Sit a while, say nothing yet</span><small>Esc</small></button>`, act);
     return true;
   }
 

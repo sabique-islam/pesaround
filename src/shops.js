@@ -129,14 +129,10 @@ export function createShops(deps) {
       <p class="gp-sub">${esc(shop.vendor)} · wallet ${inr(state.cash)}</p>
       ${rows}
       <button data-close><span>Leave</span><small>Esc</small></button>
-      <p class="gp-note">Food restores hunger, drinks restore thirst. Coffee and energy drinks boost sprint and stamina. I consumes from your bag.</p>`);
-    const panel = document.querySelector('.gp-panel');
-    panel.onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.close != null) { closePanel(); return; }
-      const id = b.dataset.buy || b.dataset.pack;
-      if (id && buy(shop, id, !!b.dataset.pack)) open(shop); // re-render prices/wallet
-    };
+      <p class="gp-note">Food restores hunger, drinks restore thirst. Coffee and energy drinks boost sprint and stamina. I consumes from your bag.</p>`, (_, d) => {
+      const id = d.buy || d.pack;
+      if (id && buy(shop, id, !!d.pack)) open(shop); // re-render prices/wallet
+    });
     dialogue(shop.vendor, shop.greet, 3.6);
     player.lookTarget = { x: shop.vx ?? shop.x, z: shop.vz ?? shop.z, t: (player.time ?? 0) + 3 };
   }

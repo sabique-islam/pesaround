@@ -342,15 +342,11 @@ export function createLake(deps) {
       <button data-lake-ask><span>Ask about the lake</span><span><small>2</small></span></button>
       ${rows}
       <button data-close><span>Leave quietly</span><small>Esc</small></button>
-      <p class="gp-note">Walk slow near the shore — charge in and the whole flock lifts. Dawn (5:45–7:15) is the chorus.</p>`);
-    const panel = typeof document !== 'undefined' ? document.querySelector('.gp-panel') : null;
-    if (panel) panel.onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.close != null) { closePanel(); return; }
-      if (b.dataset.lakeWatch != null) { closePanel(); logSighting(true); }
-      if (b.dataset.lakeAsk != null) dialogue(watcher.name.split(' ·')[0],
+      <p class="gp-note">Walk slow near the shore — charge in and the whole flock lifts. Dawn (5:45–7:15) is the chorus.</p>`, (_, d) => {
+      if (d.lakeWatch != null) { closePanel(); logSighting(true); }
+      if (d.lakeAsk != null) dialogue(watcher.name.split(' ·')[0],
         WATCHER_LINES[(rnd() * WATCHER_LINES.length) | 0], 4.5);
-    };
+    });
     dialogue(watcher.name.split(' ·')[0], 'Shh — come, stand here. See the white one working the edge?', 3.6);
     return true;
   }

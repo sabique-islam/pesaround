@@ -164,11 +164,6 @@ export function createRangoli(deps) {
     return outbid(api, 'rangoli', d, 'stall') ? null : { d };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey(), pat = patternFor(t);
@@ -180,8 +175,7 @@ export function createRangoli(deps) {
       <button data-act="rg-help"><span>Help finish the outer ring${helped ? ' (done today)' : ''}</span><small>1</small></button>
       <button data-act="rg-marigold"><span>Lay marigolds · ₹${MARIGOLD_COST}${mari ? ' (done today)' : ''}</span><small>2</small></button>
       <button data-act="rg-admire"><span>Stand and admire it${admired ? ' (done today)' : ''}</span><small>3</small></button>
-      <button data-act="rg-leave"><span>Just passing</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="rg-leave"><span>Just passing</span><small>Esc</small></button>`, act);
     return true;
   }
 

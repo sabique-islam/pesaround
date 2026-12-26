@@ -192,11 +192,6 @@ export function createTailor(deps) {
     return outbid(api, 'tailor', d) ? null : { d, kind: 'tailor' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey();
@@ -208,8 +203,7 @@ export function createTailor(deps) {
       <button data-act="tl-shirt"><span>Stitch a ${SHIRT_NAMES[nextShirt()]} shirt (₹${SHIRT_COST})${s.lastShirt === t ? ' — stitched today' : ''}</span><small>1</small></button>
       <button data-act="tl-fit"><span>Alter the fit — go ${nextFit()} (₹${FIT_COST})${s.lastFit === t ? ' — altered today' : ''}</span><small>2</small></button>
       <button data-act="tl-talk"><span>Stand a while, hear the table talk${s.lastTalk === t ? ' — heard today' : ''}</span><small>3</small></button>
-      <button data-act="tl-leave-panel"><span>Leave the needle to its queue</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="tl-leave-panel"><span>Leave the needle to its queue</span><small>Esc</small></button>`, act);
     return true;
   }
 

@@ -191,25 +191,21 @@ export function createPhone(deps) {
       <div class="gp-tabs">${['today', 'missions', 'bag', 'friends', 'study', 'save', 'cheats', 'help'].map(t =>
         `<button data-tab="${t}" class="${t === tab ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${body}
-      <button data-close><span>Close</span><small>P</small></button>`);
-    player.act?.('phone', 2);
-    const panel = document.querySelector('.gp-panel');
-    panel.onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.tab) open(b.dataset.tab);
-      else if (b.dataset.close != null) closePanel();
-      else if (b.dataset.mission) { if (api.missions?.start(b.dataset.mission)) closePanel(); }
-      else if (b.dataset.abandon != null) { api.missions?.abandon(); open('missions'); }
-      else if (b.dataset.eat) {
-        const id = b.dataset.eat;
+      <button data-close><span>Close</span><small>P</small></button>`, (_, d) => {
+      if (d.tab) open(d.tab);
+      else if (d.mission) { if (api.missions?.start(d.mission)) closePanel(); }
+      else if (d.abandon != null) { api.missions?.abandon(); open('missions'); }
+      else if (d.eat) {
+        const id = d.eat;
         state.inventory[id]--; if (!state.inventory[id]) delete state.inventory[id];
         save(); closePanel(); api.shops?.consume(id);
-      } else if (b.dataset.cheat) cheatByCode(b.dataset.cheat);
-      else if (b.dataset.saves != null) api.saves?.open();
-      else if (b.dataset.lifeShow != null) { if (api.life?.showMe?.()) closePanel(); }
-      else if (b.dataset.storyShow != null) { if (api.story?.showMe?.()) closePanel(); }
-      else if (b.dataset.addaShow != null) { if (api.adda?.showMe?.()) closePanel(); }
-    };
+      } else if (d.cheat) cheatByCode(d.cheat);
+      else if (d.saves != null) api.saves?.open();
+      else if (d.lifeShow != null) { if (api.life?.showMe?.()) closePanel(); }
+      else if (d.storyShow != null) { if (api.story?.showMe?.()) closePanel(); }
+      else if (d.addaShow != null) { if (api.adda?.showMe?.()) closePanel(); }
+    });
+    player.act?.('phone', 2);
   }
   function toggle() {
     if (api.panelKind === 'phone') closePanel();

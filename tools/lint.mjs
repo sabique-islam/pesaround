@@ -40,6 +40,14 @@ const RULES = [
     was: 'const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)',
   },
   {
+    id: 'panel-wiring',
+    in: /^src\/(?!gameplay\.js)/,
+    // 36 copies. The save menu's button sat dead until Dec 21, and a panel that forgot its wiring kept the last panel's handler.
+    bad: /querySelector\??\.?\(\s*['"]\.gp-panel['"]/g,
+    fix: "give openPanel its handler: openPanel(kind, html, (act, dataset, button) => …)",
+    was: "const panel = globalThis.document?.querySelector?.('.gp-panel');",
+  },
+  {
     id: 'clear-spot-copy',
     in: /^src\/(?!world\/spot\.js)/,
     // 23 copies: the checks added in runs 101, 107, 109, 111 and 117 each reached only the copy that had failed.

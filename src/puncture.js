@@ -205,11 +205,6 @@ export function createPuncture(deps) {
     return outbid(api, 'puncture', d) ? null : { d, kind: 'puncture' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey(), w = wreck();
@@ -221,8 +216,7 @@ export function createPuncture(deps) {
       <button data-act="pp-repair"><span>${w ? `Heal the ${w.m?.name ?? 'machine'} (₹${repairCost(w)})` : 'Heal a bent machine — none rolled up yet'}</span><small>1</small></button>
       <button data-act="pp-air"><span>Air &amp; true the pull (₹${AIR_COST})${s.lastAir === t ? ' — done today' : ''}</span><small>2</small></button>
       <button data-act="pp-talk"><span>Lean on the bench, hear the workshop talk${s.lastTalk === t ? ' — heard today' : ''}</span><small>3</small></button>
-      <button data-act="pp-leave-panel"><span>Leave the spanner to its queue</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="pp-leave-panel"><span>Leave the spanner to its queue</span><small>Esc</small></button>`, act);
     return true;
   }
 

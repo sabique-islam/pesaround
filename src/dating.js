@@ -200,13 +200,12 @@ export function createDating(deps) {
         ? `<p class="gp-note">${date.lastScore === 2 ? '♥' : date.lastScore === 1 ? '·' : '✗'} “${esc(r.choices[date.lastPick][2])}”</p>
            <button data-next><span>${date.round + 1 >= ROUNDS.length ? 'Finish the coffee' : 'Next round'}</span><small>${touchMode() ? '' : '1'}</small></button>`
         : r.choices.map((c, i) => `<button data-pick="${i}"><span>${esc(c[0])}</span><small>${touchMode() ? '' : i + 1}</small></button>`).join('')}
-      <button data-walkout><span>Cut it short</span><small>${touchMode() ? '' : 'Esc'}</small></button>`);
-    document.querySelector('.gp-panel').onclick = e => {
-      const b = e.target.closest('button'); if (!b || !date) return;
-      if (b.dataset.walkout != null) closePanel(); // onPanelClose cuts it short
-      else if (b.dataset.pick != null && !date.answered) pick(+b.dataset.pick);
-      else if (b.dataset.next != null && date.answered) next();
-    };
+      <button data-walkout><span>Cut it short</span><small>${touchMode() ? '' : 'Esc'}</small></button>`, (_, d) => {
+      if (!date) return;
+      if (d.walkout != null) closePanel(); // onPanelClose cuts it short
+      else if (d.pick != null && !date.answered) pick(+d.pick);
+      else if (d.next != null && date.answered) next();
+    });
   }
 
   function pick(i) {

@@ -169,24 +169,23 @@ export function createAcademics(deps) {
       ${q.opts.map((o, i) => `<button data-answer="${i}" ${exam.answered ? 'disabled' : ''}><span>${'ABCD'[i]}. ${esc(o)}</span></button>`).join('')}
       ${exam.answered ? `<p class="gp-note">${exam.lastRight ? '✓ Correct.' : `✗ It was ${'ABCD'[q.a]}.`} ${esc(q.why)}</p>
       <button data-next><span>${exam.i + 1 >= exam.qs.length ? 'See result' : 'Next question'}</span></button>` : ''}
-      <button data-walkout><span>Walk out of the exam</span><small>no grade</small></button>`);
-    document.querySelector('.gp-panel').onclick = e => {
-      const b = e.target.closest('button'); if (!b || !exam) return;
-      if (b.dataset.walkout != null) {
+      <button data-walkout><span>Walk out of the exam</span><small>no grade</small></button>`, (_, d) => {
+      if (!exam) return;
+      if (d.walkout != null) {
         exam = null; closePanel();
         say('You walked out of the exam — no grade, knowledge kept. Sit it again when ready.');
-      } else if (b.dataset.answer != null && !exam.answered) {
+      } else if (d.answer != null && !exam.answered) {
         exam.answered = true;
-        exam.lastRight = +b.dataset.answer === q.a;
+        exam.lastRight = +d.answer === q.a;
         if (exam.lastRight) exam.score++;
         sound?.blip?.(exam.lastRight ? 'purchase' : 'deny');
         examPanel();
-      } else if (b.dataset.next != null) {
+      } else if (d.next != null) {
         exam.i++; exam.answered = false;
         if (exam.i >= exam.qs.length) finishExam();
         else examPanel();
       }
-    };
+    });
   }
 
   function startExam(id) {
@@ -250,13 +249,10 @@ export function createAcademics(deps) {
       <p class="gp-sub">exams taken ${+a.exams || 0}${a.bestGrade ? ` · best grade ${a.bestGrade}` : ''} · energy ${Math.round(state.energy)}%</p>
       ${rowsHtml()}
       <p class="gp-note">A session is ${SESSION_S} seconds of focus; distractions will test you (${touchMode() ? 'tap Refocus' : 'F refocuses'}). Studying drains energy and hunger — eat first, topper. At ${EXAM_AT}% knowledge the exam unlocks: pass for a scholarship, and the semester moves on.</p>
-      <button data-close><span>Close</span><small>${touchMode() ? '' : 'Esc'}</small></button>`);
-    document.querySelector('.gp-panel').onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.close != null) closePanel();
-      else if (b.dataset.study) startStudy(b.dataset.study);
-      else if (b.dataset.exam) startExam(b.dataset.exam);
-    };
+      <button data-close><span>Close</span><small>${touchMode() ? '' : 'Esc'}</small></button>`, (_, d) => {
+      if (d.study) startStudy(d.study);
+      else if (d.exam) startExam(d.exam);
+    });
     return true;
   }
 

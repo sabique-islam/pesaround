@@ -484,19 +484,10 @@ export function createMuse(deps) {
       <button data-act="lunch"><span>${api.lunch?.has?.(p) ? 'Call off lunch' : 'Plan group lunch'}</span><small>7</small></button>
       <button data-act="date"><span>${api.dating?.has?.(p) ? 'Call off the date' : 'Ask out for coffee'}</span><small>8</small></button>
       <button data-act="notebook"><span>Read her notebook</span><small>9</small></button>
-      <button data-act="close"><span>Bye for now</span><small>Esc</small></button>`);
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => {
-      const act = e.target.closest('button')?.dataset.act;
-      if (act) actOn(act);
-    };
+      <button data-act="close"><span>Bye for now</span><small>Esc</small></button>`, actOn);
     return true;
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) actOn(a); };
-  };
   const invitePlaces = () => [...(onEC() ? SHOW : SHOW_RR)
     .map(([name, line]) => ({ name, line, at: destPoint(name) })).filter(x => x.at),
     ...(corner ? [{ name: corner.name, at: corner, rp: 5, rh: 6,
@@ -508,8 +499,8 @@ export function createMuse(deps) {
       <button data-act="show"><span>Show me something</span><small>1</small></button>
       <button data-act="invite"><span>Invite her somewhere</span><small>2</small></button>
       <button data-act="teach"><span>Teach her something</span><small>3</small></button>
-      <button data-act="back"><span>Back</span><small>4</small></button>`);
-    wirePanel(); return true;
+      <button data-act="back"><span>Back</span><small>4</small></button>`, actOn);
+    return true;
   }
   function openTeach() {
     const taught = M().taught ?? [];
@@ -517,8 +508,8 @@ export function createMuse(deps) {
       <h3>Teach Muse</h3>
       <p class="gp-sub">she remembers what you teach her · ${taught.length} of ${TEACH.length} learned</p>
       ${TEACH.map(([id, label], i) => `<button data-act="teach:${id}"><span>${taught.includes(id) ? '✓ ' : ''}Teach her ${esc(label)}</span><small>${i + 1}</small></button>`).join('')}
-      <button data-act="together"><span>Back</span><small>${TEACH.length + 1}</small></button>`);
-    wirePanel(); return true;
+      <button data-act="together"><span>Back</span><small>${TEACH.length + 1}</small></button>`, actOn);
+    return true;
   }
   function openInvite() {
     const places = invitePlaces();
@@ -526,8 +517,8 @@ export function createMuse(deps) {
       <h3>Invite Muse</h3>
       <p class="gp-sub">${M().bond >= 4 ? 'she will walk with you — arrive together' : 'she barely knows you yet — talk first'}</p>
       ${places.map((x, i) => `<button data-act="invite:${i}"><span>${esc(x.name)}</span><small>${i + 1}</small></button>`).join('')}
-      <button data-act="together"><span>Back</span><small>${places.length + 1}</small></button>`);
-    wirePanel(); return true;
+      <button data-act="together"><span>Back</span><small>${places.length + 1}</small></button>`, actOn);
+    return true;
   }
 
   function cornerNearest() {
@@ -562,8 +553,8 @@ export function createMuse(deps) {
       <button data-act="corner-note"><span>Leave her a note</span><small>2</small></button>
       <button data-act="corner-gift"><span>Leave a gift on her mat</span><small>3</small></button>
       <button data-act="corner-things"><span>Look at her things</span><small>4</small></button>
-      <button data-act="corner-close"><span>Leave it be</span><small>Esc</small></button>`);
-    wirePanel(); return true;
+      <button data-act="corner-close"><span>Leave it be</span><small>Esc</small></button>`, actOn);
+    return true;
   }
   function cornerAct(act) {
     const today = dayLabel();
@@ -575,8 +566,8 @@ export function createMuse(deps) {
         <h3>Leave a note</h3>
         <p class="gp-sub">pinned to her board, where she will find it</p>
         ${LEAVE_NOTES.map(([id, label], i) => `<button data-act="corner-note:${id}"><span>${esc(label)}</span><small>${i + 1}</small></button>`).join('')}
-        <button data-act="corner-back"><span>Back</span><small>${LEAVE_NOTES.length + 1}</small></button>`);
-      wirePanel(); return true;
+        <button data-act="corner-back"><span>Back</span><small>${LEAVE_NOTES.length + 1}</small></button>`, actOn);
+      return true;
     }
     if (act.startsWith('corner-note:')) {
       const n = LEAVE_NOTES.find(x => x[0] === act.slice(12));
@@ -624,16 +615,14 @@ export function createMuse(deps) {
         openPanel('muse-corner-read', `
           <h3>Her reply</h3>
           <p class="gp-note">pinned under your note, in purple ink: “${esc(reply.text)}”${off ? ' (rewards paused — it stays pinned)' : ''}</p>
-          <button data-act="corner-back"><span>Back</span><small>1</small></button>`);
-        wirePanel();
+          <button data-act="corner-back"><span>Back</span><small>1</small></button>`, actOn);
         if (!off && reward('corner-reply', 0, reply.bond ?? 3, 6, 'read Muse\'s reply')) say(`Muse bond ${Math.round(M().bond)} · ${bondWord()}`);
         save(); return true;
       }
       openPanel('muse-corner-read', `
         <h3>Her sticky note</h3>
         <p class="gp-note">today's note, purple ink: “${esc(stickyToday())}”</p>
-        <button data-act="corner-back"><span>Back</span><small>1</small></button>`);
-      wirePanel();
+        <button data-act="corner-back"><span>Back</span><small>1</small></button>`, actOn);
       if (M().met && M().cornerReadDay !== today && !api.rewardsOff?.()) {
         M().cornerReadDay = today;
         if (reward('corner-read', 60, 1, 3, 'read Muse\'s note')) say(`Muse bond ${Math.round(M().bond)} · ${bondWord()}`);
@@ -655,8 +644,8 @@ export function createMuse(deps) {
         <h3>Her things</h3>
         <p class="gp-sub">a life, arranged in a corner</p>
         ${things.map(t => `<div class="gp-row"><span>${esc(t)}</span></div>`).join('')}
-        <button data-act="corner-back"><span>Back</span><small>1</small></button>`);
-      wirePanel(); return true;
+        <button data-act="corner-back"><span>Back</span><small>1</small></button>`, actOn);
+      return true;
     }
     if (act === 'corner-back') { if (!openCorner()) closePanel(); return true; }
     return false;
@@ -820,9 +809,7 @@ export function createMuse(deps) {
         <p class="gp-sub">things she noticed · ${esc(bondWord())} · bond ${Math.round(M().bond)} · ${M().days || 0} day${(M().days || 0) === 1 ? '' : 's'} seen</p>
         ${notes.length ? notes.map(n => `<div class="gp-row"><span>${esc(n.t)}</span><span>${esc(n.d)}</span></div>`).join('')
           : '<p class="gp-note">Blank, for now. Do something kind, brave or delicious and she will write it down.</p>'}
-        <button data-act="back"><span>Back</span><small>1</small></button>`);
-      const panel = globalThis.document?.querySelector?.('.gp-panel');
-      if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a === 'back') actOn('back'); };
+        <button data-act="back"><span>Back</span><small>1</small></button>`, actOn);
       save();
       return; // stay engaged: she is letting you read over her shoulder
     } else if (act === 'back') {

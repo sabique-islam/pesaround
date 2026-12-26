@@ -209,13 +209,9 @@ export function createGhost(deps) {
       <p class="gp-sub">${esc(her.haunt?.label ?? 'the night')} · trust ${Math.round(g.trust)}/100 · chapter ${Math.min(g.chapter + 1, CHAPTERS.length)} of ${CHAPTERS.length}${telling ? ` · “${esc(telling.title)}”` : ''}${g.bookmark ? ' · her bookmark is yours' : ''}</p>
       ${lines.map(l => `<p class="gp-note">“${esc(l)}”</p>`).join('')}
       ${rows}
-      <p class="gp-note">She is shy of speed. Walk slow, come back across nights — trust grows a little each night, never all at once.</p>`);
-    const panel = typeof document !== 'undefined' ? document.querySelector('.gp-panel') : null;
-    if (panel) panel.onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.close != null || b.dataset.ghost === 'leave') { api.closePanel(); return; }
-      if (b.dataset.ghost) choose(b.dataset.ghost, telling, food);
-    };
+      <p class="gp-note">She is shy of speed. Walk slow, come back across nights — trust grows a little each night, never all at once.</p>`, (_, d) => {
+      if (d.ghost === 'leave') api.closePanel(); else if (d.ghost) choose(d.ghost, telling, food);
+    });
     her.pending = { telling, food };
     sound?.blip?.('talk');
     return true;

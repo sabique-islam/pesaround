@@ -169,11 +169,6 @@ export function createXerox(deps) {
     return outbid(api, 'xerox', d) ? null : { d, kind: 'xerox' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey(), weak = weakest();
@@ -186,8 +181,7 @@ export function createXerox(deps) {
       <button data-act="xr-notes"><span>${mastered ? 'Notes — anna has nothing left to print you' : `Print ${weak.name} notes — your weakest (₹${NOTES_COST})`}${s.lastNotes === t ? ' — printed today' : ''}</span><small>1</small></button>
       <button data-act="xr-bind"><span>Spiral-bind a report (₹${BIND_COST})${s.lastBind === t ? ' — bound today' : ''}</span><small>2</small></button>
       <button data-act="xr-queue"><span>Stand in the queue, hear the campus${s.lastQueue === t ? ' — heard today' : ''}</span><small>3</small></button>
-      <button data-act="xr-leave-panel"><span>Let the queue move</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="xr-leave-panel"><span>Let the queue move</span><small>Esc</small></button>`, act);
     return true;
   }
 

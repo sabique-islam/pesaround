@@ -209,13 +209,9 @@ export function createStory(deps) {
       <button data-story="0"><span>Back ${esc(arc.a.split(' ')[0])}</span><small>1</small></button>
       <button data-story="1"><span>Back ${esc(arc.b.split(' ')[0])}</span><small>2</small></button>
       <button data-story="2"><span>Say the kind true thing</span><small>3</small></button>
-      <button data-close><span>Let them sort it out</span><small>Esc</small></button>`);
-    const panel = typeof document !== 'undefined' ? document.querySelector('.gp-panel') : null;
-    if (panel) panel.onclick = e => {
-      const btn = e.target.closest('button'); if (!btn) return;
-      if (btn.dataset.story != null) choose(+btn.dataset.story);
-      else if (btn.dataset.close != null) closePanel();
-    };
+      <button data-close><span>Let them sort it out</span><small>Esc</small></button>`, (_, d) => {
+      if (d.story != null) choose(+d.story);
+    });
   }
 
   function choose(n) {

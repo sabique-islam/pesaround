@@ -179,20 +179,16 @@ export function createSaves(deps) {
       <button data-export><span>Export save file</span><small>JSON</small></button>
       <button data-import><span>Import save file</span><small>JSON</small></button>
       <button data-new><span>New game</span><small>reset progress</small></button>
-      <button data-close><span>Close</span><small>Esc</small></button>`);
-    const panel = document.querySelector('.gp-panel');
-    panel.onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.close != null) closePanel();
-      else if (b.dataset.save) { save(b.dataset.save); open(); }
-      else if (b.dataset.load) { if (loadSlot(b.dataset.load)) closePanel(); }
-      else if (b.dataset.export != null) exportSave();
-      else if (b.dataset.import != null) importSave();
-      else if (b.dataset.new != null) {
-        if (b.dataset.armed) { newGame(); closePanel(); }
-        else { b.dataset.armed = '1'; b.querySelector('span').textContent = 'Tap again to confirm new game'; }
+      <button data-close><span>Close</span><small>Esc</small></button>`, (_, d, b) => {
+      if (d.save) { save(d.save); open(); }
+      else if (d.load) { if (loadSlot(d.load)) closePanel(); }
+      else if (d.export != null) exportSave();
+      else if (d.import != null) importSave();
+      else if (d.new != null) {
+        if (d.armed) { newGame(); closePanel(); }
+        else { d.armed = '1'; b.querySelector('span').textContent = 'Tap again to confirm new game'; }
       }
-    };
+    });
   }
   function exportSave() {
     // The game as it stands now, not the newest slot: exporting after an hour

@@ -190,11 +190,6 @@ export function createShaping(deps) {
     return outbid(api, 'shaping', d, 'stall') ? null : { d, kind: 'shaping' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey();
@@ -210,8 +205,7 @@ export function createShaping(deps) {
         : 'Choose one small thing. Tomorrow it will simply be here, as if it always was — except you will know.'}</p>
       ${SHAPINGS.map((sh, i) =>
         `<button data-act="sh-${i}"><span>Shape ${sh.name}</span><small>${i + 1}</small></button>`).join('')}
-      <button data-act="sh-leave-panel"><span>Just read her margins a while</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="sh-leave-panel"><span>Just read her margins a while</span><small>Esc</small></button>`, act);
     return true;
   }
 

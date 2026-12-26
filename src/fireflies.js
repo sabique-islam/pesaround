@@ -106,11 +106,6 @@ export function createFireflies(deps) {
     return outbid(api, 'fireflies', d, 'stall') ? null : { d, jar };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S();
@@ -125,8 +120,7 @@ export function createFireflies(deps) {
           : 'They drift over the stones like the campus is thinking in sparks. Stand still, cup your hands, and one will choose you.'}${wished ? ' Tonight\u2019s wish is already on its way up.' : ''}</p>
       ${jar < JAR_MAX ? '<button data-act="ff-catch"><span>Cup your hands — catch one gently</span><small>1</small></button>' : ''}
       ${jar > 0 ? `<button data-act="ff-release"><span>Let them go${wished ? '' : ' with a wish'}</span><small>2</small></button>` : ''}
-      <button data-act="ff-leave"><span>Just watching</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="ff-leave"><span>Just watching</span><small>Esc</small></button>`, act);
     return true;
   }
 

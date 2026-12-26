@@ -4575,6 +4575,10 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       const pair = {}; for (const [k, d] of [['bench', 2], ['tale', 1]]) pair[k] = { nearest: () => outbid(pair, k, d) ? null : { d } };
       ok('interplay: the nearer claimant takes F, and two who ask each other both get an answer',
         !deaf.length && !pair.bench.nearest() && pair.tale.nearest()?.d === 1, `wrong for ${deaf.join(',')}`);
+      const deafPanels = fs.readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.js') &&
+        [...src(f).matchAll(/\bopenPanel\('[\w-]+', `/g)].length !== [...src(f).matchAll(/`, (?:act|actOn|act => .+|\(_, d(?:, b)?\) => .+)(?:\);|$)/gm)].length);
+      ok('panels: every panel hands openPanel the function its buttons call', !deafPanels.length,
+        `openPanel(kind, html, (act, dataset, button) => ...) is missing one in ${deafPanels.join(', ')}`);
       const homeless = [];
       for (const campus of ['ec', 'rr']) {
         const world = JSON.parse(fs.readFileSync(new URL(`../public/data/${campus}/world.json`, import.meta.url), 'utf8'));

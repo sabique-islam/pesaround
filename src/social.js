@@ -137,13 +137,7 @@ export function createSocial(deps) {
       <button data-act="selfie"><span>Selfie</span><small>7</small></button>
       <button data-act="lunch"><span>${api.lunch?.has?.(p) ? 'Call off lunch' : 'Plan group lunch'}</span><small>8</small></button>
       <button data-act="date"><span>${api.dating?.has?.(p) ? 'Call off the date' : 'Ask out for coffee'}</span><small>9</small></button>
-      <button data-act="close"><span>Bye</span><small>Esc</small></button>`);
-    const panel = document.querySelector('.gp-panel');
-    panel.onclick = e => {
-      const act = e.target.closest('button')?.dataset.act;
-      if (act) actOn(p, act);
-    };
-    panel.dataset.talk = '1';
+      <button data-act="close"><span>Bye</span><small>Esc</small></button>`, act => actOn(p, act));
     api._talkTarget = p;
   }
   function actOn(p, act) {

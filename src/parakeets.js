@@ -107,11 +107,6 @@ export function createParakeets(deps) {
     return outbid(api, 'parakeets', d, 'stall') ? null : { d, phase: phase() };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey();
@@ -126,8 +121,7 @@ export function createParakeets(deps) {
           : 'A green ribbon of noise over the tree, all shriek and tail. They are deciding about you.'}${fed ? ' Today\u2019s grain is already scattered.' : ''}${watched ? ' You have already watched today\u2019s hour quietly.' : ''}</p>
       <button data-act="pk-feed"><span>Scatter grain · ₹${GRAIN_COST}${fed ? ' (done today)' : ''}</span><small>1</small></button>
       <button data-act="pk-watch"><span>Watch quietly${watched ? ' (done today)' : ''}</span><small>2</small></button>
-      <button data-act="pk-leave"><span>Just passing</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="pk-leave"><span>Just passing</span><small>Esc</small></button>`, act);
     return true;
   }
 

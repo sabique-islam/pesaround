@@ -159,11 +159,6 @@ export function createMaggi(deps) {
     return outbid(api, 'maggi', d) ? null : { d, kind: 'maggi' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = nightKey();
@@ -175,8 +170,7 @@ export function createMaggi(deps) {
       <button data-act="mg-bowl"><span>A bowl of maggi (₹${BOWL_COST})${s.lastBowl === t ? ' — had yours tonight' : ''}</span><small>1</small></button>
       <button data-act="mg-chai"><span>Kadak chai (₹${CHAI_COST})${s.lastChai === t ? ' — had yours tonight' : ''}</span><small>2</small></button>
       <button data-act="mg-listen"><span>Sit a while, hear the night${s.lastListen === t ? ' — sat tonight' : ''}</span><small>3</small></button>
-      <button data-act="mg-leave-panel"><span>Leave them to the steam</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="mg-leave-panel"><span>Leave them to the steam</span><small>Esc</small></button>`, act);
     return true;
   }
 

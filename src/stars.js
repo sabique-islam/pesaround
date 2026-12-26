@@ -162,11 +162,6 @@ export function createStars(deps) {
     return outbid(api, 'stars', d, 'stall') ? null : { d, kind: 'stars' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey(), sky = skyFor(t);
@@ -182,8 +177,7 @@ export function createStars(deps) {
       ${sky.choices.map((c, i) =>
         `<button data-act="st-${i}"><span>It is ${c}${logged ? ' (logged tonight)' : ''}</span><small>${i + 1}</small></button>`).join('')}
       <button data-act="st-sketch"><span>Sketch tonight's sky${sketched ? ' (sketched tonight)' : ''}</span><small>4</small></button>
-      <button data-act="st-leave-panel"><span>Just look up a while</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="st-leave-panel"><span>Just look up a while</span><small>Esc</small></button>`, act);
     return true;
   }
 

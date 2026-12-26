@@ -199,11 +199,6 @@ export function createGarden(deps) {
     ? `Bed ${i + 1}: ${b.crop}, ${STAGE_WORD[stageOf(b, t).stage]}`
     : `Bed ${i + 1}: empty, waiting`).join(' · ');
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey(), seed = seedFor(t);
@@ -216,8 +211,7 @@ export function createGarden(deps) {
       <button data-act="gd-plant"><span>Plant ${seed.seed}${canPlant(s, t) ? '' : ' (not today)'}</span><small>1</small></button>
       <button data-act="gd-water"><span>Water the beds${canWater(s, t) ? '' : ' (done / nothing thirsty)'}</span><small>2</small></button>
       <button data-act="gd-harvest"><span>Harvest${ready >= 0 ? ` the ${s.beds[ready].crop}` : ' (nothing ready yet)'}</span><small>3</small></button>
-      <button data-act="gd-leave-panel"><span>Just looking at the green</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="gd-leave-panel"><span>Just looking at the green</span><small>Esc</small></button>`, act);
     return true;
   }
 

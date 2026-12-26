@@ -222,11 +222,6 @@ export function createLost(deps) {
     return hit && outbid(api, 'lost', hit.d, 'stall') ? null : hit;
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open(kind) {
     syncTimeline();
     const s = S(), t = todayKey(), item = itemFor(t);
@@ -238,7 +233,7 @@ export function createLost(deps) {
         <p class="gp-sub">waiting by the ${rr ? held.rr : held.ec}, hoping quietly</p>
         <p class="gp-note">"Sorry — have you seen ${held.thing}? I left it somewhere and the register at Security said somebody kind might—" They stop. They have seen what you are carrying.</p>
         <button data-act="lf-return"><span>Hand back ${held.thing}</span><small>1</small></button>
-        <button data-act="lf-leave-panel"><span>Not yet — savour it</span><small>Esc</small></button>`);
+        <button data-act="lf-leave-panel"><span>Not yet — savour it</span><small>Esc</small></button>`, act);
     } else {
       const took = takeDone(s, t), left = s.lastLeave === t, read = s.lastRead === t;
       openPanel('lost', `
@@ -248,9 +243,8 @@ export function createLost(deps) {
         <button data-act="lf-take"><span>Take ${item.thing} to ${item.owner}${took ? ' (done today)' : ''}</span><small>1</small></button>
         <button data-act="lf-leave"><span>Leave ${foundFor(t)} you found${left ? ' (done today)' : ''}</span><small>2</small></button>
         <button data-act="lf-read"><span>Read the register${read ? ' (done today)' : ''}</span><small>3</small></button>
-        <button data-act="lf-leave-panel"><span>Just looking</span><small>Esc</small></button>`);
+        <button data-act="lf-leave-panel"><span>Just looking</span><small>Esc</small></button>`, act);
     }
-    wirePanel();
     return true;
   }
 

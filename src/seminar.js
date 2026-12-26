@@ -144,23 +144,22 @@ export function createSeminar(deps) {
       ${q.opts.map((o, i) => `<button data-answer="${i}" ${session.answered ? 'disabled' : ''}><span>${'ABCD'[i]}. ${esc(o)}</span></button>`).join('')}
       ${session.answered ? `<p class="gp-note">${session.lastRight ? '✓ Correct — the speaker nods at you.' : `✗ It was ${'ABCD'[q.a]}.`} ${esc(q.why)}</p>
       <button data-next><span>${session.i + 1 >= session.qs.length ? 'Collect your credit' : 'Next question'}</span></button>` : ''}
-      <button data-walkout><span>Slip out</span><small>partial credit</small></button>`);
-    document.querySelector('.gp-panel').onclick = e => {
-      const b = e.target.closest('button'); if (!b || !session) return;
-      if (b.dataset.walkout != null) {
+      <button data-walkout><span>Slip out</span><small>partial credit</small></button>`, (_, d) => {
+      if (!session) return;
+      if (d.walkout != null) {
         closePanel(); // onPanelClose grants the partial credit
-      } else if (b.dataset.answer != null && !session.answered) {
+      } else if (d.answer != null && !session.answered) {
         session.answered = true;
-        session.lastRight = +b.dataset.answer === q.a;
+        session.lastRight = +d.answer === q.a;
         if (session.lastRight) session.score++;
         sound?.blip?.(session.lastRight ? 'purchase' : 'deny');
         qaPanel();
-      } else if (b.dataset.next != null) {
+      } else if (d.next != null) {
         session.i++; session.answered = false;
         if (session.i >= session.qs.length) { const done = session; session = null; closePanel(); session = done; finish(); }
         else qaPanel();
       }
-    };
+    });
   }
 
   // Closing the Q&A panel any way but finishing is slipping out: partial
@@ -215,12 +214,9 @@ export function createSeminar(deps) {
         <span>${esc(talk.title)}<br><small>by ${esc(talk.speaker)} · feeds ${esc(sub.name)} knowledge</small></span>
         <small>${waitMs > 0 ? `in ${Math.ceil(waitMs / 60000)} min` : `${TALK_S}s + Q&A`}</small></button>
       <p class="gp-note">Stay seated for the talk. Three times the speaker lands a point worth writing down — ${touchMode() ? 'tap Note' : 'press F'} inside the window or your attention slips. A two-question Q&amp;A ends it; knowledge and XP scale with how well you listened. Sitting through costs energy — eat first.</p>
-      <button data-close><span>Close</span><small>${touchMode() ? '' : 'Esc'}</small></button>`);
-    document.querySelector('.gp-panel').onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.close != null) closePanel();
-      else if (b.dataset.attend != null) start();
-    };
+      <button data-close><span>Close</span><small>${touchMode() ? '' : 'Esc'}</small></button>`, (_, d) => {
+      if (d.attend != null) start();
+    });
     return true;
   }
 

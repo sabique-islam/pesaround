@@ -109,11 +109,6 @@ export function createPostbox(deps) {
     return outbid(api, 'post', d, 'stall') ? null : { d, reply: replyReady() };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey();
@@ -132,8 +127,7 @@ export function createPostbox(deps) {
       ${ready ? '<button data-act="post-read"><span>Read her reply</span><small>1</small></button>' : ''}
       ${!ready && !waiting && s.lastDay !== t
         ? '<button data-act="post-write"><span>Write to Muse</span><small>1</small></button>' : ''}
-      <button data-act="post-close"><span>Just passing by</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="post-close"><span>Just passing by</span><small>Esc</small></button>`, act);
     return true;
   }
 
@@ -143,8 +137,7 @@ export function createPostbox(deps) {
       <p class="gp-sub">pick the shape of it — she reads between the lines anyway</p>
       ${Object.entries(TOPICS).map(([id, t], i) =>
         `<button data-act="post-topic:${id}"><span>${esc(t.label)} — ${esc(t.sub)}</span><small>${i + 1}</small></button>`).join('')}
-      <button data-act="post-back"><span>Back</span><small>5</small></button>`);
-    wirePanel();
+      <button data-act="post-back"><span>Back</span><small>5</small></button>`, act);
   }
 
   function worldMovedOn() {
@@ -202,8 +195,7 @@ export function createPostbox(deps) {
         <h3>Her reply</h3>
         <p class="gp-sub">in her handwriting, a little smudged at the corner</p>
         <p class="gp-note">${esc(text)}</p>
-        <button data-act="post-close"><span>Keep it somewhere safe</span><small>1</small></button>`);
-      wirePanel();
+        <button data-act="post-close"><span>Keep it somewhere safe</span><small>1</small></button>`, act);
       cd = 15; save(); return true;
     }
     return false;

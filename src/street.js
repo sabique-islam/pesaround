@@ -361,13 +361,7 @@ export function createStreet(deps) {
       <p class="gp-sub">${esc(stall.vendor?.p?.name ?? stall.vendorName ?? 'Chai anna')} · ${state.street.chais} chai${state.street.chais === 1 ? '' : 's'} deep${state.street.chais >= 5 ? ' · a regular' : ''} · wallet ₹${Math.round(state.cash)}</p>
       ${rows}
       <button data-close><span>Leave</span><small>Esc</small></button>
-      <p class="gp-note">Street chai outside the gate. Every tenth one is on the house — regulars are family.</p>`);
-    const panel = typeof document !== 'undefined' ? document.querySelector('.gp-panel') : null;
-    if (panel) panel.onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.close != null) { closePanel(); return; }
-      if (b.dataset.streetBuy && buy(b.dataset.streetBuy)) openStall();
-    };
+      <p class="gp-note">Street chai outside the gate. Every tenth one is on the house — regulars are family.</p>`, (_, d) => { if (d.streetBuy && buy(d.streetBuy)) openStall(); });
     dialogue(stall.vendor?.p?.name ?? stall.vendorName ?? stall.name, 'Chai? Bun? Metro can wait two minutes.', 3.2);
     return true;
   }

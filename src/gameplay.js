@@ -472,9 +472,14 @@ export function createGameplay(ctx) {
   // player input is parked while a panel is open so WASD does not walk you away.
   let panelKind = null, panelRestore = true;
   const panelCloseHooks = []; // modules that own panel state (exam) hear about x/Esc/F closes
-  function openPanel(kind, html) {
+  // onPick(act, dataset, button) hears every button but the closing ones; act is its data-act.
+  function openPanel(kind, html, onPick) {
     panelKind = kind;
     el.panel.innerHTML = '<button class="gp-close" data-close aria-label="Close">×</button>' + html;
+    el.panel.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.close != null) closePanel(); else onPick?.(b.dataset.act, b.dataset, b);
+    };
     el.panel.hidden = false;
     panelRestore = player.enabled;
     player.enabled = false;
@@ -581,13 +586,9 @@ export function createGameplay(ctx) {
         <button data-fuel="100"><span>₹100</span><small>${(100 / price).toFixed(2)} L</small></button>
         <button data-fuel="300"><span>₹300</span><small>${(300 / price).toFixed(2)} L</small></button>
         <button data-fuel="full"><span>Fill the tank</span><small>${inr(fullCost)}</small></button>
-        <button data-close><span>Not now</span><small>Esc</small></button>`);
-      const panel = document.querySelector('.gp-panel');
-      panel.onclick = e => {
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.close != null) { closePanel(); return; }
-        if (b.dataset.fuel) { fuel.refuel(b.dataset.fuel === 'full' ? fullCost : +b.dataset.fuel); closePanel(); }
-      };
+        <button data-close><span>Not now</span><small>Esc</small></button>`, (_, d) => {
+        if (d.fuel) { fuel.refuel(d.fuel === 'full' ? fullCost : +d.fuel); closePanel(); }
+      });
       return true;
     },
     filling: null,

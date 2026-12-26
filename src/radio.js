@@ -131,11 +131,6 @@ export function createRadio(deps) {
     return d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4 ? { d } : null;
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     const s = S(), today = dayKeyOf();
     openPanel('radio', `
@@ -145,8 +140,7 @@ export function createRadio(deps) {
         ? `Today's song was “${esc(s.lastSong)}”${s.lastFor && s.lastFor !== 'none' ? `, ${esc(DEDICATIONS[s.lastFor].label.toLowerCase())}` : ''}. The campus is still humming it.`
         : 'The RJ is in, the sign is warm, and the speakers face the plaza. Pick a mood, dedicate it to someone, and the whole campus hears.'}</p>
       <button data-act="radio-request"><span>${s.lastDay === today ? 'Already on air today' : 'Request a song'}</span><small>1</small></button>
-      <button data-act="radio-close"><span>Just passing by</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="radio-close"><span>Just passing by</span><small>Esc</small></button>`, act);
     return true;
   }
 
@@ -155,8 +149,7 @@ export function createRadio(deps) {
       <h3>Request a song</h3>
       <p class="gp-sub">originals only — the booth plays what the campus wrote</p>
       ${SONGS.map((s, i) => `<button data-act="radio-song:${i}"><span>${esc(s.title)} — ${esc(s.mood)}</span><small>${i + 1}</small></button>`).join('')}
-      <button data-act="radio-back"><span>Back</span><small>${SONGS.length + 1}</small></button>`);
-    wirePanel();
+      <button data-act="radio-back"><span>Back</span><small>${SONGS.length + 1}</small></button>`, act);
   }
 
   function openFor() {
@@ -166,8 +159,7 @@ export function createRadio(deps) {
       <p class="gp-sub">the RJ reads it over the speakers, word for word-ish</p>
       ${Object.entries(DEDICATIONS).map(([id, d], i) =>
         `<button data-act="radio-for:${id}"><span>${esc(d.label)}</span><small>${i + 1}</small></button>`).join('')}
-      <button data-act="radio-back"><span>Back</span><small>5</small></button>`);
-    wirePanel();
+      <button data-act="radio-back"><span>Back</span><small>5</small></button>`, act);
   }
 
   function play(song, forId) {

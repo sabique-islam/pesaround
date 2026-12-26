@@ -172,11 +172,6 @@ export function createBarber(deps) {
     return outbid(api, 'barber', d) ? null : { d, kind: 'barber' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey(), nxt = nextStyle();
@@ -188,8 +183,7 @@ export function createBarber(deps) {
       <button data-act="bb-cut"><span>Restyle — go ${nxt} (₹${CUT_COST})${s.lastCut === t ? ' — cut today' : ''}</span><small>1</small></button>
       <button data-act="bb-massage"><span>Head massage, exam-week knots out (₹${MASSAGE_COST})${s.lastMassage === t ? ' — done today' : ''}</span><small>2</small></button>
       <button data-act="bb-talk"><span>Sit a while, hear the chair talk${s.lastTalk === t ? ' — heard today' : ''}</span><small>3</small></button>
-      <button data-act="bb-leave-panel"><span>Leave the chair to the queue</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="bb-leave-panel"><span>Leave the chair to the queue</span><small>Esc</small></button>`, act);
     return true;
   }
 

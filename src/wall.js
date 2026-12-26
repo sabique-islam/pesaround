@@ -222,11 +222,6 @@ export function createWall(deps) {
     return d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4 ? { d } : null;
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     const s = S(), today = dayKeyOf();
     const rows = s.entries.slice(-6).map(e =>
@@ -237,8 +232,7 @@ export function createWall(deps) {
       ${rows}
       <button data-act="wall-write"><span>${s.lastWrite === today ? 'Your line is up for today' : 'Chalk your line'}</span><small>1</small></button>
       <button data-act="wall-heart"><span>${s.lastHeart === today ? 'Heart chalked today' : 'Chalk a heart under their latest line'}</span><small>2</small></button>
-      <button data-act="wall-close"><span>Leave it be</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="wall-close"><span>Leave it be</span><small>Esc</small></button>`, act);
     return true;
   }
 
@@ -253,8 +247,8 @@ export function createWall(deps) {
         <h3>Chalk your line</h3>
         <p class="gp-sub">one a day · it stays until the rain of newer days washes it down the board</p>
         ${YOUR_LINES.map((t, i) => `<button data-act="wall-line:${i}"><span>${esc(t)}</span><small>${i + 1}</small></button>`).join('')}
-        <button data-act="wall-back"><span>Back</span><small>${YOUR_LINES.length + 1}</small></button>`);
-      wirePanel(); return true;
+        <button data-act="wall-back"><span>Back</span><small>${YOUR_LINES.length + 1}</small></button>`, act);
+      return true;
     }
     if (a === 'wall-back') { open(); return true; }
     if (a.startsWith('wall-line:')) {

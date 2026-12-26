@@ -136,11 +136,6 @@ export function createPeacock(deps) {
     return outbid(api, 'peacock', d, 'stall', 'resident') ? null : { d, kind: 'peacock' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey();
@@ -152,8 +147,7 @@ export function createPeacock(deps) {
       <button data-act="pc-grain"><span>Scatter grain (₹${GRAIN_COST})${s.lastGrain === t ? ' — done today' : ''}</span><small>1</small></button>
       <button data-act="pc-watch"><span>Sit still and watch her${s.lastWatch === t ? ' — done today' : ''}</span><small>2</small></button>
       <button data-act="pc-call"><span>Call softly${s.trust < CALL_TRUST ? ' — she does not know you yet' : s.lastCall === t ? ' — done today' : ''}</span><small>3</small></button>
-      <button data-act="pc-leave-panel"><span>Leave her to her lawn</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="pc-leave-panel"><span>Leave her to her lawn</span><small>Esc</small></button>`, act);
     return true;
   }
 

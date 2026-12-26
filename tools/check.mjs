@@ -384,6 +384,22 @@ const checkPlacement = async pg => {
     `no object intersects a drivable road (${placement.total} placed + ${placement.collision.total} collision prisms audited by ${JSON.stringify(placement.collision.byTag)}, ${placement.violations} violations, ${placement.allowed} parking-allowed, frontage ${placement.collision.frontage} nominal + ${placement.collision.frontageIntrusions} intrusions (worst ${JSON.stringify(placement.collision.frontageWorst?.slice(0, 3))}), spawn clearance ${placement.spawnClear} m, NPC spots in road ${placement.spotsInRoad}/${placement.spots} filtered, guard-booth regression flags ${placement.guardRegression}${placement.collision.worst.length ? `, worst ${JSON.stringify(placement.collision.worst.slice(0, 6))}` : ''}${placement.worst.length ? `, placed worst ${JSON.stringify(placement.worst.slice(0, 4))}` : ''})`);
 };
 
+// Panel buttons: the open panel's own handler hears them, never the one before it.
+const checkPanelButtons = async pg => {
+  const r = await pg.evaluate(() => {
+    const G = window.pes.gameplay, panel = document.querySelector('.gp-panel'), heard = [];
+    const press = sel => panel.querySelector(sel)?.click();
+    G.openPanel('probe', '<button data-act="hi" data-extra="7"><span>x</span></button>', (act, d, b) => heard.push(`${act}${d.extra}${b.tagName}`));
+    press('[data-act] span');
+    G.openPanel('probe', '<button data-act="old">x</button><button data-close id="bye">x</button>');
+    press('[data-act]');
+    const kind = G.panelKind; press('#bye');
+    return { heard, kind, left: G.panelKind };
+  });
+  check(r.heard.join() === 'hi7BUTTON' && r.kind === 'probe' && r.left === null,
+    `panel buttons reach their own panel's handler and Close closes (heard ${r.heard.join()}, open ${r.kind}, then ${r.left})`);
+};
+
 // Phone: P opens it, every tab renders, a cheat toggles from its tab, and the
 // save tab's "Open save menu" actually opens the slots (it was a dead button:
 // data-saves had no click handler, found by the 2026-12-21 real-input hunt).
@@ -4498,7 +4514,7 @@ const checkPuncture = async pg => {
 
 if (only) {
   if (only === 'sutta') await checkSutta(page);
-  else if (only === 'phone') await checkPhone(page);
+  else if (only === 'phone') { await checkPanelButtons(page); await checkPhone(page); }
   else if (only === 'vehicles') await checkVehicles(page);
   else if (only === 'economy') await checkEconomy(page);
   else if (only === 'perf') await checkPerf(page);
@@ -5029,6 +5045,7 @@ const talked = await page.evaluate(() => {
   return { ok: open && (G.state.talks || 0) > before, name: far.name };
 });
 check(talked.ok, `F talks to a student (${talked.name ?? talked.why})`);
+await checkPanelButtons(page);
 const mission = await page.evaluate(() => {
   const pes = window.pes, G = pes.gameplay;
   const cash0 = G.state.cash;

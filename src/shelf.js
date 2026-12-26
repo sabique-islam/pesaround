@@ -173,11 +173,6 @@ export function createShelf(deps) {
     return d < 3.6 && Math.abs(at.y - player.pos.y) < 3 ? { d } : null;
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey(), book = bookFor(t);
@@ -190,8 +185,7 @@ export function createShelf(deps) {
       <button data-act="sh-take"><span>Take <i>${book.title}</i> home${took ? ' (done today)' : ''}</span><small>1</small></button>
       <button data-act="sh-leave"><span>Leave ${s.holding ? `<i>${s.holding}</i>` : 'a book'} for the next reader${left ? ' (done today)' : ''}</span><small>2</small></button>
       <button data-act="sh-read"><span>Read the first page standing here${read ? ' (done today)' : ''}</span><small>3</small></button>
-      <button data-act="sh-leave-panel"><span>Just browsing</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="sh-leave-panel"><span>Just browsing</span><small>Esc</small></button>`, act);
     return true;
   }
 

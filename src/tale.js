@@ -148,11 +148,6 @@ export function createTale(deps) {
     return outbid(api, 'tale', d, 'stall', 'resident', 'hobby') ? null : { d, kind: 'tale' };
   }
 
-  const wirePanel = () => {
-    const panel = globalThis.document?.querySelector?.('.gp-panel');
-    if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) act(a); };
-  };
-
   function open() {
     syncTimeline();
     const s = S(), t = todayKey(), [title] = taleTonight();
@@ -164,8 +159,7 @@ export function createTale(deps) {
       <button data-act="tl-listen"><span>Listen to tonight's tale${s.lastListen === t ? ' — heard tonight' : ''}</span><small>1</small></button>
       <button data-act="tl-tell"><span>Tell one of your own${s.lastTell === t ? ' — told tonight' : ''}</span><small>2</small></button>
       <button data-act="tl-chai"><span>Stand the circle chai (₹${CHAI_COST})${s.lastChai === t ? ' — done tonight' : ''}</span><small>3</small></button>
-      <button data-act="tl-leave-panel"><span>Leave them to the lanterns</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="tl-leave-panel"><span>Leave them to the lanterns</span><small>Esc</small></button>`, act);
     return true;
   }
 
@@ -176,8 +170,7 @@ export function createTale(deps) {
       <p class="gp-sub">the circle goes quiet · Muse is listening properly</p>
       <p class="gp-note">Pick the shape of it. She will remember — and tomorrow night, listen for your thread in hers.</p>
       ${THEMES.map((th, i) => `<button data-act="tl-theme-${th}"><span>…about ${THEME_LINE[th]}</span><small>${i + 1}</small></button>`).join('')}
-      <button data-act="tl-leave-panel"><span>Not tonight</span><small>Esc</small></button>`);
-    wirePanel();
+      <button data-act="tl-leave-panel"><span>Not tonight</span><small>Esc</small></button>`, act);
     return true;
   }
 
