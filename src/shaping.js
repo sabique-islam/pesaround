@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedDay } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
@@ -216,13 +216,6 @@ export function createShaping(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function museBeside() {
-    const mp = api.muse?.person?.();
-    return !!(state.muse?.met && mp &&
-      Math.hypot(mp.x - player.pos.x, mp.z - player.pos.z) < 14 &&
-      Math.abs((mp.y ?? player.pos.y) - player.pos.y) < 4);
-  }
-
   function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
 
   function act(a) {
@@ -252,7 +245,7 @@ export function createShaping(deps) {
       return true;
     }
     const sh = SHAPINGS[+pick[1]];
-    const beside = museBeside();
+    const beside = museBeside(api, state, player);
     s.shaped++; s.lastDay = t; s.pending = sh.id; s.pendingDay = t;
     api.gainXp(6, 'the shaping book');
     if (beside) api.muse?.hearShaping?.();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
@@ -132,13 +132,6 @@ export function createParakeets(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function museBeside() {
-    const mp = api.muse?.person?.();
-    return !!(state.muse?.met && mp &&
-      Math.hypot(mp.x - player.pos.x, mp.z - player.pos.z) < 14 &&
-      Math.abs((mp.y ?? player.pos.y) - player.pos.y) < 4);
-  }
-
   // Refusals keep the panel open (broke feeders may still watch), so
   // the line itself throttles instead of spamming per press (run 99).
   function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
@@ -174,7 +167,7 @@ export function createParakeets(deps) {
       else { s.lastWatch = t; s.watches++; s.trust = clamp(s.trust + 3, 0, 100); }
       burstGoal = 1; // swoop, smoothed in update (run 99)
       api.gainXp(feed ? 5 : 3, feed ? 'grain for the parakeets' : 'the parakeet hour');
-      const beside = museBeside();
+      const beside = museBeside(api, state, player);
       if (feed && beside) api.muse?.hearParakeets?.();
       sound?.blip?.('cash');
       say(feed

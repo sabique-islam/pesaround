@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedCount } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
@@ -173,10 +173,7 @@ export function createFireflies(deps) {
       if (firstTonight) {
         s.lastWish = nightKey(); s.wishes++;
         api.gainXp(3 + letGo, 'a wish, let go');
-        const mp = api.muse?.person?.();
-        const museNear = state.muse?.met && mp &&
-          Math.hypot(mp.x - player.pos.x, mp.z - player.pos.z) < 14 &&
-          Math.abs((mp.y ?? player.pos.y) - player.pos.y) < 4;
+        const museNear = museBeside(api, state, player);
         if (museNear) api.muse?.hearFireflies?.();
         say(museNear
           ? 'You open the jar and the lights rise in a slow spiral. Beside you, Muse watches your wish go up and says nothing at all, which is her loudest yes.'

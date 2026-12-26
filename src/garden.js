@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, museBeside } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The bed row, 3.3 m either side with its sign and can.
@@ -222,13 +222,6 @@ export function createGarden(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function museBeside() {
-    const mp = api.muse?.person?.();
-    return !!(state.muse?.met && mp &&
-      Math.hypot(mp.x - player.pos.x, mp.z - player.pos.z) < 14 &&
-      Math.abs((mp.y ?? player.pos.y) - player.pos.y) < 4);
-  }
-
   function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
 
   function act(a) {
@@ -264,7 +257,7 @@ export function createGarden(deps) {
       refuseSay('You look at the green, and it is lovely, and uncounted. (Rewards paused — nothing planted, nothing marked.)');
       return true;
     }
-    const beside = museBeside();
+    const beside = museBeside(api, state, player);
     if (a === 'gd-plant') {
       const i = emptyBed(s);
       s.beds[i] = { crop: seed.crop, day: t, waters: 0 };

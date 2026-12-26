@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, museBeside } from './interplay.js';
 import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
@@ -196,13 +196,6 @@ export function createShelf(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function museBeside() {
-    const mp = api.muse?.person?.();
-    return !!(state.muse?.met && mp &&
-      Math.hypot(mp.x - player.pos.x, mp.z - player.pos.z) < 14 &&
-      Math.abs((mp.y ?? player.pos.y) - player.pos.y) < 4);
-  }
-
   function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
 
   function act(a) {
@@ -248,7 +241,7 @@ export function createShelf(deps) {
       refuseSay('You browse, and it is lovely, and uncounted. (Rewards paused — nothing taken, nothing marked.)');
       return true;
     }
-    const beside = museBeside();
+    const beside = museBeside(api, state, player);
     if (a === 'sh-take') {
       s.lastTake = t; s.taken++;
       s.holding = book.title; s.holdingDay = t;

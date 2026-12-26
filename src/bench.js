@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedDay } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
@@ -256,13 +256,6 @@ export function createBench(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function museBeside() {
-    const mp = api.muse?.person?.();
-    return !!(state.muse?.met && mp &&
-      Math.hypot(mp.x - player.pos.x, mp.z - player.pos.z) < 14 &&
-      Math.abs((mp.y ?? player.pos.y) - player.pos.y) < 4);
-  }
-
   function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
 
   function act(a) {
@@ -292,7 +285,7 @@ export function createBench(deps) {
       say(`${ch.reply} (Rewards paused — listened kindly, nothing marked.)`);
       cd = 6; closePanel(); return true;
     }
-    const beside = museBeside();
+    const beside = museBeside(api, state, player);
     s.listened++; s.lastDay = t;
     s.pending = c.id; s.pendingChoice = +pick[1]; s.pendingDay = t;
     const person = crowd?.cast?.find(p => p.name === c.who);

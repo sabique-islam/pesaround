@@ -34,3 +34,10 @@ export function outbid(api, self, d, ...groups) {
       .some(([key, far]) => key !== self && api[key] && (far(api[key]) ?? Infinity) < d));
   } finally { asking = false; }
 }
+
+/** Muse, once you have met her, within 14 m on the same floor: near enough to join in. */
+export function museBeside(api, state, player) {
+  const m = api.muse?.person?.();
+  return !!(state.muse?.met && m && Math.hypot(m.x - player.pos.x, m.z - player.pos.z) < 14 &&
+    Math.abs((m.y ?? player.pos.y) - player.pos.y) < 4);
+}

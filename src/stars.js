@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
@@ -188,13 +188,6 @@ export function createStars(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function museBeside() {
-    const mp = api.muse?.person?.();
-    return !!(state.muse?.met && mp &&
-      Math.hypot(mp.x - player.pos.x, mp.z - player.pos.z) < 14 &&
-      Math.abs((mp.y ?? player.pos.y) - player.pos.y) < 4);
-  }
-
   function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
 
   function act(a) {
@@ -233,7 +226,7 @@ export function createStars(deps) {
       say(`Not quite — look again: ${sky.clue}. The sky is patient; so is the club.`);
       return true;
     }
-    const beside = museBeside();
+    const beside = museBeside(api, state, player);
     if (guess) {
       const fresh = !s.log.includes(sky.id);
       if (fresh) s.log.push(sky.id);

@@ -64,6 +64,14 @@ const RULES = [
     was: "const clamp = (v, a, b) => Math.max(a, Math.min(b, v));",
   },
   {
+    id: 'muse-beside-copy',
+    in: /^src\/(?!interplay\.js|muse\.js)/,
+    // 10 copies of "is Muse close enough to join in": nine functions and one written out in the middle of another.
+    bad: /function museBeside\b|\.person\?*\.\(\)[^{}]{0,200}player\.pos\.z\) < 14\b/g,
+    fix: "import { museBeside } from './interplay.js' and call museBeside(api, state, player)",
+    was: 'const mp = api.muse?.person?.(); return !!(mp && Math.hypot(mp.x - player.pos.x, mp.z - player.pos.z) < 14',
+  },
+  {
     id: 'suppression',
     in: /./,
     bad: /eslint-disable|@ts-(?:ignore|nocheck|expect-error)/g,

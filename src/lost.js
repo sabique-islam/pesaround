@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, museBeside, outbid } from './interplay.js';
 import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
@@ -256,13 +256,6 @@ export function createLost(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function museBeside() {
-    const mp = api.muse?.person?.();
-    return !!(state.muse?.met && mp &&
-      Math.hypot(mp.x - player.pos.x, mp.z - player.pos.z) < 14 &&
-      Math.abs((mp.y ?? player.pos.y) - player.pos.y) < 4);
-  }
-
   function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
 
   function act(a) {
@@ -300,7 +293,7 @@ export function createLost(deps) {
       refuseSay('You look, and it is lovely, and uncounted. (Rewards paused — nothing taken, nothing marked.)');
       return true;
     }
-    const beside = museBeside();
+    const beside = museBeside(api, state, player);
     if (a === 'lf-take') {
       s.lastTake = t; s.taken++;
       s.holding = item.thing; s.holdingDay = t;
