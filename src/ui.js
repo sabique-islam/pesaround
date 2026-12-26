@@ -2,6 +2,7 @@ import { LOOKS, normalizeLook } from './player.js';
 import { CAMPUS, CAMPUSES } from './campus.js';
 import { touchMode } from './touch.js';
 import { setMouseCapture } from './capture.js';
+import { esc } from './util.js';
 
 const $ = id => document.getElementById(id);
 
@@ -171,7 +172,6 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       location.href = CAMPUSES.find(c => c.id === id).path;
     };
   }
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const spots = world.places.filter(p => p.rank <= 2).sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name)).slice(0, 24);
   const centroid = p => {
     let x = 0, z = 0;

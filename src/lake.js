@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
-import { clamp, lerpAngle } from './util.js';
+import { clamp, lerpAngle, esc } from './util.js';
 
 // Lake life (run 69, god mandate: world expansion + animals as residents).
 //
@@ -329,7 +329,6 @@ export function createLake(deps) {
 
   function openWatcher() {
     if (!watcher) return false;
-    const esc = api.esc ?? (s => s);
     const now = speciesNow();
     const seen = Object.keys(state.lake.seen).length;
     const rows = SPECIES.map(s => {
@@ -533,7 +532,6 @@ export function createLake(deps) {
   }
 
   function diaryHtml() {
-    const esc = api.esc ?? (s => s);
     const seen = Object.keys(state.lake.seen).length;
     const now = speciesNow();
     const main = lakes.find(l => l.main);

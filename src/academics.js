@@ -1,5 +1,6 @@
 import { touchMode } from './touch.js';
 import { busyWorld } from './interplay.js';
+import { esc } from './util.js';
 
 // Student life: study sessions and exams (Ivy's god-mode licence, run 32).
 // Sit anywhere — a bench, a library table, a classroom desk — and F opens
@@ -76,7 +77,7 @@ const DISTRACTIONS = [
 
 export function createAcademics(deps) {
   const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound } = deps;
-  const esc = api.esc, inr = api.inr;
+  const inr = api.inr;
   if (!state.academics || typeof state.academics !== 'object') state.academics = { know: {}, exams: 0, bestGrade: null };
   const acad = () => { // saves replace state wholesale; re-attach each use
     if (!state.academics || typeof state.academics !== 'object') state.academics = { know: {}, exams: 0, bestGrade: null };

@@ -42,9 +42,9 @@ const RULES = [
   {
     id: 'helper-copy',
     in: /^src\/(?!util\.js|physics\/)/,
-    // 96 copies in 32 files; hash had already drifted into three versions.
-    bad: /\bconst (?:clamp = \(\w+, \w+, \w+\)|lerpAngle = |dayKeyOf = |hash = s )|Math\.floor\(\+v \|\| 0\), 0, 99999|\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(v\)/g,
-    fix: 'import it from src/util.js: clamp, lerpAngle, hash, dayKeyOf, savedCount, savedDay',
+    // Over 100 copies; hash had drifted into three versions, and 10 copies of esc fell back to escaping nothing.
+    bad: /\bconst (?:clamp = \(\w+, \w+, \w+\)|lerpAngle = |dayKeyOf = |hash = s |esc = )|Math\.floor\(\+v \|\| 0\), 0, 99999|\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(v\)/g,
+    fix: 'import it from src/util.js: clamp, lerpAngle, hash, dayKeyOf, savedCount, savedDay, esc',
     was: "const clamp = (v, a, b) => Math.max(a, Math.min(b, v));",
   },
   {

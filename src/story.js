@@ -1,6 +1,6 @@
 import { roadClearance } from './world/placement.js';
 import { busyWorld } from './interplay.js';
-import { clamp, hash } from './util.js';
+import { clamp, hash, esc } from './util.js';
 
 // Student story arcs (run 65, god mandate): the cast have lives that unfold
 // whether or not you are watching — a rivalry softening into respect, a
@@ -114,7 +114,6 @@ export const ARCS = [
 
 export function createStory(deps) {
   const { world, spatial, player, crowd, api, state, save, say, dialogue, banner, place, sound, getHour, openPanel, closePanel } = deps;
-  const esc = api.esc;
   const S = () => (state.story ??= { arcs: {}, witnessed: 0, finales: 0 });
   const prog = id => (S().arcs[id] ??= { chapter: 0, warmth: 0, season: 1, lastChoice: '' });
   const hour = () => getHour?.() ?? 12;

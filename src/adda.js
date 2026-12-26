@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { busyWorld } from './interplay.js';
-import { clamp, hash, dayKeyOf } from './util.js';
+import { clamp, hash, dayKeyOf, esc } from './util.js';
 
 // The evening adda (run 77, god mandate — living world): every dusk, as the
 // lamps come on, a song circle forms at the plaza (the lawn at RR). One
@@ -50,7 +50,6 @@ export const ADDA_FROM = 17.8, ADDA_TO = 20.6, SONG_BEATS = 32;
 
 export function createAdda(deps) {
   const { scene, world, spatial, player, crowd, api, state, save, say, dialogue, banner, place, sound, getHour } = deps;
-  const esc = api.esc;
   const A = () => (state.adda ??= { songs: 0, evenings: 0, best: 0, lastDay: '' });
   let forced = false, formRetryT = 0;
   const hour = () => getHour?.() ?? 10;

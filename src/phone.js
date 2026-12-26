@@ -1,4 +1,5 @@
 import { hint, touchMode } from './touch.js';
+import { esc } from './util.js';
 
 // The student phone (P / Tab): missions, bag, friends, cheats, help — GTA phone energy,
 // Pesaround monochrome styling. Cheat codes can also be typed anywhere in play; while any
@@ -6,7 +7,7 @@ import { hint, touchMode } from './touch.js';
 
 export function createPhone(deps) {
   const { api, state, save, say, banner, openPanel, closePanel, player, sound } = deps;
-  const esc = api.esc, inr = api.inr;
+  const inr = api.inr;
   let tab = 'missions';
   let tourIdx = 0, rainbowT = 0, typed = '', typedT = 0;
 

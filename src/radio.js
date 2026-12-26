@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
-import { clamp, dayKeyOf, savedCount } from './util.js';
+import { clamp, dayKeyOf, savedCount, esc } from './util.js';
 
 // Campus Radio (run 90, god mandate) — a little booth by MRD with an
 // ON AIR sign that glows at golden hour. Once a day you request a song
@@ -40,7 +40,6 @@ export function sanitizeRadio(raw) {
 export function createRadio(deps) {
   const { scene, spatial, player, api, state, save, say, dialogue,
     openPanel, closePanel, place, sound, getHour, dialogueBusy } = deps;
-  const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
   const S = () => (state.radio ??= sanitizeRadio(null));
   S();

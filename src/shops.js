@@ -1,4 +1,5 @@
 import { hint, touchMode } from './touch.js';
+import { esc } from './util.js';
 
 // Campus shops, food and drinks. Walk up to a real campus food spot, press F, buy from a
 // monochrome menu, eat/drink it there (animation + held prop) or take it away in the
@@ -49,7 +50,7 @@ const FOOD_HELD = ['cup', 'plate', 'cig'];
 
 export function createShops(deps) {
   const { api, state, save, spend, say, dialogue, openPanel, closePanel, place, player, sound, campus } = deps;
-  const esc = api.esc, inr = api.inr;
+  const inr = api.inr;
   const shops = (SHOP_DEFS[campus?.id ?? api.campus] ?? SHOP_DEFS.ec)
     .map(def => ({ ...def, at: def.at ?? place(def.place) }))
     .filter(s => s.at)

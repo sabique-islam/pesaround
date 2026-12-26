@@ -1,5 +1,6 @@
 import { touchMode } from './touch.js';
 import { busyWorld } from './interplay.js';
+import { esc } from './util.js';
 
 // Coffee date (Ivy's god-mode licence, run 43): ask a friend (friendship
 // 20+) out from the talk menu (key 9), walk together to the nearest real
@@ -49,7 +50,7 @@ const MAX_CHEM = ROUNDS.length * 2;
 
 export function createDating(deps) {
   const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound } = deps;
-  const esc = api.esc, inr = api.inr;
+  const inr = api.inr;
   let date = null; // {partner, shop, phase:'escort'|'chat', t, waitT, round, chem, answered, lastScore, hudT, centre}
   let finishing = false; // closePanel inside complete() is not a walk-out
 

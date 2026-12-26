@@ -22,3 +22,6 @@ export const dayKeyOf = (d = new Date()) =>
 /** Values read back from a save, which may be missing, old or edited by hand. */
 export const savedCount = v => clamp(Math.floor(+v || 0), 0, 99999);
 export const savedDay = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
+
+/** Text on its way into HTML. */
+export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

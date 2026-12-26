@@ -12,7 +12,7 @@
 // No invasive hooks: buzz polls the existing state counters and adopts a
 // baseline on first sight, so an old save's history does not erupt into
 // twelve rumours at once — only what you do from now on becomes talk.
-import { clamp, dayKeyOf } from './util.js';
+import { clamp, dayKeyOf, esc } from './util.js';
 
 // count(state) reads the owning system's counter. at: deed counts that start
 // a fresh chapter of the rumour. lines: [whisper, campus talk, legend].
@@ -208,7 +208,6 @@ export function sanitizeBuzz(raw) {
 
 export function createBuzz(deps) {
   const { api, state, player, crowd, save, dialogue, banner, getHour, dialogueBusy } = deps;
-  const esc = api.esc;
   const B = () => (state.buzz = sanitizeBuzz(state.buzz));
   const counters = () => Object.fromEntries(DEEDS.map(d => [d.id, Math.max(0, Math.floor(d.count(state) || 0))]));
   let pollT = 0, overhearCd = 0, bannerCd = 0;

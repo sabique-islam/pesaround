@@ -1,6 +1,7 @@
 import { touchMode } from './touch.js';
 import { SUBJECTS } from './academics.js';
 import { busyWorld } from './interplay.js';
+import { esc } from './util.js';
 
 // Student life: the sem-hall guest talk (Ivy's god-mode licence, run 39).
 // Sit in the auditorium (MRD ground floor on EC, MRD Auditorium on RR) and
@@ -48,7 +49,6 @@ const TALKS = [
 
 export function createSeminar(deps) {
   const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound, world } = deps;
-  const esc = api.esc;
   // Venue from baked data: RR signs its MRD Auditorium; EC's auditorium is
   // the MRD ground floor, so the MRD place centroid + a ground-height gate.
   const sign = (world?.interior?.signs ?? []).find(s => /AUDITORIUM/.test(s.text));

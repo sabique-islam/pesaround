@@ -3,7 +3,7 @@ import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
-import { clamp, lerpAngle, dayKeyOf } from './util.js';
+import { clamp, lerpAngle, dayKeyOf, esc } from './util.js';
 
 // Squirrels and crows (run 82, god mandate: "animals as fellow residents"
 // — the dogs, cats, pigeons and lake birds were here, but no campus is
@@ -163,7 +163,6 @@ function buildTree(seedRnd) {
 
 export function createCritters(deps) {
   const { scene, world, spatial, player, api, state, save, say, dialogue, banner, place, sound, getHour } = deps;
-  const esc = api.esc ?? (s => s);
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
   const S = () => (state.critters ??= { trust: {}, feeds: 0, watches: 0, gifts: 0, watched: {}, lastDay: '' });
   S();

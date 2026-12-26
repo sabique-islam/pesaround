@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { busyWorld } from './interplay.js';
-import { clamp, hash, dayKeyOf } from './util.js';
+import { clamp, hash, dayKeyOf, esc } from './util.js';
 
 // The living world (run 61, god mandate): a campus calendar, gatherings and
 // weather with moods. Ivy: "author life as Muse wishes it seen — student
@@ -98,7 +98,6 @@ const KINDNESS = [
 
 export function createLife(deps) {
   const { scene, world, spatial, player, crowd, api, state, save, say, dialogue, banner, place, sound, getHour } = deps;
-  const esc = api.esc;
   const L = () => (state.life ??= { joins: 0, joined: {}, lastDay: '' });
   let override = null; // probe staging: force today's event
   const today = () => override ?? calendarFor();

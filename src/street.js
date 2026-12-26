@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
-import { clamp, lerpAngle } from './util.js';
+import { clamp, lerpAngle, esc } from './util.js';
 
 // Street life beyond the gate (run 63, god mandate: world expansion —
 // "expand outward in real geography... inhabited and playable, not empty
@@ -345,7 +345,6 @@ export function createStreet(deps) {
 
   function openStall() {
     if (!stall) return false;
-    const esc = api.esc ?? (s => s);
     if (night()) {
       dialogue(stall.name, 'Shutter down, kettle cold. The street sleeps — chai returns at five.', 3.6);
       return true;

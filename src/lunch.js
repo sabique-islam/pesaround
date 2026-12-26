@@ -1,5 +1,6 @@
 import { touchMode } from './touch.js';
 import { busyWorld } from './interplay.js';
+import { esc } from './util.js';
 
 // Group lunch hangout (Ivy's god-mode licence, run 36): plan lunch with a
 // friend from the talk menu (friendship 12+ or cast, same gate as invite),
@@ -28,7 +29,7 @@ const LINES = [
 
 export function createLunch(deps) {
   const { api, state, save, say, dialogue, banner, player, crowd, sound } = deps;
-  const esc = api.esc, inr = api.inr;
+  const inr = api.inr;
   let group = null; // {lead, members[], shop, phase:'escort'|'eat', t, waitT, chatT, chatI, centre, cost, hudT}
   // Cooldowns live in state (friend key -> epoch ms), like the seminar
   // hall's nextAt: an in-memory map reset on reload, and cooling only

@@ -48,7 +48,7 @@ import { createMaggi, sanitizeMaggi } from './maggi.js';
 import { createXerox, sanitizeXerox } from './xerox.js';
 import { createBarber, sanitizeBarber } from './barber.js';
 import { createTailor, sanitizeTailor } from './tailor.js';
-import { clamp } from './util.js';
+import { clamp, esc } from './util.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -57,7 +57,6 @@ import { clamp } from './util.js';
 // frame; player/vehicle/NPC systems expose small hooks (mods, statMul, act, react, events)
 // that this module drives.
 
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const inr = n => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const SAVE_KEY = 'gameplay-v1';
 
@@ -523,7 +522,7 @@ export function createGameplay(ctx) {
     campus: CAMPUS.id,
     get panelOpen() { return !!panelKind; },
     get panelKind() { return panelKind; },
-    openPanel, closePanel, save, refreshHud, esc, inr,
+    openPanel, closePanel, save, refreshHud, inr,
     onPanelClose: fn => panelCloseHooks.push(fn),
     get objective() { return objectiveHtml; },
     setObjective(html) {

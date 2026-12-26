@@ -2682,7 +2682,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       !/skipping stone/i.test(before) && /skipping stone/i.test(after),
       `before stone ${/skipping stone/i.test(before)} after ${/skipping stone/i.test(after)}`); }
   { const m = mk(); m.mu.actOn('invite');
-    const listed = /Muse's corner/.test(m.rec.panel?.html ?? '');
+    const listed = /Muse&#39;s corner/.test(m.rec.panel?.html ?? '');
     const idx = ((m.rec.panel?.html ?? '').match(/data-act="invite:/g) ?? []).length - 1;
     m.mu.actOn(`invite:${idx}`);
     ok('you can invite her to her own corner, destination is the corner (run 73)',

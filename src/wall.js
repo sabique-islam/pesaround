@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
-import { clamp, hash, dayKeyOf, savedCount } from './util.js';
+import { clamp, hash, dayKeyOf, savedCount, esc } from './util.js';
 
 // The Chalk Wall (run 88, god mandate) — the campus keeps its own diary
 // now, in chalk, by the plaza (the lawn at RR). Students write the day
@@ -74,7 +74,6 @@ export function sanitizeWall(raw) {
 
 export function createWall(deps) {
   const { scene, spatial, player, api, state, save, say, openPanel, closePanel, place, sound, getHour } = deps;
-  const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
   const S = () => (state.wall ??= sanitizeWall(null));
   S();

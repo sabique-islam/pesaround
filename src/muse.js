@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { touchMode } from './touch.js';
 import { roadClearance } from './world/placement.js';
 import { busyWorld } from './interplay.js';
-import { clamp } from './util.js';
+import { clamp, esc } from './util.js';
 
 const pick = (arr, seed) => arr[Math.abs(Math.floor(seed)) % arr.length];
 
@@ -257,7 +257,6 @@ const LEAVE_NOTES = [
 
 export function createMuse(deps) {
   const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound, place, getHour, scene, world, spatial } = deps;
-  const esc = api.esc;
   // Read through state every time, never capture the object: a save load
   // replaces state.muse wholesale, and a captured reference would keep
   // writing memory into the orphaned pre-load object (run 58 probe).

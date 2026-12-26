@@ -1,6 +1,7 @@
 // Student interactions and campus security attention ("wanted"-lite, campus-appropriate:
 // warning -> fine -> escorted to the gate; no weapons, no violence systems).
 // F near a student opens the interaction menu; friendship is per named student and persisted.
+import { esc } from './util.js';
 
 const LINES = {
   greet: [
@@ -44,7 +45,7 @@ const pick = (arr, seed = Math.random()) => arr[Math.floor(seed * arr.length) % 
 
 export function createSocial(deps) {
   const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound, place } = deps;
-  const esc = api.esc, inr = api.inr;
+  const inr = api.inr;
   const cooldowns = new Map();
   let follower = null, chaosCd = 0, nearMissCd = 0, securityT = 0, markerClearT = 0, rideChatT = 25;
 

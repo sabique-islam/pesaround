@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
-import { dayKeyOf, savedCount, savedDay } from './util.js';
+import { dayKeyOf, savedCount, savedDay, esc } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
 // Once a day you post Muse a letter by mood; she writes back by hand
@@ -42,7 +42,6 @@ export function sanitizePost(raw) {
 export function createPostbox(deps) {
   const { scene, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, today } = deps;
-  const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
   const S = () => (state.post ??= sanitizePost(null));
   S();

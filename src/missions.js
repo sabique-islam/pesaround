@@ -1,5 +1,6 @@
 import { hint } from './touch.js';
 import { busyWorld } from './interplay.js';
+import { esc } from './util.js';
 
 // Mission framework + story chain. Markers in the world and on the minimap, objective HUD,
 // timers, pass/fail/retry, rewards, persisted progress, repeatable side activities with
@@ -79,7 +80,7 @@ const SIDE = [
 
 export function createMissions(deps) {
   const { api, state, save, say, dialogue, banner, player, sound, place, world } = deps;
-  const esc = api.esc, inr = api.inr;
+  const inr = api.inr;
   const all = [...STORY, ...SIDE];
   let active = null; // { def, oi, timer, elapsed, points, pi, talks0 }
   let giverCd = 0;
