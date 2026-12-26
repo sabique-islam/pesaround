@@ -4597,6 +4597,10 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
           for (const [, home] of src(f).matchAll(/const home = ([^;]*\bplace\([^;]*);/g))
             if (!new Function('place', 'rr', `return ${home}`)(name => placePoint(world, name), campus === 'rr')) homeless.push(`${f} on ${campus}`);
       }
+      const { clearSpot } = await import('../src/world/spot.js');
+      const crowded = []; for (let x = -28; x <= 28; x += 8) for (let z = -28; z <= 28; z += 8) crowded.push({ x, z });
+      ok('stalls: a stall still finds a place when everything within 24 m of its home is taken',
+        !!clearSpot({ world: { roads: [], areas: [] }, spatial: { groundAt: () => 0 } }, 0, 0, { apart: crowded }), 'clearSpot (src/world/spot.js) gave up too near');
       ok('stalls: every stall and prop has a home on both campuses', !homeless.length,
         `end its list of homes with a place the campus has, such as ?? place('PES Lawn'): ${homeless.join(', ')}`);
       const said = [], keepErr = console.error; console.error = m => said.push(m);
