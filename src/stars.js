@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
 const FEET = [[0, 0, 0.75], [1.7, 0.5, 0.45], [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.32], [1.15, 1, 0.18]]
@@ -15,9 +16,6 @@ const FEET = [[0, 0, 0.75], [1.7, 0.5, 0.45], [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.
 // it in the star log, or sketch it badly and honestly. The campus
 // is small; the sky is the expansion that was always there.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dayNum = day => {
   const t = Date.parse(`${day}T12:00:00Z`);
   return Number.isFinite(t) ? Math.floor(t / 86400000) : 0;
@@ -63,13 +61,11 @@ export function skyFor(day) {
 
 export function sanitizeStars(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   const log = [];
   if (Array.isArray(r.log)) for (const id of r.log)
     if (SKIES.some(s => s.id === id) && !log.includes(id)) log.push(id);
-  return { identified: n(r.identified), sketches: n(r.sketches),
-    lastLook: day(r.lastLook), lastSketch: day(r.lastSketch), log };
+  return { identified: savedCount(r.identified), sketches: savedCount(r.sketches),
+    lastLook: savedDay(r.lastLook), lastSketch: savedDay(r.lastSketch), log };
 }
 
 export function createStars(deps) {

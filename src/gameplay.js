@@ -48,6 +48,7 @@ import { createMaggi, sanitizeMaggi } from './maggi.js';
 import { createXerox, sanitizeXerox } from './xerox.js';
 import { createBarber, sanitizeBarber } from './barber.js';
 import { createTailor, sanitizeTailor } from './tailor.js';
+import { clamp } from './util.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -56,7 +57,6 @@ import { createTailor, sanitizeTailor } from './tailor.js';
 // frame; player/vehicle/NPC systems expose small hooks (mods, statMul, act, react, events)
 // that this module drives.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const inr = n => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const SAVE_KEY = 'gameplay-v1';

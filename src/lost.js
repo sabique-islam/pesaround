@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
 // Security where the campus's small losses wait: one umbrella, one
@@ -10,10 +11,6 @@ import { busyWorld } from './interplay.js';
 // to, leave something you found for whoever comes looking, or read
 // the register — half the campus's biography is in that book, in
 // pencil. Nothing here is valuable. That is exactly why it matters.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // ec/rr: where the owner waits (real places on each campus).
 export const LOST = [
@@ -74,14 +71,12 @@ const REGISTER = [
 
 export function sanitizeLost(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   const holding = LOST.some(b => b.thing === r.holding) ? r.holding : '';
   const returnedThing = LOST.some(b => b.thing === r.returnedThing) ? r.returnedThing : '';
-  return { taken: n(r.taken), returned: n(r.returned), left: n(r.left), read: n(r.read),
-    lastTake: day(r.lastTake), lastReturn: day(r.lastReturn),
-    lastLeave: day(r.lastLeave), lastRead: day(r.lastRead),
-    holding, holdingDay: holding ? day(r.holdingDay) : '', returnedThing };
+  return { taken: savedCount(r.taken), returned: savedCount(r.returned), left: savedCount(r.left), read: savedCount(r.read),
+    lastTake: savedDay(r.lastTake), lastReturn: savedDay(r.lastReturn),
+    lastLeave: savedDay(r.lastLeave), lastRead: savedDay(r.lastRead),
+    holding, holdingDay: holding ? savedDay(r.holdingDay) : '', returnedThing };
 }
 
 export function createLost(deps) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
+import { clamp, lerpAngle } from './util.js';
 
 // The campus ghost (run 80, god decision 2026-12-24: "I dont know, you're
 // the god, pls act like one, i need high ownership from u" — decided, not
@@ -14,13 +15,6 @@ import { clearSpot } from './world/spot.js';
 // slow, come back across nights, bring her small kindnesses, and she
 // will slowly decide you are part of the night too. Trust and her story
 // chapters persist; the last chapter is a keepsake, not a reward screen.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerpAngle = (a, b, t) => {
-  let d = (b - a) % (Math.PI * 2);
-  if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
-  return a + d * clamp(t, 0, 1);
-};
 
 export const GHOST_NAME = 'Nila';
 // Her night spans midnight (21:30-04:30), so the night's key is the

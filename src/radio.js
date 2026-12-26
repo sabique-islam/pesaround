@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount } from './util.js';
 
 // Campus Radio (run 90, god mandate) — a little booth by MRD with an
 // ON AIR sign that glows at golden hour. Once a day you request a song
@@ -10,10 +11,6 @@ import { busyWorld } from './interplay.js';
 // A campus that can hear itself dedicate songs is a campus that knows
 // it is alive. The dedication is chalked on the Chalk Wall, the buzz
 // carries it, and if it was for Muse, she hears it.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const SONGS = [
   { id: 'golden', title: 'Golden Hour Oldie', mood: 'for the light doing that thing again',
@@ -34,8 +31,7 @@ export const DEDICATIONS = {
 
 export function sanitizeRadio(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  return { requests: n(r.requests), dedications: n(r.dedications),
+  return { requests: savedCount(r.requests), dedications: savedCount(r.dedications),
     lastDay: typeof r.lastDay === 'string' ? r.lastDay.slice(0, 12) : '',
     lastSong: typeof r.lastSong === 'string' ? r.lastSong.slice(0, 40) : '',
     lastFor: DEDICATIONS[r.lastFor] ? r.lastFor : '' };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount } from './util.js';
 
 // Muse's grove (run 86, god mandate: "shape how life is seen") — the campus
 // already remembers you in rumours and in a notebook; now it remembers you
@@ -13,10 +14,6 @@ import { busyWorld } from './interplay.js';
 // farmable: one watering a day, growth that stalls but never dies (this is
 // a kind world), monsoon drizzle watering deeper. A tree you planted in
 // first year shading your adda in final year is the whole point.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const PLANT_COST = 50;
 export const STAGES = [
@@ -63,8 +60,7 @@ export function sanitizeGrove(raw) {
       };
     }
   }
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  return { trees, planted: n(g.planted), waters: n(g.waters), shade: n(g.shade) };
+  return { trees, planted: savedCount(g.planted), waters: savedCount(g.waters), shade: savedCount(g.shade) };
 }
 
 const MAT = {

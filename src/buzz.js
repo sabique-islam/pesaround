@@ -12,10 +12,7 @@
 // No invasive hooks: buzz polls the existing state counters and adopts a
 // baseline on first sight, so an old save's history does not erupt into
 // twelve rumours at once — only what you do from now on becomes talk.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+import { clamp, dayKeyOf } from './util.js';
 
 // count(state) reads the owning system's counter. at: deed counts that start
 // a fresh chapter of the rumour. lines: [whisper, campus talk, legend].

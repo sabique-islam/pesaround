@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedDay } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
 // its buildings; it is who is quietly having a hard day in it.
@@ -11,10 +12,6 @@ import { busyWorld } from './interplay.js';
 // kind, practical, funny — and none of them is wrong, because
 // being heard is most of the medicine. Tomorrow, word of how it
 // went is waiting at the bench. Life, authored at bench height.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const CONFIDENCES = [
   { id: 'aarav-exam', who: 'Aarav Mehta',
@@ -119,14 +116,13 @@ const choiceOf = v => Number.isInteger(v) && v >= 0 && v <= 2 ? v : -1;
 
 export function sanitizeBench(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   const id = v => byId(v) ? v : '';
   return { listened: clamp(Math.floor(+r.listened || 0), 0, 99999),
-    lastDay: day(r.lastDay), pending: id(r.pending),
+    lastDay: savedDay(r.lastDay), pending: id(r.pending),
     pendingChoice: id(r.pending) ? choiceOf(r.pendingChoice) : -1,
-    pendingDay: day(r.pendingDay), follow: id(r.follow),
+    pendingDay: savedDay(r.pendingDay), follow: id(r.follow),
     followChoice: id(r.follow) ? choiceOf(r.followChoice) : -1,
-    followDay: day(r.followDay), seenFollow: day(r.seenFollow) };
+    followDay: savedDay(r.followDay), seenFollow: savedDay(r.seenFollow) };
 }
 
 export function createBench(deps) {

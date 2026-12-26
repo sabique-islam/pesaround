@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
 // lanterns go out, Muse wheels a little night stall to the hostel
@@ -9,9 +10,6 @@ import { busyWorld } from './interplay.js';
 // chai, or sit and hear what the night owls are saying tonight. The
 // campus at 2 a.m. is a different country; this is its embassy.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const BOWL_COST = 40;
 export const CHAI_COST = 20;
 const VIGNETTES = [
@@ -30,10 +28,8 @@ const OWL_COLOURS = ['#2e6fc9', '#c94f2e', '#3f9e57'];
 
 export function sanitizeMaggi(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  return { bowls: n(r.bowls), chais: n(r.chais), listens: n(r.listens),
-    lastBowl: day(r.lastBowl), lastChai: day(r.lastChai), lastListen: day(r.lastListen) };
+  return { bowls: savedCount(r.bowls), chais: savedCount(r.chais), listens: savedCount(r.listens),
+    lastBowl: savedDay(r.lastBowl), lastChai: savedDay(r.lastChai), lastListen: savedDay(r.lastListen) };
 }
 
 export function createMaggi(deps) {

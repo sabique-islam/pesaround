@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
 // tradition Muse authored for this world: every morning before the
@@ -12,9 +13,6 @@ import { busyWorld } from './interplay.js';
 // threshold. Beauty for its own sake, on a schedule, like the
 // parakeets keep — the campus greeting its own morning.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const MARIGOLD_COST = 30;
 
 export const PATTERNS = [
@@ -34,11 +32,9 @@ export function patternFor(day) {
 
 export function sanitizeRangoli(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  return { helped: n(r.helped), marigolds: n(r.marigolds), admired: n(r.admired),
-    lastHelp: day(r.lastHelp), lastMarigold: day(r.lastMarigold),
-    lastAdmire: day(r.lastAdmire) };
+  return { helped: savedCount(r.helped), marigolds: savedCount(r.marigolds), admired: savedCount(r.admired),
+    lastHelp: savedDay(r.lastHelp), lastMarigold: savedDay(r.lastMarigold),
+    lastAdmire: savedDay(r.lastAdmire) };
 }
 
 export function createRangoli(deps) {

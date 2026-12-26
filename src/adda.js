@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
-import { dayKeyOf } from './life.js';
 import { busyWorld } from './interplay.js';
+import { clamp, hash, dayKeyOf } from './util.js';
 
 // The evening adda (run 77, god mandate — living world): every dusk, as the
 // lamps come on, a song circle forms at the plaza (the lawn at RR). One
@@ -19,9 +19,6 @@ import { busyWorld } from './interplay.js';
 // Nobody is stolen: engaged/following/queued/seated/mid-anything cast are
 // never recruited, members (p.adda) are refused by every other recruiter,
 // and the circle never forms on top of a life gathering or a story scene.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); };
 
 // Chord voicings as frequencies (guitar-ish, root position). All songs are
 // originals for this campus; four chords each, the way adda songs are.

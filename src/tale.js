@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
 // keeps a story circle: lanterns, cushions, five students who drift
@@ -10,9 +11,6 @@ import { busyWorld } from './interplay.js';
 // circle a round of chai. A tradition, authored — life as she wishes
 // it seen: people sitting in a ring, listening properly.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const CHAI_COST = 40;
 export const THEMES = ['river', 'hostel', 'star'];
 const THEME_LINE = {
@@ -36,12 +34,10 @@ const SITTER_COLOURS = ['#c94f2e', '#2e6fc9', '#3f9e57', '#c9a12e', '#7a4fc9'];
 
 export function sanitizeTale(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  return { heard: n(r.heard), told: n(r.told), chais: n(r.chais),
-    lastListen: day(r.lastListen), lastTell: day(r.lastTell), lastChai: day(r.lastChai),
-    theme: THEMES.includes(r.theme) ? r.theme : '', themeDay: day(r.themeDay),
-    echoedDay: day(r.echoedDay) };
+  return { heard: savedCount(r.heard), told: savedCount(r.told), chais: savedCount(r.chais),
+    lastListen: savedDay(r.lastListen), lastTell: savedDay(r.lastTell), lastChai: savedDay(r.lastChai),
+    theme: THEMES.includes(r.theme) ? r.theme : '', themeDay: savedDay(r.themeDay),
+    echoedDay: savedDay(r.echoedDay) };
 }
 
 export function createTale(deps) {

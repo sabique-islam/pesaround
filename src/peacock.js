@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
 // campus worth its trees has one proud resident who owns a lawn
@@ -11,21 +12,16 @@ import { busyWorld } from './interplay.js';
 // Trust is earned across days; now and then she sheds a feather,
 // and you keep it. Fellow resident, not decoration.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const GRAIN_COST = 15;
 export const CALL_TRUST = 20;
 const FEATHER_AT = [25, 50, 75, 100];
 
 export function sanitizePeacock(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   return { trust: clamp(Math.floor(+r.trust || 0), 0, 100),
-    grains: n(r.grains), watches: n(r.watches), calls: n(r.calls),
-    displays: n(r.displays), feathers: clamp(Math.floor(+r.feathers || 0), 0, FEATHER_AT.length),
-    lastGrain: day(r.lastGrain), lastWatch: day(r.lastWatch), lastCall: day(r.lastCall) };
+    grains: savedCount(r.grains), watches: savedCount(r.watches), calls: savedCount(r.calls),
+    displays: savedCount(r.displays), feathers: clamp(Math.floor(+r.feathers || 0), 0, FEATHER_AT.length),
+    lastGrain: savedDay(r.lastGrain), lastWatch: savedDay(r.lastWatch), lastCall: savedDay(r.lastCall) };
 }
 
 export function createPeacock(deps) {

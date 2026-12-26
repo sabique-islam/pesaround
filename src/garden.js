@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The bed row, 3.3 m either side with its sign and can.
 const ROW = [-3, -2, -1, 0, 1, 2, 3].flatMap(k => [-0.55, 0, 0.55].map(dz => [k * 1.1, dz]));
@@ -14,9 +15,6 @@ const ROW = [-3, -2, -1, 0, 1, 2, 3].flatMap(k => [-0.55, 0, 0.55].map(dz => [k 
 // kill it; Bengaluru rain and the mess staff see to that. This
 // world remembers what you planted, and feeds you back.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dayNum = day => {
   const t = Date.parse(`${day}T12:00:00Z`);
   return Number.isFinite(t) ? Math.floor(t / 86400000) : 0;
@@ -58,17 +56,15 @@ const STAGE_WORD = { seeded: 'just seeded, dreaming underground',
 
 export function sanitizeGarden(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   const beds = [0, 1, 2, 3].map(i => {
     const b = Array.isArray(r.beds) ? r.beds[i] : null;
     if (!b || typeof b !== 'object') return null;
-    if (!CROPS.some(c => c.crop === b.crop) || !day(b.day)) return null;
+    if (!CROPS.some(c => c.crop === b.crop) || !savedDay(b.day)) return null;
     return { crop: b.crop, day: b.day, waters: clamp(Math.floor(+b.waters || 0), 0, 99) };
   });
-  return { planted: n(r.planted), waters: n(r.waters), harvests: n(r.harvests),
-    lastPlant: day(r.lastPlant), lastWater: day(r.lastWater),
-    lastHarvest: day(r.lastHarvest), beds };
+  return { planted: savedCount(r.planted), waters: savedCount(r.waters), harvests: savedCount(r.harvests),
+    lastPlant: savedDay(r.lastPlant), lastWater: savedDay(r.lastWater),
+    lastHarvest: savedDay(r.lastHarvest), beds };
 }
 
 export function createGarden(deps) {

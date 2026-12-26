@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
 // open ground (cricket-ground edge at EC, the lawn at RR) because a world
@@ -11,10 +12,6 @@ import { busyWorld } from './interplay.js';
 // opinion of your hands — tug-spam at full string snaps it, reel right in
 // on a calm morning and it settles into the grass. Hold a hard bank and
 // it loops, and the ground notices. Best altitude/time/loops persist.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function sanitizeKite(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};

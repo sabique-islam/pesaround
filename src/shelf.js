@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
 // Muse keeps at the library steps (the GJ Block at RR): a roofed
@@ -11,10 +12,6 @@ import { busyWorld } from './interplay.js';
 // whole arrangement runs on books coming back changed by having been
 // read. Open in daylight and drizzle alike — it has a little roof,
 // and so, for a minute, do you.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const BOOKS = [
   { title: 'The Last Local to Majestic', author: 'R. Chandran', spine: '#c94f2e',
@@ -54,13 +51,11 @@ export function bookFor(day) {
 
 export function sanitizeShelf(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   const holding = BOOKS.some(b => b.title === r.holding) ? r.holding : '';
   const lastLeft = BOOKS.some(b => b.title === r.lastLeft) ? r.lastLeft : '';
-  return { taken: n(r.taken), left: n(r.left), read: n(r.read),
-    lastTake: day(r.lastTake), lastLeave: day(r.lastLeave), lastRead: day(r.lastRead),
-    holding, holdingDay: holding ? day(r.holdingDay) : '', lastLeft };
+  return { taken: savedCount(r.taken), left: savedCount(r.left), read: savedCount(r.read),
+    lastTake: savedDay(r.lastTake), lastLeave: savedDay(r.lastLeave), lastRead: savedDay(r.lastRead),
+    holding, holdingDay: holding ? savedDay(r.holdingDay) : '', lastLeft };
 }
 
 export function createShelf(deps) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
 // seventeen rose-ringed cousins keep the campus's green hours: out at
@@ -10,18 +11,13 @@ import { busyWorld } from './interplay.js';
 // They shelter in drizzle and vanish in an outbreak: fellow residents
 // with hours of their own, the fireflies' daytime mirror.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const GRAIN_COST = 20;
 
 export function sanitizeParakeets(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  return { feeds: n(r.feeds), watches: n(r.watches),
+  return { feeds: savedCount(r.feeds), watches: savedCount(r.watches),
     trust: clamp(Math.floor(+r.trust || 0), 0, 100),
-    lastFeed: day(r.lastFeed), lastWatch: day(r.lastWatch) };
+    lastFeed: savedDay(r.lastFeed), lastWatch: savedDay(r.lastWatch) };
 }
 
 export function createParakeets(deps) {

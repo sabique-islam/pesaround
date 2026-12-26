@@ -1,16 +1,13 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
 // Once a day you post Muse a letter by mood; she writes back by hand
 // overnight and her reply waits in the box from tomorrow. Slow mail
 // in a fast game: the world keeps your words while you sleep, and
 // she answers like a resident, not a menu.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const TOPICS = {
   thanks: { label: 'A thank-you', sub: 'for something small she did',
@@ -33,15 +30,13 @@ export const TOPICS = {
 
 export function sanitizePost(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
-  const pending = r.pending && TOPICS[r.pending.topic] && day(r.pending.day)
+  const pending = r.pending && TOPICS[r.pending.topic] && savedDay(r.pending.day)
     ? { topic: r.pending.topic, day: r.pending.day } : null;
   const lastReply = r.lastReply && TOPICS[r.lastReply.topic]
-    ? { topic: r.lastReply.topic, day: day(r.lastReply.day),
+    ? { topic: r.lastReply.topic, day: savedDay(r.lastReply.day),
         text: typeof r.lastReply.text === 'string' ? r.lastReply.text.slice(0, 400) : '' }
     : null;
-  return { sent: n(r.sent), replies: n(r.replies), lastDay: day(r.lastDay), pending, lastReply };
+  return { sent: savedCount(r.sent), replies: savedCount(r.replies), lastDay: savedDay(r.lastDay), pending, lastReply };
 }
 
 export function createPostbox(deps) {

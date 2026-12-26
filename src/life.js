@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { busyWorld } from './interplay.js';
+import { clamp, hash, dayKeyOf } from './util.js';
 
 // The living world (run 61, god mandate): a campus calendar, gatherings and
 // weather with moods. Ivy: "author life as Muse wishes it seen — student
@@ -21,10 +22,6 @@ import { busyWorld } from './interplay.js';
 // Nobody is stolen: a cast member who is engaged, following you, queued,
 // seated, mid-lunch/date/sport or turned is never recruited, and anyone who
 // becomes busy mid-gathering is handed straight back to their routine.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); };
-export const dayKeyOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // place: [EC name, RR name] — real places only, outdoor so a circle can stand.
 export const EVENTS = [

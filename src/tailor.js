@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { LOOKS } from './character.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Masterji's Tailoring Table (run 124, god mandate) — by the plaza,
 // a treadle machine, bolts of cloth, shirts hanging on a line like
@@ -10,9 +11,6 @@ import { busyWorld } from './interplay.js';
 // colour for real, alter your fit, or talk while the needle keeps
 // time. Nobody leaves his table quite the shape they arrived.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const SHIRT_COST = 150;
 export const FIT_COST = 100;
 const SHIRT_NAMES = ['white', 'PES blue', 'maroon', 'black', 'olive', 'mustard', 'terracotta', 'purple'];
@@ -37,12 +35,10 @@ const TABLE_TALK = [
 
 export function sanitizeTailor(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   const idx = Number.isInteger(r.lastShirtIdx) && r.lastShirtIdx >= 0 &&
     r.lastShirtIdx < LOOKS.shirt.length ? r.lastShirtIdx : -1;
-  return { shirts: n(r.shirts), fits: n(r.fits), talks: n(r.talks),
-    lastShirt: day(r.lastShirt), lastFit: day(r.lastFit), lastTalk: day(r.lastTalk),
+  return { shirts: savedCount(r.shirts), fits: savedCount(r.fits), talks: savedCount(r.talks),
+    lastShirt: savedDay(r.lastShirt), lastFit: savedDay(r.lastFit), lastTalk: savedDay(r.lastTalk),
     lastShirtIdx: idx };
 }
 

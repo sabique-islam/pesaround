@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { clamp, lerpAngle } from './util.js';
 
 // Lake life (run 69, god mandate: world expansion + animals as residents).
 //
@@ -19,13 +20,6 @@ import { roadClearance } from './world/placement.js';
 // the shoreline, waders stand in the shallows inside it, the watcher
 // stands on the shore nearest campus. Species keep real hours; your
 // life list persists. Simulated only near the player.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerpAngle = (a, b, t) => {
-  let d = (b - a) % (Math.PI * 2);
-  if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
-  return a + d * clamp(t, 0, 1);
-};
 
 export const LAKES = {
   ec: [

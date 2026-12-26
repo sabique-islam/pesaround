@@ -32,6 +32,14 @@ const RULES = [
     fix: "import clearSpot from src/world/spot.js; what the thing covers goes in feet, its neighbours in apart",
     was: 'function clearSpot(cx, cz, rim = 3.4) {',
   },
+  {
+    id: 'helper-copy',
+    in: /^src\/(?!util\.js|physics\/)/,
+    // 96 copies in 32 files; hash had already drifted into three versions.
+    bad: /\bconst (?:clamp = \(\w+, \w+, \w+\)|lerpAngle = |dayKeyOf = |hash = s )|Math\.floor\(\+v \|\| 0\), 0, 99999|\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(v\)/g,
+    fix: 'import it from src/util.js: clamp, lerpAngle, hash, dayKeyOf, savedCount, savedDay',
+    was: "const clamp = (v, a, b) => Math.max(a, Math.min(b, v));",
+  },
 ];
 
 const files = ['src', 'tools', '.'].flatMap(dir =>

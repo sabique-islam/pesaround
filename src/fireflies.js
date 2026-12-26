@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
 // named swarm drifts over the theatre trees (the lawn at RR), Minnu
@@ -11,15 +12,11 @@ import { busyWorld } from './interplay.js';
 // They shelter in drizzle, sleep by day, and vanish in an outbreak:
 // fellow residents with hours of their own, not decoration.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const JAR_MAX = 5;
 
 export function sanitizeFireflies(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  return { caught: n(r.caught), released: n(r.released), wishes: n(r.wishes),
+  return { caught: savedCount(r.caught), released: savedCount(r.released), wishes: savedCount(r.wishes),
     bestJar: clamp(Math.floor(+r.bestJar || 0), 0, JAR_MAX),
     lastWish: typeof r.lastWish === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.lastWish) ? r.lastWish : '' };
 }

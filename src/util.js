@@ -1,0 +1,24 @@
+// The small pure helpers every feature needs. No imports, so anything can use them.
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/** From angle a towards b the short way round; t 0..1. */
+export const lerpAngle = (a, b, t) => {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * clamp(t, 0, 1);
+};
+
+/** A steady number for a string (FNV-1a, unsigned). */
+export const hash = s => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+};
+
+/** Local calendar day, YYYY-MM-DD. */
+export const dayKeyOf = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Values read back from a save, which may be missing, old or edited by hand. */
+export const savedCount = v => clamp(Math.floor(+v || 0), 0, 99999);
+export const savedDay = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');

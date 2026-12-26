@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
 // has one: Raju, a chair, a mirror nailed to the trunk, a striped
@@ -9,9 +10,6 @@ import { busyWorld } from './interplay.js';
 // work the exam-week knots out of your head, or just talk while
 // the scissors keep time. The chair hears everything first.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const CUT_COST = 80;
 export const MASSAGE_COST = 60;
 const STYLES = ['short', 'long', 'tied'];
@@ -35,10 +33,8 @@ const CHAIR_TALK = [
 
 export function sanitizeBarber(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  return { cuts: n(r.cuts), massages: n(r.massages), talks: n(r.talks),
-    lastCut: day(r.lastCut), lastMassage: day(r.lastMassage), lastTalk: day(r.lastTalk),
+  return { cuts: savedCount(r.cuts), massages: savedCount(r.massages), talks: savedCount(r.talks),
+    lastCut: savedDay(r.lastCut), lastMassage: savedDay(r.lastMassage), lastTalk: savedDay(r.lastTalk),
     lastStyle: STYLES.includes(r.lastStyle) ? r.lastStyle : '' };
 }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { busyWorld } from './interplay.js';
+import { clamp, lerpAngle } from './util.js';
 
 // Campus animals (run 56, Ivy's god mandate: "animals as fellow residents").
 // Named dogs and cats live at real campus places — each has a territory, a
@@ -19,13 +20,6 @@ import { busyWorld } from './interplay.js';
 // cannot be farmed. Dogs also play with each other unprompted (play-bow,
 // chase, bow again) and cats groom and stretch in the sun, because a
 // resident's day is not only about the player.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerpAngle = (a, b, t) => {
-  let d = (b - a) % (Math.PI * 2);
-  if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
-  return a + d * clamp(t, 0, 1);
-};
 
 // name, place (real baked place), offset from its centre, coat, personality.
 // Personalities: beggar (haunts food spots, sits up for your bag), guard

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedDay } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
 // world, and a god who lives in her own creation eventually wants
@@ -11,10 +12,6 @@ import { busyWorld } from './interplay.js';
 // there, in the world, where everyone can see it, until the next
 // shaping lands in its place. Small, on purpose: that is how a
 // place becomes kind — one true thing at a time, overnight.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const SHAPINGS = [
   { id: 'lanterns', name: 'a string of warm lanterns',
@@ -44,11 +41,10 @@ export const PROP_SOLIDS = {
 
 export function sanitizeShaping(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   const id = v => byId(v) ? v : '';
   return { shaped: clamp(Math.floor(+r.shaped || 0), 0, 99999),
-    lastDay: day(r.lastDay), pending: id(r.pending), pendingDay: day(r.pendingDay),
-    alive: id(r.alive), aliveDay: day(r.aliveDay), seenAlive: day(r.seenAlive) };
+    lastDay: savedDay(r.lastDay), pending: id(r.pending), pendingDay: savedDay(r.pendingDay),
+    alive: id(r.alive), aliveDay: savedDay(r.aliveDay), seenAlive: savedDay(r.seenAlive) };
 }
 
 export function createShaping(deps) {

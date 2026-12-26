@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Xerox Counter (run 120, god mandate) — every campus runs on
 // two currencies: chai and photocopies. By the library stands
@@ -10,9 +11,6 @@ import { busyWorld } from './interplay.js';
 // you are weakest in, get a report bound like it matters, or just
 // stand in the queue and hear what the campus is saying today.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const NOTES_COST = 30;
 export const BIND_COST = 50;
 const FALLBACK_SUBJECTS = [
@@ -35,10 +33,8 @@ const QUEUE_COLOURS = ['#2e6fc9', '#c94f2e', '#3f9e57'];
 
 export function sanitizeXerox(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
-  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  return { notes: n(r.notes), binds: n(r.binds), queues: n(r.queues),
-    lastNotes: day(r.lastNotes), lastBind: day(r.lastBind), lastQueue: day(r.lastQueue),
+  return { notes: savedCount(r.notes), binds: savedCount(r.binds), queues: savedCount(r.queues),
+    lastNotes: savedDay(r.lastNotes), lastBind: savedDay(r.lastBind), lastQueue: savedDay(r.lastQueue),
     lastSubject: FALLBACK_SUBJECTS.some(s => s.id === r.lastSubject) ? r.lastSubject : '' };
 }
 

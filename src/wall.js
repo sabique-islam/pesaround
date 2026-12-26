@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, hash, dayKeyOf, savedCount } from './util.js';
 
 // The Chalk Wall (run 88, god mandate) — the campus keeps its own diary
 // now, in chalk, by the plaza (the lawn at RR). Students write the day
@@ -11,11 +12,6 @@ import { busyWorld } from './interplay.js';
 // with the latest lines actually on it, redrawn as they change — a place
 // the world remembers itself, not a menu. Old lines wash away (24 kept);
 // what stays is that everybody was here.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0); };
 
 export const KINDS = ['campus', 'muse', 'you', 'buzz', 'grove', 'nila'];
 export const YOUR_LINES = [
@@ -68,13 +64,12 @@ export function sanitizeWall(raw) {
     }))
     .filter(e => e.text)
     .slice(-24);
-  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
   const day = v => (typeof v === 'string' ? v.slice(0, 12) : '');
-  return { entries, writes: n(w.writes), hearts: n(w.hearts),
+  return { entries, writes: savedCount(w.writes), hearts: savedCount(w.hearts),
     lastWrite: day(w.lastWrite), lastHeart: day(w.lastHeart),
     lastCampus: day(w.lastCampus), lastNila: day(w.lastNila),
     seenTitle: typeof w.seenTitle === 'string' ? w.seenTitle.slice(0, 60) : '',
-    seenShade: n(w.seenShade) };
+    seenShade: savedCount(w.seenShade) };
 }
 
 export function createWall(deps) {

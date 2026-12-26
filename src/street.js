@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
+import { clamp, lerpAngle } from './util.js';
 
 // Street life beyond the gate (run 63, god mandate: world expansion —
 // "expand outward in real geography... inhabited and playable, not empty
@@ -22,13 +23,6 @@ import { clearSpot } from './world/spot.js';
 // Everything anchors to real baked places; stalls and waypoints are
 // searched clear of solids and carriageways at boot, never eyeballed into
 // a road. Simulated only near the player, hidden past 170 m.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerpAngle = (a, b, t) => {
-  let d = (b - a) % (Math.PI * 2);
-  if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
-  return a + d * clamp(t, 0, 1);
-};
 
 export const DISTRICTS = {
   ec: [

@@ -3,6 +3,7 @@ import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+import { clamp, lerpAngle, dayKeyOf } from './util.js';
 
 // Squirrels and crows (run 82, god mandate: "animals as fellow residents"
 // — the dogs, cats, pigeons and lake birds were here, but no campus is
@@ -14,15 +15,6 @@ import { busyWorld } from './interplay.js';
 // trust persists, and a crow who trusts you enough brings back something
 // shiny, the way crows do. At night they roost; an outbreak empties the
 // trees. Procedural bodies, simulated near the player, hidden far away.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerpAngle = (a, b, t) => {
-  let d = (b - a) % (Math.PI * 2);
-  if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
-  return a + d * clamp(t, 0, 1);
-};
-const dayKeyOf = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const ROSTER = {
   ec: [

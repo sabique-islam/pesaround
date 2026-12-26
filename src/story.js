@@ -1,5 +1,6 @@
 import { roadClearance } from './world/placement.js';
 import { busyWorld } from './interplay.js';
+import { clamp, hash } from './util.js';
 
 // Student story arcs (run 65, god mandate): the cast have lives that unfold
 // whether or not you are watching — a rivalry softening into respect, a
@@ -16,9 +17,6 @@ import { busyWorld } from './interplay.js';
 // Nobody is stolen: a cast member who is engaged, following, queued, seated,
 // mid-gathering/lunch/date/sport or turned is never summoned, and scene
 // members (p.story) are refused by every other recruiter while it plays.
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); };
 
 // lines: [speaker 0=a / 1=b, text] x4. out: [backed a, backed b, bridged].
 export const ARCS = [
