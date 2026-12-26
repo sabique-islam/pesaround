@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { roadClearance } from './world/placement.js';
 
 // The Xerox Counter (run 120, god mandate) — every campus runs on
 // two currencies: chai and photocopies. By the library stands
@@ -11,6 +9,9 @@ import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 // you are weakest in, get a report bound like it matters, or just
 // stand in the queue and hear what the campus is saying today.
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dayKeyOf = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const NOTES_COST = 30;
 export const BIND_COST = 50;
 const FALLBACK_SUBJECTS = [
@@ -33,13 +34,15 @@ const QUEUE_COLOURS = ['#2e6fc9', '#c94f2e', '#3f9e57'];
 
 export function sanitizeXerox(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  return { notes: savedCount(r.notes), binds: savedCount(r.binds), queues: savedCount(r.queues),
-    lastNotes: savedDay(r.lastNotes), lastBind: savedDay(r.lastBind), lastQueue: savedDay(r.lastQueue),
+  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
+  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+  return { notes: n(r.notes), binds: n(r.binds), queues: n(r.queues),
+    lastNotes: day(r.lastNotes), lastBind: day(r.lastBind), lastQueue: day(r.lastQueue),
     lastSubject: FALLBACK_SUBJECTS.some(s => s.id === r.lastSubject) ? r.lastSubject : '' };
 }
 
 export function createXerox(deps) {
-  const { scene, spatial, player, api, state, save, say, spend,
+  const { scene, world, spatial, player, api, state, save, say, spend,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -52,7 +55,12 @@ export function createXerox(deps) {
       if (st[k] > t) st[k] = t;
     return st;
   };
-  const busy = () => api.panelOpen || busyWorld(api);
+  const busyWorld = () => api.zombie?.active || api.missions?.active ||
+    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
+    api.adda?.active || api.washroom?.active || api.kite?.active;
+  const busy = () => api.panelOpen || busyWorld();
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastNotes === t && s.lastBind === t && s.lastQueue === t; };
   const subjects = () => api.academics?.SUBJECTS?.length ? api.academics.SUBJECTS : FALLBACK_SUBJECTS;
@@ -67,9 +75,44 @@ export function createXerox(deps) {
     return QUEUE_TALK[h % QUEUE_TALK.length];
   };
 
+  function clearSpot(cx, cz, rim = 3.2) {
+    for (let r = 0; r <= 24; r += 2.4) {
+      const steps = r === 0 ? 1 : 10;
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2 + r * 0.7;
+        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+        let neighbour = false;
+        for (const k2 of ['maggi', 'shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
+          'barber', 'tailor', 'cobbler', 'ghost', 'fireflies', 'lost', 'rangoli', 'post', 'wall', 'radio', 'grove', 'adda', 'street', 'lake']) {
+          const o = api[k2]?.at;
+          if (o && Math.hypot(o.x - x, o.z - z) < 9) { neighbour = true; break; }
+        }
+        if (neighbour) continue;
+        const y = spatial.groundAt(x, z);
+        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
+        if (roadClearance(world, x, z).clearance < 1.6) continue;
+        let rimClear = true;
+        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
+          const a2 = (k2 / 12) * Math.PI * 2;
+          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
+          const py = spatial.groundAt(px, pz);
+          if (Math.abs(py - y) > 0.35) rimClear = false;
+          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
+          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
+        }
+        if (!rimClear) continue;
+        const probe = { x, z };
+        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
+        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
+        return { x, z, y };
+      }
+    }
+    return null;
+  }
+
   const home = (rr ? place('Golden Jubilee Block') : place('PESU Library')) ??
     place('PESU Library') ?? place('Plaza');
-  const spot = home && clearSpot(deps, home.x + 14, home.z + 10, { feet: ring(3.2), apart: stallsSoFar(api, 'kite', 'parakeets') });
+  const spot = home && clearSpot(home.x + 14, home.z + 10);
   const at = spot ? { ...spot, name: 'The Xerox Counter' } : null;
 
   let group = null; const queue = []; let lamp = null; let sheet = null;
@@ -177,7 +220,7 @@ export function createXerox(deps) {
         api.lake?.nearest?.('watcher')?.d, api.peacock?.nearest?.()?.d,
         api.bench?.nearest?.()?.d, api.shaping?.nearest?.()?.d,
         api.stars?.nearest?.()?.d, api.fireflies?.nearest?.()?.d,
-        api.parakeets?.nearest?.()?.d, api.tale?.nearest?.()?.d, api.barber?.nearest?.()?.d, api.tailor?.nearest?.()?.d,
+        api.parakeets?.nearest?.()?.d, api.tale?.nearest?.()?.d, api.barber?.nearest?.()?.d, api.tailor?.nearest?.()?.d, api.cobbler?.nearest?.()?.d,
         api.maggi?.nearest?.()?.d,
         api.ghost?.nearest?.()?.d, api.shelf?.nearest?.()?.d,
         api.lost?.nearest?.()?.d, api.garden?.nearest?.()?.d,
@@ -186,6 +229,7 @@ export function createXerox(deps) {
         api.cricket?.nearest?.()?.dist, api.hoops?.nearest?.()?.dist,
         api.badminton?.nearest?.()?.dist, api.tabletennis?.nearest?.()?.dist,
         api.carrom?.nearest?.()?.dist,
+        api.puncture?.nearest?.()?.d, // closer Puncture bench wins F (run 129)
         api.missions?.nearestGiver?.()?.dist];
       if (closer.some(c2 => c2 != null && c2 < d)) return null;
       return { d, kind: 'xerox' };
@@ -217,7 +261,7 @@ export function createXerox(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
+    return busyWorld() || far || !openHours() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
@@ -318,7 +362,7 @@ export function createXerox(deps) {
       ? 'The shutter stays down while the outbreak lasts — even anna has limits.'
       : !openHours()
       ? `The counter is shuttered till half seven ${hour() < 7.5 ? 'today' : 'tomorrow'}.`
-      : busyWorld(api)
+      : busyWorld()
       ? 'The copier is humming, but your day is spoken for — finish what you are in the middle of first.'
       : spentAll() ? 'Notes printed, report bound, queue heard. Anna would call that a complete education.'
       : `It is open now — ${weak && knowOf(weak.id) < 100 ? `${weak.name} notes would do you good` : 'the queue still talks, even for a topper'}, if you go and stand in it.`;

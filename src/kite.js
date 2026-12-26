@@ -1,8 +1,6 @@
 import * as THREE from 'three';
-import { clearSpot } from './world/spot.js';
+import { roadClearance } from './world/placement.js';
 import { touchMode } from './touch.js';
-import { busyWorld } from './interplay.js';
-import { clamp, dayKeyOf } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
 // open ground (cricket-ground edge at EC, the lawn at RR) because a world
@@ -12,6 +10,10 @@ import { clamp, dayKeyOf } from './util.js';
 // opinion of your hands — tug-spam at full string snaps it, reel right in
 // on a calm morning and it settles into the grass. Hold a hard bank and
 // it loops, and the ground notices. Best altitude/time/loops persist.
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dayKeyOf = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function sanitizeKite(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -26,21 +28,45 @@ export function sanitizeKite(raw) {
 }
 
 export function createKite(deps) {
-  const { scene, spatial, player, api, state, save, say, dialogue, banner,
-    crowd, place, sound, getHour } = deps;
+  const { scene, world, spatial, player, api, state, save, say, dialogue, banner,
+    crowd, place, sound, getHour, getMode } = deps;
+  const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
   const S = () => (state.kite ??= sanitizeKite(null));
   S();
   const hour = () => getHour?.() ?? 16;
   const night = () => hour() < 6.5 || hour() > 19;
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
+  const busyWorld = () => api.zombie?.active || api.missions?.active ||
+    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
+    api.adda?.active || api.washroom?.active;
+
+  function clearSpot(cx, cz) {
+    for (let r = 0; r <= 20; r += 2.4) {
+      const steps = r === 0 ? 1 : 10;
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2 + r * 0.7;
+        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+        const y = spatial.groundAt(x, z);
+        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
+        if (roadClearance(world, x, z).clearance < 1.8) continue;
+        const probe = { x, z };
+        spatial.collide?.(probe, 0.7, y + 0.1, y + 1.8);
+        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
+        return { x, z, y };
+      }
+    }
+    return null;
+  }
 
   // Edge of the open ground, clear of the pitch (cricket claims F within
   // 16 m of centre; the crate sits well outside that) and of the road.
   const home = rr
     ? place('PES Lawn') ?? place('PES University Cricket Ground')
     : place('PES Cricket Ground') ?? place('PES University Cricket Ground');
-  const spot = home && clearSpot(deps, home.x + (rr ? 16 : 30), home.z + (rr ? 12 : 22), { road: 1.8, body: 0.7, reach: 20 });
+  const spot = home && clearSpot(home.x + (rr ? 16 : 30), home.z + (rr ? 12 : 22));
   const at = spot ? { ...spot, name: 'The Kite Crate' } : null;
   const az0 = at && home ? Math.atan2(home.x - at.x, home.z - at.z) : 0;
 
@@ -127,14 +153,16 @@ export function createKite(deps) {
   function nearest() {
     syncTimeline();
     if (!at || phase !== 'idle' || cd > 0 || player.vehicle || player.flying ||
-        player.seat || player.swimming || api.panelOpen || busyWorld(api, 'kite')) return null;
+        player.seat || player.swimming || api.panelOpen || busyWorld()) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 3.8 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
     if (nearestBusy) return { d, night: night(), drizzle: drizzle() };
     nearestBusy = true;
     try { // a closer barber chair wins F (run 123)
       const bd = api.barber?.nearest?.()?.d; const td2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 124)
-      return (bd != null && bd < d) || (td2 != null && td2 < d) ? null : { d, night: night(), drizzle: drizzle() };
+      const cb2 = api.cobbler?.nearest?.()?.d; // closer cobbler mat wins F (run 126)
+      const pp2 = api.puncture?.nearest?.()?.d; // closer Puncture bench wins F (run 129)
+      return (bd != null && bd < d) || (td2 != null && td2 < d) || (cb2 != null && cb2 < d) || (pp2 != null && pp2 < d) ? null : { d, night: night(), drizzle: drizzle() };
     } finally { nearestBusy = false; }
   }
 
@@ -151,7 +179,7 @@ export function createKite(deps) {
   function start() {
     syncTimeline();
     if (!at || phase !== 'idle' || player.vehicle || player.flying || player.seat ||
-        player.swimming || api.panelOpen || busyWorld(api, 'kite')) return false;
+        player.swimming || api.panelOpen || busyWorld()) return false;
     // Refusals keep the prompt standing (no cd): the crate explains
     // itself every time you ask, throttled only so F-spam stays quiet.
     if (night() || drizzle()) {
@@ -362,7 +390,7 @@ export function createKite(deps) {
         placeKite();
         if (mode === 'play' && !night() && !drizzle() && windAt(player.time ?? 0) > 0.74 &&
             d > 5 && d < 17 && passCd <= 0 && !player.vehicle && !player.seat &&
-            !player.swimming && !player.flying && !api.panelOpen && !busyWorld(api, 'kite')) {
+            !player.swimming && !player.flying && !api.panelOpen && !busyWorld()) {
           passCd = 900;
           say('The windsock is standing straight out — kite weather, by the ground.');
         }
@@ -372,7 +400,7 @@ export function createKite(deps) {
       if (player.vehicle || player.flying || player.seat || player.swimming) {
         endFlight(true, 'You leave the string — she drifts down over the grass.'); return;
       }
-      if (busyWorld(api, 'kite')) { endFlight(true, 'Something came up — you reel her in fast.'); return; }
+      if (busyWorld()) { endFlight(true, 'Something came up — you reel her in fast.'); return; }
       if (pin && Math.hypot(player.pos.x - pin.x, player.pos.z - pin.z) > 3) {
         endFlight(true, 'You walk off mid-flight; the string slips and she settles.'); return;
       }

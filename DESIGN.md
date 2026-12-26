@@ -930,6 +930,60 @@ Pitch black and monochrome: a hairline progress bar and a percentage, nothing el
   Masterji, the queue and the needle keep tailor hours; future
   days clamp; load-slot closes the panel. Buzz deed "Masterji's
   Measuring Tape"; phone today tab and help carry it.
+- **The Cobbler by the Gate** (run 126): Basanna's mat where the
+  campus meets the road, eight till seven, gone in an outbreak —
+  umbrella, bench, rack of healed shoes, polish tins, clear-searched
+  footprint at least 9 m from tailor/barber/xerox/maggi/tale/
+  shaping/stars/bench/peacock/shelf/garden/ghost/fireflies/lost/
+  rangoli/post/kite/parakeets/wall/radio/grove/adda/street/lake
+  spots and Muse's corner. Healing the soles (₹70) refills the
+  player's real sprint stamina and lifts energy, refused uncharged
+  when the legs are already fresh (whatever the energy), and a
+  repair clears exhaustion outright, not just the stamina bar; a polish (₹40) lifts comfort,
+  refused at full comfort; or sit and hear today's mat talk (ten
+  rotate by day; comfort) — once each per day. Spent day yields F;
+  closer arm's-length residents (tailor included), shops, mission
+  givers and sports starts win F/prompt/label from birth, and
+  post/kite/parakeets/rangoli/lost/peacock/tale/fireflies yield to
+  a closer mat; Muse following yields to the closer mat; a sitting
+  beside a met Muse bonds through her own path; rewards paused
+  marks nothing and ends the sitting; broke spends nothing and the
+  stamina is untouched; panel past closing or across midnight lands
+  nothing and closes; mat, bench, rack and umbrella are fixtures
+  that stay at night, always solid — only Basanna, the queue and
+  the awl keep cobbler hours; future days clamp; load-slot closes
+  the panel. Buzz deed "Basanna Knows Your Soles"; phone today tab
+  and help carry it.
+- **Puncture Point** (run 128): Salim's bench where the campus
+  parks, seven till nine, gone in an outbreak — workbench, tyre
+  stack, tubes on a rail, pump, sign, jam jar of nails,
+  clear-searched footprint at least 9 m from cobbler/tailor/
+  barber/xerox/maggi/tale/shaping/stars/bench/peacock/shelf/
+  garden/ghost/fireflies/lost/rangoli/post/kite/parakeets/wall/
+  radio/grove/adda/street/lake spots and Muse's corner. Roll a
+  bent live machine within 16 m of the bench and healing it
+  (₹50 + ₹250 × damage) resets its real damage, dents and pull —
+  priced work, repeatable the moment you bend something else;
+  no machine rolled up, or a far one, is refused uncharged and
+  unmarked with the panel staying. Air & true the pull (₹30)
+  clears a real damagePull, once a day; or lean and hear today's
+  workshop talk (ten rotate by day; comfort) — once a day. He
+  heals the most bent machine stopped in reach, never a still-
+  rolling one (run 129: stop her first, beta). Spent day — talk
+  heard and nothing stopped pulling — yields F unless a wreck
+  waits within his hearing; earlier-checked residents yield F to
+  a closer bench (run 129), and closer arm's-length residents
+  (cobbler included), shops, mission
+  givers and sports starts win F/prompt/label from birth; Muse
+  following yields to the closer bench; a leaning beside a met
+  Muse bonds through her own path; rewards paused marks nothing
+  and ends the visit; broke spends nothing and the damage stays;
+  panel past closing or across midnight lands nothing and
+  closes; bench, tyres, rail posts, pump and sign are fixtures
+  that stay at night, always solid — only Salim, the customer
+  and the spanner keep workshop hours; future days clamp;
+  load-slot closes the panel. Buzz deed "Salim Heard the
+  Squeak"; phone today tab and help carry it.
 - **Washrooms and short breaks**: every corridor floor has one washroom (cubicles, basins,
   mirrors, a WASHROOM sign over the door). Comfort is the fourth need — it drains slowly and
   faster after food and drink, and low comfort drags sprint like the other needs. F inside a

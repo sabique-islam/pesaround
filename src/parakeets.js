@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { clearSpot } from './world/spot.js';
-import { busyWorld } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { roadClearance } from './world/placement.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
 // seventeen rose-ringed cousins keep the campus's green hours: out at
@@ -11,17 +9,22 @@ import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 // They shelter in drizzle and vanish in an outbreak: fellow residents
 // with hours of their own, the fireflies' daytime mirror.
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dayKeyOf = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const GRAIN_COST = 20;
 
 export function sanitizeParakeets(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  return { feeds: savedCount(r.feeds), watches: savedCount(r.watches),
+  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
+  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+  return { feeds: n(r.feeds), watches: n(r.watches),
     trust: clamp(Math.floor(+r.trust || 0), 0, 100),
-    lastFeed: savedDay(r.lastFeed), lastWatch: savedDay(r.lastWatch) };
+    lastFeed: day(r.lastFeed), lastWatch: day(r.lastWatch) };
 }
 
 export function createParakeets(deps) {
-  const { scene, spatial, player, api, state, save, say,
+  const { scene, world, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const S = () => (state.parakeets ??= sanitizeParakeets(null));
@@ -32,11 +35,34 @@ export function createParakeets(deps) {
   const phase = () => hour() >= 5.4 && hour() < 8.6 ? 'dawn'
     : hour() >= 16.4 && hour() < 18.6 ? 'dusk' : '';
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
-  const busy = () => api.panelOpen || busyWorld(api);
+  const busyWorld = () => api.zombie?.active || api.missions?.active ||
+    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
+    api.adda?.active || api.washroom?.active || api.kite?.active;
+  const busy = () => api.panelOpen || busyWorld();
+
+  function clearSpot(cx, cz) {
+    for (let r = 0; r <= 24; r += 2.4) {
+      const steps = r === 0 ? 1 : 10;
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2 + r * 0.7;
+        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+        const y = spatial.groundAt(x, z);
+        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
+        if (roadClearance(world, x, z).clearance < 1.8) continue;
+        const probe = { x, z };
+        spatial.collide?.(probe, 0.7, y + 0.1, y + 1.8);
+        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
+        return { x, z, y };
+      }
+    }
+    return null;
+  }
 
   const home = place('PESU Library') ?? place(rr ? 'PES Lawn' : 'Plaza') ??
     place('Plaza') ?? place('PES Lawn');
-  const spot = home && clearSpot(deps, home.x + (rr ? -8 : 8), home.z + (rr ? 8 : -8), { road: 1.8, body: 0.7 });
+  const spot = home && clearSpot(home.x + (rr ? -8 : 8), home.z + (rr ? 8 : -8));
   const at = spot ? { ...spot, name: 'The Parakeet Roost' } : null;
 
   // The roost: a feeding tray on a post under their tree, and the
@@ -111,7 +137,9 @@ export function createParakeets(deps) {
       const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)
       const bd = api.barber?.nearest?.()?.d; // closer barber chair wins F (run 123)
       const td2 = api.tailor?.nearest?.()?.d; // closer tailor table wins F (run 124)
-      return (td != null && td < d) || (bd != null && bd < d) || (td2 != null && td2 < d) ? null : { d, phase: phase() };
+      const cb2 = api.cobbler?.nearest?.()?.d; // closer cobbler mat wins F (run 126)
+      const pp2 = api.puncture?.nearest?.()?.d; // closer Puncture bench wins F (run 129)
+      return (td != null && td < d) || (bd != null && bd < d) || (td2 != null && td2 < d) || (cb2 != null && cb2 < d) || (pp2 != null && pp2 < d) ? null : { d, phase: phase() };
     } finally { nearestBusy = false; }
   }
 
@@ -142,7 +170,7 @@ export function createParakeets(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6.5 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !phase() || drizzle() ||
+    return busyWorld() || far || !phase() || drizzle() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

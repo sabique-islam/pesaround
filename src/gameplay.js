@@ -48,7 +48,8 @@ import { createMaggi, sanitizeMaggi } from './maggi.js';
 import { createXerox, sanitizeXerox } from './xerox.js';
 import { createBarber, sanitizeBarber } from './barber.js';
 import { createTailor, sanitizeTailor } from './tailor.js';
-import { clamp, esc } from './util.js';
+import { createCobbler, sanitizeCobbler } from './cobbler.js';
+import { createPuncture, sanitizePuncture } from './puncture.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -57,6 +58,8 @@ import { clamp, esc } from './util.js';
 // frame; player/vehicle/NPC systems expose small hooks (mods, statMul, act, react, events)
 // that this module drives.
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const inr = n => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const SAVE_KEY = 'gameplay-v1';
 
@@ -102,6 +105,8 @@ function freshState() {
     xerox: { notes: 0, binds: 0, queues: 0, lastNotes: '', lastBind: '', lastQueue: '', lastSubject: '' },
     barber: { cuts: 0, massages: 0, talks: 0, lastCut: '', lastMassage: '', lastTalk: '', lastStyle: '' },
     tailor: { shirts: 0, fits: 0, talks: 0, lastShirt: '', lastFit: '', lastTalk: '', lastShirtIdx: -1 },
+    cobbler: { repairs: 0, polishes: 0, talks: 0, lastRepair: '', lastPolish: '', lastTalk: '' },
+    puncture: { repairs: 0, airs: 0, talks: 0, lastAir: '', lastTalk: '' },
   };
 }
 function cleanState(raw) {
@@ -280,6 +285,8 @@ function cleanState(raw) {
   s.xerox = sanitizeXerox(s.xerox);
   s.barber = sanitizeBarber(s.barber);
   s.tailor = sanitizeTailor(s.tailor);
+  s.cobbler = sanitizeCobbler(s.cobbler);
+  s.puncture = sanitizePuncture(s.puncture);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -312,7 +319,7 @@ export function placePoint(world, name) {
 }
 
 export function createGameplay(ctx) {
-  const { scene, world, player, spatial, store, sound, ui } = ctx;
+  const { scene, world, player, crowd, garage, spatial, store, sound, ui } = ctx;
   const state = cleanState(store.get(SAVE_KEY, null));
   let saveT = 0;
   const save = (now = false) => {
@@ -393,9 +400,11 @@ export function createGameplay(ctx) {
   beam.renderOrder = 2; diamond.renderOrder = 3; // depth-tested: never a slab through buildings
   marker.add(beam, ring, diamond);
   scene.add(marker);
+  let markerTarget = null;
   function setMarker(x, z, label = '') {
-    if (x == null) { marker.visible = false; return; }
+    if (x == null) { markerTarget = null; marker.visible = false; return; }
     const y = spatial.groundAt(x, z, spatial.heightAt(x, z) + 2);
+    markerTarget = { x, z, y, label };
     marker.position.set(x, y, z);
     marker.visible = true;
   }
@@ -522,7 +531,7 @@ export function createGameplay(ctx) {
     campus: CAMPUS.id,
     get panelOpen() { return !!panelKind; },
     get panelKind() { return panelKind; },
-    openPanel, closePanel, save, refreshHud, inr,
+    openPanel, closePanel, save, refreshHud, esc, inr,
     onPanelClose: fn => panelCloseHooks.push(fn),
     get objective() { return objectiveHtml; },
     setObjective(html) {
@@ -721,6 +730,8 @@ export function createGameplay(ctx) {
   api.register('xerox', createXerox(deps));
   api.register('barber', createBarber(deps));
   api.register('tailor', createTailor(deps));
+  api.register('cobbler', createCobbler(deps));
+  api.register('puncture', createPuncture(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

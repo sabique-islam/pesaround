@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { clearSpot, ring } from './world/spot.js';
-import { busyWorld } from './interplay.js';
-import { dayKeyOf, savedCount, savedDay } from './util.js';
+import { roadClearance } from './world/placement.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
 // keeps a story circle: lanterns, cushions, five students who drift
@@ -11,6 +9,9 @@ import { dayKeyOf, savedCount, savedDay } from './util.js';
 // circle a round of chai. A tradition, authored — life as she wishes
 // it seen: people sitting in a ring, listening properly.
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dayKeyOf = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const CHAI_COST = 40;
 export const THEMES = ['river', 'hostel', 'star'];
 const THEME_LINE = {
@@ -34,14 +35,16 @@ const SITTER_COLOURS = ['#c94f2e', '#2e6fc9', '#3f9e57', '#c9a12e', '#7a4fc9'];
 
 export function sanitizeTale(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  return { heard: savedCount(r.heard), told: savedCount(r.told), chais: savedCount(r.chais),
-    lastListen: savedDay(r.lastListen), lastTell: savedDay(r.lastTell), lastChai: savedDay(r.lastChai),
-    theme: THEMES.includes(r.theme) ? r.theme : '', themeDay: savedDay(r.themeDay),
-    echoedDay: savedDay(r.echoedDay) };
+  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
+  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+  return { heard: n(r.heard), told: n(r.told), chais: n(r.chais),
+    lastListen: day(r.lastListen), lastTell: day(r.lastTell), lastChai: day(r.lastChai),
+    theme: THEMES.includes(r.theme) ? r.theme : '', themeDay: day(r.themeDay),
+    echoedDay: day(r.echoedDay) };
 }
 
 export function createTale(deps) {
-  const { scene, spatial, player, api, state, save, say, spend,
+  const { scene, world, spatial, player, api, state, save, say, spend,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -55,7 +58,12 @@ export function createTale(deps) {
   const hour = () => getHour?.() ?? 19.5;
   const openHours = () => { const h = hour(); return h >= 18.4 && h < 21.2; };
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
-  const busy = () => api.panelOpen || busyWorld(api);
+  const busyWorld = () => api.zombie?.active || api.missions?.active ||
+    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
+    api.adda?.active || api.washroom?.active || api.kite?.active;
+  const busy = () => api.panelOpen || busyWorld();
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastListen === t && s.lastTell === t && s.lastChai === t; };
   const taleTonight = () => {
@@ -64,9 +72,46 @@ export function createTale(deps) {
     return TALES[h % TALES.length];
   };
 
+  function clearSpot(cx, cz, rim = 3.4) {
+    for (let r = 0; r <= 24; r += 2.4) {
+      const steps = r === 0 ? 1 : 10;
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2 + r * 0.7;
+        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+        // Keep the circle its own place: never on top of the shaping
+        // lectern / telescope / bench / Mayura's lawn (run 117 — the
+        // lectern stood 2.2 m from the centre and stole F all dusk).
+        let neighbour = false;
+        for (const k of ['shaping', 'stars', 'bench', 'peacock']) {
+          const o = api[k]?.at;
+          if (o && Math.hypot(o.x - x, o.z - z) < 9) { neighbour = true; break; }
+        }
+        if (neighbour) continue;
+        const y = spatial.groundAt(x, z);
+        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
+        if (roadClearance(world, x, z).clearance < 1.6) continue;
+        let rimClear = true;
+        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
+          const a2 = (k2 / 12) * Math.PI * 2;
+          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
+          const py = spatial.groundAt(px, pz);
+          if (Math.abs(py - y) > 0.35) rimClear = false;
+          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
+          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
+        }
+        if (!rimClear) continue;
+        const probe = { x, z };
+        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
+        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
+        return { x, z, y };
+      }
+    }
+    return null;
+  }
+
   const home = (rr ? place('PES Lawn') : place('Plaza')) ??
     place('PES Lawn') ?? place('Open Air Theatre');
-  const spot = home && clearSpot(deps, home.x + (rr ? -18 : 20), home.z + (rr ? -14 : 16), { feet: ring(3.4), apart: [api.shaping, api.stars, api.bench, api.peacock].map(p => p?.at) });
+  const spot = home && clearSpot(home.x + (rr ? -18 : 20), home.z + (rr ? -14 : 16));
   const at = spot ? { ...spot, name: 'The Story Hour' } : null;
 
   let group = null; const sitters = []; const lanterns = [];
@@ -160,7 +205,8 @@ export function createTale(deps) {
         api.lake?.nearest?.('watcher')?.d, api.peacock?.nearest?.()?.d,
         api.bench?.nearest?.()?.d, api.shaping?.nearest?.()?.d,
         api.stars?.nearest?.()?.d, api.fireflies?.nearest?.()?.d,
-        api.parakeets?.nearest?.()?.d, api.tailor?.nearest?.()?.d]; // closer tailor wins F (run 125)
+        api.parakeets?.nearest?.()?.d, api.tailor?.nearest?.()?.d, api.cobbler?.nearest?.()?.d,
+        api.puncture?.nearest?.()?.d]; // closer tailor/cobbler/Puncture bench wins F (runs 125-129)
       if (closer.some(c2 => c2 != null && c2 < d)) return null;
       return { d, kind: 'tale' };
     } finally { nearestBusy = false; }
@@ -202,7 +248,7 @@ export function createTale(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() || drizzle() ||
+    return busyWorld() || far || !openHours() || drizzle() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

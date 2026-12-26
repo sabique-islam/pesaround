@@ -1,13 +1,12 @@
 import { hint, touchMode } from './touch.js';
-import { esc } from './util.js';
 
 // The student phone (P / Tab): missions, bag, friends, cheats, help — GTA phone energy,
 // Pesaround monochrome styling. Cheat codes can also be typed anywhere in play; while any
 // cheat is active, mission/stunt rewards are disabled (the GTA rule), and the HUD says so.
 
 export function createPhone(deps) {
-  const { api, state, save, say, banner, openPanel, closePanel, player, sound } = deps;
-  const inr = api.inr;
+  const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, sound } = deps;
+  const esc = api.esc, inr = api.inr;
   let tab = 'missions';
   let tourIdx = 0, rainbowT = 0, typed = '', typedT = 0;
 
@@ -140,6 +139,8 @@ export function createPhone(deps) {
       row('The Xerox Counter', 'Anna\'s counter by the library (old block at RR), half seven till half eight: print notes for your weakest subject, spiral-bind a report, or stand in the queue and hear the campus — once each a day'),
       row('The Barber under the Tree', 'Raju\'s chair by the hostel, nine till nine: restyle your hair for real (short, long, tied), a head massage, or sit and hear the chair talk — once each a day'),
       row("Masterji's Tailoring Table", 'By the plaza, ten till eight: stitch a new shirt colour for real, alter your fit (straight, cargo, baggy), or hear the table talk — once each a day'),
+      row('The Cobbler by the Gate', "Basanna's mat, eight till seven: heal your soles for real sprint, take a polish, or hear the mat talk — once each a day"),
+      row('Puncture Point', "Salim's bench by the parking, seven till nine: roll a bent machine up and he heals the damage priced by the bend, air & true the pull, or hear the workshop talk"),
       row('The 2 a.m. Maggi Point', 'Muse\'s night stall by the hostel, half nine till half two: a bowl of maggi, kadak chai, or sit with the night owls — once each a night'),
       row('The Story Hour', 'Muse\'s dusk circle by the plaza (lawn at RR): listen to tonight\'s tale, tell your own — she remembers the theme and weaves it into tomorrow — or stand the circle chai'),
       row('Mayura', 'The peacock of the theatre lawn (lawn at RR), dawn and dusk only: grain, stillness for the fan, a soft call once she knows you — charge her and she is elsewhere'),
@@ -182,7 +183,7 @@ export function createPhone(deps) {
       return `<p class="gp-note">${latest ? `Latest save: ${new Date(latest.snap.at).toLocaleString('en-IN')} (${latest.slot})` : 'No saves yet.'} Autosave runs while you play; manual slots, export and import live in the save menu.</p>
         <button data-saves><span>Open save menu</span><small>slots</small></button>`;
     };
-    const body = { today: () => (api.life?.todayHtml?.() ?? '<p class="gp-note">No calendar today.</p>') + (api.story?.diaryHtml?.() ?? '') + (api.muse?.diaryHtml?.() ?? '') + (api.lake?.diaryHtml?.() ?? '') + (api.adda?.addaHtml?.() ?? '') + (api.ghost?.diaryHtml?.() ?? '') + (api.critters?.diaryHtml?.() ?? '') + (api.buzz?.diaryHtml?.() ?? '') + (api.grove?.diaryHtml?.() ?? '') + (api.wall?.diaryHtml?.() ?? '') + (api.radio?.diaryHtml?.() ?? '') + (api.post?.diaryHtml?.() ?? '') + (api.kite?.diaryHtml?.() ?? '') + (api.fireflies?.diaryHtml?.() ?? '') + (api.parakeets?.diaryHtml?.() ?? '') + (api.rangoli?.diaryHtml?.() ?? '') + (api.shelf?.diaryHtml?.() ?? '') + (api.lost?.diaryHtml?.() ?? '') + (api.garden?.diaryHtml?.() ?? '') + (api.stars?.diaryHtml?.() ?? '') + (api.shaping?.diaryHtml?.() ?? '') + (api.bench?.diaryHtml?.() ?? '') + (api.peacock?.diaryHtml?.() ?? '') + (api.tale?.diaryHtml?.() ?? '') + (api.maggi?.diaryHtml?.() ?? '') + (api.xerox?.diaryHtml?.() ?? '') + (api.barber?.diaryHtml?.() ?? '') + (api.tailor?.diaryHtml?.() ?? ''), missions: missionsHtml, bag: bagHtml, friends: friendsHtml, study: studyHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
+    const body = { today: () => (api.life?.todayHtml?.() ?? '<p class="gp-note">No calendar today.</p>') + (api.story?.diaryHtml?.() ?? '') + (api.muse?.diaryHtml?.() ?? '') + (api.lake?.diaryHtml?.() ?? '') + (api.adda?.addaHtml?.() ?? '') + (api.ghost?.diaryHtml?.() ?? '') + (api.critters?.diaryHtml?.() ?? '') + (api.buzz?.diaryHtml?.() ?? '') + (api.grove?.diaryHtml?.() ?? '') + (api.wall?.diaryHtml?.() ?? '') + (api.radio?.diaryHtml?.() ?? '') + (api.post?.diaryHtml?.() ?? '') + (api.kite?.diaryHtml?.() ?? '') + (api.fireflies?.diaryHtml?.() ?? '') + (api.parakeets?.diaryHtml?.() ?? '') + (api.rangoli?.diaryHtml?.() ?? '') + (api.shelf?.diaryHtml?.() ?? '') + (api.lost?.diaryHtml?.() ?? '') + (api.garden?.diaryHtml?.() ?? '') + (api.stars?.diaryHtml?.() ?? '') + (api.shaping?.diaryHtml?.() ?? '') + (api.bench?.diaryHtml?.() ?? '') + (api.peacock?.diaryHtml?.() ?? '') + (api.tale?.diaryHtml?.() ?? '') + (api.maggi?.diaryHtml?.() ?? '') + (api.xerox?.diaryHtml?.() ?? '') + (api.barber?.diaryHtml?.() ?? '') + (api.tailor?.diaryHtml?.() ?? '') + (api.cobbler?.diaryHtml?.() ?? '') + (api.puncture?.diaryHtml?.() ?? ''), missions: missionsHtml, bag: bagHtml, friends: friendsHtml, study: studyHtml, save: saveHtml, cheats: cheatsHtml, help: helpHtml }[tab]();
     openPanel('phone', `
       <h3>Phone</h3>
       <p class="gp-sub">${inr(state.cash)} · level ${state.level} · ${state.missionsDone.length}/${api.missions?.STORY.length ?? 10} story missions</p>

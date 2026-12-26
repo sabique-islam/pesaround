@@ -1,8 +1,6 @@
 import * as THREE from 'three';
-import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { roadClearance } from './world/placement.js';
 import { LOOKS } from './character.js';
-import { busyWorld } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Masterji's Tailoring Table (run 124, god mandate) — by the plaza,
 // a treadle machine, bolts of cloth, shirts hanging on a line like
@@ -11,6 +9,9 @@ import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 // colour for real, alter your fit, or talk while the needle keeps
 // time. Nobody leaves his table quite the shape they arrived.
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dayKeyOf = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const SHIRT_COST = 150;
 export const FIT_COST = 100;
 const SHIRT_NAMES = ['white', 'PES blue', 'maroon', 'black', 'olive', 'mustard', 'terracotta', 'purple'];
@@ -35,15 +36,17 @@ const TABLE_TALK = [
 
 export function sanitizeTailor(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
+  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
+  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   const idx = Number.isInteger(r.lastShirtIdx) && r.lastShirtIdx >= 0 &&
     r.lastShirtIdx < LOOKS.shirt.length ? r.lastShirtIdx : -1;
-  return { shirts: savedCount(r.shirts), fits: savedCount(r.fits), talks: savedCount(r.talks),
-    lastShirt: savedDay(r.lastShirt), lastFit: savedDay(r.lastFit), lastTalk: savedDay(r.lastTalk),
+  return { shirts: n(r.shirts), fits: n(r.fits), talks: n(r.talks),
+    lastShirt: day(r.lastShirt), lastFit: day(r.lastFit), lastTalk: day(r.lastTalk),
     lastShirtIdx: idx };
 }
 
 export function createTailor(deps) {
-  const { scene, spatial, player, api, state, save, say, spend, store,
+  const { scene, world, spatial, player, api, state, save, say, spend, store,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const todayKey = () => today?.() ?? dayKeyOf();
   const hour = () => getHour?.() ?? 11;
@@ -55,7 +58,12 @@ export function createTailor(deps) {
       if (st[k] > t) st[k] = t;
     return st;
   };
-  const busy = () => api.panelOpen || busyWorld(api);
+  const busyWorld = () => api.zombie?.active || api.missions?.active ||
+    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
+    api.adda?.active || api.washroom?.active || api.kite?.active;
+  const busy = () => api.panelOpen || busyWorld();
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastShirt === t && s.lastFit === t && s.lastTalk === t; };
   const curShirt = () => {
@@ -72,8 +80,46 @@ export function createTailor(deps) {
     return TABLE_TALK[h % TABLE_TALK.length];
   };
 
+  function clearSpot(cx, cz, rim = 3.2) {
+    for (let r = 0; r <= 24; r += 2.4) {
+      const steps = r === 0 ? 1 : 10;
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2 + r * 0.7;
+        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+        let neighbour = false;
+        for (const k2 of ['cobbler', 'barber', 'xerox', 'maggi', 'shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
+          'ghost', 'fireflies', 'lost', 'rangoli', 'post', 'kite', 'parakeets',
+          'wall', 'radio', 'grove', 'adda', 'street', 'lake']) {
+          const o = api[k2]?.at;
+          if (o && Math.hypot(o.x - x, o.z - z) < 9) { neighbour = true; break; }
+        }
+        const corner = api.muse?.corner; // her corner is by the plaza too (run 125)
+        if (corner && Math.hypot(corner.x - x, corner.z - z) < 9) continue;
+        if (neighbour) continue;
+        const y = spatial.groundAt(x, z);
+        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
+        if (roadClearance(world, x, z).clearance < 1.6) continue;
+        let rimClear = true;
+        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
+          const a2 = (k2 / 12) * Math.PI * 2;
+          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
+          const py = spatial.groundAt(px, pz);
+          if (Math.abs(py - y) > 0.35) rimClear = false;
+          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
+          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
+        }
+        if (!rimClear) continue;
+        const probe = { x, z };
+        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
+        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
+        return { x, z, y };
+      }
+    }
+    return null;
+  }
+
   const home = place('Plaza') ?? place('Campus Entrance');
-  const spot = home && clearSpot(deps, home.x + 14, home.z + 10, { feet: ring(3.2), apart: [...stallsSoFar(api), api.muse?.corner] });
+  const spot = home && clearSpot(home.x + 14, home.z + 10);
   const at = spot ? { ...spot, name: "Masterji's Tailoring Table" } : null;
 
   let group = null; const figures = []; let needle = null; const hanging = [];
@@ -202,7 +248,7 @@ export function createTailor(deps) {
         api.stars?.nearest?.()?.d, api.fireflies?.nearest?.()?.d,
         api.parakeets?.nearest?.()?.d, api.tale?.nearest?.()?.d,
         api.maggi?.nearest?.()?.d, api.xerox?.nearest?.()?.d,
-        api.barber?.nearest?.()?.d,
+        api.barber?.nearest?.()?.d, api.cobbler?.nearest?.()?.d,
         api.ghost?.nearest?.()?.d, api.shelf?.nearest?.()?.d,
         api.lost?.nearest?.()?.d, api.garden?.nearest?.()?.d,
         api.rangoli?.nearest?.()?.d, api.kite?.nearest?.()?.d,
@@ -210,6 +256,7 @@ export function createTailor(deps) {
         api.cricket?.nearest?.()?.dist, api.hoops?.nearest?.()?.dist,
         api.badminton?.nearest?.()?.dist, api.tabletennis?.nearest?.()?.dist,
         api.carrom?.nearest?.()?.dist,
+        api.puncture?.nearest?.()?.d, // closer Puncture bench wins F (run 129)
         api.missions?.nearestGiver?.()?.dist];
       if (closer.some(c2 => c2 != null && c2 < d)) return null;
       return { d, kind: 'tailor' };
@@ -240,7 +287,7 @@ export function createTailor(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
+    return busyWorld() || far || !openHours() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
@@ -331,7 +378,7 @@ export function createTailor(deps) {
       ? 'The table stays covered while the outbreak lasts — even Masterji has limits.'
       : !openHours()
       ? `The cloth is folded till ten ${hour() < 10 ? 'today' : 'tomorrow'}.`
-      : busyWorld(api)
+      : busyWorld()
       ? 'The needle is running, but your day is spoken for — finish what you are in the middle of first.'
       : spentAll() ? 'Shirt, fit and table talk done. Masterji would call that a complete plaza education.'
       : `It is open now — you are wearing ${SHIRT_NAMES[curShirt()]}, ${curFit()} fit, and Masterji has opinions, if you go and stand.`;

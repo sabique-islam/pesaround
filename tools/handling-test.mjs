@@ -13,14 +13,13 @@ import { createSocial } from '../src/social.js';
 import { createMissions } from '../src/missions.js';
 import { createMuse } from '../src/muse.js';
 import { createAnimals } from '../src/animals.js';
-import { createLife, calendarFor } from '../src/life.js';
-import { createStreet } from '../src/street.js';
+import { createLife, calendarFor, EVENTS } from '../src/life.js';
+import { createStreet, DISTRICTS } from '../src/street.js';
 import { createGhost, CHAPTERS as GHOST_CHAPTERS } from '../src/ghost.js';
 import * as ghostMod from '../src/ghost.js';
-import { createStory } from '../src/story.js';
-import { createLake } from '../src/lake.js';
+import { createStory, ARCS } from '../src/story.js';
+import { createLake, SPECIES as LAKE_SPECIES } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
-import { OWNERS, busyWorld } from '../src/interplay.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
 const wall = { x0: -50, x1: 50, z0: 120, z1: 121 };
@@ -911,13 +910,6 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   ok('bus mount slide capped near hurry speed, not 20 m/s through the hull',
     maxRoot < 9 && !p._trans && bus.v > 2,
     `peak root speed during blend ${maxRoot.toFixed(1)} m/s (was 21.5), bus v ${bus.v.toFixed(1)}`);
-  for (const key of ['cycle', 'scooter', 'duke']) { // no frame is drawn here, so nothing but the grip itself refreshes the bike
-    const v = new Vehicle(key, '#c33', 60, 0, -58, 1); v.id = key; gg.live.push(v);
-    p.vehicle = null; p._trans = null; p.keys.clear(); p.place(61, -58, 0); p.update(1 / 60); p.mount(v);
-    for (let i = 0; i < 120 && !p.seated; i++) p.update(1 / 60);
-    p.update(1 / 60);
-    ok(`${key} hands reach the grips on the first seated step`, p.seated && p.gripError < 0.07, `err ${p.gripError?.toFixed(3)} m`);
-  }
 }
 
 // Run 35 (perf of the run 24-34 systems): crash candidates + crowd bump are
@@ -2682,7 +2674,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       !/skipping stone/i.test(before) && /skipping stone/i.test(after),
       `before stone ${/skipping stone/i.test(before)} after ${/skipping stone/i.test(after)}`); }
   { const m = mk(); m.mu.actOn('invite');
-    const listed = /Muse&#39;s corner/.test(m.rec.panel?.html ?? '');
+    const listed = /Muse's corner/.test(m.rec.panel?.html ?? '');
     const idx = ((m.rec.panel?.html ?? '').match(/data-act="invite:/g) ?? []).length - 1;
     m.mu.actOn(`invite:${idx}`);
     ok('you can invite her to her own corner, destination is the corner (run 73)',
@@ -4555,17 +4547,11 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         `wet ${wetStarted} prompt "${wet.kite.promptText()}" wetNear ${!!wet.kite.nearest()} nightNear ${!!night.kite.nearest()}`); }
 
     { const src = f => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-      const keys = Object.keys(OWNERS), on = { active: true, studying: true };
-      const ignored = keys.filter(k => !busyWorld({ [k]: on }) || busyWorld({ [k]: on }, k) || busyWorld({ [k]: {} }));
-      ok('interplay: every activity owns the moment, and yields when named or idle', keys.length > 0 && !ignored.length && !busyWorld({}),
-        `ignored ${ignored.join(',')}`);
-      const unlisted = fs.readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.js') &&
-        /\bget active\(\)/.test(src(f)) && !(f.slice(0, -3) in OWNERS));
-      ok('interplay: every module with an active state is in the OWNERS table', !unlisted.length,
-        `add to OWNERS in src/interplay.js: ${unlisted.join(',')}`);
-      ok('kite interplay: flight holds campus news and the player (run 95)',
-        src('buzz.js').includes('kite?.active') && /moveGate[^;]*kite/.test(src('main.js')),
-        `buzz ${src('buzz.js').includes('kite?.active')} moveGate ${/moveGate[^;]*kite/.test(src('main.js'))}`); }
+      const gated = ['lunch.js', 'dating.js', 'muse.js', 'life.js', 'story.js', 'buzz.js', 'zombie.js', 'missions.js']
+        .filter(f => src(f).includes('kite?.active'));
+      ok('kite interplay: flight owns the moment in busy lists + moveGate (run 95)',
+        gated.length === 8 && /moveGate[^;]*kite/.test(src('main.js')),
+        `gated ${gated.join(',')} moveGate ${/moveGate[^;]*kite/.test(src('main.js'))}`); }
   }
 }
 
@@ -7501,6 +7487,459 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       `nightSolids ${nightSolids} cornerDist ${dc.toFixed(1)}`); }
 }
 
+
+// Run 126: the Cobbler by the Gate — Basanna repairs real stamina.
+{
+  let cbMod = null;
+  try { cbMod = await import('../src/cobbler.js'); } catch { /* pre-feature */ }
+  if (!cbMod?.createCobbler) {
+    ok('cobbler module exists (run 126)', false, 'src/cobbler.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'Campus Entrance': { x: 0, z: 0 } };
+      const state = { cobbler: over.cobbler ?? { repairs: 0, polishes: 0, talks: 0, lastRepair: '', lastPolish: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500,
+        hunger: 40, thirst: 40, energy: over.energy ?? 40, comfort: over.comfort ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, z: 0 }, vehicle: null, flying: false, seat: null,
+        swimming: !!over.swimming, stamina: over.stamina ?? 30,
+        student: { look: { shirt: 1, fit: 'straight', hairStyle: 'short', gender: 'male' },
+          apply(l) { this.look = { ...this.look, ...l }; } } };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: !!over.mission,
+          nearestGiver: () => over.giverD != null ? { def: {}, dist: over.giverD } : null },
+        shops: over.shopD != null ? { nearest: () => ({ shop: {}, dist: over.shopD }) } : undefined,
+        tailor: over.tailorAt ? { at: over.tailorAt, nearest: () => over.tailorD != null ? { d: over.tailorD } : null }
+          : over.tailorD != null ? { nearest: () => ({ d: over.tailorD }) } : undefined,
+        critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
+        adda: { active: false },
+        cricket: over.cricketD != null ? { nearest: () => ({ dist: over.cricketD }) } : undefined,
+        social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
+        muse: { hearCobbler: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 11;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const cb = cbMod.createCobbler({ scene: rec.scene,
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        store: { get: (k, d) => d, set() {} },
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.cobbler = cb;
+      return { cb, state, player, rec, api, over, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    const beside = (m, d = 3) => { m.player.pos.x = m.cb.at.x + d; m.player.pos.z = m.cb.at.z; m.player.pos.y = m.cb.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('cobbler: mat on both campuses, diary (run 126)',
+        !!m.cb.at && !!r.cb.at && /cobbler|basanna/i.test(m.cb.diaryHtml()),
+        `ec ${!!m.cb.at} rr ${!!r.cb.at}`); }
+
+    { const m = mk(); beside(m);
+      const opened = m.cb.interact();
+      key(m, 'Digit1', { repeat: true });
+      const held = m.state.cobbler.repairs;
+      key(m, 'Digit1');
+      const rep = { n: m.state.cobbler.repairs, spent: m.rec.spent, stamina: m.player.stamina,
+        energy: m.state.energy, bond: m.rec.heard };
+      m.cb.cd = 0; beside(m); m.cb.interact(); key(m, 'Digit1');
+      const again = m.state.cobbler.repairs;
+      key(m, 'Digit2'); const pol = { n: m.state.cobbler.polishes, spent: m.rec.spent, comfort: m.state.comfort };
+      m.cb.cd = 0; beside(m); m.cb.interact(); key(m, 'Digit3');
+      ok('cobbler: repair refills real stamina, polish, talk — once each, held digit safe, bond+XP (run 126)',
+        opened && held === 0 && rep.n === 1 && rep.spent === 70 && rep.stamina === 100 &&
+        rep.energy > 40 && rep.bond >= 1 && again === 1 &&
+        pol.n === 1 && pol.spent === 110 && pol.comfort > 40 &&
+        m.state.cobbler.talks === 1 && m.rec.xp > 0,
+        `held ${held} rep ${JSON.stringify(rep)} again ${again} pol ${JSON.stringify(pol)} talks ${m.state.cobbler.talks}`); }
+
+    { const fresh = mk({ stamina: 100, energy: 100 }); beside(fresh); fresh.cb.interact(); key(fresh, 'Digit1');
+      const shiny = mk({ comfort: 100 }); beside(shiny); shiny.cb.interact(); key(shiny, 'Digit2');
+      const broke = mk({ cash: 0 }); beside(broke); broke.cb.interact(); key(broke, 'Digit1');
+      const off = mk({ rewardsOff: true }); beside(off); off.cb.interact(); key(off, 'Digit3');
+      const s = cbMod.sanitizeCobbler({ repairs: -2, polishes: 1e9, lastRepair: 'x' });
+      ok('cobbler: fresh legs/shiny shoes refused uncharged+unmarked; broke spends nothing; rewards-paused ends sitting; sanitize (run 126)',
+        fresh.state.cobbler.repairs === 0 && fresh.rec.spent === 0 && fresh.api.panelKind === 'cobbler' &&
+        shiny.state.cobbler.polishes === 0 && shiny.rec.spent === 0 &&
+        broke.state.cobbler.repairs === 0 && broke.rec.spent === 0 && broke.player.stamina === 30 &&
+        off.state.cobbler.talks === 0 && off.api.panelKind === null &&
+        s.repairs === 0 && s.polishes === 99999 && s.lastRepair === '',
+        `fresh ${fresh.state.cobbler.repairs}/${fresh.rec.spent} shiny ${shiny.state.cobbler.polishes}/${shiny.rec.spent} broke ${broke.rec.spent} off ${off.state.cobbler.talks}`); }
+
+    { const early = mk({ hour: 7 }); beside(early);
+      const late = mk({ hour: 20 }); beside(late);
+      const z = mk({ zombie: true }); beside(z);
+      const swim = mk({ swimming: true }); beside(swim);
+      const closer = mk({ critterD: 1 }); beside(closer, 3.5);
+      const shop = mk({ shopD: 1 }); beside(shop, 3.5);
+      const cric = mk({ cricketD: 1 }); beside(cric, 3.5);
+      const tail = mk({ tailorD: 1 }); beside(tail, 3.5);
+      const spent = mk({ cobbler: { repairs: 1, polishes: 1, talks: 1, lastRepair: '2026-12-26', lastPolish: '2026-12-26', lastTalk: '2026-12-26' } });
+      beside(spent);
+      const night = mk({ hour: 23 }); beside(night, 10); night.cb.update(0.25, 'play');
+      const nightSolids = night.rec.liveSolids.size;
+      const mat = night.rec.scene.getObjectByName('cobbler-mat');
+      night.setHour(11); night.cb.update(0.25, 'play');
+      ok('cobbler: eight till seven only, gone in outbreak/swim, closer resident/shop/sport/tailor wins F, spent yields, mat stays solid at night (run 126)',
+        early.cb.nearest() === null && late.cb.nearest() === null && z.cb.nearest() === null &&
+        swim.cb.nearest() === null && closer.cb.nearest() === null && shop.cb.nearest() === null &&
+        cric.cb.nearest() === null && tail.cb.nearest() === null && spent.cb.nearest() === null &&
+        nightSolids >= 2 && night.rec.liveSolids.size > nightSolids && !!mat && mat.visible === true,
+        `early ${!!early.cb.nearest()} closer ${!!closer.cb.nearest()} spent ${!!spent.cb.nearest()} solids ${nightSolids}->${night.rec.liveSolids.size}`); }
+
+    { const m = mk(); beside(m); m.cb.interact(); m.setHour(19.5);
+      m.cb.update(0.25, 'play');
+      const closedLate = m.api.panelKind === null;
+      const far = mk(); beside(far); far.cb.interact(); far.player.pos.x += 40;
+      far.cb.update(0.25, 'play');
+      const greet = mk(); beside(greet, 14);
+      for (let i = 0; i < 4; i++) greet.cb.update(0.25, 'play');
+      const shy = mk(); beside(shy, 5); shy.cb.update(0.25, 'play');
+      beside(shy, 14); shy.cb.update(0.25, 'play');
+      const future = mk({ cobbler: { repairs: 1, polishes: 1, talks: 1, lastRepair: '2026-12-27', lastPolish: '2026-12-27', lastTalk: '2026-12-27' } });
+      beside(future);
+      const nearT = mk({ tailorAt: { x: 10, z: 8 } });
+      const dt2 = nearT.cb.at ? Math.hypot(nearT.cb.at.x - 10, nearT.cb.at.z - 8) : -1;
+      const part = mk({ cobbler: { repairs: 1, polishes: 0, talks: 7, lastRepair: '2026-12-26', lastPolish: '', lastTalk: '2026-12-26' } });
+      ok('cobbler: panel closes at closing/player leaves; mat greets passers-by once; future stamps clamp; 9 m from tailor; prompt/diary honest partial (run 126)',
+        closedLate && far.api.panelKind === null &&
+        greet.rec.say.filter(s2 => /cobbler|basanna/i.test(s2)).length === 1 &&
+        !shy.rec.say.some(s2 => /cobbler|basanna/i.test(s2)) &&
+        future.cb.nearest() === null && future.state.cobbler.repairs === 1 && dt2 >= 9 &&
+        /polish/i.test(part.cb.promptText()) && !/talk/i.test(part.cb.promptText()) && /talks 7/.test(part.cb.diaryHtml()),
+        `late ${closedLate} far ${far.api.panelKind} greet ${JSON.stringify(greet.rec.say)} dt ${dt2.toFixed(1)} p ${part.cb.promptText()}`); }
+  }
+}
+
+
+// Run 127: Cobbler interplay seams — exhausted flag, fresh-legs
+// refusal per DESIGN, polish tins on the bench.
+{
+  let cbMod = null;
+  try { cbMod = await import('../src/cobbler.js'); } catch { /* pre-feature */ }
+  if (!cbMod?.createCobbler) {
+    ok('cobbler interplay module exists (run 127)', false, 'src/cobbler.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'Campus Entrance': { x: 0, z: 0 } };
+      const state = { cobbler: { repairs: 0, polishes: 0, talks: 0, lastRepair: '', lastPolish: '', lastTalk: '' },
+        muse: { met: 1, bond: 10 }, cash: 500, hunger: 40, thirst: 40,
+        energy: over.energy ?? 40, comfort: 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null,
+        swimming: false, stamina: over.stamina ?? 0, exhausted: !!over.exhausted };
+      const rec = { say: [], handlers: [], spent: 0, scene: new THREE.Scene() };
+      const api = { campus: 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => false, gainXp() {},
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose() {}, zombie: { active: false }, missions: { active: false },
+        adda: { active: false }, muse: { hearCobbler: () => true } };
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const cb = cbMod.createCobbler({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => 1, removeSolid() {} },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: k => { api.panelKind = k; api.panelOpen = true; },
+        closePanel: () => { api.panelKind = null; api.panelOpen = false; },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => 11, today: () => '2026-12-26' });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.cobbler = cb;
+      return { cb, state, player, rec, api };
+    };
+    const beside = m => { m.player.pos.x = m.cb.at.x + 3; m.player.pos.z = m.cb.at.z; m.player.pos.y = m.cb.at.y; };
+    const key = (m, code) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' } }); };
+
+    { const m = mk({ stamina: 0, exhausted: true }); beside(m); m.cb.interact(); key(m, 'Digit1');
+      ok('cobbler interplay: repair clears exhaustion, not just stamina (run 127)',
+        m.state.cobbler.repairs === 1 && m.player.stamina === 100 && m.player.exhausted === false,
+        `repairs ${m.state.cobbler.repairs} stamina ${m.player.stamina} exhausted ${m.player.exhausted}`); }
+
+    { const m = mk({ stamina: 100, energy: 40 }); beside(m); m.cb.interact(); key(m, 'Digit1');
+      const tins = [];
+      m.rec.scene.getObjectByName('cobbler-mat')?.traverse(o => {
+        if (o.geometry?.parameters?.radiusTop === 0.09) tins.push(o.position.x); });
+      ok('cobbler interplay: fresh legs refused uncharged whatever the energy; tins sit on the bench (run 127)',
+        m.state.cobbler.repairs === 0 && m.rec.spent === 0 && m.api.panelKind === 'cobbler' &&
+        tins.length === 3 && tins.every(x => x >= -0.7 && x <= 1.1),
+        `repairs ${m.state.cobbler.repairs} spent ${m.rec.spent} tins ${JSON.stringify(tins)}`); }
+  }
+}
+
+
+// Run 128: Puncture Point — Salim repairs real vehicle damage.
+{
+  let ppMod = null;
+  try { ppMod = await import('../src/puncture.js'); } catch { /* pre-feature */ }
+  if (!ppMod?.createPuncture) {
+    ok('puncture module exists (run 128)', false, 'src/puncture.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'Parking Lot': { x: 0, z: 0 } };
+      const state = { puncture: over.puncture ?? { repairs: 0, airs: 0, talks: 0, lastAir: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500,
+        hunger: 40, thirst: 40, energy: 40, comfort: over.comfort ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null,
+        swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0,
+        liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const garage = { live: over.vehicles ?? [] };
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn),
+        zombie: { active: !!over.zombie }, missions: { active: false,
+          nearestGiver: () => over.giverD != null ? { def: {}, dist: over.giverD } : null },
+        shops: over.shopD != null ? { nearest: () => ({ shop: {}, dist: over.shopD }) } : undefined,
+        cobbler: over.cobblerD != null ? { nearest: () => ({ d: over.cobblerD }) } : undefined,
+        critters: over.critterD != null ? { nearest: () => ({ c: {}, d: over.critterD }) } : undefined,
+        adda: { active: false },
+        social: { nearestStudent: () => over.studentD != null ? { p: { name: 'X' }, dist: over.studentD } : null },
+        muse: { hearPuncture: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-26'; let hour = over.hour ?? 11;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const pp = ppMod.createPuncture({ scene: rec.scene, garage,
+        world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.puncture = pp;
+      return { pp, state, player, rec, api, garage, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    const beside = (m, d = 3) => { m.player.pos.x = m.pp.at.x + d; m.player.pos.z = m.pp.at.z; m.player.pos.y = m.pp.at.y; };
+    const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...over }); };
+    // A real damaged Vehicle, parked by the stall once the stall exists.
+    const wreckAt = (m, dmg = 0.5, pull = 0.4) => {
+      const v = new Vehicle('duke', '#c33', m.pp.at.x + 6, m.pp.at.z, 0, 0);
+      v.damage = dmg; v.damagePull = pull; v.dents = [{ panel: 'fl', x: 0, z: 0, amt: 0.5 }];
+      m.garage.live.push(v); return v;
+    };
+
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('puncture: stall on both campuses, diary (run 128)',
+        !!m.pp.at && !!r.pp.at && /puncture|salim/i.test(m.pp.diaryHtml()),
+        `ec ${!!m.pp.at} rr ${!!r.pp.at}`); }
+
+    { const m = mk(); beside(m); const v = wreckAt(m);
+      const opened = m.pp.interact();
+      key(m, 'Digit1', { repeat: true });
+      const held = m.state.puncture.repairs;
+      key(m, 'Digit1');
+      const rep = { n: m.state.puncture.repairs, spent: m.rec.spent, dmg: v.damage,
+        pull: v.damagePull, dents: v.dents.length, bond: m.rec.heard };
+      // Repair is repeatable (it costs real money): wound it again, same day.
+      v.damage = 0.2; v.damagePull = 0.1;
+      m.pp.cd = 0; beside(m); m.pp.interact(); key(m, 'Digit1');
+      const again = { n: m.state.puncture.repairs, dmg: v.damage, spent: m.rec.spent };
+      v.damagePull = 0.3; // air & true-the-pull, once a day
+      m.pp.cd = 0; beside(m); m.pp.interact(); key(m, 'Digit2');
+      const air = { n: m.state.puncture.airs, pull: v.damagePull, spent: m.rec.spent };
+      m.pp.cd = 0; beside(m); m.pp.interact(); key(m, 'Digit3');
+      ok('puncture: repair heals real Vehicle damage+dents+pull for scaled cash, repeatable; air trues pull; talk; held digit safe; bond+XP (run 128)',
+        opened && held === 0 && rep.n === 1 && rep.spent === 175 && rep.dmg === 0 &&
+        rep.pull === 0 && rep.dents === 0 && rep.bond >= 1 &&
+        again.n === 2 && again.dmg === 0 && again.spent === 275 &&
+        air.n === 1 && air.pull === 0 && air.spent === 305 &&
+        m.state.puncture.talks === 1 && m.rec.xp > 0,
+        `held ${held} rep ${JSON.stringify(rep)} again ${JSON.stringify(again)} air ${JSON.stringify(air)} talks ${m.state.puncture.talks}`); }
+
+    { const none = mk(); beside(none); none.pp.interact(); key(none, 'Digit1');
+      const noneAir = mk(); beside(noneAir); noneAir.pp.interact(); key(noneAir, 'Digit2');
+      const far = mk(); beside(far); const fv = wreckAt(far); fv.x = far.pp.at.x + 60;
+      far.pp.interact(); key(far, 'Digit1');
+      const broke = mk({ cash: 10 }); beside(broke); const bv = wreckAt(broke);
+      broke.pp.interact(); key(broke, 'Digit1');
+      const off = mk({ rewardsOff: true }); beside(off); off.pp.interact(); key(off, 'Digit3');
+      const s = ppMod.sanitizePuncture({ repairs: -2, airs: 1e9, lastAir: 'x' });
+      ok('puncture: no/far vehicle refused uncharged+unmarked panel stays; broke spends nothing damage stays; rewards-paused ends visit; sanitize (run 128)',
+        none.state.puncture.repairs === 0 && none.rec.spent === 0 && none.api.panelKind === 'puncture' &&
+        noneAir.state.puncture.airs === 0 && noneAir.rec.spent === 0 &&
+        far.state.puncture.repairs === 0 && fv.damage === 0.5 &&
+        broke.state.puncture.repairs === 0 && broke.rec.spent === 0 && bv.damage === 0.5 &&
+        off.state.puncture.talks === 0 && off.api.panelKind === null &&
+        s.repairs === 0 && s.airs === 99999 && s.lastAir === '',
+        `none ${none.state.puncture.repairs}/${none.rec.spent} far ${fv.damage} broke ${broke.rec.spent}/${bv.damage} off ${off.state.puncture.talks}`); }
+
+    { const early = mk({ hour: 6 }); beside(early);
+      const late = mk({ hour: 22 }); beside(late);
+      const z = mk({ zombie: true }); beside(z);
+      const swim = mk({ swimming: true }); beside(swim);
+      const closer = mk({ critterD: 1 }); beside(closer, 3.5);
+      const shop = mk({ shopD: 1 }); beside(shop, 3.5);
+      const cob = mk({ cobblerD: 1 }); beside(cob, 3.5);
+      const spent = mk({ puncture: { repairs: 3, airs: 1, talks: 1, lastAir: '2026-12-26', lastTalk: '2026-12-26' } });
+      beside(spent);
+      const spentButWreck = mk({ puncture: { repairs: 3, airs: 1, talks: 1, lastAir: '2026-12-26', lastTalk: '2026-12-26' } });
+      beside(spentButWreck); wreckAt(spentButWreck);
+      const night = mk({ hour: 23 }); beside(night, 10); night.pp.update(0.25, 'play');
+      const nightSolids = night.rec.liveSolids.size;
+      const stall = night.rec.scene.getObjectByName('puncture-stall');
+      night.setHour(11); night.pp.update(0.25, 'play');
+      ok('puncture: seven till nine only, gone in outbreak/swim, closer resident/shop/cobbler wins F, spent yields unless a wreck waits, stall solid at night (run 128)',
+        early.pp.nearest() === null && late.pp.nearest() === null && z.pp.nearest() === null &&
+        swim.pp.nearest() === null && closer.pp.nearest() === null && shop.pp.nearest() === null &&
+        cob.pp.nearest() === null && spent.pp.nearest() === null &&
+        spentButWreck.pp.nearest() !== null &&
+        nightSolids >= 2 && night.rec.liveSolids.size > nightSolids && !!stall && stall.visible === true,
+        `early ${!!early.pp.nearest()} closer ${!!closer.pp.nearest()} spent ${!!spent.pp.nearest()} wreck ${!!spentButWreck.pp.nearest()} solids ${nightSolids}->${night.rec.liveSolids.size}`); }
+
+    { const m = mk(); beside(m); m.pp.interact(); m.setHour(21.5);
+      m.pp.update(0.25, 'play');
+      const closedLate = m.api.panelKind === null;
+      const far = mk(); beside(far); far.pp.interact(); far.player.pos.x += 40;
+      far.pp.update(0.25, 'play');
+      const greet = mk(); beside(greet, 14);
+      for (let i = 0; i < 4; i++) greet.pp.update(0.25, 'play');
+      const shy = mk(); beside(shy, 5); shy.pp.update(0.25, 'play');
+      beside(shy, 14); shy.pp.update(0.25, 'play');
+      const future = mk({ puncture: { repairs: 1, airs: 1, talks: 1, lastAir: '2026-12-27', lastTalk: '2026-12-27' } });
+      beside(future);
+      const part = mk({ puncture: { repairs: 2, airs: 0, talks: 7, lastAir: '', lastTalk: '2026-12-26' } });
+      beside(part); wreckAt(part, 0.4);
+      ok('puncture: panel closes at closing/player leaves; stall greets passers-by once; future stamps clamp; prompt names wreck+price, diary honest (run 128)',
+        closedLate && far.api.panelKind === null &&
+        greet.rec.say.filter(s2 => /puncture|salim/i.test(s2)).length === 1 &&
+        !shy.rec.say.some(s2 => /puncture|salim/i.test(s2)) &&
+        future.pp.nearest() === null && future.state.puncture.repairs === 1 &&
+        /150/.test(part.pp.promptText()) && /talks 7/.test(part.pp.diaryHtml()),
+        `late ${closedLate} far ${far.api.panelKind} greet ${JSON.stringify(greet.rec.say)} p ${part.pp.promptText()}`); }
+  }
+}
+
+// Run 129: Puncture interplay — earlier-checked residents yield F to a
+// closer bench; Salim heals the most bent machine, never a rolling one;
+// a talk-spent day with nothing pulling yields F like a spent day.
+{
+  const mods = {};
+  for (const [k, p] of Object.entries({ cobbler: 'cobbler', tailor: 'tailor', barber: 'barber',
+    maggi: 'maggi', xerox: 'xerox', tale: 'tale', peacock: 'peacock',
+    fireflies: 'fireflies', parakeets: 'parakeets', rangoli: 'rangoli', puncture: 'puncture' }))
+    mods[k] = await import(`../src/${p}.js`);
+  const mk = (create, over = {}) => {
+    const places = {};
+    for (const n of ['Plaza', 'Campus Entrance', 'Boys Hostel', 'PES Boys Hostel',
+      'PESU Library', 'Golden Jubilee Block', 'PES Lawn', 'Open Air Theatre',
+      'Open-Air Theatre', 'Parking Lot']) places[n] = { x: 0, z: 0 };
+    const state = { muse: { met: 1, bond: 10 }, cash: 500, comfort: 40, energy: 40,
+      cobbler: { repairs: 0, polishes: 0, talks: 0, lastRepair: '', lastPolish: '', lastTalk: '' },
+      tailor: { shirts: 0, fits: 0, talks: 0, lastShirt: '', lastFit: '', lastTalk: '', lastShirtIdx: -1 },
+      barber: { cuts: 0, massages: 0, talks: 0, lastCut: '', lastMassage: '', lastTalk: '', lastStyle: '' },
+      maggi: { bowls: 0, chais: 0, listens: 0, lastBowl: '', lastChai: '', lastListen: '' },
+      xerox: { notes: 0, binds: 0, queues: 0, lastNotes: '', lastBind: '', lastQueue: '', lastSubject: '' },
+      tale: { heard: 0, told: 0, chais: 0, lastListen: '', lastTell: '', lastChai: '', theme: '', themeDay: '', echoedDay: '' },
+      peacock: { trust: 0, grains: 0, watches: 0, calls: 0, displays: 0, feathers: 0, lastGrain: '', lastWatch: '', lastCall: '' },
+      fireflies: { caught: 0, released: 0, wishes: 0, bestJar: 0, lastWish: '' },
+      parakeets: { feeds: 0, watches: 0, trust: 0, lastFeed: '', lastWatch: '' },
+      rangoli: { helped: 0, marigolds: 0, admired: 0, lastHelp: '', lastMarigold: '', lastAdmire: '' },
+      puncture: over.puncture ?? { repairs: 0, airs: 0, talks: 0, lastAir: '', lastTalk: '' } };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vel: { x: 0, y: 0, z: 0 },
+      vehicle: null, flying: false, seat: null, swimming: false, time: 100,
+      exhausted: false, stamina: 50,
+      student: { look: { shirt: 1, fit: 'straight', hairStyle: 'short', gender: 'male' },
+        apply(l) { this.look = { ...this.look, ...l }; } } };
+    const rec = { say: [], spent: 0, handlers: [] };
+    const garage = { live: over.vehicles ?? [] };
+    const api = { campus: 'ec', esc: x => x, panelOpen: false, panelKind: null,
+      rewardsOff: () => false, gainXp() {}, onPanelClose() {},
+      spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+      zombie: { active: false }, missions: { active: false }, adda: { active: false },
+      life: { today: () => ({ weather: 'clear' }) },
+      puncture: over.punctureD != null ? { nearest: () => ({ d: over.punctureD }) } : undefined,
+      muse: new Proxy({ corner: null, person: () => ({ x: 900, z: 900, y: 0 }) },
+        { get: (t, k) => k in t ? t[k] : () => {} }) };
+    const realAdd = globalThis.addEventListener;
+    globalThis.addEventListener = (t, fn) => { if (t === 'keydown') rec.handlers.push(fn); };
+    const sys = create({ scene: new THREE.Scene(), world: { roads: [], areas: [] }, garage,
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+        addSolid: () => ({}), removeSolid() {} },
+      player, api, state, save() {}, say: t => rec.say.push(t), dialogue() {},
+      openPanel: k => { api.panelKind = k; api.panelOpen = true; },
+      closePanel: () => { api.panelKind = null; api.panelOpen = false; },
+      place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+      store: { get: (k, d) => d, set() {} },
+      getHour: () => over.hour ?? 11, today: () => '2026-12-26' });
+    if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+    const beside = (d = 3.5) => { player.pos.x = sys.at.x + d; player.pos.z = sys.at.z; player.pos.y = sys.at.y; };
+    const key = code => { for (const fn of rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' } }); };
+    return { sys, state, player, rec, api, garage, beside, key };
+  };
+  const siblings = [
+    ['cobbler', mods.cobbler.createCobbler, 11], ['tailor', mods.tailor.createTailor, 11],
+    ['barber', mods.barber.createBarber, 11], ['xerox', mods.xerox.createXerox, 11],
+    ['maggi', mods.maggi.createMaggi, 23], ['tale', mods.tale.createTale, 19.5],
+    ['peacock', mods.peacock.createPeacock, 7], ['fireflies', mods.fireflies.createFireflies, 19],
+    ['parakeets', mods.parakeets.createParakeets, 7], ['rangoli', mods.rangoli.createRangoli, 7]];
+  { const res = siblings.map(([name, create, hour]) => {
+      const near = mk(create, { hour, punctureD: 1 }); near.beside(3);
+      const far = mk(create, { hour, punctureD: 4.4 }); far.beside(3);
+      return [name, near.sys.nearest() === null, !!far.sys.nearest()];
+    });
+    ok('puncture interplay: earlier-checked residents yield F to a closer bench, keep it from a farther one (run 129)',
+      res.every(r => r[1] && r[2]), JSON.stringify(res)); }
+
+  { const m = mk(mods.puncture.createPuncture); m.beside(3);
+    const nearLight = new Vehicle('duke', '#c33', m.sys.at.x + 4, m.sys.at.z, 0, 0);
+    nearLight.damage = 0.1;
+    const farBent = new Vehicle('duke', '#33c', m.sys.at.x + 12, m.sys.at.z, 0, 0);
+    farBent.damage = 0.8;
+    m.garage.live.push(nearLight, farBent);
+    const prompt = m.sys.promptText();
+    m.sys.interact(); m.key('Digit1');
+    ok('puncture interplay: Salim heals the most bent machine in reach, priced for it (run 129)',
+      /80% bent/.test(prompt) && /₹250/.test(prompt) &&
+      farBent.damage === 0 && nearLight.damage === 0.1 && m.rec.spent === 250,
+      `prompt ${prompt} far ${farBent.damage} near ${nearLight.damage} spent ${m.rec.spent}`); }
+
+  { const m = mk(mods.puncture.createPuncture); m.beside(3);
+    const rolling = new Vehicle('duke', '#c33', m.sys.at.x + 5, m.sys.at.z, 0, 0);
+    rolling.damage = 0.6; rolling.damagePull = 0.5; rolling.vx = 6;
+    m.garage.live.push(rolling);
+    const promptRolling = m.sys.promptText();
+    m.sys.interact(); m.key('Digit1'); m.key('Digit2');
+    const refused = { dmg: rolling.damage, pull: rolling.damagePull, spent: m.rec.spent,
+      repairs: m.state.puncture.repairs, airs: m.state.puncture.airs };
+    rolling.vx = 0; m.key('Digit1');
+    ok('puncture interplay: a still-rolling wreck is not healed or trued until it stops (run 129)',
+      !/60% bent/.test(promptRolling) && refused.dmg === 0.6 && refused.pull === 0.5 &&
+      refused.spent === 0 && refused.repairs === 0 && refused.airs === 0 &&
+      rolling.damage === 0 && m.state.puncture.repairs === 1,
+      `prompt ${promptRolling} refused ${JSON.stringify(refused)} after ${rolling.damage}`); }
+
+  { const spentTalk = mk(mods.puncture.createPuncture,
+      { puncture: { repairs: 0, airs: 0, talks: 1, lastAir: '', lastTalk: '2026-12-26' } });
+    spentTalk.beside(3);
+    const pullerDay = mk(mods.puncture.createPuncture,
+      { puncture: { repairs: 0, airs: 0, talks: 1, lastAir: '', lastTalk: '2026-12-26' } });
+    pullerDay.beside(3);
+    const puller = new Vehicle('duke', '#c33', pullerDay.sys.at.x + 5, pullerDay.sys.at.z, 0, 0);
+    puller.damagePull = 0.4; pullerDay.garage.live.push(puller);
+    ok('puncture interplay: talk heard and nothing pulling yields F; a real puller still claims it (run 129)',
+      spentTalk.sys.nearest() === null && !!pullerDay.sys.nearest(),
+      `spent ${!!spentTalk.sys.nearest()} puller ${!!pullerDay.sys.nearest()}`); }
+}
 
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;

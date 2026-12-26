@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { clearSpot, ring } from './world/spot.js';
-import { busyWorld } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { roadClearance } from './world/placement.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
 // campus worth its trees has one proud resident who owns a lawn
@@ -12,20 +10,25 @@ import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 // Trust is earned across days; now and then she sheds a feather,
 // and you keep it. Fellow resident, not decoration.
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dayKeyOf = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const GRAIN_COST = 15;
 export const CALL_TRUST = 20;
 const FEATHER_AT = [25, 50, 75, 100];
 
 export function sanitizePeacock(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
+  const n = v => clamp(Math.floor(+v || 0), 0, 99999);
+  const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   return { trust: clamp(Math.floor(+r.trust || 0), 0, 100),
-    grains: savedCount(r.grains), watches: savedCount(r.watches), calls: savedCount(r.calls),
-    displays: savedCount(r.displays), feathers: clamp(Math.floor(+r.feathers || 0), 0, FEATHER_AT.length),
-    lastGrain: savedDay(r.lastGrain), lastWatch: savedDay(r.lastWatch), lastCall: savedDay(r.lastCall) };
+    grains: n(r.grains), watches: n(r.watches), calls: n(r.calls),
+    displays: n(r.displays), feathers: clamp(Math.floor(+r.feathers || 0), 0, FEATHER_AT.length),
+    lastGrain: day(r.lastGrain), lastWatch: day(r.lastWatch), lastCall: day(r.lastCall) };
 }
 
 export function createPeacock(deps) {
-  const { scene, spatial, player, api, state, save, say, spend,
+  const { scene, world, spatial, player, api, state, save, say, spend,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -39,14 +42,47 @@ export function createPeacock(deps) {
   const phase = () => { const h = hour();
     return h >= 5.4 && h < 9 ? 'dawn' : h >= 16 && h < 18.8 ? 'dusk' : null; };
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
-  const busy = () => api.panelOpen || busyWorld(api);
+  const busyWorld = () => api.zombie?.active || api.missions?.active ||
+    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
+    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
+    api.adda?.active || api.washroom?.active || api.kite?.active;
+  const busy = () => api.panelOpen || busyWorld();
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastGrain === t && s.lastWatch === t &&
       (s.lastCall === t || s.trust < CALL_TRUST); };
 
+  function clearSpot(cx, cz, rim = 2.6) {
+    for (let r = 0; r <= 24; r += 2.4) {
+      const steps = r === 0 ? 1 : 10;
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2 + r * 0.7;
+        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+        const y = spatial.groundAt(x, z);
+        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
+        if (roadClearance(world, x, z).clearance < 1.6) continue;
+        let rimClear = true;
+        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
+          const a2 = (k2 / 12) * Math.PI * 2;
+          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
+          const py = spatial.groundAt(px, pz);
+          if (Math.abs(py - y) > 0.35) rimClear = false;
+          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
+          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
+        }
+        if (!rimClear) continue;
+        const probe = { x, z };
+        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
+        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
+        return { x, z, y };
+      }
+    }
+    return null;
+  }
+
   const home = (rr ? place('PES Lawn') : place('Open Air Theatre')) ??
     place('PES Lawn') ?? place('Plaza');
-  const spot = home && clearSpot(deps, home.x + (rr ? 16 : 14), home.z + (rr ? 12 : -12), { feet: ring(2.6) });
+  const spot = home && clearSpot(home.x + (rr ? 16 : 14), home.z + (rr ? 12 : -12));
   const at = spot ? { ...spot, name: 'Mayura the peacock' } : null;
 
   let group = null, bird = null, fan = null, fanT = 0;
@@ -138,7 +174,8 @@ export function createPeacock(deps) {
       api.adda?.nearest?.()?.d, api.grove?.nearest?.()?.d,
       api.wall?.nearest?.()?.d, api.radio?.nearest?.()?.d,
       api.lake?.nearest?.('watcher')?.d, api.tale?.nearest?.()?.d,
-      api.tailor?.nearest?.()?.d]; // closer tailor table wins F (run 125)
+      api.tailor?.nearest?.()?.d, api.cobbler?.nearest?.()?.d,
+      api.puncture?.nearest?.()?.d]; // closer tailor/cobbler/Puncture bench wins F (runs 125-129)
     if (closer.some(c2 => c2 != null && c2 < d)) return null;
     return { d, kind: 'peacock' };
   }
@@ -167,7 +204,7 @@ export function createPeacock(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6.5 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !phase() || drizzle() ||
+    return busyWorld() || far || !phase() || drizzle() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

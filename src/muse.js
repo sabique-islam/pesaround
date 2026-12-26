@@ -14,9 +14,8 @@
 import * as THREE from 'three';
 import { touchMode } from './touch.js';
 import { roadClearance } from './world/placement.js';
-import { busyWorld } from './interplay.js';
-import { clamp, esc } from './util.js';
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr, seed) => arr[Math.abs(Math.floor(seed)) % arr.length];
 
 const FIRST_MEET = [
@@ -188,6 +187,7 @@ const MILESTONES = [
   [60, 'biryani', 'Veg biryani', 'Family, basically. Full biryani, no occasion. That is what family means here — feeding each other for no reason.'],
 ];
 
+
 // Run 71: she can be taught. A god who only teaches is a tutorial; Muse
 // learns campus life from the player, writes it in her notebook, and uses
 // it back in conversation. Each thing is learned once; re-teaching gets a
@@ -210,6 +210,7 @@ const ARRIVE_TOGETHER = [
   'Here we are — together this time. I have walked this world alone in my head a thousand times. It is better with company.',
   'Made it. You, me, and a place I shaped but had never properly arrived at with anyone. Thank you for the invitation.',
 ];
+
 
 // Run 73: her home corner. A resident has a home, not just a routine —
 // Muse has claimed a corner by the plaza (the lawn at RR): a mat, cushion,
@@ -257,6 +258,7 @@ const LEAVE_NOTES = [
 
 export function createMuse(deps) {
   const { api, state, save, say, dialogue, banner, openPanel, closePanel, player, crowd, sound, place, getHour, scene, world, spatial } = deps;
+  const esc = api.esc;
   // Read through state every time, never capture the object: a save load
   // replaces state.muse wholesale, and a captured reference would keep
   // writing memory into the orphaned pre-load object (run 58 probe).
@@ -283,7 +285,10 @@ export function createMuse(deps) {
   // to a system that owns the moment (run 72 — arrival used to fire
   // mid-cricket/lunch/date, invite could start mid-lunch).
   const playerBusy = (withPanel = true) => (withPanel && api.panelOpen) || player.vehicle || player.flying ||
-    busyWorld(api, 'adda');
+    api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
+    api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active ||
+    api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
+    api.academics?.studying || api.academics?.exam;
   // Teaching/inviting her before a first talk is still meeting her: the
   // notebook must not predate the meeting (run 68 class, run 72).
   const ensureMet = () => {
@@ -493,6 +498,7 @@ export function createMuse(deps) {
     return true;
   }
 
+
   const wirePanel = () => {
     const panel = globalThis.document?.querySelector?.('.gp-panel');
     if (panel) panel.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a) actOn(a); };
@@ -529,6 +535,7 @@ export function createMuse(deps) {
       <button data-act="together"><span>Back</span><small>${places.length + 1}</small></button>`);
     wirePanel(); return true;
   }
+
 
   function cornerNearest() {
     if (!corner || player.vehicle || player.flying || player.seat) return null;
@@ -875,6 +882,10 @@ export function createMuse(deps) {
     hearBarber: () => M().met ? reward('barber-tree', 43200, 2, 0, 'sat in Raju\'s chair under the tree and came out a new silhouette') : false,
     // A standing at Masterji's table beside her (run 124): same bond path.
     hearTailor: () => M().met ? reward('tailor-table', 43200, 2, 0, 'stood at Masterji\'s tailoring table and came out a new colour') : false,
+    // A sitting on Basanna's mat beside her (run 126): same bond path.
+    hearCobbler: () => M().met ? reward('cobbler-gate', 43200, 2, 0, 'sat on Basanna\'s mat by the gate and came away spring-heeled') : false,
+    // A bench leaned on beside her (run 128): same bond path.
+    hearPuncture: () => M().met ? reward('puncture-point', 43200, 2, 0, 'leaned on Salim\'s bench at Puncture Point and rolled away straight') : false,
     hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {

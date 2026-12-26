@@ -538,6 +538,10 @@ async function boot() {
     if (bbHit && (!museHit || bbHit.d < museHit.d)) { gameplay.barber.interact(); return; }
     const tl2Hit = gameplay.tailor?.nearest();
     if (tl2Hit && (!museHit || tl2Hit.d < museHit.d)) { gameplay.tailor.interact(); return; }
+    const cbHit = gameplay.cobbler?.nearest();
+    if (cbHit && (!museHit || cbHit.d < museHit.d)) { gameplay.cobbler.interact(); return; }
+    const ppHit = gameplay.puncture?.nearest();
+    if (ppHit && (!museHit || ppHit.d < museHit.d)) { gameplay.puncture.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -564,6 +568,8 @@ async function boot() {
     if (gameplay.xerox?.nearest()) { gameplay.xerox.interact(); return; } // the Xerox Counter, office hours
     if (gameplay.barber?.nearest()) { gameplay.barber.interact(); return; } // the Barber under the Tree, nine till nine
     if (gameplay.tailor?.nearest()) { gameplay.tailor.interact(); return; } // Masterji's Tailoring Table, ten till eight
+    if (gameplay.cobbler?.nearest()) { gameplay.cobbler.interact(); return; } // the Cobbler by the Gate, eight till seven
+    if (gameplay.puncture?.nearest()) { gameplay.puncture.interact(); return; } // Puncture Point, seven till nine
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -657,6 +663,10 @@ async function boot() {
     if (bbHitP && (!museHitP || bbHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.barber.promptText()}`;
     const tl2HitP = gameplay.tailor?.nearest();
     if (tl2HitP && (!museHitP || tl2HitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.tailor.promptText()}`;
+    const cbHitP = gameplay.cobbler?.nearest();
+    if (cbHitP && (!museHitP || cbHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.cobbler.promptText()}`;
+    const ppHitP = gameplay.puncture?.nearest();
+    if (ppHitP && (!museHitP || ppHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.puncture.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -690,6 +700,8 @@ async function boot() {
     if (gameplay.xerox?.nearest()) return `<kbd>F</kbd>${gameplay.xerox.promptText()}`;
     if (gameplay.barber?.nearest()) return `<kbd>F</kbd>${gameplay.barber.promptText()}`;
     if (gameplay.tailor?.nearest()) return `<kbd>F</kbd>${gameplay.tailor.promptText()}`;
+    if (gameplay.cobbler?.nearest()) return `<kbd>F</kbd>${gameplay.cobbler.promptText()}`;
+    if (gameplay.puncture?.nearest()) return `<kbd>F</kbd>${gameplay.puncture.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -764,6 +776,10 @@ async function boot() {
     if (bbHitL && (!museHitL || bbHitL.d < museHitL.d)) return 'Barber';
     const tl2HitL = gameplay.tailor?.nearest();
     if (tl2HitL && (!museHitL || tl2HitL.d < museHitL.d)) return 'Tailor';
+    const cbHitL = gameplay.cobbler?.nearest();
+    if (cbHitL && (!museHitL || cbHitL.d < museHitL.d)) return 'Cobbler';
+    const ppHitL = gameplay.puncture?.nearest();
+    if (ppHitL && (!museHitL || ppHitL.d < museHitL.d)) return 'Puncture Point';
     if (xrHitL && (!museHitL || xrHitL.d < museHitL.d)) return 'Xerox Counter';
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
@@ -794,6 +810,8 @@ async function boot() {
     if (gameplay.xerox?.nearest()) return 'Xerox Counter';
     if (gameplay.barber?.nearest()) return 'Barber';
     if (gameplay.tailor?.nearest()) return 'Tailor';
+    if (gameplay.cobbler?.nearest()) return 'Cobbler';
+    if (gameplay.puncture?.nearest()) return 'Puncture Point';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';
@@ -916,7 +934,6 @@ async function boot() {
   }
 
   // ---------- debug / automation handles ----------
-  const simStep = () => { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); metro?.update(1 / 60, player); studentTraffic.update(1 / 60, player, crowd); gameplay.update(1 / 60, mode); };
   const api = window.pes = {
     ready: false, world, scene, camera, renderer, player, garage, crowd, spatial, lifts, headlight, beamPool, gameplay, metro, traffic, studentTraffic, props,
     settings, applyQuality, ui, post: () => post, groundSize: () => groundSizeCur,
@@ -936,16 +953,7 @@ async function boot() {
     ride() { const hit = garage.nearest(player.pos.x, player.pos.z, 6, player.pos.y); if (hit) player.mount(garage.take(hit)); return !!hit; },
     frames(n = 1, withUI = false) { for (let i = 0; i < n; i++) frame(1 / 60, !withUI); },
     /** Advance the simulation by `seconds` in fixed 1/60 s steps without rendering (deterministic tests). */
-    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) simStep(); },
-    /** Step until `done()` holds; false if it still doesn't after `max` seconds. */
-    simUntil(done, max = 5) { for (let i = 0, n = Math.round(max * 60); i < n && !done(); i++) simStep(); return done(); },
-    /** Mount `v` (default: the nearest ride) and step until the student is in the seat, in the riding pose. */
-    seat(v) {
-      if (v) player.mount(garage.take({ live: v })); else api.ride();
-      const seated = api.simUntil(() => player.seated);
-      simStep(); // the slide's last step returns before the riding pose is set
-      return seated;
-    },
+    sim(seconds) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { player.update(1 / 60); lifts.update(1 / 60, player); if (mode === 'spectate') spectator.update(1 / 60); crowd?.update(1 / 60, camera, player.pos); metro?.update(1 / 60, player); studentTraffic.update(1 / 60, player, crowd); gameplay.update(1 / 60, mode); } },
     stats() { const i = renderer.info; return { ms: +frameMs.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, dpr: renderer.getPixelRatio() }; },
     bench(n = 60) {
       const gl = renderer.getContext(), pix = new Uint8Array(4);

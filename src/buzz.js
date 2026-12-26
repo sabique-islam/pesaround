@@ -12,7 +12,10 @@
 // No invasive hooks: buzz polls the existing state counters and adopts a
 // baseline on first sight, so an old save's history does not erupt into
 // twelve rumours at once — only what you do from now on becomes talk.
-import { clamp, dayKeyOf, esc } from './util.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dayKeyOf = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // count(state) reads the owning system's counter. at: deed counts that start
 // a fresh chapter of the rumour. lines: [whisper, campus talk, legend].
@@ -162,6 +165,16 @@ export const DEEDS = [
     lines: ['Somebody was at Masterji\'s table again, trusting the tape measure with the whole semester.',
       "Masterji's Tailoring Table has a regular now. New shirt, altered fit, and they stay for the table talk.",
       "Masterji's Measuring Tape knows that one by heart. Their shoulders have their own page in his book."] },
+  { id: 'cobbler', at: [1, 4, 10, 20], title: 'Basanna Knows Your Soles',
+    count: s => (s.cobbler?.repairs ?? 0) + (s.cobbler?.polishes ?? 0) + (s.cobbler?.talks ?? 0),
+    lines: ['Somebody was on Basanna\'s mat again, trusting the awl with the whole semester.',
+      'The Cobbler by the Gate has a regular now. Healed soles, a polish, and they stay for the mat talk.',
+      'Basanna Knows Your Soles, that one. Their gait has its own page in his memory.'] },
+  { id: 'puncture', at: [1, 4, 10, 20], title: 'Salim Heard the Squeak',
+    count: s => (s.puncture?.repairs ?? 0) + (s.puncture?.airs ?? 0) + (s.puncture?.talks ?? 0),
+    lines: ['Somebody rolled a bent machine to Puncture Point again, trusting the spanner with the whole semester.',
+      'Puncture Point has a regular now. Healed machines, true wheels, and they stay for the workshop talk.',
+      'Salim Heard the Squeak, that one. Their wheels have their own page in his memory.'] },
   // state.fines is rupees paid (₹150/₹300 a fine), not a count — thresholds are rupees.
   { id: 'fines', at: [150, 450, 900, 1800], title: "Security's Favourite Headache", menace: true,
     count: s => (s.fines ?? 0),
@@ -208,6 +221,7 @@ export function sanitizeBuzz(raw) {
 
 export function createBuzz(deps) {
   const { api, state, player, crowd, save, dialogue, banner, getHour, dialogueBusy } = deps;
+  const esc = api.esc;
   const B = () => (state.buzz = sanitizeBuzz(state.buzz));
   const counters = () => Object.fromEntries(DEEDS.map(d => [d.id, Math.max(0, Math.floor(d.count(state) || 0))]));
   let pollT = 0, overhearCd = 0, bannerCd = 0;
