@@ -22,6 +22,13 @@ export const randomFrom = seed => () => ((seed = (seed * 16807) % 2147483647) / 
 export const dayKeyOf = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+/** The day an evening began: before noon it is still last night, so 23:00 and 01:00 share one. */
+export const eveningOf = (day, hour) => {
+  if (hour >= 12) return day;
+  const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() - 1);
+  return dayKeyOf(d);
+};
+
 /** Values read back from a save, which may be missing, old or edited by hand. */
 export const savedCount = v => clamp(Math.floor(+v || 0), 0, 99999);
 export const savedDay = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');

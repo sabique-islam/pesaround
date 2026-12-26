@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, museBeside, outbid } from './interplay.js';
-import { clamp, dayKeyOf, savedCount } from './util.js';
+import { clamp, dayKeyOf, eveningOf, savedCount } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
 // named swarm drifts over the theatre trees (the lawn at RR), Minnu
@@ -31,12 +31,7 @@ export function createFireflies(deps) {
   // A night belongs to the evening it began: a wish at 2 a.m. is the
   // same night as the one at 9 p.m., not a fresh allowance (run 81's
   // lesson from Nila's cap).
-  const nightKey = () => {
-    const t = todayKey();
-    if ((getHour?.() ?? 20) >= 12) return t;
-    const d = new Date(`${t}T12:00:00`); d.setDate(d.getDate() - 1);
-    return dayKeyOf(d);
-  };
+  const nightKey = () => eveningOf(todayKey(), getHour?.() ?? 20);
   const hour = () => getHour?.() ?? 20;
   const night = () => hour() >= 18.2 || hour() < 5.4;
   const drizzle = () => api.life?.today?.().weather === 'drizzle';

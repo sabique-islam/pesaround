@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, eveningOf, hash, savedCount, savedDay } from './util.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
@@ -43,12 +43,7 @@ export function createWatchman(deps) {
   const openHours = () => { const h = hour(); return h >= 18 || h < 6; };
   // A night is named by its evening: chai at 1 a.m. and chai at
   // 10 p.m. the same calendar day are two different nights.
-  const nightKey = () => {
-    const t = todayKey();
-    if (hour() >= 12) return t;
-    const d = new Date(`${t}T12:00:00`); d.setDate(d.getDate() - 1);
-    return dayKeyOf(d);
-  };
+  const nightKey = () => eveningOf(todayKey(), hour());
   const S = () => {
     const st = (state.watchman ??= sanitizeWatchman(null));
     const t = nightKey();

@@ -59,8 +59,8 @@ const RULES = [
     id: 'helper-copy',
     in: /^src\/(?!util\.js|physics\/)/,
     // Over 100 copies; hash had drifted into three versions, and 10 copies of esc fell back to escaping nothing.
-    bad: /\bconst (?:clamp = \(\w+, \w+, \w+\)|lerpAngle = |dayKeyOf = |hash = s |esc = )|Math\.floor\(\+v \|\| 0\), 0, 99999|\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(v\)|\* 16807\b/g,
-    fix: 'import it from src/util.js: clamp, lerpAngle, hash, randomFrom, dayKeyOf, savedCount, savedDay, esc',
+    bad: /\bconst (?:clamp = \(\w+, \w+, \w+\)|lerpAngle = |dayKeyOf = |hash = s |esc = )|Math\.floor\(\+v \|\| 0\), 0, 99999|\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(v\)|\* 16807\b|setDate\(\w+\.getDate\(\) - 1\)/g,
+    fix: 'import it from src/util.js: clamp, lerpAngle, hash, randomFrom, dayKeyOf, eveningOf, savedCount, savedDay, esc',
     was: "const clamp = (v, a, b) => Math.max(a, Math.min(b, v));",
   },
   {

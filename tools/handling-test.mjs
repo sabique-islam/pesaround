@@ -4579,6 +4579,9 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         [...src(f).matchAll(/\bopenPanel\('[\w-]+', `/g)].length !== [...src(f).matchAll(/`, (?:act|actOn|act => .+|\(_, d(?:, b)?\) => .+)(?:\);|$)/gm)].length);
       ok('panels: every panel hands openPanel the function its buttons call', !deafPanels.length,
         `openPanel(kind, html, (act, dataset, button) => ...) is missing one in ${deafPanels.join(', ')}`);
+      const { eveningOf } = await import('../src/util.js');
+      ok('util: an evening keeps its date past midnight', [['2027-01-01', 0], ['2027-01-01', 11.9], ['2027-01-01', 12], ['2028-03-01', 1]]
+        .map(a => eveningOf(...a)).join() === '2026-12-31,2026-12-31,2027-01-01,2028-02-29');
       const homeless = [];
       for (const campus of ['ec', 'rr']) {
         const world = JSON.parse(fs.readFileSync(new URL(`../public/data/${campus}/world.json`, import.meta.url), 'utf8'));

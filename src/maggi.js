@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, eveningOf, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
 // lanterns go out, Muse wheels a little night stall to the hostel
@@ -40,12 +40,7 @@ export function createMaggi(deps) {
   const hour = () => getHour?.() ?? 23.5;
   const openHours = () => { const h = hour(); return h >= 21.5 || h < 2.5; };
   // A night belongs to its evening: 23:00 and 01:00 are one sitting.
-  const nightKey = () => {
-    const t = todayKey();
-    if (hour() >= 12) return t;
-    const d = new Date(`${t}T12:00:00`); d.setDate(d.getDate() - 1);
-    return dayKeyOf(d);
-  };
+  const nightKey = () => eveningOf(todayKey(), hour());
   const S = () => {
     const st = (state.maggi ??= sanitizeMaggi(null));
     // In the small hours tonight's stamp is yesterday's date, so a

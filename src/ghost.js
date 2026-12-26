@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
-import { clamp, esc, lerpAngle, randomFrom } from './util.js';
+import { clamp, dayKeyOf, esc, eveningOf, lerpAngle, randomFrom } from './util.js';
 
 // The campus ghost (run 80, god decision 2026-12-24: "I dont know, you're
 // the god, pls act like one, i need high ownership from u" — decided, not
@@ -20,10 +20,7 @@ export const GHOST_NAME = 'Nila';
 // Her night spans midnight (21:30-04:30), so the night's key is the
 // date the evening began — a calendar-date key reset her nightly trust
 // cap at midnight and counted one night as two (run 81).
-export const nightKeyOf = (d = new Date()) => {
-  const e = new Date(d); if (e.getHours() < 12) e.setDate(e.getDate() - 1);
-  return `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}-${String(e.getDate()).padStart(2, '0')}`;
-};
+export const nightKeyOf = (d = new Date()) => eveningOf(dayKeyOf(d), d.getHours());
 export const GHOST_FROM = 21.5, GHOST_TO = 4.5;
 export const HAUNTS = {
   ec: [
