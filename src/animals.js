@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // Campus animals (run 56, Ivy's god mandate: "animals as fellow residents").
 // Named dogs and cats live at real campus places — each has a territory, a
@@ -224,10 +225,7 @@ export function createAnimals(deps) {
   scene.add(stickMesh);
   const stick = { phase: 'none', dog: null, x: 0, z: 0, y: 0, fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, t: 0 };
   let playSayCd = 0;
-  const busy = (withPanel = true) => (withPanel && api.panelOpen) || api.zombie?.active ||
-    api.missions?.active || api.lunch?.active || api.dating?.active || api.cricket?.active ||
-    api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam;
+  const busy = (withPanel = true) => (withPanel && api.panelOpen) || busyWorld(api, 'adda', 'washroom');
   function endFetch(cd = 60, keepState = false) {
     const dog = stick.dog;
     stick.phase = 'none'; stick.dog = null; stickMesh.visible = false;

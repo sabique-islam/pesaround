@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { touchMode } from './touch.js';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr, seed) => arr[Math.abs(Math.floor(seed)) % arr.length];
@@ -285,10 +286,7 @@ export function createMuse(deps) {
   // to a system that owns the moment (run 72 — arrival used to fire
   // mid-cricket/lunch/date, invite could start mid-lunch).
   const playerBusy = (withPanel = true) => (withPanel && api.panelOpen) || player.vehicle || player.flying ||
-    api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active ||
-    api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
-    api.academics?.studying || api.academics?.exam;
+    busyWorld(api, 'adda');
   // Teaching/inviting her before a first talk is still meeting her: the
   // notebook must not predate the meeting (run 68 class, run 72).
   const ensureMet = () => {

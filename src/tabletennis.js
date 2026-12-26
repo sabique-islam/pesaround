@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
+import { busyWorld } from './interplay.js';
 
 // Playable table tennis at the baked TT tables (Ivy's god-mode licence,
 // run 52): the games rooms already carry real 2.74 x 1.525 m tables with
@@ -47,10 +48,7 @@ export function createTableTennis(deps) {
   let shot = null; // {by, kind, quality, netFault, bounce:{u,v}, pts:[{u,v,h,t,arc}], T, k, oppDecided}
   let prevPX = 0, prevPZ = 0;
 
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.carrom?.active || api.zombie?.active || api.lunch?.active ||
-    api.academics?.studying || api.academics?.exam || api.seminar?.active ||
-    api.dating?.active || api.washroom?.active;
+  const busy = () => busyWorld(api, 'tabletennis', 'adda');
 
   // Table frame: u across the width (sidelines ±0.7625), v along the length
   // (net at 0, player defends v>0, opponent v<0). The baked table's length

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
 // lanterns go out, Muse wheels a little night stall to the hostel
@@ -60,12 +61,7 @@ export function createMaggi(deps) {
       if (st[k] > t) st[k] = t;
     return st;
   };
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const spentAll = () => { const s = S(), t = nightKey();
     return s.lastBowl === t && s.lastChai === t && s.lastListen === t; };
   const vignetteTonight = () => {
@@ -248,7 +244,7 @@ export function createMaggi(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !openHours() ||
+    return busyWorld(api) || far || !openHours() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
@@ -344,7 +340,7 @@ export function createMaggi(deps) {
       ? 'No stall while the outbreak lasts — the bulb stays dark.'
       : !openHours()
       ? 'The cart is shuttered till half nine tonight.'
-      : busyWorld()
+      : busyWorld(api)
       ? 'The kettle is on, but your night is spoken for — finish what you are in the middle of first.'
       : spentAll() ? 'You have bowled, chai\u2019d and sat tonight. The owls approve.'
       : 'It is open now — steam over the hostel wall, if you go and sit.';

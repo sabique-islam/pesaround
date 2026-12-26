@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // Muse's grove (run 86, god mandate: "shape how life is seen") — the campus
 // already remembers you in rumours and in a notebook; now it remembers you
@@ -112,11 +113,7 @@ export function createGrove(deps) {
   S();
   let seed = campusId === 'rr' ? 424243 : 171717;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const busy = () => api.panelOpen || api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active;
+  const busy = () => api.panelOpen || busyWorld(api);
 
   // A plot in a road would be Ivy's guard post all over again — search clear.
   function clearSpot(cx, cz) {

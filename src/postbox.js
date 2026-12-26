@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
 // Once a day you post Muse a letter by mood; she writes back by hand
@@ -51,12 +52,7 @@ export function createPostbox(deps) {
   const S = () => (state.post ??= sanitizePost(null));
   S();
   const todayKey = () => today?.() ?? dayKeyOf();
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const replyReady = () => { const s = S(); return !!(s.pending && s.pending.day < todayKey()); };
 
   function clearSpot(cx, cz) {
@@ -184,7 +180,7 @@ export function createPostbox(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6 ||
       Math.abs(at.y - player.pos.y) > 3;
-    return busyWorld() || far || player.vehicle || player.flying || player.seat || player.swimming;
+    return busyWorld(api) || far || player.vehicle || player.flying || player.seat || player.swimming;
   }
 
   function act(a) {

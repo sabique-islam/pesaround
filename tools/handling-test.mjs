@@ -20,6 +20,7 @@ import * as ghostMod from '../src/ghost.js';
 import { createStory, ARCS } from '../src/story.js';
 import { createLake, SPECIES as LAKE_SPECIES } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
+import { OWNERS, busyWorld } from '../src/interplay.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
 const wall = { x0: -50, x1: 50, z0: 120, z1: 121 };
@@ -4547,11 +4548,17 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         `wet ${wetStarted} prompt "${wet.kite.promptText()}" wetNear ${!!wet.kite.nearest()} nightNear ${!!night.kite.nearest()}`); }
 
     { const src = f => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-      const gated = ['lunch.js', 'dating.js', 'muse.js', 'life.js', 'story.js', 'buzz.js', 'zombie.js', 'missions.js']
-        .filter(f => src(f).includes('kite?.active'));
-      ok('kite interplay: flight owns the moment in busy lists + moveGate (run 95)',
-        gated.length === 8 && /moveGate[^;]*kite/.test(src('main.js')),
-        `gated ${gated.join(',')} moveGate ${/moveGate[^;]*kite/.test(src('main.js'))}`); }
+      const keys = Object.keys(OWNERS), on = { active: true, studying: true };
+      const ignored = keys.filter(k => !busyWorld({ [k]: on }) || busyWorld({ [k]: on }, k) || busyWorld({ [k]: {} }));
+      ok('interplay: every activity owns the moment, and yields when named or idle', keys.length > 0 && !ignored.length && !busyWorld({}),
+        `ignored ${ignored.join(',')}`);
+      const unlisted = fs.readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.js') &&
+        /\bget active\(\)/.test(src(f)) && !(f.slice(0, -3) in OWNERS));
+      ok('interplay: every module with an active state is in the OWNERS table', !unlisted.length,
+        `add to OWNERS in src/interplay.js: ${unlisted.join(',')}`);
+      ok('kite interplay: flight holds campus news and the player (run 95)',
+        src('buzz.js').includes('kite?.active') && /moveGate[^;]*kite/.test(src('main.js')),
+        `buzz ${src('buzz.js').includes('kite?.active')} moveGate ${/moveGate[^;]*kite/.test(src('main.js'))}`); }
   }
 }
 

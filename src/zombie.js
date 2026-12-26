@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { busyWorld } from './interplay.js';
 
 // Zombie mode (Ivy's god-mode licence, run 30): type ZOMBIEPES (or tap it in
 // the phone cheats) and the outbreak starts — the nearest students turn,
@@ -159,7 +160,7 @@ export function createZombie(deps) {
 
   function start() {
     if (active) return true;
-    if (api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active) {
+    if (busyWorld(api, 'zombie', 'adda', 'washroom')) {
       say(api.kite?.active ? 'Reel the kite in first — the outbreak can wait' : api.cricket?.active ? 'Finish the innings first — the outbreak can wait' : api.hoops?.active ? 'Finish the hoops round first — the outbreak can wait' : api.badminton?.active ? 'Finish the badminton match first — the outbreak can wait' : api.tabletennis?.active ? 'Finish the table tennis match first — the outbreak can wait' : api.carrom?.active ? 'Finish the carrom board first — the outbreak can wait' : api.lunch?.active ? 'Finish lunch first — the outbreak can wait' : api.dating?.active ? 'Finish the coffee date first — the outbreak can wait' : api.seminar?.active ? 'Finish the guest talk first — the outbreak can wait' : api.academics?.studying || api.academics?.exam ? 'Finish studying first — the outbreak can wait' : 'Finish or abandon the mission first (phone, P)');
       api.cheats.delete('ZOMBIEPES'); api.refreshHud(true); // refused: don't leave the cheat lit with no outbreak
       return false;

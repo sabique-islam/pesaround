@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // Squirrels and crows (run 82, god mandate: "animals as fellow residents"
 // — the dogs, cats, pigeons and lake birds were here, but no campus is
@@ -181,10 +182,7 @@ export function createCritters(deps) {
   const foodInBag = () => Object.keys(state.inventory ?? {})
     .filter(id => ITEMS[id]?.kind === 'food' && id !== 'chocolate' && state.inventory[id] > 0)
     .sort((a, b) => ITEMS[a].price - ITEMS[b].price)[0] ?? null;
-  const busy = () => api.panelOpen || api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam;
+  const busy = () => api.panelOpen || busyWorld(api, 'adda', 'washroom');
 
   // Home trees searched clear of solids and carriageways, like every
   // resident — a squirrel tree in the road would be Ivy's guard post again.

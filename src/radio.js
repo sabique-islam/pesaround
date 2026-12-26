@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // Campus Radio (run 90, god mandate) — a little booth by MRD with an
 // ON AIR sign that glows at golden hour. Once a day you request a song
@@ -50,12 +51,7 @@ export function createRadio(deps) {
   // The world keeps running behind the panel (run 91): busyWorld is the
   // list without the panel itself, rechecked when a choice lands and
   // while the tune plays, not only when F is first offered.
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
 
   function clearSpot(cx, cz) {
     for (let r = 0; r <= 24; r += 2.4) {
@@ -259,7 +255,7 @@ export function createRadio(deps) {
       // escorted/teleported away from the booth, cancels cleanly.
       const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6 ||
         Math.abs(at.y - player.pos.y) > 3;
-      if (busyWorld() || far || player.vehicle || player.flying || player.seat || player.swimming) {
+      if (busyWorld(api) || far || player.vehicle || player.flying || player.seat || player.swimming) {
         say('The RJ holds the request — the moment has moved on. Come back to the booth when it settles; today is not spent.');
         pending = null; cd = 15; closePanel(); return true;
       }
@@ -322,7 +318,7 @@ export function createRadio(deps) {
       // The tune yields the air to the adda/outbreak/mission (run 91:
       // double strumming) and fades with distance instead of blasting
       // at full volume to a 45 m cliff.
-      if (playing && !busyWorld()) {
+      if (playing && !busyWorld(api)) {
         playing.t += dt;
         if (playing.t >= 1.25) {
           playing.t = 0; playing.chord++;

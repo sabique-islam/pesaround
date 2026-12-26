@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
 // seventeen rose-ringed cousins keep the campus's green hours: out at
@@ -35,12 +36,7 @@ export function createParakeets(deps) {
   const phase = () => hour() >= 5.4 && hour() < 8.6 ? 'dawn'
     : hour() >= 16.4 && hour() < 18.6 ? 'dusk' : '';
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
 
   function clearSpot(cx, cz) {
     for (let r = 0; r <= 24; r += 2.4) {
@@ -168,7 +164,7 @@ export function createParakeets(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6.5 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !phase() || drizzle() ||
+    return busyWorld(api) || far || !phase() || drizzle() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

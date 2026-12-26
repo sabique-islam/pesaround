@@ -1,4 +1,5 @@
 import { touchMode } from './touch.js';
+import { busyWorld } from './interplay.js';
 
 // Washrooms + short breaks (Ivy's god-mode licence, run 45): every corridor
 // floor bakes one washroom (cubicles, basins, WASHROOM sign over the door,
@@ -31,9 +32,7 @@ export function createWashroom(deps) {
   let brk = null; // {spot, t, from, x, z}
   let ownObjective = null; // last objective html we set, so we never wipe another system's
 
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.zombie?.active ||
-    api.lunch?.active || api.academics?.studying || api.academics?.exam ||
-    api.seminar?.active || api.dating?.active;
+  const busy = () => busyWorld(api, 'washroom', 'adda');
 
   /** Player inside this washroom's room rect (tol widens it past the walls). */
   function inside(s, tol = 0.1) {

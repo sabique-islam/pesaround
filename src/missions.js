@@ -1,4 +1,5 @@
 import { hint, touchMode } from './touch.js';
+import { busyWorld } from './interplay.js';
 
 // Mission framework + story chain. Markers in the world and on the minimap, objective HUD,
 // timers, pass/fail/retry, rewards, persisted progress, repeatable side activities with
@@ -139,7 +140,7 @@ export function createMissions(deps) {
     return pts;
   }
   function refreshObjective() {
-    if (api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active || api.zombie?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active) return; // the innings / outbreak / lunch / books / talk own the objective HUD
+    if (busyWorld(api, 'missions', 'adda', 'washroom')) return; // the innings / outbreak / lunch / books / talk own the objective HUD
     if (!active) {
       api.setMarker(null);
       const next = nextStory();

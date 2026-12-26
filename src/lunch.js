@@ -1,4 +1,5 @@
 import { touchMode } from './touch.js';
+import { busyWorld } from './interplay.js';
 
 // Group lunch hangout (Ivy's god-mode licence, run 36): plan lunch with a
 // friend from the talk menu (friendship 12+ or cast, same gate as invite),
@@ -40,7 +41,7 @@ export function createLunch(deps) {
       if (!(+state.lunchCd[k] > now)) delete state.lunchCd[k];
     return state.lunchCd;
   };
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active || api.zombie?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active;
+  const busy = () => busyWorld(api, 'lunch', 'adda', 'washroom');
   const keyOf = p => api.social?.friendKey?.(p) ?? p.name;
   const dist = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 

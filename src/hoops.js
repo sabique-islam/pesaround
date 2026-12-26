@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
+import { busyWorld } from './interplay.js';
 
 // Playable basketball at the EC court (Ivy's god-mode licence, run 48): the
 // terracotta court and both hoops are already baked from the real place
@@ -75,9 +76,7 @@ export function createHoops(deps) {
   // 2.45 m pop to the left elbow while the ball was still rolling).
   const spot = () => spots[Math.min(spotIdx, spots.length - 1)];
 
-  const busy = () => api.missions?.active || api.cricket?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.zombie?.active ||
-    api.lunch?.active || api.academics?.studying || api.academics?.exam ||
-    api.seminar?.active || api.dating?.active || api.washroom?.active;
+  const busy = () => busyWorld(api, 'hoops', 'adda');
 
   function objective() {
     if (phase === 'idle') return;

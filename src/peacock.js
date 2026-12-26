@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
 // campus worth its trees has one proud resident who owns a lawn
@@ -42,12 +43,7 @@ export function createPeacock(deps) {
   const phase = () => { const h = hour();
     return h >= 5.4 && h < 9 ? 'dawn' : h >= 16 && h < 18.8 ? 'dusk' : null; };
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastGrain === t && s.lastWatch === t &&
       (s.lastCall === t || s.trust < CALL_TRUST); };
@@ -203,7 +199,7 @@ export function createPeacock(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6.5 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !phase() || drizzle() ||
+    return busyWorld(api) || far || !phase() || drizzle() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

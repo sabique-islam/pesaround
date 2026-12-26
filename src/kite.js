@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { touchMode } from './touch.js';
+import { busyWorld } from './interplay.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
 // open ground (cricket-ground edge at EC, the lawn at RR) because a world
@@ -37,11 +38,6 @@ export function createKite(deps) {
   const hour = () => getHour?.() ?? 16;
   const night = () => hour() < 6.5 || hour() > 19;
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active;
 
   function clearSpot(cx, cz) {
     for (let r = 0; r <= 20; r += 2.4) {
@@ -153,7 +149,7 @@ export function createKite(deps) {
   function nearest() {
     syncTimeline();
     if (!at || phase !== 'idle' || cd > 0 || player.vehicle || player.flying ||
-        player.seat || player.swimming || api.panelOpen || busyWorld()) return null;
+        player.seat || player.swimming || api.panelOpen || busyWorld(api, 'kite')) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 3.8 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
     if (nearestBusy) return { d, night: night(), drizzle: drizzle() };
@@ -177,7 +173,7 @@ export function createKite(deps) {
   function start() {
     syncTimeline();
     if (!at || phase !== 'idle' || player.vehicle || player.flying || player.seat ||
-        player.swimming || api.panelOpen || busyWorld()) return false;
+        player.swimming || api.panelOpen || busyWorld(api, 'kite')) return false;
     // Refusals keep the prompt standing (no cd): the crate explains
     // itself every time you ask, throttled only so F-spam stays quiet.
     if (night() || drizzle()) {
@@ -388,7 +384,7 @@ export function createKite(deps) {
         placeKite();
         if (mode === 'play' && !night() && !drizzle() && windAt(player.time ?? 0) > 0.74 &&
             d > 5 && d < 17 && passCd <= 0 && !player.vehicle && !player.seat &&
-            !player.swimming && !player.flying && !api.panelOpen && !busyWorld()) {
+            !player.swimming && !player.flying && !api.panelOpen && !busyWorld(api, 'kite')) {
           passCd = 900;
           say('The windsock is standing straight out — kite weather, by the ground.');
         }
@@ -398,7 +394,7 @@ export function createKite(deps) {
       if (player.vehicle || player.flying || player.seat || player.swimming) {
         endFlight(true, 'You leave the string — she drifts down over the grass.'); return;
       }
-      if (busyWorld()) { endFlight(true, 'Something came up — you reel her in fast.'); return; }
+      if (busyWorld(api, 'kite')) { endFlight(true, 'Something came up — you reel her in fast.'); return; }
       if (pin && Math.hypot(player.pos.x - pin.x, player.pos.z - pin.z) > 3) {
         endFlight(true, 'You walk off mid-flight; the string slips and she settles.'); return;
       }

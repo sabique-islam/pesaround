@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // The Star Club (run 108, god mandate) — Muse keeps a telescope on
 // the open ground, because a world she authored should sometimes
@@ -83,12 +84,7 @@ export function createStars(deps) {
   const hour = () => getHour?.() ?? 20.5;
   const night = () => hour() >= 19.5 && hour() < 23;
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const spent = () => {
     const s = S(), t = todayKey();
     return s.lastLook === t && s.lastSketch === t;
@@ -239,7 +235,7 @@ export function createStars(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !night() || drizzle() ||
+    return busyWorld(api) || far || !night() || drizzle() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // The Xerox Counter (run 120, god mandate) — every campus runs on
 // two currencies: chai and photocopies. By the library stands
@@ -55,12 +56,7 @@ export function createXerox(deps) {
       if (st[k] > t) st[k] = t;
     return st;
   };
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastNotes === t && s.lastBind === t && s.lastQueue === t; };
   const subjects = () => api.academics?.SUBJECTS?.length ? api.academics.SUBJECTS : FALLBACK_SUBJECTS;
@@ -260,7 +256,7 @@ export function createXerox(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !openHours() ||
+    return busyWorld(api) || far || !openHours() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
@@ -361,7 +357,7 @@ export function createXerox(deps) {
       ? 'The shutter stays down while the outbreak lasts — even anna has limits.'
       : !openHours()
       ? `The counter is shuttered till half seven ${hour() < 7.5 ? 'today' : 'tomorrow'}.`
-      : busyWorld()
+      : busyWorld(api)
       ? 'The copier is humming, but your day is spoken for — finish what you are in the middle of first.'
       : spentAll() ? 'Notes printed, report bound, queue heard. Anna would call that a complete education.'
       : `It is open now — ${weak && knowOf(weak.id) < 100 ? `${weak.name} notes would do you good` : 'the queue still talks, even for a topper'}, if you go and stand in it.`;

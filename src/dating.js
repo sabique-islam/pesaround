@@ -1,4 +1,5 @@
 import { touchMode } from './touch.js';
+import { busyWorld } from './interplay.js';
 
 // Coffee date (Ivy's god-mode licence, run 43): ask a friend (friendship
 // 20+) out from the talk menu (key 9), walk together to the nearest real
@@ -65,8 +66,7 @@ export function createDating(deps) {
     if (!state.dating || typeof state.dating !== 'object') state.dating = { dates: 0, best: 0 };
     return state.dating;
   };
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active || api.zombie?.active ||
-    api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active;
+  const busy = () => busyWorld(api, 'dating', 'adda', 'washroom');
   const keyOf = p => api.social?.friendKey?.(p) ?? p.name;
   const dist = (p, x, z) => Math.hypot(p.x - x, p.z - z);
   const first = p => p.name.split(' ')[0];

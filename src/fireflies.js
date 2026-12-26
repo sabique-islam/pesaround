@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
 // named swarm drifts over the theatre trees (the lawn at RR), Minnu
@@ -43,12 +44,7 @@ export function createFireflies(deps) {
   const hour = () => getHour?.() ?? 20;
   const night = () => hour() >= 18.2 || hour() < 5.4;
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const speed = () => Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
 
   function clearSpot(cx, cz) {
@@ -161,7 +157,7 @@ export function createFireflies(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6.5 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !night() || drizzle() ||
+    return busyWorld(api) || far || !night() || drizzle() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
 // Security where the campus's small losses wait: one umbrella, one
@@ -98,12 +99,7 @@ export function createLost(deps) {
   S();
   const hour = () => getHour?.() ?? 11;
   const awake = () => hour() >= 7 && hour() < 21;
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   // Today's take slot is spent by taking today — or by returning
   // the same-named thing today after holding it across the 14-day
   // cycle (run 105: no take-and-return-again the same day).
@@ -301,7 +297,7 @@ export function createLost(deps) {
     const target = kind === 'owner' ? ownerAt() : at;
     const far = !target || Math.hypot(target.x - player.pos.x, target.z - player.pos.z) > 5.5 ||
       Math.abs(target.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !awake() ||
+    return busyWorld(api) || far || !awake() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
+import { busyWorld } from './interplay.js';
 
 // Playable carrom at the baked games-room boards (Ivy's god-mode licence,
 // run 54): DESIGN names carrom in the MRD indoor games, and both campus
@@ -98,10 +99,7 @@ export function createCarrom(deps) {
   let opp = null, oppPrev = null, board = null;
   let prevPX = 0, prevPZ = 0;
 
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.zombie?.active ||
-    api.lunch?.active || api.academics?.studying || api.academics?.exam ||
-    api.seminar?.active || api.dating?.active || api.washroom?.active;
+  const busy = () => busyWorld(api, 'carrom', 'adda');
 
   // Board frame: u across, v along (player at v>0, opponent at v<0).
   // The baked board's stools sit on its local z sides, so v runs along

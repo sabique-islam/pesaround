@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // The living world (run 61, god mandate): a campus calendar, gatherings and
 // weather with moods. Ivy: "author life as Muse wishes it seen — student
@@ -110,10 +111,7 @@ export function createLife(deps) {
   const joinedToday = () => L().joined[today().key] === today().event.id;
 
   const playerBusy = () => api.panelOpen || player.vehicle || player.flying || player.seat ||
-    api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active ||
-    api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
-    api.academics?.studying || api.academics?.exam;
+    busyWorld(api, 'adda');
   const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
     p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.adda || p.badminton || p.tt || p.carrom ||
     p.vendor || api.social?.follower === p;

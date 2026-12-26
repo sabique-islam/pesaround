@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
+import { busyWorld } from './interplay.js';
 
 // Playable badminton at the open-air theatre court (Ivy's god-mode licence,
 // run 50): the court, lines and net are already props at frame
@@ -59,9 +60,7 @@ export function createBadminton(deps) {
   let shot = null; // {fromU,fromV,fromH,toU,toV,T,k,peak,by,kind,quality,netFault}
   let prevPX = 0, prevPZ = 0;
 
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.zombie?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam ||
-    api.seminar?.active || api.dating?.active || api.washroom?.active;
+  const busy = () => busyWorld(api, 'badminton', 'adda');
 
   function objective() {
     if (phase === 'idle') return;

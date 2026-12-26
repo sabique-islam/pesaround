@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
 // Muse keeps at the library steps (the GJ Block at RR): a roofed
@@ -79,12 +80,7 @@ export function createShelf(deps) {
   S();
   const hour = () => getHour?.() ?? 11;
   const awake = () => hour() >= 7 && hour() < 21;
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const canLeave = () => { const s = S(); return !!s.holding && s.holdingDay < todayKey(); };
   const spent = () => {
     const s = S(), t = todayKey();
@@ -237,7 +233,7 @@ export function createShelf(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 5.5 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !awake() ||
+    return busyWorld(api) || far || !awake() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

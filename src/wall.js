@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // The Chalk Wall (run 88, god mandate) — the campus keeps its own diary
 // now, in chalk, by the plaza (the lawn at RR). Students write the day
@@ -86,11 +87,7 @@ export function createWall(deps) {
     const today = dayKeyOf();
     S().entries = SEED.map(e => ({ day: today, ...e }));
   }
-  const busy = () => api.panelOpen || api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active;
+  const busy = () => api.panelOpen || busyWorld(api);
 
   // --- the board itself -------------------------------------------------
   function clearSpot(cx, cz) {

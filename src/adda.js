@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { dayKeyOf } from './life.js';
+import { busyWorld } from './interplay.js';
 
 // The evening adda (run 77, god mandate — living world): every dusk, as the
 // lamps come on, a song circle forms at the plaza (the lawn at RR). One
@@ -61,10 +62,7 @@ export function createAdda(deps) {
   const dayKey = () => dayKeyOf();
 
   const playerBusy = () => api.panelOpen || player.vehicle || player.flying || player.seat ||
-    api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
-    api.academics?.studying || api.academics?.exam;
+    busyWorld(api, 'adda');
   const personBusy = p => !p || p.name === 'Muse' || p.down || p.zombie || p.engaged || p.queue ||
     p.poseKind || p.mode === 'sit' || p.asleep || p.following || p.lunch || p.date || p.life ||
     p.story || p.badminton || p.tt || p.carrom || p.vendor || api.social?.follower === p;

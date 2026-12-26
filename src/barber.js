@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
 // has one: Raju, a chair, a mirror nailed to the trunk, a striped
@@ -55,12 +56,7 @@ export function createBarber(deps) {
       if (st[k] > t) st[k] = t;
     return st;
   };
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastCut === t && s.lastMassage === t && s.lastTalk === t; };
   const curStyle = () => STYLES.includes(player.student?.look?.hairStyle)
@@ -263,7 +259,7 @@ export function createBarber(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !openHours() ||
+    return busyWorld(api) || far || !openHours() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
@@ -357,7 +353,7 @@ export function createBarber(deps) {
       ? 'The chair stays folded while the outbreak lasts — even Raju has limits.'
       : !openHours()
       ? `The chair is folded till nine ${hour() < 9 ? 'today' : 'tomorrow'}.`
-      : busyWorld()
+      : busyWorld(api)
       ? 'The scissors are snipping, but your day is spoken for — finish what you are in the middle of first.'
       : spentAll() ? 'Cut, massage and chair talk done. Raju would call that a complete hostel education.'
       : `It is open now — your hair is ${curStyle()}, and Raju has opinions, if you go and sit.`;

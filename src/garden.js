@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // The Mess Garden (run 106, god mandate) — four raised beds behind
 // the canteen where the mess grows what it can and students grow
@@ -85,12 +86,7 @@ export function createGarden(deps) {
   S();
   const hour = () => getHour?.() ?? 11;
   const awake = () => hour() >= 6 && hour() < 20;
-  const busyWorld = () => api.zombie?.active || api.missions?.active ||
-    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active ||
-    api.seminar?.active || api.academics?.studying || api.academics?.exam ||
-    api.adda?.active || api.washroom?.active || api.kite?.active;
-  const busy = () => api.panelOpen || busyWorld();
+  const busy = () => api.panelOpen || busyWorld(api);
   const emptyBed = s => s.beds.findIndex(b => !b);
   const readyBed = (s, t) => s.beds.findIndex(b => b && stageOf(b, t).ready);
   // Only beds watering can still hurry (two counted) are thirsty —
@@ -268,7 +264,7 @@ export function createGarden(deps) {
   function worldMovedOn() {
     const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6 ||
       Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld() || far || !awake() ||
+    return busyWorld(api) || far || !awake() ||
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 

@@ -1,5 +1,6 @@
 import { touchMode } from './touch.js';
 import { SUBJECTS } from './academics.js';
+import { busyWorld } from './interplay.js';
 
 // Student life: the sem-hall guest talk (Ivy's god-mode licence, run 39).
 // Sit in the auditorium (MRD ground floor on EC, MRD Auditorium on RR) and
@@ -58,8 +59,7 @@ export function createSeminar(deps) {
     // where the talk prompt replaced studying.
     ? { x: sign.x, z: sign.z, name: 'MRD Auditorium', r: 58, y0: 1.5, y1: 5.6 }
     : place ? { x: place.x, z: place.z, name: 'MRD Auditorium', r: 58, y0: -2, y1: 4.5 } : null;
-  const busy = () => api.missions?.active || api.cricket?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.zombie?.active
-    || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.dating?.active;
+  const busy = () => busyWorld(api, 'seminar', 'adda', 'washroom');
   const rewardsOff = () => api.rewardsOff?.();
   const stats = () => { // saves replace state wholesale; re-attach each use
     if (!state.seminars || typeof state.seminars !== 'object') state.seminars = { attended: 0, best: 0, nextAt: 0 };

@@ -16,6 +16,14 @@ const RULES = [
     fix: 'mounting takes longer from further away: use pes.seat(v), or pes.seat() for the nearest ride',
     was: 'pes.tp(47.5, -58.5, 2.4); pes.ride(); pes.sim(1.2);',
   },
+  {
+    id: 'busy-list-copy',
+    in: /^src\/(?!interplay\.js)/,
+    bad: /(?:api\.\w+\?\.(?:active|studying|exam)\s*\|\|\s*){5,}/g,
+    fix: "call busyWorld(api) from src/interplay.js, naming any activity this may run during: busyWorld(api, 'adda')",
+    was: `api.zombie?.active || api.missions?.active ||
+    api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||`,
+  },
 ];
 
 const files = ['src', 'tools', '.'].flatMap(dir =>

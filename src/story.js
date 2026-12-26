@@ -1,4 +1,5 @@
 import { roadClearance } from './world/placement.js';
+import { busyWorld } from './interplay.js';
 
 // Student story arcs (run 65, god mandate): the cast have lives that unfold
 // whether or not you are watching — a rivalry softening into respect, a
@@ -129,10 +130,7 @@ export function createStory(deps) {
   let gossip = null, gossipT = 0, scanT = 0, globalCd = 0; // scenes do not queue back-to-back
 
   const playerBusy = () => api.panelOpen || player.vehicle || player.flying || player.seat ||
-    api.missions?.active || api.zombie?.active || api.cricket?.active || api.hoops?.active ||
-    api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.kite?.active ||
-    api.seminar?.active || api.washroom?.active || api.lunch?.active || api.dating?.active ||
-    api.academics?.studying || api.academics?.exam;
+    busyWorld(api, 'adda');
   const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
     p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.adda || p.badminton || p.tt || p.carrom ||
     p.vendor || p.asleep || api.social?.follower === p;

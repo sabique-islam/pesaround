@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
+import { busyWorld } from './interplay.js';
 
 // Playable cricket at the campus ground (Ivy's god-mode licence, run 24): a
 // two-over chase at the real pitch the props already draw — stumps, creases,
@@ -73,7 +74,7 @@ export function createCricket(deps) {
     // An innings and a mission are exclusive: both own the objective HUD, and
     // a mission timer (or a photo objective at the ground) would run on while
     // the student is pinned to the crease.
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || api.missions?.active || api.zombie?.active || api.lunch?.active || api.academics?.studying || api.academics?.exam || api.seminar?.active || api.dating?.active || api.hoops?.active || api.badminton?.active || api.tabletennis?.active || api.carrom?.active || api.washroom?.active) return null;
+    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || busyWorld(api, 'cricket', 'adda')) return null;
     const d = Math.hypot(player.pos.x - ground.x, player.pos.z - ground.z);
     return d < 16 ? { dist: d } : null;
   }
