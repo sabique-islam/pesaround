@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture
+//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture|watchman|parrot|flower
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -4512,6 +4512,140 @@ const checkPuncture = async pg => {
     `puncture: real F in workshop hours, Digit1 heals vehicle damage, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
 };
 
+// The Night Watchman (run 130), standalone subset: real F at the gate
+// cabin at night, Digit1 settles real security stars, Digit3 talk.
+const checkWatchman = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, WM = G.watchman;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.watchman = { settles: 0, chais: 0, talks: 0, lastChai: '', lastTalk: '' };
+    G.state.cash = 500; G.state.muse.met = 1; G.state.attention = 2.4; G.state.fines = 0;
+    pes.time(22);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = WM.at.x + 60; mp.z = WM.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - WM.at.x, n.z - WM.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(WM.at.x + 3.4, WM.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    const attAfter = G.state.attention;
+    WM.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { settles: G.state.watchman.settles, talks: G.state.watchman.talks,
+      cash: G.state.cash, fines: G.state.fines, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(WM.at.x), z: Math.round(WM.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Night Watchman/i.test(panel),
+      attAfter, done,
+      diary: /Night Watchman/i.test(WM.diaryHtml()), phone: /Night Watchman/i.test(phone) };
+  });
+  console.log('watchman diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/watchman.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.done.settles === 1 && r.done.talks === 1 &&
+    r.attAfter === 0 && r.done.cash === 140 && r.done.fines === 360 && r.diary && r.phone,
+    `watchman: real F at night, Digit1 settles security stars, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+// The Parrot Astrologer (run 132), standalone subset: real F at the
+// mat in office hours, Digit1 fortune card, Digit3 talk.
+const checkParrot = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, PA = G.parrot;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.parrot = { fortunes: 0, feeds: 0, talks: 0, lastFortune: '', lastTalk: '', lastFeed: '' };
+    G.state.cash = 500; G.state.muse.met = 1;
+    pes.time(11);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = PA.at.x + 60; mp.z = PA.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - PA.at.x, n.z - PA.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(PA.at.x + 3.4, PA.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    PA.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { fortunes: G.state.parrot.fortunes, talks: G.state.parrot.talks,
+      cash: G.state.cash, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(PA.at.x), z: Math.round(PA.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Parrot Astrologer/i.test(panel), done,
+      diary: /Parrot Astrologer/i.test(PA.diaryHtml()), phone: /Parrot Astrologer/i.test(phone) };
+  });
+  console.log('parrot diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/parrot.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.done.fortunes === 1 && r.done.talks === 1 &&
+    r.done.cash === 450 && r.diary && r.phone,
+    `parrot: real F in office hours, Digit1 fortune card, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+// The Flower Akka (run 134), standalone subset: real F at the basket
+// in the morning, Digit1 jasmine strand, Digit3 basket talk.
+const checkFlower = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, FL = G.flower;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.flower = { strands: 0, strings: 0, talks: 0, lastStrand: '', lastString: '', lastTalk: '' };
+    G.state.cash = 500; G.state.muse.met = 1;
+    pes.time(8);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = FL.at.x + 60; mp.z = FL.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - FL.at.x, n.z - FL.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(FL.at.x + 3.4, FL.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    FL.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { strands: G.state.flower.strands, talks: G.state.flower.talks,
+      cash: G.state.cash, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(FL.at.x), z: Math.round(FL.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Flower Akka/i.test(panel), done,
+      diary: /Flower Akka/i.test(FL.diaryHtml()), phone: /Flower Akka/i.test(phone) };
+  });
+  console.log('flower diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/flower.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.done.strands === 1 && r.done.talks === 1 &&
+    r.done.cash === 470 && r.diary && r.phone,
+    `flower: real F in the morning, Digit1 jasmine strand, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
+};
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') { await checkPanelButtons(page); await checkPhone(page); }
@@ -4551,6 +4685,9 @@ if (only) {
   else if (only === 'tailor') await checkTailor(page);
   else if (only === 'cobbler') await checkCobbler(page);
   else if (only === 'puncture') await checkPuncture(page);
+  else if (only === 'watchman') await checkWatchman(page);
+  else if (only === 'parrot') await checkParrot(page);
+  else if (only === 'flower') await checkFlower(page);
   else if (only === 'audit') { await checkPlacement(page); await checkStallsApart(page, 'Electronic City'); }
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

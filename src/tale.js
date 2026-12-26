@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
@@ -309,7 +309,7 @@ export function createTale(deps) {
       group.visible = d < 180 && awake;
       // Solids follow the visible circle (run 117): no invisible
       // lantern posts by day, no walking through seated students.
-      if (awake && !solidHandles.length)
+      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs, player))
         solidHandles = solidSpecs.map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
       else if (!awake && solidHandles.length) {
@@ -330,9 +330,9 @@ export function createTale(deps) {
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
       const onFoot = !player.vehicle && !player.seat && !player.swimming && !player.flying;
-      if (d <= 8 && onFoot) seenDay = todayKey(); // already found it
+      if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = todayKey(); // already found it, same floor
       if (d < 20 && d > 8 && seenDay !== todayKey() && onFoot &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll()) {
+          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
         seenDay = todayKey();
         say(`By the ${rr ? 'lawn' : 'plaza'}, lanterns are lit and a circle has formed — the Story Hour. Muse is telling “${taleTonight()[0]}” tonight. Go and sit.`);
       }

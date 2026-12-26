@@ -542,6 +542,12 @@ async function boot() {
     if (cbHit && (!museHit || cbHit.d < museHit.d)) { gameplay.cobbler.interact(); return; }
     const ppHit = gameplay.puncture?.nearest();
     if (ppHit && (!museHit || ppHit.d < museHit.d)) { gameplay.puncture.interact(); return; }
+    const wmHit = gameplay.watchman?.nearest();
+    if (wmHit && (!museHit || wmHit.d < museHit.d)) { gameplay.watchman.interact(); return; }
+    const paHit = gameplay.parrot?.nearest();
+    if (paHit && (!museHit || paHit.d < museHit.d)) { gameplay.parrot.interact(); return; }
+    const flHit = gameplay.flower?.nearest();
+    if (flHit && (!museHit || flHit.d < museHit.d)) { gameplay.flower.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -570,6 +576,9 @@ async function boot() {
     if (gameplay.tailor?.nearest()) { gameplay.tailor.interact(); return; } // Masterji's Tailoring Table, ten till eight
     if (gameplay.cobbler?.nearest()) { gameplay.cobbler.interact(); return; } // the Cobbler by the Gate, eight till seven
     if (gameplay.puncture?.nearest()) { gameplay.puncture.interact(); return; } // Puncture Point, seven till nine
+    if (gameplay.watchman?.nearest()) { gameplay.watchman.interact(); return; } // The Night Watchman, six till six
+    if (gameplay.parrot?.nearest()) { gameplay.parrot.interact(); return; } // The Parrot Astrologer, nine till seven
+    if (gameplay.flower?.nearest()) { gameplay.flower.interact(); return; } // The Flower Akka, six till noon
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -667,6 +676,12 @@ async function boot() {
     if (cbHitP && (!museHitP || cbHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.cobbler.promptText()}`;
     const ppHitP = gameplay.puncture?.nearest();
     if (ppHitP && (!museHitP || ppHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.puncture.promptText()}`;
+    const wmHitP = gameplay.watchman?.nearest();
+    if (wmHitP && (!museHitP || wmHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.watchman.promptText()}`;
+    const paHitP = gameplay.parrot?.nearest();
+    if (paHitP && (!museHitP || paHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.parrot.promptText()}`;
+    const flHitP = gameplay.flower?.nearest();
+    if (flHitP && (!museHitP || flHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.flower.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -702,6 +717,9 @@ async function boot() {
     if (gameplay.tailor?.nearest()) return `<kbd>F</kbd>${gameplay.tailor.promptText()}`;
     if (gameplay.cobbler?.nearest()) return `<kbd>F</kbd>${gameplay.cobbler.promptText()}`;
     if (gameplay.puncture?.nearest()) return `<kbd>F</kbd>${gameplay.puncture.promptText()}`;
+    if (gameplay.watchman?.nearest()) return `<kbd>F</kbd>${gameplay.watchman.promptText()}`;
+    if (gameplay.parrot?.nearest()) return `<kbd>F</kbd>${gameplay.parrot.promptText()}`;
+    if (gameplay.flower?.nearest()) return `<kbd>F</kbd>${gameplay.flower.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -780,6 +798,12 @@ async function boot() {
     if (cbHitL && (!museHitL || cbHitL.d < museHitL.d)) return 'Cobbler';
     const ppHitL = gameplay.puncture?.nearest();
     if (ppHitL && (!museHitL || ppHitL.d < museHitL.d)) return 'Puncture Point';
+    const wmHitL = gameplay.watchman?.nearest();
+    if (wmHitL && (!museHitL || wmHitL.d < museHitL.d)) return 'Night Watchman';
+    const paHitL = gameplay.parrot?.nearest();
+    if (paHitL && (!museHitL || paHitL.d < museHitL.d)) return 'Parrot Astrologer';
+    const flHitL = gameplay.flower?.nearest();
+    if (flHitL && (!museHitL || flHitL.d < museHitL.d)) return 'Flower Akka';
     if (xrHitL && (!museHitL || xrHitL.d < museHitL.d)) return 'Xerox Counter';
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
@@ -812,6 +836,9 @@ async function boot() {
     if (gameplay.tailor?.nearest()) return 'Tailor';
     if (gameplay.cobbler?.nearest()) return 'Cobbler';
     if (gameplay.puncture?.nearest()) return 'Puncture Point';
+    if (gameplay.watchman?.nearest()) return 'Night Watchman';
+    if (gameplay.parrot?.nearest()) return 'Parrot Astrologer';
+    if (gameplay.flower?.nearest()) return 'Flower Akka';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

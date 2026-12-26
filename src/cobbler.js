@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Cobbler by the Gate (run 126, god mandate) — Basanna sits on
@@ -282,9 +282,9 @@ export function createCobbler(deps) {
       ? 'The mat stays rolled while the outbreak lasts — even Basanna has limits.'
       : !openHours()
       ? `The mat is rolled till eight ${hour() < 8 ? 'today' : 'tomorrow'}.`
+      : spentAll() ? 'Soles, shine and mat talk done. Basanna would call that a complete gate education.'
       : busyWorld(api)
       ? 'The awl is working, but your day is spoken for — finish what you are in the middle of first.'
-      : spentAll() ? 'Soles, shine and mat talk done. Basanna would call that a complete gate education.'
       : 'It is open now — Basanna has already read your soles from across the path, kindly, if you go and sit.';
     return `<p class="gp-note"><b>The Cobbler by the Gate</b> — Basanna's mat where the campus meets the road: an umbrella, a rack of healed shoes, and the queue that hears everything second, eight till seven. Heal your soles for real sprint, take a polish, or hear the mat talk. Repairs ${s.repairs}, polishes ${s.polishes}, talks ${s.talks}. ${now}</p>`;
   }
@@ -316,7 +316,7 @@ export function createCobbler(deps) {
       if (!fixtureHandles) fixtureHandles = solidSpecs.filter(sp => sp[4])
         .map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      if (awake && !solidHandles.length)
+      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs.filter(sp => !sp[4]), player))
         solidHandles = solidSpecs.filter(sp => !sp[4]).map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
       else if (!awake && solidHandles.length) {
@@ -335,9 +335,9 @@ export function createCobbler(deps) {
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
       const onFoot = !player.vehicle && !player.seat && !player.swimming && !player.flying;
-      if (d <= 8 && onFoot) seenDay = todayKey(); // already found it
+      if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = todayKey(); // already found it, same floor
       if (d < 20 && d > 8 && seenDay !== todayKey() && onFoot &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll()) {
+          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
         seenDay = todayKey();
         say('An umbrella by the gate and a rack of healed shoes — the Cobbler by the Gate is open. Basanna has already read your soles, kindly.');
       }

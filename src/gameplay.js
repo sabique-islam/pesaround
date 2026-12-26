@@ -52,6 +52,9 @@ import { clamp, esc } from './util.js';
 import { placePoint } from './world/spot.js';
 import { createCobbler, sanitizeCobbler } from './cobbler.js';
 import { createPuncture, sanitizePuncture } from './puncture.js';
+import { createWatchman, sanitizeWatchman } from './watchman.js';
+import { createParrot, sanitizeParrot } from './parrot.js';
+import { createFlower, sanitizeFlower } from './flower.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -107,6 +110,9 @@ function freshState() {
     tailor: { shirts: 0, fits: 0, talks: 0, lastShirt: '', lastFit: '', lastTalk: '', lastShirtIdx: -1 },
     cobbler: { repairs: 0, polishes: 0, talks: 0, lastRepair: '', lastPolish: '', lastTalk: '' },
     puncture: { repairs: 0, airs: 0, talks: 0, lastAir: '', lastTalk: '' },
+    watchman: { settles: 0, chais: 0, talks: 0, lastChai: '', lastTalk: '' },
+    parrot: { fortunes: 0, feeds: 0, talks: 0, lastFortune: '', lastFeed: '', lastTalk: '' },
+    flower: { strands: 0, strings: 0, talks: 0, lastStrand: '', lastString: '', lastTalk: '' },
   };
 }
 function cleanState(raw) {
@@ -287,6 +293,9 @@ function cleanState(raw) {
   s.tailor = sanitizeTailor(s.tailor);
   s.cobbler = sanitizeCobbler(s.cobbler);
   s.puncture = sanitizePuncture(s.puncture);
+  s.watchman = sanitizeWatchman(s.watchman);
+  s.parrot = sanitizeParrot(s.parrot);
+  s.flower = sanitizeFlower(s.flower);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -709,6 +718,9 @@ export function createGameplay(ctx) {
   api.register('tailor', createTailor(deps));
   api.register('cobbler', createCobbler(deps));
   api.register('puncture', createPuncture(deps));
+  api.register('watchman', createWatchman(deps));
+  api.register('parrot', createParrot(deps));
+  api.register('flower', createFlower(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

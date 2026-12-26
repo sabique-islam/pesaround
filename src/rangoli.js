@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
 import { dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
@@ -283,7 +283,7 @@ export function createRangoli(deps) {
       if (mode === 'play' && live && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
           seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.()) {
+          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() && greetingLane(api)) {
         seenDay = todayKey();
         say(`At the ${rr ? 'lawn' : 'plaza'} threshold, today's rangoli is already drawn — ${patternFor(todayKey()).name}, diyas lit, outer ring waiting for whoever comes first.`);
       }

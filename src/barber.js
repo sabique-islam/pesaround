@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
@@ -284,9 +284,9 @@ export function createBarber(deps) {
       ? 'The chair stays folded while the outbreak lasts — even Raju has limits.'
       : !openHours()
       ? `The chair is folded till nine ${hour() < 9 ? 'today' : 'tomorrow'}.`
+      : spentAll() ? 'Cut, massage and chair talk done. Raju would call that a complete hostel education.'
       : busyWorld(api)
       ? 'The scissors are snipping, but your day is spoken for — finish what you are in the middle of first.'
-      : spentAll() ? 'Cut, massage and chair talk done. Raju would call that a complete hostel education.'
       : `It is open now — your hair is ${curStyle()}, and Raju has opinions, if you go and sit.`;
     return `<p class="gp-note"><b>The Barber under the Tree</b> — Raju's chair by the hostel: one mirror on the trunk, a striped pole, and the queue that hears everything first, nine till nine. Restyle for real, head massage, or chair talk. Cuts ${s.cuts}, massages ${s.massages}, chair talks ${s.talks}. ${now}</p>`;
   }
@@ -317,7 +317,7 @@ export function createBarber(deps) {
       if (scissors) scissors.visible = awake;
       if (!trunkHandle) { const [sx, sz, r, top] = solidSpecs[0];
         trunkHandle = spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top); }
-      if (awake && !solidHandles.length)
+      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs.slice(1), player))
         solidHandles = solidSpecs.slice(1).map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
       else if (!awake && solidHandles.length) {
@@ -337,9 +337,9 @@ export function createBarber(deps) {
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
       const onFoot = !player.vehicle && !player.seat && !player.swimming && !player.flying;
-      if (d <= 8 && onFoot) seenDay = todayKey(); // already found it
+      if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = todayKey(); // already found it, same floor
       if (d < 20 && d > 8 && seenDay !== todayKey() && onFoot &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll()) {
+          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
         seenDay = todayKey();
         say('Scissors snip in the shade by the hostel and a striped pole turns slowly — the Barber under the Tree is open. Raju has already judged your hair, kindly.');
       }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
@@ -239,9 +239,13 @@ export function createParakeets(deps) {
       }
       // First sighting of the hour: the flock announces itself once.
       const key = `${todayKey()}:${phase()}`;
+      const onFootPk = !player.vehicle && !player.seat && !player.swimming && !player.flying;
+      if (mode === 'play' && awake && d <= 7.5 && onFootPk &&
+          Math.abs(at.y - player.pos.y) < 4) seenKey = key; // already found it, same floor
       if (mode === 'play' && awake && d < 18 && d > 7.5 &&
-          seenKey !== key && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.()) {
+          Math.abs(at.y - player.pos.y) < 4 &&
+          seenKey !== key && onFootPk &&
+          !busy() && !dialogueBusy?.() && greetingLane(api)) {
         seenKey = key;
         say(phase() === 'dawn'
           ? 'Over the roost tree, the parakeets pour out shrieking — Mithu first, dawn officially open.'

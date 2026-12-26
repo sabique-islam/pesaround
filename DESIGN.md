@@ -1022,6 +1022,89 @@ small phones are turned away, decided by screen size and pointer rather than use
 menus and driving controls genuinely do not fit. Quality presets are Low, Medium, High and Auto; Auto
 starts tablets at a capped resolution with medium shadows and adjusts from real frame time.
 
+- **The Night Watchman** (run 130): Ravi uncle's cabin at the gate,
+  six till six, gone in an outbreak — cabin with a lit window,
+  register desk, flask, lantern, sign and bench, clear-searched
+  footprint at least 9 m from every stall/resident spot and Muse's
+  corner. Owning up settles real security attention for honest
+  money (₹120 per star, rounded up, counted in fines) through
+  social.clearAttention — priced honesty, repeatable the moment
+  fresh stars are earned, instead of waiting out decay or taking
+  the escort; no stars, or broke, is refused uncharged and
+  unmarked with the panel staying. Flask chai (₹20) lifts energy
+  and comfort, or walk a round and hear the night talk (ten rotate
+  by night; comfort) — once each a night, where a night is named
+  by its evening (run 131: a 1 a.m. flask no longer blocks that
+  evening's, an 11 p.m. flask covers 1 a.m., a panel open across
+  midnight still lands; a flask into full energy and comfort is
+  refused uncharged). Spent night — chai shared
+  and talk heard — yields F unless stars wait; earlier-checked
+  residents yield F to a closer cabin, and closer arm's-length
+  residents (puncture included), shops, mission givers and sports
+  starts win F/prompt/label from birth; Muse following yields to
+  the closer cabin; a settling beside a met Muse bonds through her
+  own path; rewards paused marks nothing and ends the visit; panel
+  past dawn lands nothing and closes; cabin,
+  desk, sign and bench are fixtures that stay by day, always solid
+  — only Ravi uncle, the student and the lantern keep night hours;
+  future days clamp; load-slot closes the panel. Buzz deed "Ravi
+  Uncle Knows Their Feet"; phone today tab and help carry it.
+
+- **The Parrot Astrologer** (run 132): Velu anna's mat in the shade
+  by the plaza, nine till seven, gone in an outbreak — mat with a
+  card fan, open-door cage on a stool, sign, customer stool and
+  brass groundnut bowl, clear-searched footprint at least 9 m from
+  every stall/resident spot and Muse's corner. Raja the parrot
+  picks one of twenty-seven cards (₹50, comfort; the card rotates
+  by day and its reading points at a real corner of the world —
+  peacock, register, flask, bent wheel and the rest), groundnuts
+  for Raja (₹10, comfort), or sit for the mat talk (ten rotate by
+  day; comfort) — once each a day; broke is refused uncharged and
+  unmarked with the panel staying. Spent day yields F; registered
+  in interplay CLAIMS and spot STALLS from birth so siblings yield
+  to a closer mat and the stalls-apart audit sees it; closer
+  residents, shops, mission givers and sports starts win
+  F/prompt/label; Muse following yields to the closer mat; a card
+  picked beside a met Muse bonds through her own path; rewards
+  paused marks nothing and ends the visit; panel past seven lands
+  nothing and closes; the whole pitch rolls up at seven, solids
+  included; future days clamp; load-slot closes the panel. Buzz
+  deed "Raja Picked Their Card"; phone today tab and help carry it.
+  Run-133 hunt: the stall family's "already found it" greeting mark
+  is height-gated in all nine stalls (a roof pass above the mat no
+  longer eats the first-sighting line), and a spent day's diary
+  line outranks the busy line in all eight stalls that have one —
+  a finished consultation never reads as "finish first".
+
+- **The Flower Akka** (run 134): Selvi akka's basket by the entrance,
+  six till noon, gone in an outbreak — banana-leaf mat, marigolds
+  heaped in the basket, roses sorted to one side, jasmine strands
+  hanging from a bamboo frame, sign, fallen petals on the pavement,
+  clear-searched footprint at least 9 m from every stall/resident
+  spot and Muse's corner. Wear a jasmine strand (₹30, comfort),
+  sit and help string marigolds (comfort), or hear the basket talk
+  (ten rotate by day; comfort) — once each a day; broke is refused
+  uncharged and unmarked with the panel staying. Spent day yields F;
+  registered in interplay CLAIMS and spot STALLS from birth so
+  siblings yield to a closer basket and the stalls-apart audit sees
+  it; closer residents, shops, mission givers and sports starts win
+  F/prompt/label; Muse following yields to the closer basket; a
+  strand worn beside a met Muse bonds through her own path;
+  rewards paused marks nothing and ends the visit; panel past noon
+  lands nothing and closes; the whole basket packs up at noon,
+  solids included; height-gated first-sighting greeting; spent
+  diary outranks busy; future days clamp; load-slot closes the
+  panel. Buzz deed "Jasmine in Their Hair"; phone today tab and
+  help carry it. Run-135 hunt: first-sighting greetings queue on one
+  lane (interplay greetingLane, 1.7 s) across the ten stalls plus
+  rangoli/parakeets instead of stomping the single toast and being
+  marked seen unread; diary open-now lines name only what is left
+  today (flower/parrot/watchman); the hanging jasmine frame is
+  solid; interior props (sign pole, student, frame, Selvi) are
+  placement-sampled, EC spot unchanged (-193,302); stall solids
+  wait till the player steps out of the spot instead of spawning
+  around them; parakeet dawn greeting height-gated + found-it safe.
+
 ## Hosting
 
 Not chosen yet. The game is a static build in `dist/`, so any static host works.

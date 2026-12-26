@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The Xerox Counter (run 120, god mandate) — every campus runs on
@@ -289,9 +289,9 @@ export function createXerox(deps) {
       ? 'The shutter stays down while the outbreak lasts — even anna has limits.'
       : !openHours()
       ? `The counter is shuttered till half seven ${hour() < 7.5 ? 'today' : 'tomorrow'}.`
+      : spentAll() ? 'Notes printed, report bound, queue heard. Anna would call that a complete education.'
       : busyWorld(api)
       ? 'The copier is humming, but your day is spoken for — finish what you are in the middle of first.'
-      : spentAll() ? 'Notes printed, report bound, queue heard. Anna would call that a complete education.'
       : `It is open now — ${weak && knowOf(weak.id) < 100 ? `${weak.name} notes would do you good` : 'the queue still talks, even for a topper'}, if you go and stand in it.`;
     return `<p class="gp-note"><b>The Xerox Counter</b> — anna's counter by the ${rr ? 'old block' : 'library'}: one copier, paper stacks, and the queue that knows everything, half seven till half eight. Print notes for your weakest subject, bind a report, or hear the queue. Notes ${s.notes}, bound ${s.binds}. ${now}</p>`;
   }
@@ -314,7 +314,7 @@ export function createXerox(deps) {
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       const awake = openHours() && !api.zombie?.active;
       group.visible = d < 180 && awake;
-      if (awake && !solidHandles.length)
+      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs, player))
         solidHandles = solidSpecs.map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
       else if (!awake && solidHandles.length) {
@@ -334,9 +334,9 @@ export function createXerox(deps) {
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
       const onFoot = !player.vehicle && !player.seat && !player.swimming && !player.flying;
-      if (d <= 8 && onFoot) seenDay = todayKey(); // already found it
+      if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = todayKey(); // already found it, same floor
       if (d < 20 && d > 8 && seenDay !== todayKey() && onFoot &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll()) {
+          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
         seenDay = todayKey();
         say(`A copier hums by the ${rr ? 'old block' : 'library'} and a small queue is trading the day's news — the Xerox Counter is open.${weakest() && knowOf(weakest().id) < 100 ? ' Anna has your weakest subject already guessed.' : ''}`);
       }

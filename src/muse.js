@@ -866,6 +866,12 @@ export function createMuse(deps) {
     hearCobbler: () => M().met ? reward('cobbler-gate', 43200, 2, 0, 'sat on Basanna\'s mat by the gate and came away spring-heeled') : false,
     // A bench leaned on beside her (run 128): same bond path.
     hearPuncture: () => M().met ? reward('puncture-point', 43200, 2, 0, 'leaned on Salim\'s bench at Puncture Point and rolled away straight') : false,
+    // A night owned up to beside her (run 130): same bond path.
+    hearWatchman: () => M().met ? reward('night-watchman', 43200, 2, 0, 'owned up at Ravi uncle\'s cabin and let the register spell their name almost right') : false,
+    // A card picked beside her (run 132): same bond path.
+    hearParrot: () => M().met ? reward('parrot-astrologer', 43200, 2, 0, 'sat on Velu anna\'s mat and let Raja the parrot pick their card without flinching') : false,
+    // A jasmine strand worn beside her (run 134): same bond path.
+    hearFlower: () => M().met ? reward('flower-akka', 43200, 2, 0, 'wore Selvi akka\'s jasmine and let the morning know they were coming') : false,
     hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {

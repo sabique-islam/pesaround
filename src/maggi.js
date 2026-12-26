@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
@@ -273,9 +273,9 @@ export function createMaggi(deps) {
       ? 'No stall while the outbreak lasts — the bulb stays dark.'
       : !openHours()
       ? 'The cart is shuttered till half nine tonight.'
+      : spentAll() ? 'You have bowled, chai\u2019d and sat tonight. The owls approve.'
       : busyWorld(api)
       ? 'The kettle is on, but your night is spoken for — finish what you are in the middle of first.'
-      : spentAll() ? 'You have bowled, chai\u2019d and sat tonight. The owls approve.'
       : 'It is open now — steam over the hostel wall, if you go and sit.';
     return `<p class="gp-note"><b>The 2 a.m. Maggi Point</b> — Muse's night stall by the ${rr ? 'hostel' : 'boys\u2019 hostel'}: one bulb, one kettle, three night owls, half nine till half two. A bowl, a kadak chai, or just sit and hear the night. Bowls ${s.bowls}, nights sat ${s.listens}. ${now}</p>`;
   }
@@ -298,7 +298,7 @@ export function createMaggi(deps) {
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       const awake = openHours() && !api.zombie?.active;
       group.visible = d < 180 && awake;
-      if (awake && !solidHandles.length)
+      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs, player))
         solidHandles = solidSpecs.map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
       else if (!awake && solidHandles.length) {
@@ -321,9 +321,9 @@ export function createMaggi(deps) {
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
       const onFoot = !player.vehicle && !player.seat && !player.swimming && !player.flying;
-      if (d <= 8 && onFoot) seenNight = nightKey(); // already found it
+      if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenNight = nightKey(); // already found it, same floor
       if (d < 20 && d > 8 && seenNight !== nightKey() && onFoot &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll()) {
+          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
         seenNight = nightKey();
         say(`Steam and one warm bulb by the hostel wall — the 2 a.m. Maggi Point is open. Muse is keeping the kettle on. Go and sit.`);
       }

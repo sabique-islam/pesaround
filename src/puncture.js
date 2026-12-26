@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
@@ -323,10 +323,10 @@ export function createPuncture(deps) {
       ? 'The bench stays covered while the outbreak lasts — even Salim has limits.'
       : !openHours()
       ? `The bench is covered till seven ${hour() < 7 ? 'today' : 'tomorrow'}.`
+      : spentAll() ? 'Nothing bent, nothing pulling, and today\'s talk already heard. Salim would call that a complete parking education.'
       : busyWorld(api)
       ? 'The spanner is turning, but your day is spoken for — finish what you are in the middle of first.'
       : w ? `Your ${w.m?.name ?? 'machine'} sits ${Math.round(w.damage * 100)}% bent within his hearing — ₹${repairCost(w)} and it rolls straight.`
-      : spentAll() ? 'Nothing bent, nothing pulling, and today\'s talk already heard. Salim would call that a complete parking education.'
       : 'It is open now — roll anything bent to the bench and he will price it by the squeak.';
     return `<p class="gp-note"><b>Puncture Point</b> — Salim's bench where the campus parks: a tyre stack, tubes on a rail, and the jam jar of nails, seven till nine. Heal a bent machine for honest money, true the pull, or hear the workshop talk. Repairs ${s.repairs}, air &amp; true-ups ${s.airs}, talks ${s.talks}. ${now}</p>`;
   }
@@ -358,7 +358,7 @@ export function createPuncture(deps) {
       if (!fixtureHandles) fixtureHandles = solidSpecs.filter(sp => sp[4])
         .map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      if (awake && !solidHandles.length)
+      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs.filter(sp => !sp[4]), player))
         solidHandles = solidSpecs.filter(sp => !sp[4]).map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
       else if (!awake && solidHandles.length) {
@@ -377,9 +377,9 @@ export function createPuncture(deps) {
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
       const onFoot = !player.vehicle && !player.seat && !player.swimming && !player.flying;
-      if (d <= 8 && onFoot) seenDay = todayKey(); // already found it
+      if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = todayKey(); // already found it, same floor
       if (d < 20 && d > 8 && seenDay !== todayKey() && onFoot &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll()) {
+          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
         seenDay = todayKey();
         say('A tyre stack and tubes on a rail by the parking — Puncture Point is open. Salim has already heard your wheels, kindly.');
       }

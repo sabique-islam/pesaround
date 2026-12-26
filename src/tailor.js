@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { LOOKS } from './character.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
 
 // Masterji's Tailoring Table (run 124, god mandate) — by the plaza,
@@ -301,9 +301,9 @@ export function createTailor(deps) {
       ? 'The table stays covered while the outbreak lasts — even Masterji has limits.'
       : !openHours()
       ? `The cloth is folded till ten ${hour() < 10 ? 'today' : 'tomorrow'}.`
+      : spentAll() ? 'Shirt, fit and table talk done. Masterji would call that a complete plaza education.'
       : busyWorld(api)
       ? 'The needle is running, but your day is spoken for — finish what you are in the middle of first.'
-      : spentAll() ? 'Shirt, fit and table talk done. Masterji would call that a complete plaza education.'
       : `It is open now — you are wearing ${SHIRT_NAMES[curShirt()]}, ${curFit()} fit, and Masterji has opinions, if you go and stand.`;
     return `<p class="gp-note"><b>Masterji's Tailoring Table</b> — by the plaza: a treadle machine, bolts of cloth, shirts breathing on a line, and the queue that hears everything second, ten till eight. Stitch a new shirt colour for real, alter your fit, or hear the table talk. Shirts ${s.shirts}, fits ${s.fits}, table talks ${s.talks}. ${now}</p>`;
   }
@@ -337,7 +337,7 @@ export function createTailor(deps) {
       if (!tableHandle) tableHandle = solidSpecs.filter(sp => sp[4])
         .map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      if (awake && !solidHandles.length)
+      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs.filter(sp => !sp[4]), player))
         solidHandles = solidSpecs.filter(sp => !sp[4]).map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
       else if (!awake && solidHandles.length) {
@@ -358,9 +358,9 @@ export function createTailor(deps) {
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
       const onFoot = !player.vehicle && !player.seat && !player.swimming && !player.flying;
-      if (d <= 8 && onFoot) seenDay = todayKey(); // already found it
+      if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = todayKey(); // already found it, same floor
       if (d < 20 && d > 8 && seenDay !== todayKey() && onFoot &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll()) {
+          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
         seenDay = todayKey();
         say('A treadle machine rattles by the plaza and shirts breathe on a line — Masterji\'s Tailoring Table is open. He has already measured your shoulders, kindly.');
       }
