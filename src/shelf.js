@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
@@ -64,7 +64,7 @@ export function sanitizeShelf(raw) {
 }
 
 export function createShelf(deps) {
-  const { scene, world, spatial, player, api, state, save, say,
+  const { scene, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -87,40 +87,10 @@ export function createShelf(deps) {
     return s.lastTake === t && s.lastRead === t && (s.lastLeave === t || !canLeave());
   };
 
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.6) continue;
-        // The whole shelf must lie clear, not just its centre (run 101):
-        // sample the rim for carriageway, solids and slope.
-        let rimClear = true;
-        for (let k = 0; k < 12 && rimClear; k++) {
-          const a = (k / 12) * Math.PI * 2;
-          const px = x + Math.sin(a) * 1.05, pz = z + Math.cos(a) * 1.05;
-          const py = spatial.groundAt(px, pz);
-          if (Math.abs(py - y) > 0.35) rimClear = false;
-          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-        }
-        if (!rimClear) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 1.0, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place(rr ? 'Golden Jubilee Block' : 'PESU Library') ??
     place('PESU Library') ?? place('Golden Jubilee Block') ??
     place('Plaza') ?? place('PES Lawn');
-  const spot = home && clearSpot(home.x + 6, home.z + 6);
+  const spot = home && clearSpot(deps, home.x + 6, home.z + 6, { body: 1, feet: ring(1.05) });
   const at = spot ? { ...spot, name: 'The Book-Swap Shelf' } : null;
 
   // The shelf itself: two posts, two boards, a little pitched roof,

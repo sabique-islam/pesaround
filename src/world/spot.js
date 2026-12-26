@@ -1,0 +1,52 @@
+// Where something can stand: the one search that every stall, prop and resident places itself with.
+import { roadClearance } from './placement.js';
+
+/** `n` points on a circle, as [dx, dz] offsets. */
+export const ring = (r, n = 12, x = 0, z = 0) => Array.from({ length: n }, (_, k) => {
+  const a = (k / n) * Math.PI * 2;
+  return [x + Math.sin(a) * r, z + Math.cos(a) * r];
+});
+
+const APART = 9; // metres; any closer and two stalls compete for the same F prompt
+const STALLS = ['tailor', 'barber', 'xerox', 'maggi', 'shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
+  'fireflies', 'lost', 'rangoli', 'post', 'kite', 'parakeets', 'wall', 'radio'];
+/** Where the stalls and props built so far stand, for `apart`. */
+export const stallsSoFar = (api, ...except) => STALLS.filter(k => !except.includes(k)).map(k => api[k]?.at);
+
+/**
+ * First clear spot around (cx, cz), searched outwards in rings, or null when nothing within `reach` is clear.
+ * @param {{ world: object, spatial: object }} ground
+ * @param {object} [o]
+ * @param {number} [o.road] how far the centre keeps from a carriageway
+ * @param {number} [o.body] radius around the centre that touches nothing solid, up to `tall`
+ * @param {number[][]} [o.feet] [dx, dz] points the thing itself covers: each one level, open and off the road
+ * @param {({ x: number, z: number } | undefined)[]} [o.apart] places to keep APART metres from
+ * @returns {{ x: number, z: number, y: number } | null}
+ */
+export function clearSpot({ world, spatial }, cx, cz, {
+  road = 1.6, body = 0.8, feet = [], apart = [], from = 0, reach = 24, step = 2.4, points = 10, spin = 0.7, tall = 1.8,
+} = {}) {
+  const near = apart.filter(Boolean);
+  for (let r = from; r <= reach; r += step) {
+    const steps = r === 0 ? 1 : points;
+    for (let k = 0; k < steps; k++) {
+      const a = (k / steps) * Math.PI * 2 + r * spin;
+      const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+      if (near.some(p => Math.hypot(p.x - x, p.z - z) < APART)) continue;
+      const y = spatial.groundAt(x, z);
+      if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
+      if (roadClearance(world, x, z).clearance < road) continue;
+      const stands = feet.every(([dx, dz]) => {
+        const px = x + dx, pz = z + dz, py = spatial.groundAt(px, pz);
+        return Math.abs(py - y) <= 0.35 && !(spatial.solidAt?.(px, pz, py + 0.5) > 0) &&
+          roadClearance(world, px, pz).clearance >= 0.05;
+      });
+      if (!stands) continue;
+      const probe = { x, z };
+      spatial.collide?.(probe, body, y + 0.1, y + tall);
+      if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
+      return { x, z, y };
+    }
+  }
+  return null;
+}

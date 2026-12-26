@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
@@ -25,7 +25,7 @@ export function sanitizeFireflies(raw) {
 }
 
 export function createFireflies(deps) {
-  const { scene, world, spatial, player, api, state, save, say,
+  const { scene, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
@@ -47,27 +47,9 @@ export function createFireflies(deps) {
   const busy = () => api.panelOpen || busyWorld(api);
   const speed = () => Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
 
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.8) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.7, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place('Open-Air Theatre') ?? place(rr ? 'PES Lawn' : 'Plaza') ??
     place('Plaza') ?? place('PES Lawn');
-  const spot = home && clearSpot(home.x + (rr ? -7 : 7), home.z + (rr ? 7 : -7));
+  const spot = home && clearSpot(deps, home.x + (rr ? -7 : 7), home.z + (rr ? 7 : -7), { road: 1.8, body: 0.7 });
   const at = spot ? { ...spot, name: 'The Firefly Grove' } : null;
 
   // The grove itself: a ring of low stones and a little sign, so the

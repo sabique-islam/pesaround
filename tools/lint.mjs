@@ -24,6 +24,14 @@ const RULES = [
     was: `api.zombie?.active || api.missions?.active ||
     api.lunch?.active || api.dating?.active || api.cricket?.active || api.hoops?.active ||`,
   },
+  {
+    id: 'clear-spot-copy',
+    in: /^src\/(?!world\/spot\.js)/,
+    // 23 copies: the checks added in runs 101, 107, 109, 111 and 117 each reached only the copy that had failed.
+    bad: /function\s+clearSpot\s*\(|\bclearSpot\s*=/g,
+    fix: "import clearSpot from src/world/spot.js; what the thing covers goes in feet, its neighbours in apart",
+    was: 'function clearSpot(cx, cz, rim = 3.4) {',
+  },
 ];
 
 const files = ['src', 'tools', '.'].flatMap(dir =>

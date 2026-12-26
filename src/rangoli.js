@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
@@ -42,7 +42,7 @@ export function sanitizeRangoli(raw) {
 }
 
 export function createRangoli(deps) {
-  const { scene, world, spatial, player, api, state, save, say,
+  const { scene, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -67,39 +67,8 @@ export function createRangoli(deps) {
     return s.lastHelp === t && s.lastMarigold === t && s.lastAdmire === t;
   };
 
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 2.6) continue;
-        // The whole circle must lie clear, not just its centre: marigolds
-        // reach r 2.93, so sample the rim for carriageway, solids and
-        // slope — powder cannot lie flat across a bank (run 101).
-        let rimClear = true;
-        for (let k = 0; k < 12 && rimClear; k++) {
-          const a = (k / 12) * Math.PI * 2;
-          const px = x + Math.sin(a) * 2.95, pz = z + Math.cos(a) * 2.95;
-          const py = spatial.groundAt(px, pz);
-          if (Math.abs(py - y) > 0.35) rimClear = false;
-          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-        }
-        if (!rimClear) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 1.6, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place(rr ? 'PES Lawn' : 'Plaza') ?? place('Plaza') ?? place('PES Lawn');
-  const spot = home && clearSpot(home.x + 6, home.z + 6);
+  const spot = home && clearSpot(deps, home.x + 6, home.z + 6, { road: 2.6, body: 1.6, feet: ring(2.95) });
   const at = spot ? { ...spot, name: 'The Rangoli Circle' } : null;
 
   // The circle itself: powder rings and dots flat on the ground,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
 import { busyWorld } from './interplay.js';
 
@@ -29,7 +29,7 @@ export function sanitizeKite(raw) {
 }
 
 export function createKite(deps) {
-  const { scene, world, spatial, player, api, state, save, say, dialogue, banner,
+  const { scene, spatial, player, api, state, save, say, dialogue, banner,
     crowd, place, sound, getHour, getMode } = deps;
   const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
@@ -39,30 +39,12 @@ export function createKite(deps) {
   const night = () => hour() < 6.5 || hour() > 19;
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
 
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 20; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.8) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.7, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   // Edge of the open ground, clear of the pitch (cricket claims F within
   // 16 m of centre; the crate sits well outside that) and of the road.
   const home = rr
     ? place('PES Lawn') ?? place('PES University Cricket Ground')
     : place('PES Cricket Ground') ?? place('PES University Cricket Ground');
-  const spot = home && clearSpot(home.x + (rr ? 16 : 30), home.z + (rr ? 12 : 22));
+  const spot = home && clearSpot(deps, home.x + (rr ? 16 : 30), home.z + (rr ? 12 : 22), { road: 1.8, body: 0.7, reach: 20 });
   const at = spot ? { ...spot, name: 'The Kite Crate' } : null;
   const az0 = at && home ? Math.atan2(home.x - at.x, home.z - at.z) : 0;
 

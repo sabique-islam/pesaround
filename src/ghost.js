@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
+import { clearSpot } from './world/spot.js';
 
 // The campus ghost (run 80, god decision 2026-12-24: "I dont know, you're
 // the god, pls act like one, i need high ownership from u" — decided, not
@@ -114,26 +115,10 @@ export function createGhost(deps) {
   let forced = false;
   const isNight = () => forced || hour() >= GHOST_FROM || hour() < GHOST_TO;
 
-  // Haunt points: searched clear of solids and carriageways, like every
-  // resident. She stands where a person could stand — the haunting is in
-  // the hour, not in clipping through a wall.
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 26; r += 2.5) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.9;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 0.6) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.4, y + 0.1, y + 1.6);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return { x: cx, z: cz, y: spatial.groundAt(cx, cz) };
-  }
+  // She stands where a person could stand — the haunting is in the hour,
+  // not in clipping through a wall.
+  const hauntSpot = (cx, cz) => clearSpot(deps, cx, cz, { road: 0.6, body: 0.4, reach: 26, step: 2.5, spin: 0.9, tall: 1.6 }) ??
+    { x: cx, z: cz, y: spatial.groundAt(cx, cz) };
   const haunts = [];
   for (const def of HAUNTS[campusId]) {
     const at = place(def.place);
@@ -141,7 +126,7 @@ export function createGhost(deps) {
     const points = [];
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + rnd();
-      points.push(clearSpot(at.x + Math.sin(a) * (5 + rnd() * 9), at.z + Math.cos(a) * (5 + rnd() * 9)));
+      points.push(hauntSpot(at.x + Math.sin(a) * (5 + rnd() * 9), at.z + Math.cos(a) * (5 + rnd() * 9)));
     }
     haunts.push({ ...def, at, points });
   }

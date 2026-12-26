@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
 
 // The Chalk Wall (run 88, god mandate) — the campus keeps its own diary
@@ -78,7 +78,7 @@ export function sanitizeWall(raw) {
 }
 
 export function createWall(deps) {
-  const { scene, world, spatial, player, api, state, save, say, openPanel, closePanel, place, sound, getHour } = deps;
+  const { scene, spatial, player, api, state, save, say, openPanel, closePanel, place, sound, getHour } = deps;
   const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
   const S = () => (state.wall ??= sanitizeWall(null));
@@ -90,26 +90,9 @@ export function createWall(deps) {
   const busy = () => api.panelOpen || busyWorld(api);
 
   // --- the board itself -------------------------------------------------
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.8) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.7, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
 
   const home = place(rr ? 'PES Lawn' : 'Plaza');
-  const spot = home && clearSpot(home.x + (rr ? -10 : 12), home.z + (rr ? 8 : -10));
+  const spot = home && clearSpot(deps, home.x + (rr ? -10 : 12), home.z + (rr ? 8 : -10), { road: 1.8, body: 0.7 });
   const at = spot ? { ...spot, name: 'the Chalk Wall' } : null;
 
   let canvas = null, tex = null;

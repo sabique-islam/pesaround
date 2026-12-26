@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
+import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
 
 // Squirrels and crows (run 82, god mandate: "animals as fellow residents"
@@ -184,31 +185,11 @@ export function createCritters(deps) {
     .sort((a, b) => ITEMS[a].price - ITEMS[b].price)[0] ?? null;
   const busy = () => api.panelOpen || busyWorld(api, 'adda', 'washroom');
 
-  // Home trees searched clear of solids and carriageways, like every
-  // resident — a squirrel tree in the road would be Ivy's guard post again.
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 22; r += 2.2) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.2) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.5, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const list = [];
   for (const def of ROSTER[campusId]) {
     const at = place(def.place);
     if (!at) continue;
-    const home = clearSpot(at.x + def.dx, at.z + def.dz);
+    const home = clearSpot(deps, at.x + def.dx, at.z + def.dz, { road: 1.2, body: 0.5, reach: 22, step: 2.2 });
     if (!home) continue;
     const tree = buildTree(rnd);
     tree.position.set(home.x, home.y, home.z);

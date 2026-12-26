@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
@@ -130,7 +130,7 @@ export function sanitizeBench(raw) {
 }
 
 export function createBench(deps) {
-  const { scene, world, spatial, player, api, state, save, say, crowd,
+  const { scene, spatial, player, api, state, save, say, crowd,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -167,37 +167,9 @@ export function createBench(deps) {
     return !!followText() && s.seenFollow < (s.followDay || todayKey());
   };
 
-  function clearSpot(cx, cz, rim = 2.2) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.4) continue;
-        let rimClear = true;
-        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
-          const a2 = (k2 / 12) * Math.PI * 2;
-          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
-          const py = spatial.groundAt(px, pz);
-          if (Math.abs(py - y) > 0.35) rimClear = false;
-          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-        }
-        if (!rimClear) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = (rr ? place('PES Lawn') : place('PESU Library')) ??
     place('PES Lawn') ?? place('Plaza');
-  const spot = home && clearSpot(home.x + (rr ? -18 : -14), home.z + (rr ? -10 : 12));
+  const spot = home && clearSpot(deps, home.x + (rr ? -18 : -14), home.z + (rr ? -10 : 12), { road: 1.4, feet: ring(2.2) });
   const at = spot ? { ...spot, name: 'The Listening Bench' } : null;
 
   let group = null;

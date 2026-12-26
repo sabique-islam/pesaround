@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
 
 // Muse's grove (run 86, god mandate: "shape how life is seen") — the campus
@@ -106,7 +106,7 @@ const SHADE_LINES = [
 ];
 
 export function createGrove(deps) {
-  const { scene, world, spatial, player, api, state, save, say, dialogue, banner, place, sound } = deps;
+  const { scene, spatial, player, api, state, save, say, dialogue, banner, place, sound } = deps;
   const esc = api.esc ?? (s => s);
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
   const S = () => (state.grove ??= { trees: {}, planted: 0, waters: 0, shade: 0 });
@@ -115,30 +115,11 @@ export function createGrove(deps) {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const busy = () => api.panelOpen || busyWorld(api);
 
-  // A plot in a road would be Ivy's guard post all over again — search clear.
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.6) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.6, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const list = [];
   for (const def of PLOTS[campusId]) {
     const at = place(def.place);
     if (!at) continue;
-    const spot = clearSpot(at.x + def.dx, at.z + def.dz);
+    const spot = clearSpot(deps, at.x + def.dx, at.z + def.dz, { body: 0.6 });
     if (!spot) continue;
     const id = `${campusId}:${def.id}`;
     // The plot itself: a soil ring and a little name board, planted or not,

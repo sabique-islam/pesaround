@@ -1,6 +1,9 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+
+// The bed row, 3.3 m either side with its sign and can.
+const ROW = [-3, -2, -1, 0, 1, 2, 3].flatMap(k => [-0.55, 0, 0.55].map(dz => [k * 1.1, dz]));
 
 // The Mess Garden (run 106, god mandate) — four raised beds behind
 // the canteen where the mess grows what it can and students grow
@@ -69,7 +72,7 @@ export function sanitizeGarden(raw) {
 }
 
 export function createGarden(deps) {
-  const { scene, world, spatial, player, api, state, save, say,
+  const { scene, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -99,48 +102,9 @@ export function createGarden(deps) {
     return !canPlant(s, t) && !canWater(s, t) && readyBed(s, t) < 0;
   };
 
-  function clearSpot(cx, cz, rim = 1.6) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.4) continue;
-        let rimClear = true;
-        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
-          const a2 = (k2 / 12) * Math.PI * 2;
-          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
-          const py = spatial.groundAt(px, pz);
-          if (Math.abs(py - y) > 0.35) rimClear = false;
-          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-        }
-        if (!rimClear) continue;
-        // The bed row spans ±3.3 m along x (sign/can included): the
-        // whole row must clear solids/roads/slopes, not just the
-        // centre rim (run 107).
-        let rowClear = true;
-        for (let dx = -3.3; dx <= 3.31 && rowClear; dx += 1.1)
-          for (const dz of [-0.55, 0, 0.55]) {
-            const px = x + dx, pz = z + dz, py = spatial.groundAt(px, pz);
-            if (Math.abs(py - y) > 0.35 || spatial.solidAt?.(px, pz, py + 0.5) > 0 ||
-                roadClearance(world, px, pz).clearance < 0.05) rowClear = false;
-          }
-        if (!rowClear) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place(rr ? 'PES Food Court' : 'Vakula Canteen') ??
     place('Plaza') ?? place('PES Lawn');
-  const spot = home && clearSpot(home.x + 6, home.z + 6);
+  const spot = home && clearSpot(deps, home.x + 6, home.z + 6, { road: 1.4, feet: [...ring(1.6), ...ROW] });
   const at = spot ? { ...spot, name: 'The Mess Garden' } : null;
 
   // Four raised beds in a row, a painted sign, a watering can.

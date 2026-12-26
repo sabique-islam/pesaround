@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
+import { clearSpot } from './world/spot.js';
 
 // Street life beyond the gate (run 63, god mandate: world expansion —
 // "expand outward in real geography... inhabited and playable, not empty
@@ -184,38 +185,21 @@ export function createStreet(deps) {
   const night = () => { const h = hour(); return h >= 23 || h < 5; };
   const activeFrac = () => night() ? 0.25 : peak() ? 1 : 0.65;
 
-  // First clear ground spot in a ring search: off the carriageway, out of
-  // solids. Street furniture never sits in the road (the guard-post lesson).
-  function clearSpot(cx, cz, r0 = 0, r1 = 34) {
-    for (let r = r0; r <= r1; r += 2.5) {
-      const steps = r === 0 ? 1 : 12;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 0.6) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.5, y + 0.1, y + 1.6);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return { x: cx, z: cz, y: spatial.groundAt(cx, cz) };
-  }
+  const openSpot = (cx, cz, from = 0, reach = 34) => clearSpot(deps, cx, cz, { road: 0.6, body: 0.5, from, reach, step: 2.5, points: 12, tall: 1.6 }) ??
+    { x: cx, z: cz, y: spatial.groundAt(cx, cz) };
 
   const districts = [], commuters = [];
   let stall = null;
   for (const def of DISTRICTS[campusId]) {
     const at = place(def.place);
     if (!at) continue;
-    const centre = clearSpot(at.x, at.z, 4);
+    const centre = openSpot(at.x, at.z, 4);
     const group = new THREE.Group(); group.name = `street:${def.place}`;
     scene.add(group);
     const d = { ...def, at, centre, group, waypoints: [] };
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2 + rnd();
-      d.waypoints.push(clearSpot(centre.x + Math.sin(a) * (8 + rnd() * 9),
+      d.waypoints.push(openSpot(centre.x + Math.sin(a) * (8 + rnd() * 9),
         centre.z + Math.cos(a) * (8 + rnd() * 9), 0, 18));
     }
     if (def.kind === 'stall') {
@@ -282,10 +266,10 @@ export function createStreet(deps) {
       const off = near.road.w / 2 + 3.2;
       a = { x: near.closest[0] + dx / dl * off, z: near.closest[1] + dz / dl * off };
       b = { x: near.closest[0] - dx / dl * off, z: near.closest[1] - dz / dl * off };
-      a = clearSpot(a.x, a.z, 0, 12); b = clearSpot(b.x, b.z, 0, 12);
+      a = openSpot(a.x, a.z, 0, 12); b = openSpot(b.x, b.z, 0, 12);
     } else {
-      a = clearSpot(cowAt.x + 8, cowAt.z, 0, 12);
-      b = clearSpot(cowAt.x - 8, cowAt.z, 0, 12);
+      a = openSpot(cowAt.x + 8, cowAt.z, 0, 12);
+      b = openSpot(cowAt.x - 8, cowAt.z, 0, 12);
     }
     const parts = buildCow();
     parts.group.position.set(a.x, a.y, a.z);

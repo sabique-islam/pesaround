@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot } from './world/spot.js';
 import { busyWorld } from './interplay.js';
 
 // Campus Radio (run 90, god mandate) — a little booth by MRD with an
@@ -42,7 +42,7 @@ export function sanitizeRadio(raw) {
 }
 
 export function createRadio(deps) {
-  const { scene, world, spatial, player, api, state, save, say, dialogue,
+  const { scene, spatial, player, api, state, save, say, dialogue,
     openPanel, closePanel, place, sound, getHour, dialogueBusy } = deps;
   const esc = api.esc ?? (s => s);
   const rr = api.campus === 'rr';
@@ -53,26 +53,8 @@ export function createRadio(deps) {
   // while the tune plays, not only when F is first offered.
   const busy = () => api.panelOpen || busyWorld(api);
 
-  function clearSpot(cx, cz) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.8) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.7, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place(rr ? 'MRD Block' : 'MRD Student Center');
-  const spot = home && clearSpot(home.x + (rr ? 10 : -10), home.z + (rr ? -8 : 10));
+  const spot = home && clearSpot(deps, home.x + (rr ? 10 : -10), home.z + (rr ? -8 : 10), { road: 1.8, body: 0.7 });
   const at = spot ? { ...spot, name: 'Campus Radio' } : null;
 
   let group = null, signMat = null;

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
-import { roadClearance } from './world/placement.js';
+import { clearSpot, ring } from './world/spot.js';
 import { busyWorld } from './interplay.js';
+
+// Telescope, board, stools and lantern: [x, z, radius] each.
+const FEET = [[0, 0, 0.75], [1.7, 0.5, 0.45], [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.32], [1.15, 1, 0.18]]
+  .flatMap(([x, z, r]) => [[x, z], ...ring(r, 8, x, z)]);
 
 // The Star Club (run 108, god mandate) — Muse keeps a telescope on
 // the open ground, because a world she authored should sometimes
@@ -69,7 +73,7 @@ export function sanitizeStars(raw) {
 }
 
 export function createStars(deps) {
-  const { scene, world, spatial, player, api, state, save, say,
+  const { scene, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
   const todayKey = () => today?.() ?? dayKeyOf();
@@ -90,52 +94,8 @@ export function createStars(deps) {
     return s.lastLook === t && s.lastSketch === t;
   };
 
-  function clearSpot(cx, cz, rim = 2.2) {
-    for (let r = 0; r <= 24; r += 2.4) {
-      const steps = r === 0 ? 1 : 10;
-      for (let k = 0; k < steps; k++) {
-        const a = (k / steps) * Math.PI * 2 + r * 0.7;
-        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-        const y = spatial.groundAt(x, z);
-        if (spatial.solidAt?.(x, z, y + 0.5) > 0) continue;
-        if (roadClearance(world, x, z).clearance < 1.4) continue;
-        let rimClear = true;
-        for (let k2 = 0; k2 < 12 && rimClear; k2++) {
-          const a2 = (k2 / 12) * Math.PI * 2;
-          const px = x + Math.sin(a2) * rim, pz = z + Math.cos(a2) * rim;
-          const py = spatial.groundAt(px, pz);
-          if (Math.abs(py - y) > 0.35) rimClear = false;
-          else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-          else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-        }
-        if (!rimClear) continue;
-        // The board, stools and lantern reach past the rim circle —
-        // clear their own footprints, not just the telescope's (run 109).
-        for (const [ox, oz, orad] of [[0, 0, 0.75], [1.7, 0.5, 0.45],
-            [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.32], [1.15, 1.0, 0.18]]) {
-          for (let k2 = 0; k2 < 9 && rimClear; k2++) {
-            const a2 = (k2 / 8) * Math.PI * 2;
-            const px = x + ox + (k2 === 8 ? 0 : Math.sin(a2) * orad),
-              pz = z + oz + (k2 === 8 ? 0 : Math.cos(a2) * orad);
-            const py = spatial.groundAt(px, pz);
-            if (Math.abs(py - y) > 0.35) rimClear = false;
-            else if (spatial.solidAt?.(px, pz, py + 0.5) > 0) rimClear = false;
-            else if (roadClearance(world, px, pz).clearance < 0.05) rimClear = false;
-          }
-          if (!rimClear) break;
-        }
-        if (!rimClear) continue;
-        const probe = { x, z };
-        spatial.collide?.(probe, 0.8, y + 0.1, y + 1.8);
-        if (Math.hypot(probe.x - x, probe.z - z) > 0.08) continue;
-        return { x, z, y };
-      }
-    }
-    return null;
-  }
-
   const home = place(rr ? 'PES Lawn' : 'Plaza') ?? place('PES Lawn');
-  const spot = home && clearSpot(home.x + 14, home.z + 10);
+  const spot = home && clearSpot(deps, home.x + 14, home.z + 10, { road: 1.4, feet: [...ring(2.2), ...FEET] });
   const at = spot ? { ...spot, name: 'The Star Club' } : null;
 
   // A telescope on a tripod aimed at the month's sky, a star-chart
