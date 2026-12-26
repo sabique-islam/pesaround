@@ -56,6 +56,9 @@ import { createWatchman, sanitizeWatchman } from './watchman.js';
 import { createParrot, sanitizeParrot } from './parrot.js';
 import { createFlower, sanitizeFlower } from './flower.js';
 import { createPuri, sanitizePuri } from './puri.js';
+import { createPaper, sanitizePaper } from './paper.js';
+import { createChess, sanitizeChess } from './chess.js';
+import { createCoconut, sanitizeCoconut } from './coconut.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -115,6 +118,9 @@ function freshState() {
     parrot: { fortunes: 0, feeds: 0, talks: 0, lastFortune: '', lastFeed: '', lastTalk: '' },
     flower: { strands: 0, strings: 0, talks: 0, lastStrand: '', lastString: '', lastTalk: '' },
     puri: { plates: 0, crushes: 0, talks: 0, lastPlate: '', lastCrush: '', lastTalk: '' },
+    paper: { papers: 0, folds: 0, talks: 0, lastPaper: '', lastFold: '', lastTalk: '' },
+    chess: { games: 0, kibits: 0, talks: 0, lastGame: '', lastKibit: '', lastTalk: '' },
+    coconut: { drinks: 0, splits: 0, talks: 0, lastDrink: '', lastSplit: '', lastTalk: '' },
   };
 }
 function cleanState(raw) {
@@ -299,6 +305,9 @@ function cleanState(raw) {
   s.parrot = sanitizeParrot(s.parrot);
   s.flower = sanitizeFlower(s.flower);
   s.puri = sanitizePuri(s.puri);
+  s.paper = sanitizePaper(s.paper);
+  s.chess = sanitizeChess(s.chess);
+  s.coconut = sanitizeCoconut(s.coconut);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -725,6 +734,9 @@ export function createGameplay(ctx) {
   api.register('parrot', createParrot(deps));
   api.register('flower', createFlower(deps));
   api.register('puri', createPuri(deps));
+  api.register('paper', createPaper(deps));
+  api.register('chess', createChess(deps));
+  api.register('coconut', createCoconut(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

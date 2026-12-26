@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture|watchman|parrot|flower|puri
+//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture|watchman|parrot|flower|puri|paper|chess|coconut
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -4690,6 +4690,138 @@ const checkPuri = async pg => {
     `puri: real F in the evening, Digit1 plate, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
 };
 
+// The Morning Paper (run 139), standalone subset: real F at the bundle
+// at dawn, Digit1 paper, Digit3 dawn talk.
+const checkPaper = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, NP = G.paper;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.paper = { papers: 0, folds: 0, talks: 0, lastPaper: '', lastFold: '', lastTalk: '' };
+    G.state.cash = 500; G.state.comfort = 40; G.state.muse.met = 1;
+    pes.time(6.5);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'puri', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = NP.at.x + 60; mp.z = NP.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - NP.at.x, n.z - NP.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(NP.at.x + 3.4, NP.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    NP.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { papers: G.state.paper.papers, talks: G.state.paper.talks,
+      cash: G.state.cash, comfort: G.state.comfort, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(NP.at.x), z: Math.round(NP.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Morning Paper/i.test(panel), done,
+      diary: /Morning Paper/i.test(NP.diaryHtml()), phone: /Morning Paper/i.test(phone) };
+  });
+  console.log('paper diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/paper.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.done.papers === 1 && r.done.talks === 1 &&
+    r.done.cash === 490 && r.done.comfort > 40 && r.diary && r.phone,
+    `paper: real F at dawn, Digit1 paper, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+// The Chess Corner (run 141), standalone subset: real F at the board
+// in the afternoon, Digit1 position, Digit3 corner talk.
+const checkChess = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, CH = G.chess;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.chess = { games: 0, kibits: 0, talks: 0, lastGame: '', lastKibit: '', lastTalk: '' };
+    G.state.cash = 500; G.state.comfort = 40; G.state.muse.met = 1;
+    pes.time(16.5);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'puri', 'paper', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = CH.at.x + 60; mp.z = CH.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - CH.at.x, n.z - CH.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(CH.at.x + 3.4, CH.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    CH.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { games: G.state.chess.games, talks: G.state.chess.talks,
+      cash: G.state.cash, comfort: G.state.comfort, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(CH.at.x), z: Math.round(CH.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Chess Corner/i.test(panel), done,
+      diary: /Chess Corner/i.test(CH.diaryHtml()), phone: /Chess Corner/i.test(phone) };
+  });
+  console.log('chess diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/chess.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.done.games === 1 && r.done.talks === 1 &&
+    r.done.cash === 480 && r.done.comfort > 40 && r.diary && r.phone,
+    `chess: real F in the afternoon, Digit1 position, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+// The Tender Coconut Cart (run 143), standalone subset: real F at the
+// cart at noon, Digit1 drink, Digit3 cart talk.
+const checkCoconut = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, CO = G.coconut;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.coconut = { drinks: 0, splits: 0, talks: 0, lastDrink: '', lastSplit: '', lastTalk: '' };
+    G.state.cash = 500; G.state.comfort = 40; G.state.hunger = 40; G.state.muse.met = 1;
+    pes.time(13);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'puri', 'paper', 'chess', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = CO.at.x + 60; mp.z = CO.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - CO.at.x, n.z - CO.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(CO.at.x + 3.4, CO.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    CO.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { drinks: G.state.coconut.drinks, talks: G.state.coconut.talks,
+      cash: G.state.cash, hunger: G.state.hunger, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(CO.at.x), z: Math.round(CO.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Tender Coconut/i.test(panel), done,
+      diary: /Tender Coconut/i.test(CO.diaryHtml()), phone: /Tender Coconut/i.test(phone) };
+  });
+  console.log('coconut diag', JSON.stringify(r));
+  await Promise.race([pg.screenshot({ path: '/tmp/coconut.png' }).catch(() => {}),
+    new Promise(res => setTimeout(res, 20000))]);
+  check(r.panel && r.done.drinks === 1 && r.done.talks === 1 &&
+    r.done.cash === 460 && r.done.hunger > 40 && r.diary && r.phone,
+    `coconut: real F at noon, Digit1 drink, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
+};
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') { await checkPanelButtons(page); await checkPhone(page); }
@@ -4733,6 +4865,9 @@ if (only) {
   else if (only === 'parrot') await checkParrot(page);
   else if (only === 'flower') await checkFlower(page);
   else if (only === 'puri') await checkPuri(page);
+  else if (only === 'paper') await checkPaper(page);
+  else if (only === 'chess') await checkChess(page);
+  else if (only === 'coconut') await checkCoconut(page);
   else if (only === 'audit') { await checkPlacement(page); await checkStallsApart(page, 'Electronic City'); }
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

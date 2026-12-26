@@ -14,6 +14,27 @@ function* unusedImports(text) {
   }
 }
 
+function* greetingWithoutLane(text) {
+  for (const m of text.matchAll(/seen\w* = (?:todayKey\(\)|nightKey\(\)|key2?)(?![\w(])/g)) {
+    const line = text.slice(text.lastIndexOf('\n', m.index) + 1, text.indexOf('\n', m.index));
+    if (line.includes('already found it') || line.includes('return open')) continue;
+    if (!text.slice(m.index, m.index + 500).includes('say(')) continue;
+    const cond = text.slice(text.lastIndexOf('if (', m.index), m.index);
+    if (!cond.includes('greetingLane(')) yield m;
+  }
+}
+
+function* gatedActNotInSpent(text) {
+  const spentAt = text.indexOf('const spentAll');
+  if (spentAt < 0) return;
+  const spent = text.slice(spentAt, spentAt + 500);
+  for (const m of text.matchAll(/(?:\(\+state\.\w+ \|\| 0\)|\(player\.stamina \?\? 100\)|knowOf\([^)]*\)) >= (?:99|100)/g)) {
+    const line = text.slice(text.lastIndexOf('\n', m.index) + 1, text.indexOf('\n', m.index));
+    const helper = line.match(/^\s*const (\w+) = /)?.[1];
+    if (!helper || !spent.includes(`${helper}()`)) yield m;
+  }
+}
+
 const RULES = [
   {
     id: 'seat-then-wait',
@@ -77,6 +98,29 @@ const RULES = [
     bad: /eslint-disable|@ts-(?:ignore|nocheck|expect-error)/g,
     fix: 'nothing here reads this comment: delete it, and fix what it was hiding',
     was: '// eslint-disable-next-line no-undef',
+  },
+  {
+    id: 'greeting-lane',
+    in: /^src\/(?!interplay\.js)/,
+    // Run 135 put the stalls on the lane; bench/garden/lost/peacock/shaping/
+    // shelf/stars/fireflies kept stomping the one toast and marking seen unread.
+    bad: greetingWithoutLane,
+    fix: 'claim greetingLane(api) last in the greeting condition (src/interplay.js), so a deferred greeting stays unmarked',
+    was: `if (mode === 'play' && night() && d < 18 && d > 7.5 &&
+          seenDay !== todayKey() && !busy()) {
+        seenDay = todayKey();
+        say('The Star Club telescope is out.');`,
+  },
+  {
+    id: 'spent-in-effect',
+    in: /^src\//,
+    // Puncture (run 129) yielded F when its panel could only refuse; puri,
+    // maggi, barber, cobbler, watchman and xerox kept claiming it (run 138).
+    bad: gatedActNotInSpent,
+    fix: 'name the state gate (fullStomach, freshLegs, …), refuse with it in act, and count it spent in spentAll so F yields when nothing actionable is left',
+    was: `const spentAll = () => { const s = S(), t = todayKey();
+    return s.lastPlate === t && s.lastCrush === t && s.lastTalk === t; };
+    if (kind === 'plate' && (+state.hunger || 0) >= 100) {`,
   },
   {
     id: 'unused-import',

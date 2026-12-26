@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, museBeside } from './interplay.js';
+import { busyWorld, greetingLane, museBeside } from './interplay.js';
 import { dayKeyOf, holdDays, randomFrom, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
@@ -309,7 +309,9 @@ export function createShelf(deps) {
       if (mode === 'play' && awake() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
           seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.()) {
+          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() &&
+          // Only claim the lane when there is a line to say.
+          !(spent() || S().lastTake === todayKey()) && greetingLane(api)) {
         seenDay = todayKey();
         const s = S(), t = todayKey();
         if (spent() || s.lastTake === t) {

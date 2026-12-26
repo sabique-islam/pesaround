@@ -51,8 +51,13 @@ export function createMaggi(deps) {
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);
+  const fullStomach = () => (+state.hunger || 0) >= 100;
+  const fullTank = () => (+state.thirst || 0) >= 100 && (+state.energy || 0) >= 100;
+  // Spent in effect too (run 138): bowl/chai left but full stomach/tank
+  // means the panel can only refuse — yield F entirely.
   const spentAll = () => { const s = S(), t = nightKey();
-    return s.lastBowl === t && s.lastChai === t && s.lastListen === t; };
+    return (s.lastBowl === t || fullStomach()) && (s.lastChai === t || fullTank()) &&
+      s.lastListen === t; };
   const vignetteTonight = () => {
     const t = nightKey();
     let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -211,11 +216,11 @@ export function createMaggi(deps) {
     }
     // Muse will not sell you the night's one bowl into a full
     // stomach: nothing charged, nothing marked (run 119).
-    if (kind === 'bowl' && (+state.hunger || 0) >= 100) {
+    if (kind === 'bowl' && fullStomach()) {
       refuseSay('You are full to the brim, maga. Muse keeps your bowl for a hungrier night — sit, have the chai, hear the owls.');
       return true;
     }
-    if (kind === 'chai' && (+state.thirst || 0) >= 100 && (+state.energy || 0) >= 100) {
+    if (kind === 'chai' && fullTank()) {
       refuseSay('Kadak on a full tank is just weather. Muse waves the kettle off — your chai keeps till tomorrow night.');
       return true;
     }
@@ -266,7 +271,7 @@ export function createMaggi(deps) {
       ? 'No stall while the outbreak lasts — the bulb stays dark.'
       : !openHours()
       ? 'The cart is shuttered till half nine tonight.'
-      : spentAll() ? 'You have bowled, chai\u2019d and sat tonight. The owls approve.'
+      : spentAll() ? 'Nothing left the stall can do for you tonight. The owls approve.'
       : busyWorld(api)
       ? 'The kettle is on, but your night is spoken for — finish what you are in the middle of first.'
       : 'It is open now — steam over the hostel wall, if you go and sit.';
@@ -277,7 +282,7 @@ export function createMaggi(deps) {
     nearest, act, diaryHtml,
     promptText() {
       const s = S(), t = nightKey();
-      if (spentAll()) return 'The Maggi Point — bowled, chai\u2019d and sat; the owls approve';
+      if (spentAll()) return 'The Maggi Point — nothing left tonight; the owls approve';
       if (s.lastBowl === t) return 'The Maggi Point — your bowl is done tonight; the night is still serving';
       return 'The 2 a.m. Maggi Point — steam, masala, night owls';
     },

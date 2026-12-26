@@ -1120,6 +1120,73 @@ starts tablets at a capped resolution with medium shadows and adjusts from real 
   only, cart+solids roll home at half nine (solids wait till the
   player steps out), future clamp, load-slot panel close.
 
+- Garden pass 1 (run 137, Samwise principle): the greeting lane now
+  covers every first-sighting greeting in the world — bench (daily +
+  follow-word), garden, lost, peacock, shaping (daily + alive-word),
+  shelf, stars and fireflies joined the stalls/rangoli/parakeets, so
+  no greeting stomps the single toast or marks itself seen unread;
+  garden/lost/shelf claim the lane only when they have a line to say.
+  tools/lint.mjs rule `greeting-lane` fails any new seen-mark +
+  greeting that does not claim greetingLane last in its condition.
+
+- Garden pass 2 (run 138, Samwise principle): spent in effect — a
+  stall whose remaining acts are all state-gated (full stomach/tank/
+  head, fresh legs, mastered notes) yields F like a spent one instead
+  of claiming it with a panel that can only refuse (puncture, run 129,
+  was the only one that did). Puri, maggi, barber, cobbler, watchman
+  and xerox now name their gate (fullStomach, freshLegs, mastered, …),
+  refuse with it in act, count it in spentAll, and drop the gated act
+  from prompt/diary lists; spent lines no longer claim undone acts.
+  tools/lint.mjs rule `spent-in-effect` fails a state-gated refusal in
+  a spentAll module whose gate spentAll does not also consult.
+
+- The Morning Paper (run 139): Devaraj anna's newspaper bundle by the
+  entrance, five till nine, gone in an outbreak — sorting mat, three
+  paper stacks, insert pile, his cycle with the last of the bundle on
+  the rack, sign, stool, flask, clear-searched >=9 m from every
+  stall/resident spot and Muse's corner. F: Digit1 today's paper
+  (₹10, comfort+energy), Digit2 help fold the inserts, Digit3 dawn
+  talk (ten rotate by day) — once each a day, broke refused
+  uncharged+unmarked panel stays, spent yields F, CLAIMS+STALLS from
+  birth, Muse bond via hearPaper, buzz deed "Back Page First", phone
+  today+help, height-gated greeting on the lane, spent diary
+  outranks busy, diary names only what is left,
+  midnight/outbreak/rewards gates, labelled digits only, bundle+
+  solids cycle home at nine (solids wait till the player steps out),
+  future clamp, load-slot panel close.
+
+- The Chess Corner (run 141): Murthy uncle's board on a stone table by
+  the plaza, three till seven, gone in an outbreak — chequered board
+  mid-game, stools, kibitzers' bench, sign, notebook (one line a
+  game: the weather of the person), tea flask, clear-searched >=9 m
+  from every stall/resident spot and Muse's corner. F: Digit1 play
+  today's position (₹20 tea fund, comfort+energy), Digit2 kibitz and
+  set the pieces, Digit3 corner talk (ten rotate by day) — once each
+  a day, broke refused uncharged+unmarked panel stays, spent yields
+  F, CLAIMS+STALLS from birth, Muse bond via hearChess, buzz deed
+  "The Knight Sacrifice", phone today+help, height-gated greeting on
+  the lane, spent diary outranks busy, diary/prompt name only what
+  is left, midnight/outbreak/rewards gates, labelled digits only,
+  board+solids fold away at seven (solids wait till the player steps
+  out), future clamp, load-slot panel close.
+
+- The Tender Coconut Cart (run 143): Kumar anna's pyramid in the
+  midday shade, ten till six, gone in an outbreak — painted cart,
+  green pyramid that has never once fallen, umbrella, sign, husk
+  pile, stool in the shade, clear-searched >=9 m from every
+  stall/resident spot and Muse's corner. F: Digit1 drink a tender
+  coconut (₹40, real hunger+energy+comfort, refused uncharged/
+  unmarked on a full stomach — spent-in-effect yields F), Digit2
+  help split and stack the husks, Digit3 cart talk (ten rotate by
+  day) — once each a day, broke refused uncharged+unmarked panel
+  stays, spent yields F, CLAIMS+STALLS from birth, Muse bond via
+  hearCoconut, buzz deed "Sweet, The Tree Was Happy", phone
+  today+help, height-gated greeting on the lane, spent diary
+  outranks busy, diary/prompt name only what is left,
+  midnight/outbreak/rewards gates, labelled digits only, cart+
+  solids roll home at six (solids wait till the player steps out),
+  future clamp, load-slot panel close.
+
 ## Hosting
 
 Not chosen yet. The game is a static build in `dist/`, so any static host works.

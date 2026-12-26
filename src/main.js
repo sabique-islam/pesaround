@@ -550,6 +550,12 @@ async function boot() {
     if (flHit && (!museHit || flHit.d < museHit.d)) { gameplay.flower.interact(); return; }
     const puHit = gameplay.puri?.nearest();
     if (puHit && (!museHit || puHit.d < museHit.d)) { gameplay.puri.interact(); return; }
+    const npHit = gameplay.paper?.nearest();
+    if (npHit && (!museHit || npHit.d < museHit.d)) { gameplay.paper.interact(); return; }
+    const chHit = gameplay.chess?.nearest();
+    if (chHit && (!museHit || chHit.d < museHit.d)) { gameplay.chess.interact(); return; }
+    const coHit = gameplay.coconut?.nearest();
+    if (coHit && (!museHit || coHit.d < museHit.d)) { gameplay.coconut.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -582,6 +588,9 @@ async function boot() {
     if (gameplay.parrot?.nearest()) { gameplay.parrot.interact(); return; } // The Parrot Astrologer, nine till seven
     if (gameplay.flower?.nearest()) { gameplay.flower.interact(); return; } // The Flower Akka, six till noon
     if (gameplay.puri?.nearest()) { gameplay.puri.interact(); return; } // The Pani Puri Cart, four till half nine
+    if (gameplay.paper?.nearest()) { gameplay.paper.interact(); return; } // The Morning Paper, five till nine
+    if (gameplay.chess?.nearest()) { gameplay.chess.interact(); return; } // The Chess Corner, three till seven
+    if (gameplay.coconut?.nearest()) { gameplay.coconut.interact(); return; } // The Tender Coconut Cart, ten till six
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -687,6 +696,12 @@ async function boot() {
     if (flHitP && (!museHitP || flHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.flower.promptText()}`;
     const puHitP = gameplay.puri?.nearest();
     if (puHitP && (!museHitP || puHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.puri.promptText()}`;
+    const npHitP = gameplay.paper?.nearest();
+    if (npHitP && (!museHitP || npHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.paper.promptText()}`;
+    const chHitP = gameplay.chess?.nearest();
+    if (chHitP && (!museHitP || chHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.chess.promptText()}`;
+    const coHitP = gameplay.coconut?.nearest();
+    if (coHitP && (!museHitP || coHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.coconut.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -726,6 +741,9 @@ async function boot() {
     if (gameplay.parrot?.nearest()) return `<kbd>F</kbd>${gameplay.parrot.promptText()}`;
     if (gameplay.flower?.nearest()) return `<kbd>F</kbd>${gameplay.flower.promptText()}`;
     if (gameplay.puri?.nearest()) return `<kbd>F</kbd>${gameplay.puri.promptText()}`;
+    if (gameplay.paper?.nearest()) return `<kbd>F</kbd>${gameplay.paper.promptText()}`;
+    if (gameplay.chess?.nearest()) return `<kbd>F</kbd>${gameplay.chess.promptText()}`;
+    if (gameplay.coconut?.nearest()) return `<kbd>F</kbd>${gameplay.coconut.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -812,6 +830,12 @@ async function boot() {
     if (flHitL && (!museHitL || flHitL.d < museHitL.d)) return 'Flower Akka';
     const puHitL = gameplay.puri?.nearest();
     if (puHitL && (!museHitL || puHitL.d < museHitL.d)) return 'Pani Puri Cart';
+    const npHitL = gameplay.paper?.nearest();
+    if (npHitL && (!museHitL || npHitL.d < museHitL.d)) return 'Morning Paper';
+    const chHitL = gameplay.chess?.nearest();
+    if (chHitL && (!museHitL || chHitL.d < museHitL.d)) return 'Chess Corner';
+    const coHitL = gameplay.coconut?.nearest();
+    if (coHitL && (!museHitL || coHitL.d < museHitL.d)) return 'Tender Coconut Cart';
     if (xrHitL && (!museHitL || xrHitL.d < museHitL.d)) return 'Xerox Counter';
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
@@ -848,6 +872,9 @@ async function boot() {
     if (gameplay.parrot?.nearest()) return 'Parrot Astrologer';
     if (gameplay.flower?.nearest()) return 'Flower Akka';
     if (gameplay.puri?.nearest()) return 'Pani Puri Cart';
+    if (gameplay.paper?.nearest()) return 'Morning Paper';
+    if (gameplay.chess?.nearest()) return 'Chess Corner';
+    if (gameplay.coconut?.nearest()) return 'Tender Coconut Cart';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

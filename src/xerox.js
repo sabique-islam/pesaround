@@ -51,14 +51,19 @@ export function createXerox(deps) {
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);
-  const spentAll = () => { const s = S(), t = todayKey();
-    return s.lastNotes === t && s.lastBind === t && s.lastQueue === t; };
   const subjects = () => api.academics?.SUBJECTS?.length ? api.academics.SUBJECTS : FALLBACK_SUBJECTS;
   const knowOf = id => api.academics?.know
     ? clamp(+api.academics.know(id) || 0, 0, 100)
     : clamp(+state.academics?.know?.[id] || 0, 0, 100);
   const weakest = () => subjects().reduce((best, s) =>
     !best || knowOf(s.id) < knowOf(best.id) ? s : best, null);
+  const mastered = () => { const weak = weakest(); return !weak || knowOf(weak.id) >= 100; };
+  const boundEnough = () => (+state.comfort || 0) >= 100;
+  // Spent in effect too (run 138): notes/binding left but mastered and
+  // bound enough means the panel can only refuse — yield F entirely.
+  const spentAll = () => { const s = S(), t = todayKey();
+    return (s.lastNotes === t || mastered()) && (s.lastBind === t || boundEnough()) &&
+      s.lastQueue === t; };
   const talkToday = () => {
     const t = todayKey();
     let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -170,13 +175,13 @@ export function createXerox(deps) {
   function open() {
     syncTimeline();
     const s = S(), t = todayKey(), weak = weakest();
-    const mastered = !weak || knowOf(weak.id) >= 100;
+    const masteredNow = mastered();
     panelDay = t;
     openPanel('xerox', `
       <h3>The Xerox Counter</h3>
       <p class="gp-sub">Anna's counter by the ${rr ? 'old block' : 'library'} · notes printed ${s.notes} · reports bound ${s.binds} · queues heard ${s.queues}</p>
       <p class="gp-note">One copier, three paper stacks, and a queue that knows everything. Anna opens at half seven and shutters at half eight — "after that, even the syllabus sleeps."</p>
-      <button data-act="xr-notes"><span>${mastered ? 'Notes — anna has nothing left to print you' : `Print ${weak.name} notes — your weakest (₹${NOTES_COST})`}${s.lastNotes === t ? ' — printed today' : ''}</span><small>1</small></button>
+      <button data-act="xr-notes"><span>${masteredNow ? 'Notes — anna has nothing left to print you' : `Print ${weak.name} notes — your weakest (₹${NOTES_COST})`}${s.lastNotes === t ? ' — printed today' : ''}</span><small>1</small></button>
       <button data-act="xr-bind"><span>Spiral-bind a report (₹${BIND_COST})${s.lastBind === t ? ' — bound today' : ''}</span><small>2</small></button>
       <button data-act="xr-queue"><span>Stand in the queue, hear the campus${s.lastQueue === t ? ' — heard today' : ''}</span><small>3</small></button>
       <button data-act="xr-leave-panel"><span>Let the queue move</span><small>Esc</small></button>`, act);
@@ -228,13 +233,13 @@ export function createXerox(deps) {
     const weak = kind === 'notes' ? weakest() : null;
     // Anna will not sell notes for a subject you have already
     // mastered end to end: nothing charged, nothing marked.
-    if (kind === 'notes' && (!weak || knowOf(weak.id) >= 100)) {
+    if (kind === 'notes' && mastered()) {
       refuseSay('Anna looks at your marks and pushes the pendrive back. "Full knowledge, maga. Even my copier cannot print what you already know."');
       return true;
     }
     // Anna will not sell a binding into full comfort: nothing
     // charged, nothing marked (run 121, maggi full-stomach pattern).
-    if (kind === 'bind' && (+state.comfort || 0) >= 100) {
+    if (kind === 'bind' && boundEnough()) {
       refuseSay('Your report already stands straight and so do you. Anna waves the spiral off — "Binding is for wobbly days, maga. Today you are bound enough."');
       return true;
     }
@@ -287,7 +292,7 @@ export function createXerox(deps) {
       ? 'The shutter stays down while the outbreak lasts — even anna has limits.'
       : !openHours()
       ? `The counter is shuttered till half seven ${hour() < 7.5 ? 'today' : 'tomorrow'}.`
-      : spentAll() ? 'Notes printed, report bound, queue heard. Anna would call that a complete education.'
+      : spentAll() ? 'Nothing left the counter can do for you today. Anna would call that a complete education.'
       : busyWorld(api)
       ? 'The copier is humming, but your day is spoken for — finish what you are in the middle of first.'
       : `It is open now — ${weak && knowOf(weak.id) < 100 ? `${weak.name} notes would do you good` : 'the queue still talks, even for a topper'}, if you go and stand in it.`;
@@ -298,7 +303,7 @@ export function createXerox(deps) {
     nearest, act, diaryHtml,
     promptText() {
       const s = S(), t = todayKey();
-      if (spentAll()) return 'The Xerox Counter — notes, binding and queue done; anna approves';
+      if (spentAll()) return 'The Xerox Counter — nothing left today; anna approves';
       if (s.lastNotes === t) return 'The Xerox Counter — your notes are printed; the queue still talks';
       return 'The Xerox Counter — notes, binding, queue gossip';
     },

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, museBeside } from './interplay.js';
+import { busyWorld, greetingLane, museBeside } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The bed row, 3.3 m either side with its sign and can.
@@ -328,7 +328,10 @@ export function createGarden(deps) {
       if (mode === 'play' && awake() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
           seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.()) {
+          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() &&
+          // Only claim the lane when there is a line to say.
+          (readyBed(S(), todayKey()) >= 0 || canPlant(S(), todayKey()) ||
+            canWater(S(), todayKey())) && greetingLane(api)) {
         seenDay = todayKey();
         const s = S(), t = todayKey();
         const ready = readyBed(s, t);

@@ -874,6 +874,12 @@ export function createMuse(deps) {
     hearFlower: () => M().met ? reward('flower-akka', 43200, 2, 0, 'wore Selvi akka\'s jasmine and let the morning know they were coming') : false,
     // A plate eaten beside her (run 136): same bond path.
     hearPuri: () => M().met ? reward('pani-puri-cart', 43200, 2, 0, 'stood in Bhaskar bhaiya\'s queue and took the pani exactly as teekha as their courage') : false,
+    // A paper read beside her (run 139): same bond path.
+    hearPaper: () => M().met ? reward('morning-paper', 43200, 2, 0, 'read the first edition beside Devaraj anna\'s bundle, back page first like everybody honest at dawn') : false,
+    // A position played beside her (run 141): same bond path.
+    hearChess: () => M().met ? reward('chess-corner', 43200, 2, 0, 'sat at Murthy uncle\'s board and sacrificed a pawn and meant it, while the kibitzers were wrong in the most helpful way') : false,
+    // A coconut drunk beside her (run 143): same bond path.
+    hearCoconut: () => M().met ? reward('tender-coconut-cart', 43200, 2, 0, 'stood in Kumar anna\'s shade at noon and drank slow, malai and all, while the pyramid never fell') : false,
     hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {

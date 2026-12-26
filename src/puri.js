@@ -45,8 +45,11 @@ export function createPuri(deps) {
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);
+  const fullStomach = () => (+state.hunger || 0) >= 100;
+  // Spent in effect too (run 138): only the plate left and a full
+  // stomach means the panel can only refuse — yield F entirely.
   const spentAll = () => { const s = S(), t = todayKey();
-    return s.lastPlate === t && s.lastCrush === t && s.lastTalk === t; };
+    return (s.lastPlate === t || fullStomach()) && s.lastCrush === t && s.lastTalk === t; };
   const talkToday = () => CART_TALK[hash(todayKey()) % CART_TALK.length];
 
   const home = place('Plaza') ?? place('PES Lawn') ?? place('Campus Entrance');
@@ -204,7 +207,7 @@ export function createPuri(deps) {
         : 'You have heard today\'s cart talk. The queue will have new news tomorrow; it always does.');
       return true;
     }
-    if (kind === 'plate' && (+state.hunger || 0) >= 100) {
+    if (kind === 'plate' && fullStomach()) {
       refuseSay('Bhaskar bhaiya looks at you and shakes his head, kind and final. "Full stomach, beta. Pani puri on a full stomach is just paperwork. Come back hungry."');
       return true;
     }
@@ -251,14 +254,14 @@ export function createPuri(deps) {
   function diaryHtml() {
     syncTimeline();
     const s = S(), t = todayKey();
-    const left = [s.lastPlate === t ? null : 'eat a plate of puris',
+    const left = [s.lastPlate === t || fullStomach() ? null : 'eat a plate of puris',
       s.lastCrush === t ? null : 'help crush the puris',
       s.lastTalk === t ? null : 'hear the cart talk'].filter(Boolean);
     const now = api.zombie?.active
       ? 'The cart stays home while the outbreak lasts — even pani has limits.'
       : !openHours()
       ? `The cart is home till four ${hour() < 16 ? 'this afternoon' : 'tomorrow afternoon'}.`
-      : spentAll() ? 'Plate eaten, puris crushed, talk heard. Bhaskar bhaiya would call that a complete evening.'
+      : spentAll() ? 'Nothing left the cart can do for you tonight. Bhaskar bhaiya would call that a complete evening.'
       : busyWorld(api)
       ? 'Bhaskar bhaiya is cracking puris by the plaza, but your day is spoken for — finish what you are in the middle of first.'
       : `It is open now — ${left.join(', ')} still on offer.`;
@@ -269,8 +272,8 @@ export function createPuri(deps) {
     nearest, act, diaryHtml,
     promptText() {
       const s = S(), t = todayKey();
-      if (spentAll()) return 'The Pani Puri Cart — plate eaten, puris crushed, talk heard; the evening is complete';
-      const left = [s.lastPlate === t ? null : 'a plate of puris',
+      if (spentAll()) return 'The Pani Puri Cart — nothing left tonight; the evening is complete';
+      const left = [s.lastPlate === t || fullStomach() ? null : 'a plate of puris',
         s.lastCrush === t ? null : 'help crush the puris',
         s.lastTalk === t ? null : 'cart talk'].filter(Boolean);
       return `The Pani Puri Cart — ${left.join(', ')} still on offer`;

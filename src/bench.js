@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedDay } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
@@ -346,7 +346,8 @@ export function createBench(deps) {
       if (mode !== 'play' || busy() || dialogueBusy?.()) return;
       // Word from yesterday, whenever you first come back to hear it.
       if (followUnseen() && d < 16 && Math.abs(at.y - player.pos.y) < 4 &&
-          !player.vehicle && !player.seat && !player.swimming && !player.flying) {
+          !player.vehicle && !player.seat && !player.swimming && !player.flying &&
+          greetingLane(api)) {
         s.seenFollow = todayKey(); seenDay = todayKey(); save();
         say(followText());
         return;
@@ -354,7 +355,7 @@ export function createBench(deps) {
       if (openHours() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
           seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !spent()) {
+          !player.swimming && !player.flying && !spent() && greetingLane(api)) {
         seenDay = todayKey();
         say(`At the Listening Bench under the ${rr ? 'lawn' : 'library'} trees, ${todayConfidence().who} is sitting with something today. The cushion beside them is free.`);
       }

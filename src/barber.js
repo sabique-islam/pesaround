@@ -51,8 +51,11 @@ export function createBarber(deps) {
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);
+  const fullHead = () => (+state.comfort || 0) >= 100 && (+state.energy || 0) >= 100;
+  // Spent in effect too (run 138): only the massage left and a full
+  // head means the panel can only refuse — yield F entirely.
   const spentAll = () => { const s = S(), t = todayKey();
-    return s.lastCut === t && s.lastMassage === t && s.lastTalk === t; };
+    return s.lastCut === t && (s.lastMassage === t || fullHead()) && s.lastTalk === t; };
   const curStyle = () => STYLES.includes(player.student?.look?.hairStyle)
     ? player.student.look.hairStyle : 'short';
   const nextStyle = () => STYLES[(STYLES.indexOf(curStyle()) + 1) % STYLES.length];
@@ -228,7 +231,7 @@ export function createBarber(deps) {
       return true;
     }
     // No massage into a full head: nothing charged, nothing marked.
-    if (kind === 'massage' && (+state.comfort || 0) >= 100 && (+state.energy || 0) >= 100) {
+    if (kind === 'massage' && fullHead()) {
       refuseSay('Raju presses two fingers to your temple and laughs. "No knots, full battery. Massage is for wobbly days, maga — today you are the poster."');
       return true;
     }
@@ -282,7 +285,7 @@ export function createBarber(deps) {
       ? 'The chair stays folded while the outbreak lasts — even Raju has limits.'
       : !openHours()
       ? `The chair is folded till nine ${hour() < 9 ? 'today' : 'tomorrow'}.`
-      : spentAll() ? 'Cut, massage and chair talk done. Raju would call that a complete hostel education.'
+      : spentAll() ? 'Nothing left the chair can do for you today. Raju would call that a complete hostel education.'
       : busyWorld(api)
       ? 'The scissors are snipping, but your day is spoken for — finish what you are in the middle of first.'
       : `It is open now — your hair is ${curStyle()}, and Raju has opinions, if you go and sit.`;
@@ -293,9 +296,9 @@ export function createBarber(deps) {
     nearest, act, diaryHtml,
     promptText() {
       const s = S(), t = todayKey();
-      if (spentAll()) return 'The Barber under the Tree — cut, massage and talk done; Raju approves';
+      if (spentAll()) return 'The Barber under the Tree — nothing left today; Raju approves';
       const left = [s.lastCut === t ? null : 'restyle',
-        s.lastMassage === t ? null : 'head massage',
+        s.lastMassage === t || fullHead() ? null : 'head massage',
         s.lastTalk === t ? null : 'chair talk'].filter(Boolean);
       return `The Barber under the Tree — ${curStyle()} today; ${left.join(', ')} still on offer`;
     },

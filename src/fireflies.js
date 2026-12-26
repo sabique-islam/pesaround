@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
@@ -263,7 +263,8 @@ export function createFireflies(deps) {
       // First sighting of the evening: the grove introduces itself once.
       if (mode === 'play' && awake && d < 16 && d > 7.5 && passCd <= 0 &&
           seenNight !== nightKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.()) {
+          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() &&
+          greetingLane(api)) {
         seenNight = nightKey(); passCd = 900;
         say('Over the stones, the fireflies are out — Minnu first, as always. Still feet, gentle hands.');
       }

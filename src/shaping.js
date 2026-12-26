@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedDay } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
@@ -297,7 +297,8 @@ export function createShaping(deps) {
       const alive = byId(s.alive);
       if (alive && s.seenAlive < (s.aliveDay || todayKey()) &&
           d < 16 && Math.abs(at.y - player.pos.y) < 4 &&
-          !player.vehicle && !player.seat && !player.swimming && !player.flying) {
+          !player.vehicle && !player.seat && !player.swimming && !player.flying &&
+          greetingLane(api)) {
         s.seenAlive = todayKey(); seenDay = todayKey(); save();
         say(alive.alive);
         return;
@@ -305,7 +306,7 @@ export function createShaping(deps) {
       if (openHours() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
           seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !spent()) {
+          !player.swimming && !player.flying && !spent() && greetingLane(api)) {
         seenDay = todayKey();
         say(`Muse's Shaping Book stands open on the ${rr ? 'lawn' : 'plaza'} — today's page is blank, and it has your name in the margin.`);
       }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
@@ -368,7 +368,10 @@ export function createLost(deps) {
       if (mode === 'play' && awake() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
           seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.()) {
+          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() &&
+          // Only claim the lane when there is a line to say.
+          (S().holding || !(spent() || takeDone(S(), todayKey()))) &&
+          greetingLane(api)) {
         seenDay = todayKey();
         const s = S();
         if (s.holding) {

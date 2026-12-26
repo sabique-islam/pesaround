@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
@@ -288,7 +288,8 @@ export function createStars(deps) {
       if (mode === 'play' && night() && !drizzle() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
           seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() && !spent()) {
+          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() && !spent() &&
+          greetingLane(api)) {
         seenDay = todayKey();
         const sky = skyFor(todayKey());
         say(`The Star Club telescope is out on the ${rr ? 'lawn' : 'plaza'}, red lantern lit. Tonight: ${sky.clue}.`);

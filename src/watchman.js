@@ -51,8 +51,11 @@ export function createWatchman(deps) {
   };
   const busy = () => api.panelOpen || busyWorld(api);
   const stars = () => clamp(+state.attention || 0, 0, 3);
+  const fullAlready = () => (+state.energy || 0) >= 100 && (+state.comfort || 0) >= 100;
+  // Spent in effect too (run 138): only the flask left and a full tank
+  // means the panel can only refuse — yield F entirely.
   const spentAll = () => { const s = S(), t = nightKey();
-    return s.lastChai === t && s.lastTalk === t && stars() <= 0.05; };
+    return (s.lastChai === t || fullAlready()) && s.lastTalk === t && stars() <= 0.05; };
   const talkToday = () => ROUNDS_TALK[hash(nightKey()) % ROUNDS_TALK.length];
 
   const home = place('Campus Entrance') ?? place('Security') ??
@@ -211,7 +214,7 @@ export function createWatchman(deps) {
       refuseSay('Ravi uncle turns the register toward you: a clean page. "Nothing to settle, beta. Keep it that way and I will keep the page."');
       return true;
     }
-    if (kind === 'chai' && (+state.energy || 0) >= 100 && (+state.comfort || 0) >= 100) {
+    if (kind === 'chai' && fullAlready()) {
       refuseSay('Ravi uncle looks at you properly, the way he checks feet. "Full already," he says, and caps the flask. "Save tonight\'s cup for a night that needs it."');
       return true;
     }
@@ -260,13 +263,13 @@ export function createWatchman(deps) {
   function diaryHtml() {
     syncTimeline();
     const s = S(), st = stars(), t = nightKey();
-    const left = [s.lastChai === t ? null : 'share the flask',
+    const left = [s.lastChai === t || fullAlready() ? null : 'share the flask',
       s.lastTalk === t ? null : 'hear the night talk'].filter(Boolean);
     const now = api.zombie?.active
       ? 'The cabin stays dark while the outbreak lasts — even Ravi uncle has limits.'
       : !openHours()
       ? `The cabin is shut till six ${hour() < 6 ? 'this evening' : 'tonight'}.`
-      : spentAll() ? 'No stars, flask shared, round walked. Ravi uncle would call that a complete night education.'
+      : spentAll() ? 'No stars and nothing left the cabin can do for you tonight. Ravi uncle would call that a complete night education.'
       : busyWorld(api)
       ? 'The lantern is lit, but your night is spoken for — finish what you are in the middle of first.'
       : st > 0.05 ? `Security has ${st.toFixed(1)} stars against you — ₹${settleCost(st)} at the cabin and the page is clean.`
@@ -279,8 +282,8 @@ export function createWatchman(deps) {
     promptText() {
       const s = S(), t = nightKey(), st = stars();
       if (st > 0.05) return `The Night Watchman — own up to ${st.toFixed(1)} stars for ₹${settleCost(st)}`;
-      if (spentAll()) return 'The Night Watchman — no stars, flask shared, round walked; Ravi uncle approves';
-      const left = [s.lastChai === t ? null : 'flask chai',
+      if (spentAll()) return 'The Night Watchman — no stars, nothing left tonight; Ravi uncle approves';
+      const left = [s.lastChai === t || fullAlready() ? null : 'flask chai',
         s.lastTalk === t ? null : 'night talk'].filter(Boolean);
       return `The Night Watchman — ${left.join(', ')} still on offer`;
     },

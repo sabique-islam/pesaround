@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
@@ -317,7 +317,7 @@ export function createPeacock(deps) {
       } else stillT = 0;
       const key2 = `${todayKey()}-${phase()}`;
       if (d < 20 && d > 8 && seenPhase !== key2 && onFoot && startleT <= 0 &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll()) {
+          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
         seenPhase = key2;
         say(`On the ${rr ? 'lawn' : 'theatre lawn'}, Mayura is holding ${phase()} court. Go quietly — stillness impresses her, charging does not.`);
       }

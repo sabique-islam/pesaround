@@ -44,8 +44,13 @@ export function createCobbler(deps) {
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);
+  const freshLegs = () => (player.stamina ?? 100) >= 99 && !player.exhausted;
+  const alreadyGlowing = () => (+state.comfort || 0) >= 100;
+  // Spent in effect too (run 138): repair/polish left but fresh legs
+  // and a full shine mean the panel can only refuse — yield F.
   const spentAll = () => { const s = S(), t = todayKey();
-    return s.lastRepair === t && s.lastPolish === t && s.lastTalk === t; };
+    return (s.lastRepair === t || freshLegs()) &&
+      (s.lastPolish === t || alreadyGlowing()) && s.lastTalk === t; };
   const talkToday = () => {
     const t = todayKey();
     let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -224,11 +229,11 @@ export function createCobbler(deps) {
     }
     // Nothing to heal / nothing to shine: refused uncharged, unmarked,
     // panel stays (the full-stomach pattern from the Maggi Point).
-    if (kind === 'repair' && (player.stamina ?? 100) >= 99 && !player.exhausted) { // fresh legs refused whatever the energy (run 127)
+    if (kind === 'repair' && freshLegs()) { // fresh legs refused whatever the energy (run 127)
       refuseSay('Basanna bends the sole, tests the spring, and hands it back. "These legs are already new, beta. Come when the road has argued with them."');
       return true;
     }
-    if (kind === 'polish' && (+state.comfort || 0) >= 100) {
+    if (kind === 'polish' && alreadyGlowing()) {
       refuseSay('Basanna looks at the shine, then at you. "Already glowing. Polish would be jealousy, not work."');
       return true;
     }
@@ -280,7 +285,7 @@ export function createCobbler(deps) {
       ? 'The mat stays rolled while the outbreak lasts — even Basanna has limits.'
       : !openHours()
       ? `The mat is rolled till eight ${hour() < 8 ? 'today' : 'tomorrow'}.`
-      : spentAll() ? 'Soles, shine and mat talk done. Basanna would call that a complete gate education.'
+      : spentAll() ? 'Nothing left the mat can do for you today. Basanna would call that a complete gate education.'
       : busyWorld(api)
       ? 'The awl is working, but your day is spoken for — finish what you are in the middle of first.'
       : 'It is open now — Basanna has already read your soles from across the path, kindly, if you go and sit.';
@@ -291,9 +296,9 @@ export function createCobbler(deps) {
     nearest, act, diaryHtml,
     promptText() {
       const s = S(), t = todayKey();
-      if (spentAll()) return 'The Cobbler by the Gate — soles, shine and talk done; Basanna approves';
-      const left = [s.lastRepair === t ? null : 'sole healing',
-        s.lastPolish === t ? null : 'polish',
+      if (spentAll()) return 'The Cobbler by the Gate — nothing left today; Basanna approves';
+      const left = [s.lastRepair === t || freshLegs() ? null : 'sole healing',
+        s.lastPolish === t || alreadyGlowing() ? null : 'polish',
         s.lastTalk === t ? null : 'mat talk'].filter(Boolean);
       return `The Cobbler by the Gate — legs ${Math.round(player.stamina ?? 100)}% fresh; ${left.join(', ')} still on offer`;
     },
