@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
-import { clamp, dayKeyOf, eveningOf, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
 // lanterns go out, Muse wheels a little night stall to the hostel
@@ -47,9 +47,7 @@ export function createMaggi(deps) {
     // stamp dated today is from a night that has not happened yet:
     // clamp to the night, not the calendar day, or it grants a
     // second bowl tonight and overwrites the stamp (run 119).
-    const t = hour() < 2.5 ? nightKey() : todayKey();
-    for (const k of ['lastBowl', 'lastChai', 'lastListen'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, hour() < 2.5 ? nightKey() : todayKey(), 'lastBowl', 'lastChai', 'lastListen');
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);

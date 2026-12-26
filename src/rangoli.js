@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
-import { dayKeyOf, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
 // tradition Muse authored for this world: every morning before the
@@ -46,9 +46,7 @@ export function createRangoli(deps) {
     const st = (state.rangoli ??= sanitizeRangoli(null));
     // Future-dated days (clock skew / damaged save) clamp to today, or
     // today refarms and tomorrow pays again (postbox run-93 class).
-    const t = todayKey();
-    for (const k of ['lastHelp', 'lastMarigold', 'lastAdmire'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastHelp', 'lastMarigold', 'lastAdmire');
     return st;
   };
   S();

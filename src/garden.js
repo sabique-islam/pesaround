@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, museBeside } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The bed row, 3.3 m either side with its sign and can.
 const ROW = [-3, -2, -1, 0, 1, 2, 3].flatMap(k => [-0.55, 0, 0.55].map(dz => [k * 1.1, dz]));
@@ -77,8 +77,7 @@ export function createGarden(deps) {
     if (!Array.isArray(st.beds) || st.beds.length !== 4)
       st.beds = sanitizeGarden(st).beds;
     const t = todayKey();
-    for (const k of ['lastPlant', 'lastWater', 'lastHarvest'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, t, 'lastPlant', 'lastWater', 'lastHarvest');
     for (const b of st.beds) if (b && b.day > t) b.day = t;
     return st;
   };

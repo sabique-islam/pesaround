@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
-import { dayKeyOf, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
 // keeps a story circle: lanterns, cushions, five students who drift
@@ -47,9 +47,7 @@ export function createTale(deps) {
   const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.tale ??= sanitizeTale(null));
-    const t = todayKey();
-    for (const k of ['lastListen', 'lastTell', 'lastChai', 'themeDay', 'echoedDay'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastListen', 'lastTell', 'lastChai', 'themeDay', 'echoedDay');
     return st;
   };
   const hour = () => getHour?.() ?? 19.5;

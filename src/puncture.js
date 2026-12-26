@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
 // keeps his stall where the campus parks: a workbench, a stack of
@@ -40,9 +40,7 @@ export function createPuncture(deps) {
   const openHours = () => { const h = hour(); return h >= 7 && h < 21; };
   const S = () => {
     const st = (state.puncture ??= sanitizePuncture(null));
-    const t = todayKey();
-    for (const k of ['lastAir', 'lastTalk'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastAir', 'lastTalk');
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);

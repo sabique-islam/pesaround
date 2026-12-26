@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, museBeside, outbid } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
 // campus worth its trees has one proud resident who owns a lawn
@@ -31,8 +31,7 @@ export function createPeacock(deps) {
   const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.peacock ??= sanitizePeacock(null));
-    const t = todayKey();
-    for (const k of ['lastGrain', 'lastWatch', 'lastCall']) if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastGrain', 'lastWatch', 'lastCall');
     return st;
   };
   const hour = () => getHour?.() ?? 7;

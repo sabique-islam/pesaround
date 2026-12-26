@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, museBeside } from './interplay.js';
-import { dayKeyOf, savedCount, savedDay, randomFrom } from './util.js';
+import { dayKeyOf, holdDays, randomFrom, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
 // Muse keeps at the library steps (the GJ Block at RR): a roofed
@@ -67,9 +67,7 @@ export function createShelf(deps) {
     const st = (state.shelf ??= sanitizeShelf(null));
     // Future-dated days (clock skew / damaged save) clamp to today, or
     // today refarms and tomorrow pays again (postbox run-93 class).
-    const t = todayKey();
-    for (const k of ['lastTake', 'lastLeave', 'lastRead', 'holdingDay'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastTake', 'lastLeave', 'lastRead', 'holdingDay');
     return st;
   };
   S();

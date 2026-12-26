@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, museBeside, outbid } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
 const FEET = [[0, 0, 0.75], [1.7, 0.5, 0.45], [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.32], [1.15, 1, 0.18]]
@@ -76,8 +76,7 @@ export function createStars(deps) {
   const S = () => {
     const st = (state.stars ??= sanitizeStars(null));
     if (!Array.isArray(st.log)) st.log = sanitizeStars(st).log;
-    const t = todayKey();
-    for (const k of ['lastLook', 'lastSketch']) if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastLook', 'lastSketch');
     return st;
   };
   S();

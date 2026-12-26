@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Cobbler by the Gate (run 126, god mandate) — Basanna sits on
 // his mat where the campus meets the road, awl in hand, a rack of
@@ -40,9 +40,7 @@ export function createCobbler(deps) {
   const openHours = () => { const h = hour(); return h >= 8 && h < 19; };
   const S = () => {
     const st = (state.cobbler ??= sanitizeCobbler(null));
-    const t = todayKey();
-    for (const k of ['lastRepair', 'lastPolish', 'lastTalk'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastRepair', 'lastPolish', 'lastTalk');
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);

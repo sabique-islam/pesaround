@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
@@ -42,9 +42,7 @@ export function createFlower(deps) {
   const openHours = () => { const h = hour(); return h >= 6 && h < 12; };
   const S = () => {
     const st = (state.flower ??= sanitizeFlower(null));
-    const t = todayKey();
-    for (const k of ['lastStrand', 'lastString', 'lastTalk'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastStrand', 'lastString', 'lastTalk');
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);

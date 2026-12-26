@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
 // seventeen rose-ringed cousins keep the campus's green hours: out at
@@ -24,9 +24,13 @@ export function createParakeets(deps) {
   const { scene, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const S = () => (state.parakeets ??= sanitizeParakeets(null));
-  S();
   const todayKey = () => today?.() ?? dayKeyOf();
+  const S = () => {
+    const st = (state.parakeets ??= sanitizeParakeets(null));
+    holdDays(st, todayKey(), 'lastFeed', 'lastWatch');
+    return st;
+  };
+  S();
   const hour = () => getHour?.() ?? 7;
   // The green hours: dawn ribbon and dusk homecoming, nothing between.
   const phase = () => hour() >= 5.4 && hour() < 8.6 ? 'dawn'

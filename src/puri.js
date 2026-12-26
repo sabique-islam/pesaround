@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
@@ -41,9 +41,7 @@ export function createPuri(deps) {
   const openHours = () => { const h = hour(); return h >= 16 && h < 21.5; };
   const S = () => {
     const st = (state.puri ??= sanitizePuri(null));
-    const t = todayKey();
-    for (const k of ['lastPlate', 'lastCrush', 'lastTalk'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastPlate', 'lastCrush', 'lastTalk');
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);

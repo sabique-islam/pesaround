@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, museBeside, outbid } from './interplay.js';
-import { clamp, dayKeyOf, eveningOf, savedCount } from './util.js';
+import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
 // named swarm drifts over the theatre trees (the lawn at RR), Minnu
@@ -18,21 +18,26 @@ export function sanitizeFireflies(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   return { caught: savedCount(r.caught), released: savedCount(r.released), wishes: savedCount(r.wishes),
     bestJar: clamp(Math.floor(+r.bestJar || 0), 0, JAR_MAX),
-    lastWish: typeof r.lastWish === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.lastWish) ? r.lastWish : '' };
+    lastWish: savedDay(r.lastWish) };
 }
 
 export function createFireflies(deps) {
   const { scene, spatial, player, api, state, save, say,
     openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const S = () => (state.fireflies ??= sanitizeFireflies(null));
-  S();
   const todayKey = () => today?.() ?? dayKeyOf();
   // A night belongs to the evening it began: a wish at 2 a.m. is the
   // same night as the one at 9 p.m., not a fresh allowance (run 81's
   // lesson from Nila's cap).
-  const nightKey = () => eveningOf(todayKey(), getHour?.() ?? 20);
   const hour = () => getHour?.() ?? 20;
+  const nightKey = () => eveningOf(todayKey(), hour());
+  const S = () => {
+    const st = (state.fireflies ??= sanitizeFireflies(null));
+    // After midnight a wish dated today is from a night that has not come yet (run 119).
+    holdDays(st, hour() < 5.4 ? nightKey() : todayKey(), 'lastWish');
+    return st;
+  };
+  S();
   const night = () => hour() >= 18.2 || hour() < 5.4;
   const drizzle = () => api.life?.today?.().weather === 'drizzle';
   const busy = () => api.panelOpen || busyWorld(api);

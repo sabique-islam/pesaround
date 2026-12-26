@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, museBeside, outbid } from './interplay.js';
-import { clamp, dayKeyOf, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, savedDay } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
 // its buildings; it is who is quietly having a hard day in it.
@@ -133,8 +133,7 @@ export function createBench(deps) {
   const S = () => {
     const st = (state.bench ??= sanitizeBench(null));
     const t = todayKey();
-    for (const k of ['lastDay', 'pendingDay', 'followDay'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, t, 'lastDay', 'pendingDay', 'followDay');
     // A seenFollow from the future (clock moved back) must not eat
     // the greeting: un-see it, the word waits to be heard (run 113).
     if (st.seenFollow > t) st.seenFollow = '';

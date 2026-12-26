@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { LOOKS } from './character.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Masterji's Tailoring Table (run 124, god mandate) — by the plaza,
 // a treadle machine, bolts of cloth, shirts hanging on a line like
@@ -50,9 +50,7 @@ export function createTailor(deps) {
   const openHours = () => { const h = hour(); return h >= 10 && h < 20; };
   const S = () => {
     const st = (state.tailor ??= sanitizeTailor(null));
-    const t = todayKey();
-    for (const k of ['lastShirt', 'lastFit', 'lastTalk'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastShirt', 'lastFit', 'lastTalk');
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);

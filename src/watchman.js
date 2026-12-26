@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, eveningOf, hash, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, eveningOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
@@ -46,9 +46,7 @@ export function createWatchman(deps) {
   const nightKey = () => eveningOf(todayKey(), hour());
   const S = () => {
     const st = (state.watchman ??= sanitizeWatchman(null));
-    const t = nightKey();
-    for (const k of ['lastChai', 'lastTalk'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, nightKey(), 'lastChai', 'lastTalk');
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
 import { busyWorld, outbid } from './interplay.js';
-import { clamp, dayKeyOf } from './util.js';
+import { clamp, dayKeyOf, savedDay } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
 // open ground (cricket-ground edge at EC, the lawn at RR) because a world
@@ -21,7 +21,7 @@ export function sanitizeKite(raw) {
     bestAlt: clamp(Math.round((+r.bestAlt || 0) * 10) / 10, 0, 200),
     bestTime: n(r.bestTime, 99999),
     loops: n(r.loops, 99999),
-    lastDay: typeof r.lastDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.lastDay) ? r.lastDay : '',
+    lastDay: savedDay(r.lastDay),
   };
 }
 

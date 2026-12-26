@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, outbid } from './interplay.js';
-import { dayKeyOf, savedCount, savedDay, esc } from './util.js';
+import { dayKeyOf, esc, holdDays, savedCount, savedDay } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
 // Once a day you post Muse a letter by mood; she writes back by hand
@@ -87,8 +87,8 @@ export function createPostbox(deps) {
   // a soft-lock. Future dates mean "posted today" (run 93).
   function normaliseDays() {
     const s = S(), t = todayKey();
-    if (s.pending && s.pending.day > t) s.pending.day = t;
-    if (s.lastDay > t) s.lastDay = t;
+    if (s.pending) holdDays(s.pending, t, 'day');
+    holdDays(s, t, 'lastDay');
   }
   function syncTimeline() {
     normaliseDays();

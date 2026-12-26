@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, museBeside, outbid } from './interplay.js';
-import { clamp, dayKeyOf, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, savedDay } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
 // world, and a god who lives in her own creation eventually wants
@@ -55,8 +55,7 @@ export function createShaping(deps) {
   const S = () => {
     const st = (state.shaping ??= sanitizeShaping(null));
     const t = todayKey();
-    for (const k of ['lastDay', 'pendingDay', 'aliveDay', 'seenAlive'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, t, 'lastDay', 'pendingDay', 'aliveDay', 'seenAlive');
     // Yesterday's ink is today's world: a pending shaping from an
     // earlier day lands, replacing whatever stood before it.
     if (st.pending && st.pendingDay && st.pendingDay < t) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
@@ -71,9 +71,7 @@ export function createParrot(deps) {
   const openHours = () => { const h = hour(); return h >= 9 && h < 19; };
   const S = () => {
     const st = (state.parrot ??= sanitizeParrot(null));
-    const t = todayKey();
-    for (const k of ['lastFortune', 'lastFeed', 'lastTalk'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastFortune', 'lastFeed', 'lastTalk');
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);

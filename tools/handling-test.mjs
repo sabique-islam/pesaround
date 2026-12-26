@@ -4580,6 +4580,14 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       ok('panels: every panel hands openPanel the function its buttons call', !deafPanels.length,
         `openPanel(kind, html, (act, dataset, button) => ...) is missing one in ${deafPanels.join(', ')}`);
       const { eveningOf } = await import('../src/util.js');
+      // Days that are not held to today, and why.
+      const freeDays = { bench: ['seenFollow'], garden: ['day'], kite: ['lastDay'] }; // cleared instead; a bed's age stops at 0; never read back
+      const looseDays = fs.readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'util.js').flatMap(f => {
+        const held = [...src(f).matchAll(/holdDays\(.*\);/g)].join();
+        return [...src(f).matchAll(/(\w+): (?:\w+ \? )?savedDay\(/g)].map(m => m[1])
+          .filter(k => !held.includes(`'${k}'`) && !freeDays[f.slice(0, -3)]?.includes(k)).map(k => `${f} ${k}`);
+      });
+      ok('saves: every saved day is held to today', !looseDays.length, `pass it to holdDays (src/util.js) where the state is read: ${looseDays.join(', ')}`);
       ok('util: an evening keeps its date past midnight', [['2027-01-01', 0], ['2027-01-01', 11.9], ['2027-01-01', 12], ['2028-03-01', 1]]
         .map(a => eveningOf(...a)).join() === '2026-12-31,2026-12-31,2027-01-01,2028-02-29');
       const homeless = [];
@@ -4650,6 +4658,11 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
       fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false,
         target: { tagName: 'BODY' }, ...over }); };
+
+    { const wish = lastWish => ({ caught: 1, released: 1, wishes: 1, bestJar: 1, lastWish });
+      const later = mk({ fireflies: wish('2026-12-27') }), small = mk({ fireflies: wish('2026-12-25'), hour: 1 }), last = mk({ fireflies: wish('2026-12-24'), hour: 1 });
+      const got = [later, small, last].map(m => m.state.fireflies.lastWish).join();
+      ok('fireflies: a wish dated on a later night counts as tonight, so tonight pays once', got === '2026-12-25,2026-12-24,2026-12-24', got); }
 
     { const m = mk(); const r = mk({ campus: 'rr' });
       ok('fireflies: swarm on both campuses, diary (run 96)',
@@ -4813,6 +4826,10 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     const key = (m, code, over = {}) => { for (const fn of m.rec.handlers)
       fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false,
         target: { tagName: 'BODY' }, ...over }); };
+
+    { const m = mk({ parakeets: { feeds: 1, watches: 1, trust: 9, lastFeed: '2026-12-27', lastWatch: '2026-12-27' } }); beside(m);
+      ok('parakeets: future-dated days clamp, no refarm', m.pk.nearest() === null && m.state.parakeets.lastFeed === '2026-12-25',
+        `near ${!!m.pk.nearest()} fed ${m.state.parakeets.lastFeed}`); }
 
     { const m = mk(); const r = mk({ campus: 'rr' });
       ok('parakeets: roost on both campuses, diary (run 98)',

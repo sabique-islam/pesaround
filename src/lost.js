@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, museBeside, outbid } from './interplay.js';
-import { dayKeyOf, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
 // Security where the campus's small losses wait: one umbrella, one
@@ -86,9 +86,7 @@ export function createLost(deps) {
   const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.lost ??= sanitizeLost(null));
-    const t = todayKey();
-    for (const k of ['lastTake', 'lastReturn', 'lastLeave', 'lastRead', 'holdingDay'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastTake', 'lastReturn', 'lastLeave', 'lastRead', 'holdingDay');
     return st;
   };
   S();

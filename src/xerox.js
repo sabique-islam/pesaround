@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Xerox Counter (run 120, god mandate) — every campus runs on
 // two currencies: chai and photocopies. By the library stands
@@ -47,9 +47,7 @@ export function createXerox(deps) {
   const openHours = () => { const h = hour(); return h >= 7.5 && h < 20.5; };
   const S = () => {
     const st = (state.xerox ??= sanitizeXerox(null));
-    const t = todayKey();
-    for (const k of ['lastNotes', 'lastBind', 'lastQueue'])
-      if (st[k] > t) st[k] = t;
+    holdDays(st, todayKey(), 'lastNotes', 'lastBind', 'lastQueue');
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);

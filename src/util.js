@@ -29,6 +29,12 @@ export const eveningOf = (day, hour) => {
   return dayKeyOf(d);
 };
 
+/** Days in a save that lie after today (the clock moved back, or a damaged save) count as today,
+ *  or today pays twice and that later day pays again. Changes the save it is given. */
+export const holdDays = (saved, today, ...keys) => {
+  for (const k of keys) if (saved[k] > today) saved[k] = today;
+};
+
 /** Values read back from a save, which may be missing, old or edited by hand. */
 export const savedCount = v => clamp(Math.floor(+v || 0), 0, 99999);
 export const savedDay = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
