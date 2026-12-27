@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, panelDigits } from './interplay.js';
 import { clamp, hash, dayKeyOf, savedCount, esc } from './util.js';
 
 // The Chalk Wall (run 88, god mandate) — the campus keeps its own diary
@@ -274,11 +274,8 @@ export function createWall(deps) {
     return false;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    const kind = api.panelKind;
-    if (kind !== 'wall' && kind !== 'wall-write') return;
-    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
-    if (n < 0) return;
+  panelDigits(api, ['wall', 'wall-write'], (n, kind) => {
+    if (n > 4) return;
     if (kind === 'wall') { const a = ['wall-write', 'wall-heart'][n]; if (a) act(a); }
     else act(n < YOUR_LINES.length ? `wall-line:${n}` : 'wall-back');
   });

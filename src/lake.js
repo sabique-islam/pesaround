@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { panelDigits } from './interplay.js';
 import { roadClearance } from './world/placement.js';
 import { clamp, esc, lerpAngle, randomFrom } from './util.js';
 
@@ -350,10 +351,9 @@ export function createLake(deps) {
     return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (api.panelKind !== 'lake') return;
-    if (e.code === 'Digit1') { closePanel(); logSighting(true); }
-    if (e.code === 'Digit2') dialogue(watcher.name.split(' ·')[0],
+  panelDigits(api, 'lake', n => {
+    if (n === 0) { closePanel(); logSighting(true); }
+    if (n === 1) dialogue(watcher.name.split(' ·')[0],
       WATCHER_LINES[(rnd() * WATCHER_LINES.length) | 0], 4.5);
   });
 

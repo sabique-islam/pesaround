@@ -207,6 +207,11 @@ export const DEEDS = [
     lines: ['Somebody stood in Kumar anna\'s shade again at noon, drinking slow like they meant it.',
       'The Tender Coconut Cart has a regular now. Coconuts drunk, husks split, and they stay for the cart talk.',
       'Sweet, The Tree Was Happy, that one. Their thirst has its own page in his pyramid.'] },
+  { id: 'cat', at: [1, 4, 10, 20], title: 'Chosen By The Cat',
+    count: s => (s.cat?.feeds ?? 0) + (s.cat?.plays ?? 0) + (s.cat?.sits ?? 0),
+    lines: ['Somebody was on the hostel wall again at dusk, sitting correctly. Pattu allowed it.',
+      'The Hostel-Wall Cat has a regular now. Saucers brought, string trailed, evenings sat in the last light.',
+      'Chosen By The Cat, that one. Pattu does not choose lightly, and the whole hostel knows it.'] },
   // state.fines is rupees paid (₹150/₹300 a fine), not a count — thresholds are rupees.
   { id: 'fines', at: [150, 450, 900, 1800], title: "Security's Favourite Headache", menace: true,
     count: s => (s.fines ?? 0),

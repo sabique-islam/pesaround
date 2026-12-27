@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
@@ -191,12 +191,13 @@ export function createLost(deps) {
   }
   dress();
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '', panelTarget = 'box';
+  let cd = 0, seenDay = '', panelDay = '', panelTarget = 'box';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = S();
   function syncTimeline() {
     if (state.lost === seenState) return false;
     seenState = S();
-    cd = 0; seenDay = ''; refuseCd = 0; shownDay = ''; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); shownDay = ''; panelDay = '';
     dress();
     if (api.panelKind === 'lost') closePanel();
     return true;
@@ -254,8 +255,7 @@ export function createLost(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function act(a) {
     if (typeof a !== 'string') return false;
     if (syncTimeline()) return true;
@@ -320,15 +320,11 @@ export function createLost(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind !== 'lost') return;
-    // Only labelled digits act; leave is Esc (run 99 rule). At the
-    // owner, Digit1 is the hand-back; at the box it is the take.
-    if (e.code === 'Digit1') act(panelTarget === 'owner' ? 'lf-return' : 'lf-take');
-    else if (panelTarget === 'box' && e.code === 'Digit2') act('lf-leave');
-    else if (panelTarget === 'box' && e.code === 'Digit3') act('lf-read');
+  // At the owner, Digit1 is the hand-back; at the box it is the take.
+  panelDigits(api, 'lost', n => {
+    if (n === 0) act(panelTarget === 'owner' ? 'lf-return' : 'lf-take');
+    else if (panelTarget === 'box' && n === 1) act('lf-leave');
+    else if (panelTarget === 'box' && n === 2) act('lf-read');
   });
 
   api.onPanelClose?.(kind => { if (kind === 'lost') cd = Math.max(cd, 6); });
@@ -360,7 +356,7 @@ export function createLost(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       dress();
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
@@ -183,12 +183,13 @@ export function createPuncture(deps) {
   }
   S();
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenDay = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = state.puncture, swayT = Math.random() * 10;
   function syncTimeline() {
     if (state.puncture === seenState) return false;
     seenState = state.puncture;
-    cd = 0; seenDay = ''; refuseCd = 0; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'puncture') closePanel();
     return true;
@@ -225,8 +226,7 @@ export function createPuncture(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
       say('The bench is covered and the nail jar locked. Salim keeps workshop hours — come back tomorrow, after seven.');
@@ -301,14 +301,7 @@ export function createPuncture(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind === 'puncture') {
-      const a = ['pp-repair', 'pp-air', 'pp-talk'][['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)];
-      if (a) act(a);
-    }
-  });
+  panelDigits(api, 'puncture', ['pp-repair', 'pp-air', 'pp-talk'], act);
 
   api.onPanelClose?.(kind => {
     if (kind === 'puncture') cd = Math.max(cd, 6);
@@ -344,7 +337,7 @@ export function createPuncture(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       const awake = openHours() && !api.zombie?.active;

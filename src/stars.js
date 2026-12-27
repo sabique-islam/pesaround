@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
@@ -142,12 +142,13 @@ export function createStars(deps) {
     spatial.addSolid?.([at.x + 1.15, at.z + 1.0, 0.18], at.y - 0.2, at.y + 0.7);
   }
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenDay = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = S();
   function syncTimeline() {
     if (state.stars === seenState) return false;
     seenState = S();
-    cd = 0; seenDay = ''; refuseCd = 0; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     if (api.panelKind === 'stars') closePanel();
     return true;
   }
@@ -187,8 +188,7 @@ export function createStars(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function act(a) {
     if (typeof a !== 'string') return false;
     if (syncTimeline()) return true;
@@ -245,15 +245,7 @@ export function createStars(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind !== 'stars') return;
-    if (e.code === 'Digit1') act('st-0');
-    else if (e.code === 'Digit2') act('st-1');
-    else if (e.code === 'Digit3') act('st-2');
-    else if (e.code === 'Digit4') act('st-sketch');
-  });
+  panelDigits(api, 'stars', ['st-0', 'st-1', 'st-2', 'st-sketch'], act);
 
   api.onPanelClose?.(kind => { if (kind === 'stars') cd = Math.max(cd, 6); });
 
@@ -281,7 +273,7 @@ export function createStars(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       group.visible = d < 180;

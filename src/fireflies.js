@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits } from './interplay.js';
 import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
@@ -187,14 +187,8 @@ export function createFireflies(deps) {
     return false;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind !== 'fireflies') return;
-    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
-    if (n < 0) return;
-    // Digits only where a button labels them: 1 catches while there is
-    // room, 2 releases while the jar holds light, 3 always leaves.
+  // 1 catches while there is room, 2 releases while the jar holds light, 3 always leaves.
+  panelDigits(api, 'fireflies', n => {
     if (n === 0 && jar < JAR_MAX) act('ff-catch');
     else if (n === 1 && jar > 0) act('ff-release');
     else if (n === 2) act('ff-leave');

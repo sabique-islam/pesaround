@@ -880,6 +880,8 @@ export function createMuse(deps) {
     hearChess: () => M().met ? reward('chess-corner', 43200, 2, 0, 'sat at Murthy uncle\'s board and sacrificed a pawn and meant it, while the kibitzers were wrong in the most helpful way') : false,
     // A coconut drunk beside her (run 143): same bond path.
     hearCoconut: () => M().met ? reward('tender-coconut-cart', 43200, 2, 0, 'stood in Kumar anna\'s shade at noon and drank slow, malai and all, while the pyramid never fell') : false,
+    // An evening on Pattu's wall beside her (run 146): same bond path.
+    hearCat: () => M().met ? reward('hostel-wall-cat', 43200, 2, 0, 'sat on the low hostel wall in the last light while Pattu held court and permitted them both') : false,
     hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Parrot Astrologer (run 132, god mandate) — Velu anna spreads a
@@ -164,12 +164,13 @@ export function createParrot(deps) {
   }
   S();
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenDay = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = state.parrot, swayT = Math.random() * 10;
   function syncTimeline() {
     if (state.parrot === seenState) return false;
     seenState = state.parrot;
-    cd = 0; seenDay = ''; refuseCd = 0; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'parrot') closePanel();
     return true;
@@ -206,8 +207,7 @@ export function createParrot(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
       say('The mat is rolled and Raja is asleep with his head under one wing. The future returns at nine.');
@@ -268,14 +268,7 @@ export function createParrot(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind === 'parrot') {
-      const a = ['pa-fortune', 'pa-feed', 'pa-talk'][['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)];
-      if (a) act(a);
-    }
-  });
+  panelDigits(api, 'parrot', ['pa-fortune', 'pa-feed', 'pa-talk'], act);
 
   api.onPanelClose?.(kind => {
     if (kind === 'parrot') cd = Math.max(cd, 6);
@@ -313,7 +306,7 @@ export function createParrot(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       const awake = openHours() && !api.zombie?.active;

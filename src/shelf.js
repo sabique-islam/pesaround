@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, panelDigits, refuser } from './interplay.js';
 import { dayKeyOf, holdDays, randomFrom, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
@@ -150,12 +150,13 @@ export function createShelf(deps) {
   }
   dressShelf();
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenDay = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = S();
   function syncTimeline() {
     if (state.shelf === seenState) return false;
     seenState = S();
-    cd = 0; seenDay = ''; refuseCd = 0; shownDay = ''; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); shownDay = ''; panelDay = '';
     dressShelf();
     if (api.panelKind === 'shelf') closePanel();
     return true;
@@ -193,8 +194,7 @@ export function createShelf(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function act(a) {
     if (typeof a !== 'string') return false;
     if (syncTimeline()) return true; // stale panel click on a new timeline
@@ -264,15 +264,7 @@ export function createShelf(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind !== 'shelf') return;
-    // Only labelled digits act; leave is Esc (run 99 rule).
-    if (e.code === 'Digit1') act('sh-take');
-    else if (e.code === 'Digit2') act('sh-leave');
-    else if (e.code === 'Digit3') act('sh-read');
-  });
+  panelDigits(api, 'shelf', ['sh-take', 'sh-leave', 'sh-read'], act);
 
   api.onPanelClose?.(kind => { if (kind === 'shelf') cd = Math.max(cd, 6); });
 
@@ -300,7 +292,7 @@ export function createShelf(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       dressShelf();
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);

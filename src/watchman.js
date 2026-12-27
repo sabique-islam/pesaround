@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, eveningOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Night Watchman (run 130, god mandate) — Ravi uncle keeps the
@@ -133,12 +133,13 @@ export function createWatchman(deps) {
   }
   S();
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenDay = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = state.watchman, swayT = Math.random() * 10;
   function syncTimeline() {
     if (state.watchman === seenState) return false;
     seenState = state.watchman;
-    cd = 0; seenDay = ''; refuseCd = 0; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'watchman') closePanel();
     return true;
@@ -175,8 +176,7 @@ export function createWatchman(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function guard() {
     if (panelDay && panelDay !== nightKey()) {
       say('The lantern is out and the register shut. Ravi uncle keeps night hours — come back after six.');
@@ -247,14 +247,7 @@ export function createWatchman(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind === 'watchman') {
-      const a = ['wm-settle', 'wm-chai', 'wm-talk'][['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)];
-      if (a) act(a);
-    }
-  });
+  panelDigits(api, 'watchman', ['wm-settle', 'wm-chai', 'wm-talk'], act);
 
   api.onPanelClose?.(kind => {
     if (kind === 'watchman') cd = Math.max(cd, 6);
@@ -292,7 +285,7 @@ export function createWatchman(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       const awake = openHours() && !api.zombie?.active;

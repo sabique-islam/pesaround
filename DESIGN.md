@@ -1187,9 +1187,35 @@ starts tablets at a capped resolution with medium shadows and adjusts from real 
   solids roll home at six (solids wait till the player steps out),
   future clamp, load-slot panel close.
 
+- Pattu, the Hostel-Wall Cat (run 146): silk coat, low wall by the
+  hostel, four till nine, gone in an outbreak — cap stones, washed
+  saucer, string-and-bottle-cap treasury, bench for the audience,
+  chalked sign, clear-searched >=9 m from every stall/resident
+  spot and Muse's corner. F: Digit1 saucer of milk (₹20,
+  comfort), Digit2 trail the string (energy+comfort), Digit3 sit
+  on the wall (ten evenings rotate by day) — once each a day,
+  broke refused uncharged+unmarked panel stays, spent yields F,
+  CLAIMS+STALLS from birth, Muse bond via hearCat, buzz deed
+  "Chosen By The Cat", phone today+help, height-gated greeting on
+  the lane, spent diary outranks busy, diary/prompt name only
+  what is left, midnight/outbreak/rewards gates, labelled digits
+  only, wall+solids retire at nine (solids wait till the player
+  steps out), future clamp, load-slot panel close. Animals are
+  residents: she does not come to people; people are permitted.
+
 ## Hosting
 
 Not chosen yet. The game is a static build in `dist/`, so any static host works.
+
+- Garden pass 3 (run 145, Samwise principle): panel digit keys and the
+  refusal cooldown each live in one place now (interplay panelDigits /
+  refuser). 31 modules had copied the digit handler; ghost, lake,
+  street and wall had lost the repeat/modifier/typing guards, so a held
+  Digit1 cascaded their panel stages, and dating lacked the modifier/
+  typing guards — all fixed by the shared handler, behaviour otherwise
+  unchanged. 23 identical refuseSay copies (with per-module tick and
+  timeline reset) became one refuser. tools/lint.mjs rules
+  `panel-digit-copy` and `refuse-copy` fail any new copy.
 
 ## Sources
 

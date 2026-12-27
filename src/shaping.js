@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedDay } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
@@ -169,12 +169,13 @@ export function createShaping(deps) {
   }
   S(); dress();
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenDay = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = state.shaping;
   function syncTimeline() {
     if (state.shaping === seenState) return false;
     seenState = state.shaping;
-    cd = 0; seenDay = ''; refuseCd = 0; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S(); dress();
     if (api.panelKind === 'shaping') closePanel();
     return true;
@@ -215,8 +216,7 @@ export function createShaping(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function act(a) {
     if (typeof a !== 'string') return false;
     if (syncTimeline()) return true;
@@ -254,13 +254,7 @@ export function createShaping(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind !== 'shaping') return;
-    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-    if (n >= 0) act('sh-' + n);
-  });
+  panelDigits(api, 'shaping', ['sh-0', 'sh-1', 'sh-2', 'sh-3'], act);
 
   api.onPanelClose?.(kind => { if (kind === 'shaping') cd = Math.max(cd, 6); });
 
@@ -287,7 +281,7 @@ export function createShaping(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       const s = S();
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);

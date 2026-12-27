@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { panelDigits } from './interplay.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
 import { clamp, dayKeyOf, esc, eveningOf, lerpAngle, randomFrom } from './util.js';
@@ -250,10 +251,9 @@ export function createGhost(deps) {
     api.closePanel();
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (api.panelKind !== 'ghost') return;
-    if (e.code === 'Digit1') choose('listen');
-    else if (e.code === 'Digit2' && her.pending?.food) choose('gift');
+  panelDigits(api, 'ghost', n => {
+    if (n === 0) choose('listen');
+    else if (n === 1 && her.pending?.food) choose('gift');
   });
 
   function interact() {

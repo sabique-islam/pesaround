@@ -123,6 +123,25 @@ const RULES = [
     if (kind === 'plate' && (+state.hunger || 0) >= 100) {`,
   },
   {
+    id: 'panel-digit-copy',
+    in: /^src\/(?!interplay\.js|phone\.js)/,
+    // 31 copies of the panel digit handler; ghost/lake/street/wall had lost
+    // the repeat/modifier/typing guards, so a held Digit1 cascaded stages.
+    bad: /\['Digit1', 'Digit2'|e\.code === 'Digit\d'/g,
+    fix: "call panelDigits(api, 'kind', acts, act) from src/interplay.js; a callback pick(n, kind) for staged panels",
+    was: `if (api.panelKind !== 'ghost') return;
+    if (e.code === 'Digit1') choose('listen');`,
+  },
+  {
+    id: 'refuse-copy',
+    in: /^src\/(?!interplay\.js)/,
+    // 23 identical copies of the 4 s refusal cooldown, each with its own
+    // tick and timeline reset to keep in step.
+    bad: /function refuseSay\b|\brefuseCd\b/g,
+    fix: 'const refuse = refuser(say), refuseSay = refuse.say; refuse.tick(dt) in update, refuse.reset() on a timeline swap (src/interplay.js)',
+    was: 'function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }',
+  },
+  {
     id: 'unused-import',
     in: /./,
     bad: unusedImports,

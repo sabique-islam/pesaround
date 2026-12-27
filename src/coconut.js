@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Tender Coconut Cart (run 143, god mandate) — at ten, when the
@@ -127,12 +127,13 @@ export function createCoconut(deps) {
   }
   S();
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenDay = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = state.coconut, swayT = Math.random() * 10;
   function syncTimeline() {
     if (state.coconut === seenState) return false;
     seenState = state.coconut;
-    cd = 0; seenDay = ''; refuseCd = 0; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'coconut') closePanel();
     return true;
@@ -169,8 +170,7 @@ export function createCoconut(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
       say('The pyramid is a memory and the cart has rolled home through the cooling light. Kumar anna returns at ten, when the sun stops being polite.');
@@ -236,14 +236,7 @@ export function createCoconut(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind === 'coconut') {
-      const a = ['co-drink', 'co-split', 'co-talk'][['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)];
-      if (a) act(a);
-    }
-  });
+  panelDigits(api, 'coconut', ['co-drink', 'co-split', 'co-talk'], act);
 
   api.onPanelClose?.(kind => {
     if (kind === 'coconut') cd = Math.max(cd, 6);
@@ -281,7 +274,7 @@ export function createCoconut(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       const awake = openHours() && !api.zombie?.active;

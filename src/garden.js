@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, panelDigits, refuser } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The bed row, 3.3 m either side with its sign and can.
@@ -175,12 +175,13 @@ export function createGarden(deps) {
   }
   dress();
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenDay = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = S();
   function syncTimeline() {
     if (state.garden === seenState) return false;
     seenState = S();
-    cd = 0; seenDay = ''; refuseCd = 0; shownKey = ''; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); shownKey = ''; panelDay = '';
     dress();
     if (api.panelKind === 'garden') closePanel();
     return true;
@@ -221,8 +222,7 @@ export function createGarden(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function act(a) {
     if (typeof a !== 'string') return false;
     if (syncTimeline()) return true;
@@ -285,14 +285,7 @@ export function createGarden(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind !== 'garden') return;
-    if (e.code === 'Digit1') act('gd-plant');
-    else if (e.code === 'Digit2') act('gd-water');
-    else if (e.code === 'Digit3') act('gd-harvest');
-  });
+  panelDigits(api, 'garden', ['gd-plant', 'gd-water', 'gd-harvest'], act);
 
   api.onPanelClose?.(kind => { if (kind === 'garden') cd = Math.max(cd, 6); });
 
@@ -320,7 +313,7 @@ export function createGarden(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       dress();
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);

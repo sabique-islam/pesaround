@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
@@ -90,12 +90,13 @@ export function createParakeets(deps) {
     spatial.addSolid?.([at.x, at.z, 0.3], at.y - 0.2, at.y + 1.4);
   }
 
-  let cd = 0, seenKey = '', burst = 0, burstGoal = 0, refuseCd = 0;
+  let cd = 0, seenKey = '', burst = 0, burstGoal = 0;
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = S();
   function syncTimeline() {
     if (state.parakeets === seenState) return false;
     seenState = S();
-    cd = 0; seenKey = ''; burst = 0; burstGoal = 0; refuseCd = 0;
+    cd = 0; seenKey = ''; burst = 0; burstGoal = 0; refuse.reset();
     if (api.panelKind === 'parakeets') closePanel();
     return true;
   }
@@ -138,8 +139,7 @@ export function createParakeets(deps) {
 
   // Refusals keep the panel open (broke feeders may still watch), so
   // the line itself throttles instead of spamming per press (run 99).
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function act(a) {
     if (typeof a !== 'string') return false;
     if (syncTimeline()) return true; // stale panel click on a new timeline
@@ -184,14 +184,7 @@ export function createParakeets(deps) {
     return false;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind !== 'parakeets') return;
-    // Only labelled digits act; leave is Esc (run 99).
-    if (e.code === 'Digit1') act('pk-feed');
-    else if (e.code === 'Digit2') act('pk-watch');
-  });
+  panelDigits(api, 'parakeets', ['pk-feed', 'pk-watch'], act);
 
   api.onPanelClose?.(kind => { if (kind === 'parakeets') cd = Math.max(cd, 6); });
 
@@ -215,7 +208,7 @@ export function createParakeets(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       burstGoal = Math.max(0, burstGoal - dt * 0.4);
       burst += (burstGoal - burst) * Math.min(1, dt * 3);
       if (!at || !group) return;

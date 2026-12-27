@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Pani Puri Cart (run 136, god mandate) — Bhaskar bhaiya wheels his
@@ -130,12 +130,13 @@ export function createPuri(deps) {
   }
   S();
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenDay = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = state.puri, swayT = Math.random() * 10;
   function syncTimeline() {
     if (state.puri === seenState) return false;
     seenState = state.puri;
-    cd = 0; seenDay = ''; refuseCd = 0; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'puri') closePanel();
     return true;
@@ -172,8 +173,7 @@ export function createPuri(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
       say('The pots are empty and the cart has rolled home through the dark, smelling of mint and tamarind. Bhaskar bhaiya returns at four.');
@@ -238,14 +238,7 @@ export function createPuri(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind === 'puri') {
-      const a = ['pu-plate', 'pu-crush', 'pu-talk'][['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)];
-      if (a) act(a);
-    }
-  });
+  panelDigits(api, 'puri', ['pu-plate', 'pu-crush', 'pu-talk'], act);
 
   api.onPanelClose?.(kind => {
     if (kind === 'puri') cd = Math.max(cd, 6);
@@ -283,7 +276,7 @@ export function createPuri(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       const awake = openHours() && !api.zombie?.active;

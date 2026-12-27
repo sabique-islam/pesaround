@@ -59,6 +59,7 @@ import { createPuri, sanitizePuri } from './puri.js';
 import { createPaper, sanitizePaper } from './paper.js';
 import { createChess, sanitizeChess } from './chess.js';
 import { createCoconut, sanitizeCoconut } from './coconut.js';
+import { createCat, sanitizeCat } from './cat.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -121,6 +122,7 @@ function freshState() {
     paper: { papers: 0, folds: 0, talks: 0, lastPaper: '', lastFold: '', lastTalk: '' },
     chess: { games: 0, kibits: 0, talks: 0, lastGame: '', lastKibit: '', lastTalk: '' },
     coconut: { drinks: 0, splits: 0, talks: 0, lastDrink: '', lastSplit: '', lastTalk: '' },
+    cat: { feeds: 0, plays: 0, sits: 0, lastFeed: '', lastPlay: '', lastSit: '' },
   };
 }
 function cleanState(raw) {
@@ -308,6 +310,7 @@ function cleanState(raw) {
   s.paper = sanitizePaper(s.paper);
   s.chess = sanitizeChess(s.chess);
   s.coconut = sanitizeCoconut(s.coconut);
+  s.cat = sanitizeCat(s.cat);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -737,6 +740,7 @@ export function createGameplay(ctx) {
   api.register('paper', createPaper(deps));
   api.register('chess', createChess(deps));
   api.register('coconut', createCoconut(deps));
+  api.register('cat', createCat(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

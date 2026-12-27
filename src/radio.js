@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, panelDigits } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, esc } from './util.js';
 
 // Campus Radio (run 90, god mandate) — a little booth by MRD with an
@@ -238,15 +238,8 @@ export function createRadio(deps) {
     return false;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    // Held-key auto-repeat cascaded radio->songs->dedicate and spent the
-    // day (run 91); modifier shortcuts and typing are not choices either.
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    const kind = api.panelKind;
-    if (kind !== 'radio' && kind !== 'radio-song' && kind !== 'radio-for') return;
-    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
-    if (n < 0) return;
+  panelDigits(api, ['radio', 'radio-song', 'radio-for'], (n, kind) => {
+    if (n > 4) return;
     if (kind === 'radio') { if (n === 0) act('radio-request'); }
     else if (kind === 'radio-song') act(n < SONGS.length ? `radio-song:${n}` : 'radio-back');
     else {

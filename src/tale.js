@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
@@ -126,12 +126,13 @@ export function createTale(deps) {
   }
   S();
 
-  let cd = 0, seenDay = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenDay = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = state.tale, swayT = Math.random() * 10;
   function syncTimeline() {
     if (state.tale === seenState) return false;
     seenState = state.tale;
-    cd = 0; seenDay = ''; refuseCd = 0; panelDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'tale' || api.panelKind === 'tale-tell') closePanel();
     return true;
@@ -179,8 +180,7 @@ export function createTale(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   // Shared guards for every act that lands something.
   function guard() {
     const t = todayKey();
@@ -256,16 +256,9 @@ export function createTale(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind === 'tale') {
-      const a = ['tl-listen', 'tl-tell', 'tl-chai'][['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)];
-      if (a) act(a);
-    } else if (api.panelKind === 'tale-tell') {
-      const th = THEMES[['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)];
-      if (th) act(`tl-theme-${th}`);
-    }
+  panelDigits(api, ['tale', 'tale-tell'], (n, kind) => {
+    if (kind === 'tale') { const a = ['tl-listen', 'tl-tell', 'tl-chai'][n]; if (a) act(a); }
+    else if (THEMES[n]) act(`tl-theme-${THEMES[n]}`);
   });
 
   api.onPanelClose?.(kind => {
@@ -300,7 +293,7 @@ export function createTale(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       const awake = openHours() && !drizzle() && !api.zombie?.active;

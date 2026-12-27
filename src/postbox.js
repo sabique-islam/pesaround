@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, outbid, panelDigits } from './interplay.js';
 import { dayKeyOf, esc, holdDays, savedCount, savedDay } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
@@ -201,13 +201,8 @@ export function createPostbox(deps) {
     return false;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    const kind = api.panelKind;
-    if (kind !== 'post' && kind !== 'post-write' && kind !== 'post-reply') return;
-    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
-    if (n < 0) return;
+  panelDigits(api, ['post', 'post-write', 'post-reply'], (n, kind) => {
+    if (n > 4) return;
     if (kind === 'post') {
       // Digit1 only where a button labels it (run 93): while a letter
       // is on its way there is no write button, so 1 is inert.

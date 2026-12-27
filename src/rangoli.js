@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
@@ -141,12 +141,13 @@ export function createRangoli(deps) {
   }
   dressCircle();
 
-  let cd = 0, seenDay = '', refuseCd = 0;
+  let cd = 0, seenDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let seenState = S();
   function syncTimeline() {
     if (state.rangoli === seenState) return false;
     seenState = S();
-    cd = 0; seenDay = ''; refuseCd = 0; shownDay = '';
+    cd = 0; seenDay = ''; refuse.reset(); shownDay = '';
     dressCircle();
     if (api.panelKind === 'rangoli') closePanel();
     return true;
@@ -184,8 +185,7 @@ export function createRangoli(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   const KINDS = {
     'rg-help': { key: 'lastHelp', count: 'helped', xp: 6, cost: 0,
       done: 'Your ring is already in today\u2019s circle — the threshold keeps its accounts.',
@@ -230,15 +230,7 @@ export function createRangoli(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind !== 'rangoli') return;
-    // Only labelled digits act; leave is Esc (run 99 rule).
-    if (e.code === 'Digit1') act('rg-help');
-    else if (e.code === 'Digit2') act('rg-marigold');
-    else if (e.code === 'Digit3') act('rg-admire');
-  });
+  panelDigits(api, 'rangoli', ['rg-help', 'rg-marigold', 'rg-admire'], act);
 
   api.onPanelClose?.(kind => { if (kind === 'rangoli') cd = Math.max(cd, 6); });
 
@@ -266,7 +258,7 @@ export function createRangoli(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       dressCircle();
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);

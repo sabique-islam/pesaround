@@ -16,7 +16,7 @@ export const busyWorld = (api, ...except) =>
 // A new claimant goes in one of these groups, and everyone who yields to that group yields to it.
 const at = (...a) => x => x.nearest?.(...a)?.d, shop = x => x.nearest?.()?.dist;
 export const CLAIMS = {
-  stall: { barber: at(), tailor: at(), xerox: at(), maggi: at(), cobbler: at(), puncture: at(), watchman: at(), parrot: at(), flower: at(), puri: at(), paper: at(), chess: at(), coconut: at(), tale: at() },
+  stall: { barber: at(), tailor: at(), xerox: at(), maggi: at(), cobbler: at(), puncture: at(), watchman: at(), parrot: at(), flower: at(), puri: at(), paper: at(), chess: at(), coconut: at(), cat: at(), tale: at() },
   resident: { critters: at(), street: at(), animals: at(), social: x => x.nearestStudent?.()?.dist, adda: at(),
     grove: at(), wall: at(), radio: at(), lake: at('watcher') },
   hobby: { peacock: at(), bench: at(), shaping: at(), stars: at(), fireflies: at(), parakeets: at() },
@@ -58,4 +58,36 @@ export function museBeside(api, state, player) {
   const m = api.muse?.person?.();
   return !!(state.muse?.met && m && Math.hypot(m.x - player.pos.x, m.z - player.pos.z) < 14 &&
     Math.abs((m.y ?? player.pos.y) - player.pos.y) < 4);
+}
+
+/** Panel digit keys, once for every panel: only a fresh, unmodified digit
+ * press outside a text field acts, only while one of `kinds` is open, and
+ * only where a button labels it — `acts[n]` for Digit(n+1), or pick(n, kind)
+ * for panels whose digits mean different things per stage. A held key's
+ * auto-repeat must never cascade stages (radio run 91; ghost/lake/street/
+ * wall copies had lost the guard entirely). */
+export function panelDigits(api, kinds, acts, act) {
+  if (typeof addEventListener !== 'function') return;
+  const open = Array.isArray(kinds) ? kinds : [kinds];
+  addEventListener('keydown', e => {
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
+    if (!open.includes(api.panelKind)) return;
+    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'].indexOf(e.code);
+    if (n < 0) return;
+    if (Array.isArray(acts)) { const a = acts[n]; if (a) act(a); }
+    else acts(n, api.panelKind);
+  });
+}
+
+
+/** A refusal line at most once per 4 s, so mashing F at a spent stall does
+ * not spam the toast. tick(dt) in update, reset() on a timeline swap. */
+export function refuser(say) {
+  let cd = 0;
+  return {
+    say(msg) { if (cd > 0) return; cd = 4; say(msg); },
+    tick(dt) { cd = Math.max(0, cd - dt); },
+    reset() { cd = 0; },
+  };
 }

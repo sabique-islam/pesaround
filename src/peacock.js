@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
@@ -109,13 +109,14 @@ export function createPeacock(deps) {
   }
   S();
 
-  let cd = 0, seenPhase = '', refuseCd = 0, panelDay = '';
+  let cd = 0, seenPhase = '', panelDay = '';
+  const refuse = refuser(say), refuseSay = refuse.say;
   let stillT = 0, displayT = 0, startleT = 0, wanderT = Math.random() * 10;
   let seenState = state.peacock;
   function syncTimeline() {
     if (state.peacock === seenState) return false;
     seenState = state.peacock;
-    cd = 0; seenPhase = ''; refuseCd = 0; panelDay = '';
+    cd = 0; seenPhase = ''; refuse.reset(); panelDay = '';
     stillT = 0; displayT = 0; startleT = 0;
     S();
     if (api.panelKind === 'peacock') closePanel();
@@ -157,8 +158,7 @@ export function createPeacock(deps) {
       player.vehicle || player.flying || player.seat || player.swimming;
   }
 
-  function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }
-
+  
   function gainTrust(s, n) {
     const before = s.trust;
     s.trust = clamp(s.trust + n, 0, 100);
@@ -229,13 +229,7 @@ export function createPeacock(deps) {
     cd = 6; save(); closePanel(); return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
-    if (api.panelKind !== 'peacock') return;
-    const a = ['pc-grain', 'pc-watch', 'pc-call'][['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)];
-    if (a) act(a);
-  });
+  panelDigits(api, 'peacock', ['pc-grain', 'pc-watch', 'pc-call'], act);
 
   api.onPanelClose?.(kind => { if (kind === 'peacock') cd = Math.max(cd, 6); });
 
@@ -265,7 +259,7 @@ export function createPeacock(deps) {
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
-      refuseCd = Math.max(0, refuseCd - dt);
+      refuse.tick(dt);
       startleT = Math.max(0, startleT - dt);
       displayT = Math.max(0, displayT - dt);
       if (!at || !group) return;

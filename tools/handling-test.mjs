@@ -9445,6 +9445,158 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       `full ${fullRefused} talks ${full.state.coconut.talks} broke ${broke.state.coconut.drinks}/${broke.rec.spent}`); }
 }
 
+// Run 145: garden pass 3 probes — panel digit keys + refusal cooldown are
+// copied per module (26 keydown guards, 23 identical refuseSay); ghost,
+// lake, street and wall copies lost the repeat/modifier/typing guards, so
+// a held Digit1 cascades their panel stages.
+{
+  const ip = await import('../src/interplay.js');
+  const handlers = [];
+  const realAdd = globalThis.addEventListener;
+  globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') handlers.push(fn); };
+  const api = { panelKind: 'barber' };
+  const got = [];
+  ip.panelDigits?.(api, 'barber', ['bb-cut', 'bb-massage', 'bb-talk'], a => got.push(a));
+  const key = (code, over = {}) => { for (const fn of handlers)
+    fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...over }); };
+  key('Digit2'); key('Digit2', { repeat: true }); key('Digit1', { ctrlKey: true });
+  key('Digit1', { target: { tagName: 'INPUT' } }); key('Digit9'); key('Digit4');
+  api.panelKind = 'chess'; key('Digit1');
+  if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+  ok('garden: panelDigits acts once per fresh labelled digit, guards repeat/modifier/typing/stray/other-panel (run 145)',
+    JSON.stringify(got) === JSON.stringify(['bb-massage']), `got ${JSON.stringify(got)}`);
+  const said = [];
+  const refuse = ip.refuser?.(m => said.push(m));
+  refuse?.say('no'); refuse?.say('again'); refuse?.tick(3.9); refuse?.say('still');
+  refuse?.tick(0.2); refuse?.say('now'); refuse?.say('held'); refuse?.reset(); refuse?.say('fresh');
+  ok('garden: refuser says once per 4 s, tick reopens, reset clears (run 145)',
+    JSON.stringify(said) === JSON.stringify(['no', 'now', 'fresh']), `said ${JSON.stringify(said)}`);
+}
+
+// Run 146: Pattu, the Hostel-Wall Cat — evenings on the wall.
+{
+  let catMod = null;
+  try { catMod = await import('../src/cat.js'); } catch { /* pre-feature */ }
+  if (!catMod?.createCat) {
+    ok('cat module exists (run 146)', false, 'src/cat.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { 'Boys Hostel': { x: 0, z: 0 }, 'PES Boys Hostel': { x: 0, z: 0 }, Plaza: { x: 0, z: 0 } };
+      const state = { cat: over.cat ?? { feeds: 0, plays: 0, sits: 0, lastFeed: '', lastPlay: '', lastSit: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40,
+        energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        chess: claimant(over.chessD), puri: claimant(over.puriD),
+        muse: { hearCat: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-27'; let hour = over.hour ?? 18;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const ct = catMod.createCat({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.cat = ct;
+      const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { ct, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('cat: wall on both campuses, diary (run 146)',
+        !!m.ct.at && !!r.ct.at && /pattu|cat/i.test(m.ct.diaryHtml()), `ec ${!!m.ct.at} rr ${!!r.ct.at}`); }
+    { const m = mk(); m.beside(); m.ct.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.cat.feeds; m.key('Digit1');
+      const fed = { n: m.state.cat.feeds, spent: m.rec.spent, comfort: m.state.comfort, bond: m.rec.heard };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+      const again = { n: m.state.cat.feeds, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const played = { n: m.state.cat.plays, spent: m.rec.spent };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
+      ok('cat: milk once a day priced, string play, wall sit, held digit safe, bond+XP (run 146)',
+        held === 0 && fed.n === 1 && fed.spent === 20 && fed.comfort > 40 && fed.bond >= 1 &&
+        again.n === 1 && again.spent === 20 && again.panel === 'cat' &&
+        played.n === 1 && played.spent === 20 && m.state.cat.sits === 1 && m.rec.xp > 0,
+        `held ${held} fed ${JSON.stringify(fed)} again ${JSON.stringify(again)} sits ${m.state.cat.sits}`); }
+    { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
+      const s = catMod.sanitizeCat({ feeds: -2, plays: 1e9, lastFeed: 'x' });
+      ok('cat: broke refused uncharged+unmarked, rewards-paused ends visit; sanitize (run 146)',
+        broke.state.cat.feeds === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'cat' &&
+        off.state.cat.sits === 0 && off.api.panelKind === null &&
+        s.feeds === 0 && s.plays === 99999 && s.lastFeed === '',
+        `broke ${broke.state.cat.feeds}/${broke.rec.spent}`); }
+    { const noon = mk({ hour: 13 }); noon.beside();
+      const late = mk({ hour: 22 }); late.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ chessD: 1 }); closer.beside(3);
+      const farther = mk({ chessD: 4.4 }); farther.beside(3);
+      const spent = mk({ cat: { feeds: 3, plays: 1, sits: 1, lastFeed: '2026-12-27', lastPlay: '2026-12-27', lastSit: '2026-12-27' } });
+      spent.beside();
+      const eve = mk(); eve.beside(); eve.ct.update(0.1, 'play');
+      const solidsEve = eve.rec.liveSolids.size;
+      eve.setHour(21.5); eve.ct.update(0.1, 'play');
+      const wall = eve.rec.scene.getObjectByName('cat-wall');
+      ok('cat: four till nine only, gone in outbreak/swim, closer board wins F, spent yields, wall solid in hours only (run 146)',
+        noon.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        spent.ct.nearest() === null && !!wall && solidsEve > 0 && eve.rec.liveSolids.size === 0,
+        `noon ${!!noon.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 20.9 }); m.beside(); m.ct.interact(); m.setHour(21.1); m.ct.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.cat.sits === 0;
+      const greet = mk(); greet.player.pos.x = greet.ct.at.x + 14; greet.player.pos.z = greet.ct.at.z;
+      greet.player.pos.y = greet.ct.at.y; greet.ct.update(0.1, 'play'); greet.ct.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.ct.at.x + 5; roof.player.pos.z = roof.ct.at.z;
+      roof.player.pos.y = roof.ct.at.y + 12; roof.ct.update(0.1, 'play');
+      roof.player.pos.x = roof.ct.at.x + 14; roof.player.pos.y = roof.ct.at.y; roof.ct.update(0.1, 'play');
+      const future = mk({ cat: { feeds: 1, plays: 1, sits: 1, lastFeed: '2026-12-28', lastPlay: '2026-12-28', lastSit: '2026-12-28' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ cat: { nearest: () => ({ d: 1 }) } }, 'chess', 3);
+      const apart = stallsSoFar({ cat: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ cat: { feeds: 1, plays: 1, sits: 1, lastFeed: '2026-12-27', lastPlay: '2026-12-27', lastSit: '2026-12-27' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.ct.diaryHtml();
+      ok('cat: panel closes at nine; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 146)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /pattu/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /pattu/i.test(s2)).length === 1 &&
+        future.ct.nearest() === null && future.state.cat.feeds === 1 &&
+        claimants.includes('cat') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /chosen/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('cat')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 20.9 }); mid.beside(); mid.ct.interact();
+      mid.setDay('2026-12-28'); mid.setHour(18); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.ct.interact(); zed.api.zombie.active = true;
+      zed.ct.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.ct.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'cat' && part.state.cat.feeds === 0;
+      part.key('Digit1'); part.ct.cd = 0; part.beside();
+      const prompt = part.ct.promptText();
+      const swap = mk(); swap.beside(); swap.ct.interact();
+      swap.state.cat = { feeds: 7, plays: 0, sits: 0, lastFeed: '', lastPlay: '', lastSit: '' };
+      swap.ct.update(0.1, 'play'); swap.key('Digit3');
+      ok('cat: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest; load-slot closes (run 146)',
+        mid.state.cat.sits === 0 && mid.api.panelKind === null &&
+        zed.state.cat.feeds === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /string/i.test(prompt) && /sit/i.test(prompt) && !/milk/i.test(prompt) &&
+        swap.api.panelKind === null && swap.state.cat.sits === 0 && swap.state.cat.feeds === 7,
+        `mid sits ${mid.state.cat.sits} zed ${zed.state.cat.feeds}/${zed.rec.spent} stray ${straySafe} prompt ${prompt}`); }
+  }
+}
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

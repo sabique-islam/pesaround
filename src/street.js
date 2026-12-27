@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { panelDigits } from './interplay.js';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
@@ -365,10 +366,8 @@ export function createStreet(deps) {
     return true;
   }
 
-  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
-    if (api.panelKind !== 'street') return;
-    const n = ['Digit1', 'Digit2'].indexOf(e.code);
-    if (n >= 0 && buy(MENU[n].id)) openStall();
+  panelDigits(api, 'street', n => {
+    if (MENU[n] && buy(MENU[n].id)) openStall();
   });
 
   function interact() {

@@ -1,5 +1,5 @@
 import { touchMode } from './touch.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, panelDigits } from './interplay.js';
 import { esc } from './util.js';
 
 // Coffee date (Ivy's god-mode licence, run 43): ask a friend (friendship
@@ -279,10 +279,8 @@ export function createDating(deps) {
   });
 
   // Number keys pick a reply (and 1 advances), like the talk menu.
-  addEventListener('keydown', e => {
-    if (!date || date.phase !== 'chat' || api.panelKind !== 'date' || e.repeat) return;
-    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
-    if (n < 0) return;
+  panelDigits(api, 'date', n => {
+    if (!date || date.phase !== 'chat' || n > 2) return;
     if (date.answered) { if (n === 0) next(); }
     else pick(n);
   });
