@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Pani Puri Cart (run 136, god mandate) — Bhaskar bhaiya wheels his
@@ -132,15 +132,12 @@ export function createPuri(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.puri, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.puri === seenState) return false;
-    seenState = state.puri;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.puri, () => state.puri, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'puri') closePanel();
-    return true;
-  }
+  });
   const pu = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -234,7 +231,7 @@ export function createPuri(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'plate' ? 5 : 4, 'The Pani Puri Cart');
-    if (state.muse?.met) api.muse?.hearPuri?.();
+    if (kind === 'plate' && state.muse?.met) api.muse?.hearPuri?.();
     cd = 6; save(); closePanel(); return true;
   }
 

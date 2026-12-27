@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, eveningOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Night Watchman (run 130, god mandate) — Ravi uncle keeps the
@@ -135,15 +135,12 @@ export function createWatchman(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.watchman, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.watchman === seenState) return false;
-    seenState = state.watchman;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.watchman, () => state.watchman, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'watchman') closePanel();
-    return true;
-  }
+  });
   const wm = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -243,7 +240,7 @@ export function createWatchman(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'talk' ? 6 : 4, 'The Night Watchman');
-    if (state.muse?.met) api.muse?.hearWatchman?.();
+    if (kind === 'settle' && state.muse?.met) api.muse?.hearWatchman?.();
     cd = 6; save(); closePanel(); return true;
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The bed row, 3.3 m either side with its sign and can.
@@ -177,15 +177,11 @@ export function createGarden(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = S();
-  function syncTimeline() {
-    if (state.garden === seenState) return false;
-    seenState = S();
+  const syncTimeline = timelineSwap(S(), () => state.garden, () => {
     cd = 0; seenDay = ''; refuse.reset(); shownKey = ''; panelDay = '';
     dress();
     if (api.panelKind === 'garden') closePanel();
-    return true;
-  }
+  });
   const gd = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

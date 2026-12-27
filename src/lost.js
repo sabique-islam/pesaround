@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
@@ -193,15 +193,11 @@ export function createLost(deps) {
 
   let cd = 0, seenDay = '', panelDay = '', panelTarget = 'box';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = S();
-  function syncTimeline() {
-    if (state.lost === seenState) return false;
-    seenState = S();
+  const syncTimeline = timelineSwap(S(), () => state.lost, () => {
     cd = 0; seenDay = ''; refuse.reset(); shownDay = ''; panelDay = '';
     dress();
     if (api.panelKind === 'lost') closePanel();
-    return true;
-  }
+  });
   const lf = { at, ownerAt, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

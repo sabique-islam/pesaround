@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, outbid, panelDigits } from './interplay.js';
+import { busyWorld, outbid, panelDigits, timelineSwap } from './interplay.js';
 import { dayKeyOf, esc, holdDays, savedCount, savedDay } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
@@ -81,7 +81,6 @@ export function createPostbox(deps) {
   }
 
   let cd = 0, passCd = 0;
-  let seenPost = S();
   // Clock skew / a damaged save can date a letter in the future: the
   // reply would never come due and no new letter could be posted —
   // a soft-lock. Future dates mean "posted today" (run 93).
@@ -90,16 +89,13 @@ export function createPostbox(deps) {
     if (s.pending) holdDays(s.pending, t, 'day');
     holdDays(s, t, 'lastDay');
   }
-  function syncTimeline() {
-    normaliseDays();
-    if (state.post === seenPost) return false;
-    seenPost = S();
+  const swapTimeline = timelineSwap(S(), () => state.post, () => {
     // Load-slot replaces state.post wholesale: a panel opened on the
     // old timeline must not act on the new one (run 93).
     if (['post', 'post-write', 'post-reply'].includes(api.panelKind)) closePanel();
     cd = 0; passCd = 0;
-    return true;
-  }
+  });
+  const syncTimeline = () => { normaliseDays(); return swapTimeline(); };
   const post = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

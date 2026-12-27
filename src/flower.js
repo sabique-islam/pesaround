@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Flower Akka (run 134, god mandate) — Selvi akka sets her basket
@@ -142,15 +142,12 @@ export function createFlower(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.flower, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.flower === seenState) return false;
-    seenState = state.flower;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.flower, () => state.flower, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'flower') closePanel();
-    return true;
-  }
+  });
   const fl = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -239,7 +236,7 @@ export function createFlower(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'strand' ? 5 : 4, 'The Flower Akka');
-    if (state.muse?.met) api.muse?.hearFlower?.();
+    if (kind === 'strand' && state.muse?.met) api.muse?.hearFlower?.();
     cd = 6; save(); closePanel(); return true;
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
@@ -144,14 +144,10 @@ export function createStars(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = S();
-  function syncTimeline() {
-    if (state.stars === seenState) return false;
-    seenState = S();
+  const syncTimeline = timelineSwap(S(), () => state.stars, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     if (api.panelKind === 'stars') closePanel();
-    return true;
-  }
+  });
   const sc = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

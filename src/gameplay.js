@@ -60,6 +60,12 @@ import { createPaper, sanitizePaper } from './paper.js';
 import { createChess, sanitizeChess } from './chess.js';
 import { createCoconut, sanitizeCoconut } from './coconut.js';
 import { createCat, sanitizeCat } from './cat.js';
+import { createBalloon, sanitizeBalloon } from './balloon.js';
+import { createPigeons, sanitizePigeons } from './pigeons.js';
+import { createKulfi, sanitizeKulfi } from './kulfi.js';
+import { createMehndi, sanitizeMehndi } from './mehndi.js';
+import { createPoet, sanitizePoet } from './poet.js';
+import { createDosa, sanitizeDosa } from './dosa.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -123,6 +129,12 @@ function freshState() {
     chess: { games: 0, kibits: 0, talks: 0, lastGame: '', lastKibit: '', lastTalk: '' },
     coconut: { drinks: 0, splits: 0, talks: 0, lastDrink: '', lastSplit: '', lastTalk: '' },
     cat: { feeds: 0, plays: 0, sits: 0, lastFeed: '', lastPlay: '', lastSit: '' },
+    balloon: { buys: 0, ties: 0, talks: 0, lastBuy: '', lastTie: '', lastTalk: '' },
+    pigeons: { feeds: 0, bowls: 0, talks: 0, lastFeed: '', lastBowl: '', lastTalk: '' },
+    kulfi: { kulfis: 0, churns: 0, talks: 0, lastKulfi: '', lastChurn: '', lastTalk: '' },
+    mehndi: { palms: 0, helps: 0, talks: 0, lastPalm: '', lastHelp: '', lastTalk: '' },
+    poet: { poems: 0, helps: 0, talks: 0, lastPoem: '', lastHelp: '', lastTalk: '' },
+    dosa: { dosas: 0, helps: 0, talks: 0, lastDosa: '', lastHelp: '', lastTalk: '' },
   };
 }
 function cleanState(raw) {
@@ -311,6 +323,12 @@ function cleanState(raw) {
   s.chess = sanitizeChess(s.chess);
   s.coconut = sanitizeCoconut(s.coconut);
   s.cat = sanitizeCat(s.cat);
+  s.balloon = sanitizeBalloon(s.balloon);
+  s.pigeons = sanitizePigeons(s.pigeons);
+  s.kulfi = sanitizeKulfi(s.kulfi);
+  s.mehndi = sanitizeMehndi(s.mehndi);
+  s.poet = sanitizePoet(s.poet);
+  s.dosa = sanitizeDosa(s.dosa);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -741,6 +759,12 @@ export function createGameplay(ctx) {
   api.register('chess', createChess(deps));
   api.register('coconut', createCoconut(deps));
   api.register('cat', createCat(deps));
+  api.register('balloon', createBalloon(deps));
+  api.register('pigeons', createPigeons(deps));
+  api.register('kulfi', createKulfi(deps));
+  api.register('mehndi', createMehndi(deps));
+  api.register('poet', createPoet(deps));
+  api.register('dosa', createDosa(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

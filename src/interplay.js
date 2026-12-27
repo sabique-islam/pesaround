@@ -16,7 +16,7 @@ export const busyWorld = (api, ...except) =>
 // A new claimant goes in one of these groups, and everyone who yields to that group yields to it.
 const at = (...a) => x => x.nearest?.(...a)?.d, shop = x => x.nearest?.()?.dist;
 export const CLAIMS = {
-  stall: { barber: at(), tailor: at(), xerox: at(), maggi: at(), cobbler: at(), puncture: at(), watchman: at(), parrot: at(), flower: at(), puri: at(), paper: at(), chess: at(), coconut: at(), cat: at(), tale: at() },
+  stall: { barber: at(), tailor: at(), xerox: at(), maggi: at(), cobbler: at(), puncture: at(), watchman: at(), parrot: at(), flower: at(), puri: at(), paper: at(), chess: at(), coconut: at(), cat: at(), balloon: at(), pigeons: at(), kulfi: at(), mehndi: at(), poet: at(), dosa: at(), tale: at() },
   resident: { critters: at(), street: at(), animals: at(), social: x => x.nearestStudent?.()?.dist, adda: at(),
     grove: at(), wall: at(), radio: at(), lake: at('watcher') },
   hobby: { peacock: at(), bench: at(), shaping: at(), stars: at(), fireflies: at(), parakeets: at() },
@@ -89,5 +89,21 @@ export function refuser(say) {
     say(msg) { if (cd > 0) return; cd = 4; say(msg); },
     tick(dt) { cd = Math.max(0, cd - dt); },
     reset() { cd = 0; },
+  };
+}
+
+/** Load-slot swaps a module's state record wholesale: the old timeline's
+ * cooldowns, greetings and open panel must not act on the new one.
+ * timelineSwap(seen, record, onSwap) returns the sync check — false while
+ * `record()` is still the object `seen` started as, and on a swap it runs
+ * onSwap (the module's own resets) once and returns true, so a stale panel
+ * click can bail. `seen` is re-read after onSwap, so a reset that creates
+ * the record (load-slot left it missing) does not re-fire next call. */
+export function timelineSwap(seen, record, onSwap) {
+  return () => {
+    if (record() === seen) return false;
+    onSwap();
+    seen = record();
+    return true;
   };
 }

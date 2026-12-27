@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
@@ -92,14 +92,10 @@ export function createParakeets(deps) {
 
   let cd = 0, seenKey = '', burst = 0, burstGoal = 0;
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = S();
-  function syncTimeline() {
-    if (state.parakeets === seenState) return false;
-    seenState = S();
+  const syncTimeline = timelineSwap(S(), () => state.parakeets, () => {
     cd = 0; seenKey = ''; burst = 0; burstGoal = 0; refuse.reset();
     if (api.panelKind === 'parakeets') closePanel();
-    return true;
-  }
+  });
   const pk = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

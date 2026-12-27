@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Xerox Counter (run 120, god mandate) — every campus runs on
@@ -154,15 +154,12 @@ export function createXerox(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.xerox, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.xerox === seenState) return false;
-    seenState = state.xerox;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.xerox, () => state.xerox, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'xerox') closePanel();
-    return true;
-  }
+  });
   const xr = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -268,7 +265,7 @@ export function createXerox(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'queue' ? 6 : 4, 'The Xerox Counter');
-    if (state.muse?.met) api.muse?.hearXerox?.();
+    if (kind === 'notes' && state.muse?.met) api.muse?.hearXerox?.();
     cd = 6; save(); closePanel(); return true;
   }
 

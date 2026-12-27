@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { LOOKS } from './character.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Masterji's Tailoring Table (run 124, god mandate) — by the plaza,
@@ -172,15 +172,12 @@ export function createTailor(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.tailor, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.tailor === seenState) return false;
-    seenState = state.tailor;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.tailor, () => state.tailor, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'tailor') closePanel();
-    return true;
-  }
+  });
   const tl = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -275,7 +272,7 @@ export function createTailor(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'talk' ? 6 : 4, "Masterji's Tailoring Table");
-    if (state.muse?.met) api.muse?.hearTailor?.();
+    if (kind === 'shirt' && state.muse?.met) api.muse?.hearTailor?.();
     cd = 6; save(); closePanel(); return true;
   }
 

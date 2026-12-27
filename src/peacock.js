@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
@@ -112,16 +112,12 @@ export function createPeacock(deps) {
   let cd = 0, seenPhase = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
   let stillT = 0, displayT = 0, startleT = 0, wanderT = Math.random() * 10;
-  let seenState = state.peacock;
-  function syncTimeline() {
-    if (state.peacock === seenState) return false;
-    seenState = state.peacock;
+  const syncTimeline = timelineSwap(state.peacock, () => state.peacock, () => {
     cd = 0; seenPhase = ''; refuse.reset(); panelDay = '';
     stillT = 0; displayT = 0; startleT = 0;
     S();
     if (api.panelKind === 'peacock') closePanel();
-    return true;
-  }
+  });
   const pc = { at, get cd() { return cd; }, set cd(v) { cd = v; },
     get displaying() { return displayT > 0; },
     get startled() { return startleT > 0; } };

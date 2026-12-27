@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Chess Corner (run 141, god mandate) — every afternoon at three,
@@ -122,15 +122,12 @@ export function createChess(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.chess, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.chess === seenState) return false;
-    seenState = state.chess;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.chess, () => state.chess, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'chess') closePanel();
-    return true;
-  }
+  });
   const ch = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -220,7 +217,7 @@ export function createChess(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'game' ? 5 : 4, 'The Chess Corner');
-    if (state.muse?.met) api.muse?.hearChess?.();
+    if (kind === 'game' && state.muse?.met) api.muse?.hearChess?.();
     cd = 6; save(); closePanel(); return true;
   }
 

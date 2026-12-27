@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
-import { busyWorld, outbid } from './interplay.js';
+import { busyWorld, outbid, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, savedDay } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
@@ -105,7 +105,6 @@ export function createKite(deps) {
   let tension = 0, tugSpike = 0, tugCd = 0, loopT = 0, loops = 0;
   let snapT = 0, lowT = 0, peakAlt = 0, seed = 1, cd = 0, passCd = 0, hudT = 0, sayCd = 0;
   let pin = null;
-  let seenKite = S();
 
   const windBase = () => clamp(0.34 + 0.3 * Math.sin((hour() - 7) / 12 * Math.PI), 0.3, 0.66);
   const windAt = tt => clamp(windBase() +
@@ -113,15 +112,12 @@ export function createKite(deps) {
     0.06 * Math.sin(tt * 3.1 + seed * 4.7), 0.05, 1);
   const alt = () => len * Math.sin(theta);
 
-  function syncTimeline() {
-    if (state.kite === seenKite) return false;
-    seenKite = S();
+  const syncTimeline = timelineSwap(S(), () => state.kite, () => {
     // Load-slot swapped the record: a flight from the old timeline ends
     // silently and records nothing into the new one.
     if (phase === 'flying') endFlight(false);
     cd = 0;
-    return true;
-  }
+  });
 
   function nearest() {
     syncTimeline();

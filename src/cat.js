@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Pattu, the Hostel-Wall Cat (run 146, god mandate) — every hostel
@@ -45,8 +45,15 @@ export function createCat(deps) {
     return st;
   };
   const busy = () => api.panelOpen || busyWorld(api);
+  // Spent in effect too: milk only comforts, the string only
+  // comforts and energises — at full stats those acts can only
+  // refuse, so they count spent and F yields. The sit is the
+  // story act; it lands regardless, like every stall's talk.
+  const fullComfort = () => (+state.comfort || 0) >= 100;
+  const stringSpent = () => fullComfort() && (+state.energy || 0) >= 100;
   const spentAll = () => { const s = S(), t = todayKey();
-    return s.lastFeed === t && s.lastPlay === t && s.lastSit === t; };
+    return (s.lastFeed === t || fullComfort()) &&
+      (s.lastPlay === t || stringSpent()) && s.lastSit === t; };
   const sitToday = () => WALL_SITS[hash(todayKey()) % WALL_SITS.length];
 
   const home = place('Boys Hostel') ?? place('PES Boys Hostel') ?? place('Plaza') ?? place('PES Lawn');
@@ -54,11 +61,11 @@ export function createCat(deps) {
     api.coconut?.at, api.chess?.at, api.paper?.at, api.puri?.at, api.flower?.at, api.parrot?.at,
     api.watchman?.at, api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x + 14, home.z + 8,
-    { feet: [...ring(3.2), [-1.7, -0.8], [1.7, 0.8], [0, -1.1], [0, 0], [-0.9, 0.9], [1.2, -0.6]], apart });
+    { feet: [...ring(3.2), [-1.7, -0.8], [-1.19, -1.01], [-2.21, -0.59], [1.7, 0.8], [0, -1.1], [0, 0], [-0.9, 0.9], [1.2, -0.6]], apart });
   const at = spot ? { ...spot, name: 'Pattu, the Hostel-Wall Cat' } : null;
 
   let group = null; const figures = [];
-  const solidSpecs = []; let solidHandles = [];
+  const solidSpecs = []; let solidHandles = []; let fixtureHandles = null;
   let tail = null;
   if (at) {
     group = new THREE.Group(); group.name = 'cat-wall';
@@ -70,7 +77,7 @@ export function createCat(deps) {
     // The low wall, its cap stones, and the saucer that is always washed.
     box(3.4, 0.55, 0.45, '#9a8a76', 0, 0.28, 0);
     box(3.6, 0.1, 0.6, '#b3a28a', 0, 0.6, 0);
-    solidSpecs.push([-1.2, 0, 0.55, 0.65], [0, 0, 0.55, 0.65], [1.2, 0, 0.55, 0.65]);
+    solidSpecs.push([-1.2, 0, 0.55, 0.65, true], [0, 0, 0.55, 0.65, true], [1.2, 0, 0.55, 0.65, true]);
     const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.11, 0.05, 12), mat('#d8d2c4'));
     saucer.position.set(0.9, 0.68, 0.1); group.add(saucer);
     // Pattu herself: silk-grey, seated, tail curled round her paws.
@@ -94,12 +101,14 @@ export function createCat(deps) {
     box(1.6, 0.09, 0.45, '#8a6a48', 0, 0.45, -1.1);
     box(0.12, 0.45, 0.4, '#6a4a2e', -0.65, 0.22, -1.1);
     box(0.12, 0.45, 0.4, '#6a4a2e', 0.65, 0.22, -1.1);
-    solidSpecs.push([0, -1.1, 0.6, 0.5]);
+    solidSpecs.push([0, -1.1, 0.6, 0.5, true]);
     // A sign somebody chalked, and a student paying respects.
     const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.7, 8), mat('#4a3a28'));
     signPole.position.set(-1.7, 0.85, -0.8); signPole.castShadow = true; group.add(signPole);
-    solidSpecs.push([-1.7, -0.8, 0.15, 1.7]);
+    solidSpecs.push([-1.7, -0.8, 0.15, 1.7, true]);
     const sign = box(1.2, 0.42, 0.06, '#5a4a3a', -1.7, 1.5, -0.8); sign.rotation.y = 0.4;
+    // Board ends hang at head height: solid, not walk-through (run 157).
+    solidSpecs.push([-1.19, -1.01, 0.18, 1.71, true], [-2.21, -0.59, 0.18, 1.71, true]);
     const figure = (x, z, colour, face) => {
       const g = new THREE.Group();
       const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 0.72, 8), mat(colour));
@@ -121,15 +130,12 @@ export function createCat(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.cat, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.cat === seenState) return false;
-    seenState = state.cat;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.cat, () => state.cat, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'cat') closePanel();
-    return true;
-  }
+  });
   const ct = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -195,6 +201,14 @@ export function createCat(deps) {
         : 'You have sat your evening. The wall remembers; so does she, which is rarer and worth more.');
       return true;
     }
+    if (kind === 'feed' && fullComfort()) {
+      refuseSay('You are already as comforted as a person gets, and Pattu does not take offerings nobody needs. The saucer stays washed. Come back when the day has worn you down a little.');
+      return true;
+    }
+    if (kind === 'play' && stringSpent()) {
+      refuseSay('Full of energy, full of comfort — the string would be wasted on you and Pattu knows it. She conserves her ferocity. Sit instead; sitting is never wasted.');
+      return true;
+    }
     const cost = kind === 'feed' ? CAT_COST : 0;
     if (cost && !(spend ?? api.spend)?.(cost)) {
       refuseSay(`Warm milk is ₹${cost} and your pockets are echoing. Pattu slow-blinks — not unkindly. The hostel will cover her; it always does. Come back solvent and she will pretend not to remember.`);
@@ -218,7 +232,7 @@ export function createCat(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'feed' ? 5 : 4, 'Pattu, the Hostel-Wall Cat');
-    if (state.muse?.met) api.muse?.hearCat?.();
+    if (kind === 'sit' && state.muse?.met) api.muse?.hearCat?.();
     cd = 6; save(); closePanel(); return true;
   }
 
@@ -231,8 +245,8 @@ export function createCat(deps) {
   function diaryHtml() {
     syncTimeline();
     const s = S(), t = todayKey();
-    const left = [s.lastFeed === t ? null : 'bring her a saucer of milk',
-      s.lastPlay === t ? null : 'trail the string for her',
+    const left = [s.lastFeed === t || fullComfort() ? null : 'bring her a saucer of milk',
+      s.lastPlay === t || stringSpent() ? null : 'trail the string for her',
       s.lastSit === t ? null : 'sit on the wall with her'].filter(Boolean);
     const now = api.zombie?.active
       ? 'The wall stands empty while the outbreak lasts — Pattu has retired somewhere safer and will not say where.'
@@ -250,8 +264,8 @@ export function createCat(deps) {
     promptText() {
       const s = S(), t = todayKey();
       if (spentAll()) return 'Pattu — court is over for you today; you have been chosen enough';
-      const left = [s.lastFeed === t ? null : 'a saucer of milk',
-        s.lastPlay === t ? null : 'the string',
+      const left = [s.lastFeed === t || fullComfort() ? null : 'a saucer of milk',
+        s.lastPlay === t || stringSpent() ? null : 'the string',
         s.lastSit === t ? null : 'sit on the wall'].filter(Boolean);
       return `Pattu, the Hostel-Wall Cat — ${left.join(', ')} still permitted`;
     },
@@ -264,10 +278,17 @@ export function createCat(deps) {
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       const awake = openHours() && !api.zombie?.active;
-      // At nine she retires; the wall keeps her stone warm till four.
-      group.visible = awake && d < 180;
-      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs, player))
-        solidHandles = solidSpecs.map(([sx, sz, r, top]) =>
+      // At nine she retires; the wall, bench and sign are fixtures
+      // of the hostel and stay — only Pattu and her audience keep
+      // court hours.
+      group.visible = d < 180;
+      for (const f of figures) f.visible = awake;
+      if (!fixtureHandles && solidsClearOfPlayer(at, solidSpecs.filter(sp => sp[4]), player))
+        fixtureHandles = solidSpecs.filter(sp => sp[4])
+          .map(([sx, sz, r, top]) =>
+            spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
+      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs.filter(sp => !sp[4]), player))
+        solidHandles = solidSpecs.filter(sp => !sp[4]).map(([sx, sz, r, top]) =>
           spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
       else if (!awake && solidHandles.length) {
         solidHandles.forEach(h => spatial.removeSolid?.(h));

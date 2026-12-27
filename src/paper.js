@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Morning Paper (run 139, god mandate) — before the campus is
@@ -116,15 +116,12 @@ export function createPaper(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.paper, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.paper === seenState) return false;
-    seenState = state.paper;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.paper, () => state.paper, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'paper') closePanel();
-    return true;
-  }
+  });
   const np = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -214,7 +211,7 @@ export function createPaper(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'paper' ? 5 : 4, 'The Morning Paper');
-    if (state.muse?.met) api.muse?.hearPaper?.();
+    if (kind === 'paper' && state.muse?.met) api.muse?.hearPaper?.();
     cd = 6; save(); closePanel(); return true;
   }
 

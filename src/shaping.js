@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedDay } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
@@ -171,15 +171,11 @@ export function createShaping(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.shaping;
-  function syncTimeline() {
-    if (state.shaping === seenState) return false;
-    seenState = state.shaping;
+  const syncTimeline = timelineSwap(state.shaping, () => state.shaping, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S(); dress();
     if (api.panelKind === 'shaping') closePanel();
-    return true;
-  }
+  });
   const sc = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

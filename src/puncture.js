@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
@@ -185,15 +185,12 @@ export function createPuncture(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.puncture, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.puncture === seenState) return false;
-    seenState = state.puncture;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.puncture, () => state.puncture, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'puncture') closePanel();
-    return true;
-  }
+  });
   const pp = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -297,7 +294,7 @@ export function createPuncture(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'talk' ? 6 : 4, 'Puncture Point');
-    if (state.muse?.met) api.muse?.hearPuncture?.();
+    if (kind === 'repair' && state.muse?.met) api.muse?.hearPuncture?.();
     cd = 6; save(); closePanel(); return true;
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Cobbler by the Gate (run 126, god mandate) — Basanna sits on
@@ -152,15 +152,12 @@ export function createCobbler(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.cobbler, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.cobbler === seenState) return false;
-    seenState = state.cobbler;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.cobbler, () => state.cobbler, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'cobbler') closePanel();
-    return true;
-  }
+  });
   const cb = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -261,7 +258,7 @@ export function createCobbler(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'talk' ? 6 : 4, 'The Cobbler by the Gate');
-    if (state.muse?.met) api.muse?.hearCobbler?.();
+    if (kind === 'repair' && state.muse?.met) api.muse?.hearCobbler?.();
     cd = 6; save(); closePanel(); return true;
   }
 

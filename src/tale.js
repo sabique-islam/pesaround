@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
@@ -128,15 +128,12 @@ export function createTale(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.tale, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.tale === seenState) return false;
-    seenState = state.tale;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.tale, () => state.tale, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'tale' || api.panelKind === 'tale-tell') closePanel();
-    return true;
-  }
+  });
   const tl = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -252,7 +249,7 @@ export function createTale(deps) {
       sound?.blip?.('cash');
     }
     api.gainXp(kind === 'chai' ? 4 : 6, 'The Story Hour');
-    if (state.muse?.met) api.muse?.hearTale?.();
+    if (kind === 'listen' && state.muse?.met) api.muse?.hearTale?.();
     cd = 6; save(); closePanel(); return true;
   }
 

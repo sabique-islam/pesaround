@@ -882,6 +882,17 @@ export function createMuse(deps) {
     hearCoconut: () => M().met ? reward('tender-coconut-cart', 43200, 2, 0, 'stood in Kumar anna\'s shade at noon and drank slow, malai and all, while the pyramid never fell') : false,
     // An evening on Pattu's wall beside her (run 146): same bond path.
     hearCat: () => M().met ? reward('hostel-wall-cat', 43200, 2, 0, 'sat on the low hostel wall in the last light while Pattu held court and permitted them both') : false,
+    // A balloon carried beside her (run 148): same bond path.
+    hearBalloon: () => M().met ? reward('balloon-bunch', 43200, 2, 0, 'carried a balloon through the gate traffic like a small flag, knot tied twice, while the bunch bobbed over them both') : false,
+    // Grain scattered beside her at dawn (run 150): same bond path.
+    hearPigeons: () => M().met ? reward('pigeon-flock', 43200, 2, 0, 'scattered grain in a wide arc at dawn while Shankar counted the flock and Raja chose the grain nearest them') : false,
+    // A kulfi shared at four o'clock (run 153): same bond path.
+    hearKulfi: () => M().met ? reward('kulfi-cart', 43200, 2, 0, "ate a kulfi at Irfan's cart while the bell rang four and the day was forgiven around them both") : false,
+    // A palm drawn beside her (run 155): same bond path.
+    hearMehndi: () => M().met ? reward('mehndi-corner', 43200, 2, 0, "sat still at Farida's corner while a peacock uncurled across their palm and the fest started on their hands") : false,
+    // A poem typed beside her (run 158): same bond path.
+    hearPoet: () => M().met ? reward('typewriter-poems', 43200, 2, 0, "sat at Anthony's desk and told him what today was about, and carried eight typed lines away folded") : false,
+    hearDosa: () => M().met ? reward('dosa-tawa', 43200, 2, 0, "ate a dosa at Manjula's tawa in the steam and the lamplight, crisp at the edges, and the night was fed properly") : false,
     hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {

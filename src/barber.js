@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
@@ -155,15 +155,12 @@ export function createBarber(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.barber, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.barber === seenState) return false;
-    seenState = state.barber;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.barber, () => state.barber, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'barber') closePanel();
-    return true;
-  }
+  });
   const bb = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -261,7 +258,7 @@ export function createBarber(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'talk' ? 6 : 4, 'The Barber under the Tree');
-    if (state.muse?.met) api.muse?.hearBarber?.();
+    if (kind === 'cut' && state.muse?.met) api.muse?.hearBarber?.();
     cd = 6; save(); closePanel(); return true;
   }
 

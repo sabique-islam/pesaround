@@ -35,6 +35,23 @@ function* gatedActNotInSpent(text) {
   }
 }
 
+
+function* lowSignWithoutEnds(text) {
+  for (const m of text.matchAll(/const sign = box\([\d.]+, [\d.]+, [\d.]+, '[^']+', [\d.-]+, ([\d.]+), [\d.-]+\);[^\n]*\n/g)) {
+    if (+m[1] > 1.6) continue; // board centre above head height
+    if (!text.slice(m.index, m.index + 400).includes('Board ends hang at head height')) yield m;
+  }
+}
+
+
+function* spentDiaryClaimsUndone(text) {
+  const spentAt = text.indexOf('const spentAll');
+  if (spentAt < 0 || !text.slice(spentAt, spentAt + 400).includes('||')) return;
+  // Spent can be reached through a state gate, so a spent diary line
+  // listing completed acts as a literal claims acts never done.
+  for (const m of text.matchAll(/spentAll\(\) \? '[^']* — [^']*, [^']*, [^']*\.'/g)) yield m;
+}
+
 const RULES = [
   {
     id: 'seat-then-wait',
@@ -140,6 +157,60 @@ const RULES = [
     bad: /function refuseSay\b|\brefuseCd\b/g,
     fix: 'const refuse = refuser(say), refuseSay = refuse.say; refuse.tick(dt) in update, refuse.reset() on a timeline swap (src/interplay.js)',
     was: 'function refuseSay(msg) { if (refuseCd > 0) return; refuseCd = 4; say(msg); }',
+  },
+  {
+    id: 'timeline-copy',
+    in: /^src\/(?!interplay\.js)/,
+    // 30 copies of the load-slot record-swap check; each kept its own
+    // seen-record variable and return convention (radio returned nothing).
+    bad: /function syncTimeline\b|\bseen(?:State|Kite|Post|Radio)\b/g,
+    fix: 'const syncTimeline = timelineSwap(seen, () => state.mine, () => { …resets… }) from src/interplay.js',
+    was: 'function syncTimeline() { if (state.pigeons === seenState) return false;',
+  },
+  {
+    id: 'screenshot-swallow',
+    in: /^tools\/check\.mjs$/,
+    // 32 copies raced the screenshot against a timeout and swallowed it;
+    // under SwiftShader the capture hung, no file landed, and looks
+    // shipped uninspected run after run (garden pass 4, run 151).
+    bad: /pg\.screenshot/g,
+    fix: "await snap(pg, '/tmp/name.png') — one helper that verifies a fresh PNG landed and logs shot MISSING when it did not",
+    was: "await Promise.race([pg.screenshot({ path: '/tmp/cat.png' }).catch(() => {}),",
+  },
+  {
+    id: 'bond-memory-act',
+    in: /^src\/(?!interplay\.js|muse\.js|postbox\.js)/,
+    // 19 stalls called hearX on every act, so Muse's notebook claimed
+    // the signature act ("carried a balloon", "printed the notes")
+    // after a talk-only visit (garden pass 5, run 157). Postbox is
+    // exempt: hearLetter fires only on reading her reply, which is
+    // what its text says.
+    bad: /if \(state\.muse\?\.met\) api\.muse\?\.hear\w+\?\.\(\);/g,
+    fix: "gate the bond memory on the act it names: if (kind === 'buy' && state.muse?.met) api.muse?.hearBalloon?.();",
+    was: 'if (state.muse?.met) api.muse?.hearBalloon?.();',
+  },
+  {
+    id: 'sign-board-ends',
+    in: /^src\//,
+    // Kulfi (run 154) and mehndi (run 155) made low sign board ends
+    // solid; balloon, cat and pigeons kept the same 1.5 m board
+    // walk-through at head height (garden pass 5, run 157).
+    bad: lowSignWithoutEnds,
+    fix: 'add fixture solids at both board ends and sample them in clearSpot feet, like kulfi/mehndi',
+    was: "const sign = box(1.2, 0.42, 0.06, '#c9552e', -1.7, 1.5, -0.8); sign.rotation.y = 0.4;\n    // The bunch: colour on strings",
+  },
+  {
+    id: 'spent-diary-done-list',
+    in: /^src\//,
+    // Pigeons (run 152), kulfi and mehndi name only acts done in the
+    // spent diary; balloon still claimed "balloon carried, bunch
+    // tied" at full stats with neither done (garden pass 5, run 157).
+    bad: spentDiaryClaimsUndone,
+    fix: "build a done list from today's stamps and join it, like pigeons/kulfi/mehndi, or keep the spent line neutral",
+    was: `const spentAll = () => { const s = S(), t = todayKey();
+    return (s.lastBuy === t || fullComfort()) &&
+      (s.lastTie === t || tieSpent()) && s.lastTalk === t; };
+    const now = spentAll() ? 'Nothing left today — balloon carried, bunch tied, talk heard.' : '';`,
   },
   {
     id: 'unused-import',

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, panelDigits } from './interplay.js';
+import { busyWorld, panelDigits, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, esc } from './util.js';
 
 // Campus Radio (run 90, god mandate) — a little booth by MRD with an
@@ -118,11 +118,9 @@ export function createRadio(deps) {
   let playing = null; // { song, t, chord }
   // Load-slot replaces state.radio wholesale (run 91): the old timeline's
   // tune, pending choice and cooldown must not follow into the new one.
-  let seenRadio = S();
-  function syncTimeline() {
-    if (state.radio === seenRadio) return;
-    seenRadio = S(); playing = null; pending = null; cd = 0;
-  }
+  const syncTimeline = timelineSwap(S(), () => state.radio, () => {
+    playing = null; pending = null; cd = 0;
+  });
   const radio = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

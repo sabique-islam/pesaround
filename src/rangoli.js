@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
@@ -143,15 +143,11 @@ export function createRangoli(deps) {
 
   let cd = 0, seenDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = S();
-  function syncTimeline() {
-    if (state.rangoli === seenState) return false;
-    seenState = S();
+  const syncTimeline = timelineSwap(S(), () => state.rangoli, () => {
     cd = 0; seenDay = ''; refuse.reset(); shownDay = '';
     dressCircle();
     if (api.panelKind === 'rangoli') closePanel();
-    return true;
-  }
+  });
   const rg = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

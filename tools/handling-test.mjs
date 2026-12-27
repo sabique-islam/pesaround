@@ -6862,8 +6862,8 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       key(m, 'Digit2'); const chai = { n: m.state.maggi.chais, thirst: m.state.thirst };
       m.mg.cd = 0; beside(m); m.mg.interact(); key(m, 'Digit3');
       ok('maggi: bowl feeds, chai, listen — once each, held digit safe, bond+XP (run 118)',
-        opened && held === 0 && bowl.n === 1 && bowl.spent > 0 && bowl.hunger > 40 && bowl.bond >= 1 &&
-        again === 1 && chai.n === 1 && chai.thirst > 40 && m.state.maggi.listens === 1 && m.rec.xp > 0,
+        opened && held === 0 && bowl.n === 1 && bowl.spent > 0 && bowl.hunger > 40 && bowl.bond === 0 &&
+        again === 1 && chai.n === 1 && chai.thirst > 40 && m.state.maggi.listens === 1 && m.rec.heard >= 1 && m.rec.xp > 0,
         `held ${held} bowl ${JSON.stringify(bowl)} again ${again} chai ${JSON.stringify(chai)} listens ${m.state.maggi.listens}`); }
 
     { const m = mk({ hour: 23 }); beside(m); m.mg.interact(); key(m, 'Digit1');
@@ -9493,7 +9493,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
         spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
         onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
-        chess: claimant(over.chessD), puri: claimant(over.puriD),
+        chess: claimant(over.chessD), puri: claimant(over.puriD), tale: claimant(over.taleD), cat: claimant(over.catD),
         muse: { hearCat: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
       let day = over.day ?? '2026-12-27'; let hour = over.hour ?? 18;
       const realAdd = globalThis.addEventListener;
@@ -9525,9 +9525,9 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       m.key('Digit2'); const played = { n: m.state.cat.plays, spent: m.rec.spent };
       m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
       ok('cat: milk once a day priced, string play, wall sit, held digit safe, bond+XP (run 146)',
-        held === 0 && fed.n === 1 && fed.spent === 20 && fed.comfort > 40 && fed.bond >= 1 &&
+        held === 0 && fed.n === 1 && fed.spent === 20 && fed.comfort > 40 && fed.bond === 0 &&
         again.n === 1 && again.spent === 20 && again.panel === 'cat' &&
-        played.n === 1 && played.spent === 20 && m.state.cat.sits === 1 && m.rec.xp > 0,
+        played.n === 1 && played.spent === 20 && m.state.cat.sits === 1 && m.rec.heard >= 1 && m.rec.xp > 0,
         `held ${held} fed ${JSON.stringify(fed)} again ${JSON.stringify(again)} sits ${m.state.cat.sits}`); }
     { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
       const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
@@ -9549,10 +9549,10 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       const solidsEve = eve.rec.liveSolids.size;
       eve.setHour(21.5); eve.ct.update(0.1, 'play');
       const wall = eve.rec.scene.getObjectByName('cat-wall');
-      ok('cat: four till nine only, gone in outbreak/swim, closer board wins F, spent yields, wall solid in hours only (run 146)',
+      ok('cat: four till nine only, gone in outbreak/swim, closer board wins F, spent yields, fixtures solid after hours (run 146, amended run 147)',
         noon.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
         closer.ct.nearest() === null && !!farther.ct.nearest() &&
-        spent.ct.nearest() === null && !!wall && solidsEve > 0 && eve.rec.liveSolids.size === 0,
+        spent.ct.nearest() === null && !!wall && solidsEve === 8 && eve.rec.liveSolids.size === 7,
         `noon ${!!noon.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
     { const m = mk({ hour: 20.9 }); m.beside(); m.ct.interact(); m.setHour(21.1); m.ct.update(0.1, 'play');
       const closedLate = m.api.panelKind === null && m.state.cat.sits === 0;
@@ -9594,6 +9594,1319 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         straySafe && /string/i.test(prompt) && /sit/i.test(prompt) && !/milk/i.test(prompt) &&
         swap.api.panelKind === null && swap.state.cat.sits === 0 && swap.state.cat.feeds === 7,
         `mid sits ${mid.state.cat.sits} zed ${zed.state.cat.feeds}/${zed.rec.spent} stray ${straySafe} prompt ${prompt}`); }
+    // Run 147 interplay hunt: evening neighbours, four-sharp greeting,
+    // fixtures after hours, full-comfort zero-gain acts.
+    { const puri = mk({ puriD: 1 }); puri.beside(3);
+      const tale = mk({ taleD: 4.4 }); tale.beside(3);
+      const adda = mk(); adda.beside(); adda.api.adda.active = true;
+      const before = mk({ hour: 15 }); const after = mk({ hour: 22 });
+      ok('cat: closer puri wins F, farther tale yields, adda owns moment; diary hours truthful (run 147)',
+        puri.ct.nearest() === null && !!tale.ct.nearest() && adda.ct.nearest() === null &&
+        /resumes at four this afternoon/i.test(before.ct.diaryHtml()) &&
+        /resumes at four tomorrow afternoon/i.test(after.ct.diaryHtml()),
+        `puri ${!!puri.ct.nearest()} tale ${!!tale.ct.nearest()} adda ${!!adda.ct.nearest()}`); }
+    { const m = mk({ hour: 15.9 });
+      m.player.pos.x = m.ct.at.x + 14; m.player.pos.z = m.ct.at.z; m.player.pos.y = m.ct.at.y;
+      m.ct.update(0.1, 'play');
+      const early = m.rec.say.length;
+      m.setHour(16); m.api.__greetAt = Date.now(); m.ct.update(0.1, 'play');
+      const deferred = m.rec.say.length;
+      m.api.__greetAt = Date.now() - 2000; m.ct.update(0.1, 'play'); m.ct.update(0.1, 'play');
+      ok('cat: no greeting before four, busy lane defers unmarked at four sharp, lands once (run 147)',
+        early === 0 && deferred === 0 &&
+        m.rec.say.filter(s2 => /pattu/i.test(s2)).length === 1,
+        `early ${early} deferred ${deferred} says ${m.rec.say.length}`); }
+    { const m = mk({ hour: 13 }); m.beside(14); m.ct.update(0.1, 'play');
+      const wallDay = m.rec.scene.getObjectByName('cat-wall');
+      const dayVisible = wallDay?.visible, daySolids = m.rec.liveSolids.size;
+      m.setHour(18); m.ct.update(0.1, 'play');
+      const eveSolids = m.rec.liveSolids.size;
+      m.setHour(21.5); m.ct.update(0.1, 'play');
+      ok('cat: wall/bench/sign are fixtures — visible+solid outside court hours, only cat+student retire (run 147)',
+        dayVisible === true && daySolids === 7 && eveSolids === 8 &&
+        wallDay.visible === true && m.rec.liveSolids.size === 7,
+        `day vis ${dayVisible} solids ${daySolids} eve ${eveSolids} night ${m.rec.liveSolids.size}`); }
+    { const full = mk({ comfort: 100, energy: 100 }); full.beside();
+      const prompt = full.ct.promptText();
+      full.ct.interact(); full.key('Digit1');
+      const milk = { feeds: full.state.cat.feeds, spent: full.rec.spent, panel: full.api.panelKind };
+      full.key('Digit2');
+      const play = { plays: full.state.cat.plays, panel: full.api.panelKind };
+      full.key('Digit3');
+      const gated = mk({ comfort: 100, cat: { feeds: 0, plays: 1, sits: 1, lastFeed: '', lastPlay: '2026-12-27', lastSit: '2026-12-27' } });
+      gated.beside();
+      ok('cat: full comfort refuses milk uncharged+unmarked, full energy+comfort refuses string, sit still lands, gated day yields F (run 147)',
+        milk.feeds === 0 && milk.spent === 0 && milk.panel === 'cat' &&
+        play.plays === 0 && play.panel === 'cat' && full.state.cat.sits === 1 &&
+        !/milk|string/i.test(prompt) && /sit/i.test(prompt) &&
+        gated.ct.nearest() === null,
+        `milk ${JSON.stringify(milk)} play ${JSON.stringify(play)} prompt ${prompt} gated ${!!gated.ct.nearest()}`); }
+    { const walk = mk(); walk.beside(); walk.ct.interact();
+      walk.player.pos.x = walk.ct.at.x + 30; walk.ct.update(0.1, 'play'); walk.key('Digit3');
+      const drain = mk(); drain.beside(); drain.ct.interact(); drain.state.cash = 5;
+      drain.key('Digit1');
+      const refused = drain.state.cat.feeds === 0 && drain.rec.spent === 0 && drain.api.panelKind === 'cat';
+      drain.key('Digit3');
+      ok('cat: walk-away closes panel and stray digit lands nothing; cash draining behind panel refused, sit lands (run 147)',
+        walk.api.panelKind === null && walk.state.cat.sits === 0 &&
+        refused && drain.state.cat.sits === 1,
+        `walk panel ${walk.api.panelKind} sits ${walk.state.cat.sits} refused ${refused}`); }
+  }
+}
+
+// Run 148: Rani and the Balloon Bunch — three till eight.
+{
+  let balMod = null;
+  try { balMod = await import('../src/balloon.js'); } catch { /* pre-feature */ }
+  if (!balMod?.createBalloon) {
+    ok('balloon module exists (run 148)', false, 'src/balloon.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { balloon: over.balloon ?? { buys: 0, ties: 0, talks: 0, lastBuy: '', lastTie: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40,
+        energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        chess: claimant(over.chessD), puri: claimant(over.puriD), tale: claimant(over.taleD),
+        muse: { hearBalloon: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-27'; let hour = over.hour ?? 18;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const ct = balMod.createBalloon({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.balloon = ct;
+      const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { ct, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('balloon: bunch on both campuses, diary (run 148)',
+        !!m.ct.at && !!r.ct.at && /rani|balloon/i.test(m.ct.diaryHtml()), `ec ${!!m.ct.at} rr ${!!r.ct.at}`); }
+    { const m = mk(); m.beside(); m.ct.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.balloon.buys; m.key('Digit1');
+      const fed = { n: m.state.balloon.buys, spent: m.rec.spent, comfort: m.state.comfort, bond: m.rec.heard };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+      const again = { n: m.state.balloon.buys, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const played = { n: m.state.balloon.ties, spent: m.rec.spent };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
+      ok('balloon: balloon once a day priced, tie the bunch, gate talk, held digit safe, bond+XP (run 148)',
+        held === 0 && fed.n === 1 && fed.spent === 30 && fed.comfort > 40 && fed.bond >= 1 &&
+        again.n === 1 && again.spent === 30 && again.panel === 'balloon' &&
+        played.n === 1 && played.spent === 30 && m.state.balloon.talks === 1 && m.rec.xp > 0,
+        `held ${held} fed ${JSON.stringify(fed)} again ${JSON.stringify(again)} sits ${m.state.balloon.talks}`); }
+    { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
+      const s = balMod.sanitizeBalloon({ buys: -2, ties: 1e9, lastBuy: 'x' });
+      ok('balloon: broke refused uncharged+unmarked, rewards-paused ends visit; sanitize (run 148)',
+        broke.state.balloon.buys === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'balloon' &&
+        off.state.balloon.talks === 0 && off.api.panelKind === null &&
+        s.buys === 0 && s.ties === 99999 && s.lastBuy === '',
+        `broke ${broke.state.balloon.buys}/${broke.rec.spent}`); }
+    { const noon = mk({ hour: 13 }); noon.beside();
+      const late = mk({ hour: 21 }); late.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ chessD: 1 }); closer.beside(3);
+      const farther = mk({ chessD: 4.4 }); farther.beside(3);
+      const spent = mk({ balloon: { buys: 3, ties: 1, talks: 1, lastBuy: '2026-12-27', lastTie: '2026-12-27', lastTalk: '2026-12-27' } });
+      spent.beside();
+      const eve = mk(); eve.beside(); eve.ct.update(0.1, 'play');
+      const solidsEve = eve.rec.liveSolids.size;
+      eve.setHour(20.5); eve.ct.update(0.1, 'play');
+      const wall = eve.rec.scene.getObjectByName('balloon-bunch');
+      ok('balloon: three till eight only, gone in outbreak/swim, closer board wins F, spent yields, fixtures solid after hours (run 148, amended run 147)',
+        noon.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        spent.ct.nearest() === null && !!wall && solidsEve === 5 && eve.rec.liveSolids.size === 4,
+        `noon ${!!noon.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 19.9 }); m.beside(); m.ct.interact(); m.setHour(20.1); m.ct.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.balloon.talks === 0;
+      const greet = mk(); greet.player.pos.x = greet.ct.at.x + 14; greet.player.pos.z = greet.ct.at.z;
+      greet.player.pos.y = greet.ct.at.y; greet.ct.update(0.1, 'play'); greet.ct.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.ct.at.x + 5; roof.player.pos.z = roof.ct.at.z;
+      roof.player.pos.y = roof.ct.at.y + 12; roof.ct.update(0.1, 'play');
+      roof.player.pos.x = roof.ct.at.x + 14; roof.player.pos.y = roof.ct.at.y; roof.ct.update(0.1, 'play');
+      const future = mk({ balloon: { buys: 1, ties: 1, talks: 1, lastBuy: '2026-12-28', lastTie: '2026-12-28', lastTalk: '2026-12-28' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ balloon: { nearest: () => ({ d: 1 }) } }, 'chess', 3);
+      const apart = stallsSoFar({ balloon: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ balloon: { buys: 1, ties: 1, talks: 1, lastBuy: '2026-12-27', lastTie: '2026-12-27', lastTalk: '2026-12-27' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.ct.diaryHtml();
+      ok('balloon: panel closes at eight; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 148)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /rani/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /rani/i.test(s2)).length === 1 &&
+        future.ct.nearest() === null && future.state.balloon.buys === 1 &&
+        claimants.includes('balloon') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /let go|bunch/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('balloon')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 19.9 }); mid.beside(); mid.ct.interact();
+      mid.setDay('2026-12-28'); mid.setHour(18); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.ct.interact(); zed.api.zombie.active = true;
+      zed.ct.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.ct.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'balloon' && part.state.balloon.buys === 0;
+      part.key('Digit1'); part.ct.cd = 0; part.beside();
+      const prompt = part.ct.promptText();
+      const swap = mk(); swap.beside(); swap.ct.interact();
+      swap.state.balloon = { buys: 7, ties: 0, talks: 0, lastBuy: '', lastTie: '', lastTalk: '' };
+      swap.ct.update(0.1, 'play'); swap.key('Digit3');
+      ok('balloon: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest; load-slot closes (run 148)',
+        mid.state.balloon.talks === 0 && mid.api.panelKind === null &&
+        zed.state.balloon.buys === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /tie/i.test(prompt) && /talk/i.test(prompt) && !/a balloon/i.test(prompt) &&
+        swap.api.panelKind === null && swap.state.balloon.talks === 0 && swap.state.balloon.buys === 7,
+        `mid sits ${mid.state.balloon.talks} zed ${zed.state.balloon.buys}/${zed.rec.spent} stray ${straySafe} prompt ${prompt}`); }
+    // Run 149 interplay hunt: afternoon neighbours, three-sharp
+    // greeting, diary hours, solids spawn-wait, full-stat gates.
+    { const puri = mk({ puriD: 1 }); puri.beside(3);
+      const cat = mk({ catD: 4.4 }); cat.beside(3);
+      const tale = mk({ taleD: 1 }); tale.beside(3);
+      const adda = mk(); adda.beside(); adda.api.adda.active = true;
+      const before = mk({ hour: 13 }); const after = mk({ hour: 21 });
+      const fullPart = mk({ comfort: 100, balloon: { buys: 0, ties: 1, talks: 0, lastBuy: '', lastTie: '2026-12-27', lastTalk: '' } });
+      ok('balloon: closer puri/tale win F, farther cat yields, adda owns moment; diary hours + full-comfort partial truthful (run 149)',
+        puri.ct.nearest() === null && !!cat.ct.nearest() && tale.ct.nearest() === null &&
+        adda.ct.nearest() === null &&
+        /back at three this afternoon/i.test(before.ct.diaryHtml()) &&
+        /back at three tomorrow afternoon/i.test(after.ct.diaryHtml()) &&
+        /gate talk/i.test(fullPart.ct.diaryHtml()) && !/buy a balloon/i.test(fullPart.ct.diaryHtml()),
+        `puri ${!!puri.ct.nearest()} cat ${!!cat.ct.nearest()} tale ${!!tale.ct.nearest()}`); }
+    { const m = mk({ hour: 14.9 });
+      m.player.pos.x = m.ct.at.x + 14; m.player.pos.z = m.ct.at.z; m.player.pos.y = m.ct.at.y;
+      m.ct.update(0.1, 'play');
+      const early = m.rec.say.length;
+      m.setHour(15); m.api.__greetAt = Date.now(); m.ct.update(0.1, 'play');
+      const deferred = m.rec.say.length;
+      m.api.__greetAt = Date.now() - 2000; m.ct.update(0.1, 'play'); m.ct.update(0.1, 'play');
+      ok('balloon: no greeting before three, busy lane defers unmarked at three sharp, lands once (run 149)',
+        early === 0 && deferred === 0 &&
+        m.rec.say.filter(s2 => /rani/i.test(s2)).length === 1,
+        `early ${early} deferred ${deferred} says ${m.rec.say.length}`); }
+    { const m = mk({ hour: 14.9 }); m.beside(0.5); m.ct.update(0.1, 'play');
+      const inFoot = m.rec.liveSolids.size;
+      m.setHour(15.1); m.ct.update(0.1, 'play');
+      const stillIn = m.rec.liveSolids.size;
+      m.beside(14); m.ct.update(0.1, 'play');
+      const landed = m.rec.liveSolids.size;
+      m.setHour(20.5); m.ct.update(0.1, 'play');
+      ok('balloon: solids wait while player stands in the footprint at three, land on step-out, Rani retires at eight (run 149)',
+        inFoot === 0 && stillIn === 1 && landed === 5 && m.rec.liveSolids.size === 4,
+        `in ${inFoot} still ${stillIn} landed ${landed} night ${m.rec.liveSolids.size}`); }
+    { const full = mk({ comfort: 100, energy: 100 }); full.beside();
+      const prompt = full.ct.promptText();
+      full.ct.interact(); full.key('Digit1');
+      const buy = { buys: full.state.balloon.buys, spent: full.rec.spent, panel: full.api.panelKind };
+      full.key('Digit2');
+      const tie = { ties: full.state.balloon.ties, panel: full.api.panelKind };
+      full.key('Digit3');
+      const gated = mk({ comfort: 100, balloon: { buys: 0, ties: 1, talks: 1, lastBuy: '', lastTie: '2026-12-27', lastTalk: '2026-12-27' } });
+      gated.beside();
+      const caps = mk({ comfort: 98, energy: 98 }); caps.beside(); caps.ct.interact(); caps.key('Digit2');
+      ok('balloon: full comfort refuses balloon uncharged+unmarked, full energy+comfort refuses tie, talk still lands, gated day yields F, caps hold (run 149)',
+        buy.buys === 0 && buy.spent === 0 && buy.panel === 'balloon' &&
+        tie.ties === 0 && tie.panel === 'balloon' && full.state.balloon.talks === 1 &&
+        !/a balloon|tie the bunch/i.test(prompt) && /gate talk/i.test(prompt) &&
+        gated.ct.nearest() === null &&
+        caps.state.comfort === 100 && caps.state.energy === 100,
+        `buy ${JSON.stringify(buy)} tie ${JSON.stringify(tie)} prompt ${prompt} gated ${!!gated.ct.nearest()}`); }
+    { const walk = mk(); walk.beside(); walk.ct.interact();
+      walk.player.pos.x = walk.ct.at.x + 30; walk.ct.update(0.1, 'play'); walk.key('Digit3');
+      const drain = mk(); drain.beside(); drain.ct.interact(); drain.state.cash = 5;
+      drain.key('Digit1');
+      const refused = drain.state.balloon.buys === 0 && drain.rec.spent === 0 && drain.api.panelKind === 'balloon';
+      const fill = mk(); fill.beside(); fill.ct.interact(); fill.state.comfort = 100;
+      fill.key('Digit1');
+      const fillRefused = fill.state.balloon.buys === 0 && fill.rec.spent === 0 && fill.api.panelKind === 'balloon';
+      fill.key('Digit3');
+      ok('balloon: walk-away closes panel, stray digit lands nothing; cash draining / comfort filling behind panel refused, talk lands (run 149)',
+        walk.api.panelKind === null && walk.state.balloon.talks === 0 &&
+        refused && fillRefused && fill.state.balloon.talks === 1,
+        `walk panel ${walk.api.panelKind} talks ${walk.state.balloon.talks} refused ${refused} fill ${fillRefused}`); }
+  }
+}
+
+
+// Run 150: Shankar and the Pigeons — six till ten.
+{
+  let pgMod = null;
+  try { pgMod = await import('../src/pigeons.js'); } catch { /* pre-feature */ }
+  if (!pgMod?.createPigeons) {
+    ok('pigeons module exists (run 150)', false, 'src/pigeons.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { pigeons: over.pigeons ?? { feeds: 0, bowls: 0, talks: 0, lastFeed: '', lastBowl: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40,
+        energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        paper: claimant(over.paperD), flower: claimant(over.flowerD), tale: claimant(over.taleD),
+        muse: { hearPigeons: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-27'; let hour = over.hour ?? 8;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const ct = pgMod.createPigeons({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.pigeons = ct;
+      const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { ct, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('pigeons: flock corner on both campuses, diary (run 150)',
+        !!m.ct.at && !!r.ct.at && /shankar|pigeon/i.test(m.ct.diaryHtml()), `ec ${!!m.ct.at} rr ${!!r.ct.at}`); }
+    { const m = mk(); m.beside(); m.ct.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.pigeons.feeds; m.key('Digit1');
+      const fed = { n: m.state.pigeons.feeds, spent: m.rec.spent, comfort: m.state.comfort, bond: m.rec.heard };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+      const again = { n: m.state.pigeons.feeds, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const bowled = { n: m.state.pigeons.bowls, spent: m.rec.spent };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
+      ok('pigeons: grain once a day priced, refill the bowl, dawn talk, held digit safe, bond+XP (run 150)',
+        held === 0 && fed.n === 1 && fed.spent === 20 && fed.comfort > 40 && fed.bond >= 1 &&
+        again.n === 1 && again.spent === 20 && again.panel === 'pigeons' &&
+        bowled.n === 1 && bowled.spent === 20 && m.state.pigeons.talks === 1 && m.rec.xp > 0,
+        `held ${held} fed ${JSON.stringify(fed)} again ${JSON.stringify(again)} talks ${m.state.pigeons.talks}`); }
+    { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
+      const s = pgMod.sanitizePigeons({ feeds: -2, bowls: 1e9, lastFeed: 'x' });
+      ok('pigeons: broke refused uncharged+unmarked, rewards-paused ends visit; sanitize (run 150)',
+        broke.state.pigeons.feeds === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'pigeons' &&
+        off.state.pigeons.talks === 0 && off.api.panelKind === null &&
+        s.feeds === 0 && s.bowls === 99999 && s.lastFeed === '',
+        `broke ${broke.state.pigeons.feeds}/${broke.rec.spent}`); }
+    { const early = mk({ hour: 5 }); early.beside();
+      const late = mk({ hour: 11 }); late.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ paperD: 1 }); closer.beside(3);
+      const farther = mk({ paperD: 4.4 }); farther.beside(3);
+      const spent = mk({ pigeons: { feeds: 3, bowls: 1, talks: 1, lastFeed: '2026-12-27', lastBowl: '2026-12-27', lastTalk: '2026-12-27' } });
+      spent.beside();
+      const morn = mk(); morn.beside(); morn.ct.update(0.1, 'play');
+      const solidsMorn = morn.rec.liveSolids.size;
+      morn.setHour(10.5); morn.ct.update(0.1, 'play');
+      const corner = morn.rec.scene.getObjectByName('pigeon-corner');
+      ok('pigeons: six till ten only, gone in outbreak/swim, closer paper wins F, spent yields, fixtures solid after hours (run 150)',
+        early.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        spent.ct.nearest() === null && !!corner && solidsMorn === 6 && morn.rec.liveSolids.size === 5,
+        `early ${!!early.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsMorn}->${morn.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 9.9 }); m.beside(); m.ct.interact(); m.setHour(10.1); m.ct.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.pigeons.talks === 0;
+      const greet = mk(); greet.player.pos.x = greet.ct.at.x + 14; greet.player.pos.z = greet.ct.at.z;
+      greet.player.pos.y = greet.ct.at.y; greet.ct.update(0.1, 'play'); greet.ct.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.ct.at.x + 5; roof.player.pos.z = roof.ct.at.z;
+      roof.player.pos.y = roof.ct.at.y + 12; roof.ct.update(0.1, 'play');
+      roof.player.pos.x = roof.ct.at.x + 14; roof.player.pos.y = roof.ct.at.y; roof.ct.update(0.1, 'play');
+      const future = mk({ pigeons: { feeds: 1, bowls: 1, talks: 1, lastFeed: '2026-12-28', lastBowl: '2026-12-28', lastTalk: '2026-12-28' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ pigeons: { nearest: () => ({ d: 1 }) } }, 'paper', 3);
+      const apart = stallsSoFar({ pigeons: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ pigeons: { feeds: 1, bowls: 1, talks: 1, lastFeed: '2026-12-27', lastBowl: '2026-12-27', lastTalk: '2026-12-27' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.ct.diaryHtml();
+      ok('pigeons: panel closes at ten; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 150)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /shankar/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /shankar/i.test(s2)).length === 1 &&
+        future.ct.nearest() === null && future.state.pigeons.feeds === 1 &&
+        claimants.includes('pigeons') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /flock|grain/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('pigeons')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 9.9 }); mid.beside(); mid.ct.interact();
+      mid.setDay('2026-12-28'); mid.setHour(8); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.ct.interact(); zed.api.zombie.active = true;
+      zed.ct.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.ct.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'pigeons' && part.state.pigeons.feeds === 0;
+      part.key('Digit1'); part.ct.cd = 0; part.beside();
+      const prompt = part.ct.promptText();
+      const swap = mk(); swap.beside(); swap.ct.interact();
+      swap.state.pigeons = { feeds: 7, bowls: 0, talks: 0, lastFeed: '', lastBowl: '', lastTalk: '' };
+      swap.ct.update(0.1, 'play'); swap.key('Digit3');
+      const full = mk({ comfort: 100 }); full.beside(); full.ct.interact(); full.key('Digit1');
+      const fullRefused = full.state.pigeons.feeds === 0 && full.rec.spent === 0 && full.api.panelKind === 'pigeons';
+      ok('pigeons: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest; load-slot closes; full comfort refuses grain (run 150)',
+        mid.state.pigeons.talks === 0 && mid.api.panelKind === null &&
+        zed.state.pigeons.feeds === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /bowl/i.test(prompt) && /talk/i.test(prompt) && !/grain/i.test(prompt) &&
+        swap.api.panelKind === null && swap.state.pigeons.talks === 0 && swap.state.pigeons.feeds === 7 &&
+        fullRefused,
+        `mid talks ${mid.state.pigeons.talks} zed ${zed.state.pigeons.feeds}/${zed.rec.spent} stray ${straySafe} prompt ${prompt}`); }
+  }
+}
+
+
+// Run 151 garden pass 4: timeline swap + screenshot swallow.
+{
+  const ip = await import('../src/interplay.js');
+  if (!ip.timelineSwap) {
+    ok('garden: timelineSwap exists (run 151)', false, 'src/interplay.js has no timelineSwap; 30 syncTimeline copies stand');
+  } else {
+    const state = { rec: { n: 1 } }; let swaps = 0;
+    const sync = ip.timelineSwap(state.rec, () => state.rec, () => { swaps++; });
+    const quiet = sync() === false && swaps === 0;
+    state.rec = { n: 2 };
+    const landed = sync() === true && swaps === 1;
+    const once = sync() === false && swaps === 1;
+    // A swap whose reset creates the record (load-slot left it missing)
+    // must not re-fire on the next call.
+    const state2 = { rec: { n: 1 } }; let swaps2 = 0;
+    const sync2 = ip.timelineSwap(state2.rec, () => state2.rec,
+      () => { swaps2++; state2.rec ??= { n: 0 }; });
+    state2.rec = undefined;
+    const created = sync2() === true && sync2() === false && swaps2 === 1;
+    ok('garden: timelineSwap fires once per record swap, quiet otherwise (run 151)',
+      quiet && landed && once && created,
+      `quiet ${quiet} landed ${landed} once ${once} created ${created}`);
+    const checkSrc = fs.readFileSync(new URL('./check.mjs', import.meta.url), 'utf8');
+    const swallowed = (checkSrc.match(/pg\.screenshot/g) || []).length;
+    ok('garden: check screenshots go through one verifying snap helper (run 151)',
+      swallowed === 0 && /const snap = async/.test(checkSrc) && /shot MISSING/.test(checkSrc),
+      `raw pg.screenshot copies ${swallowed}`);
+  }
+}
+
+// Run 152: interplay hunt on the Pigeon bench — dawn overlap,
+// greeting at six sharp, partial prompt/diary, fixture solids.
+{
+  const pgMod = await import('../src/pigeons.js');
+  const mk = (over = {}) => {
+    const state = { pigeons: over.pigeons ?? { feeds: 0, bowls: 0, talks: 0, lastFeed: '', lastBowl: '', lastTalk: '' },
+      muse: { met: 1, bond: 10 }, cash: 500, comfort: over.comfort ?? 40, energy: over.energy ?? 40 };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: false };
+    const rec = { say: [], solids: [], scene: new THREE.Scene() };
+    const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+    const api = { campus: 'ec', panelOpen: false, panelKind: null, rewardsOff: () => false,
+      gainXp() {}, spend: () => true, onPanelClose() {}, zombie: { active: false }, adda: { active: false },
+      paper: claimant(over.paperD), flower: claimant(over.flowerD),
+      watchman: claimant(over.watchmanD), parakeets: claimant(over.parakeetsD),
+      muse: { hearPigeons: () => true } };
+    let hour = over.hour ?? 8;
+    const ct = pgMod.createPigeons({ scene: rec.scene, world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+        addSolid: (c, lo, hi) => { const h = { c, lo, hi }; rec.solids.push(h); return h; },
+        removeSolid: h => { rec.solids = rec.solids.filter(s => s !== h); } },
+      player, api, state, save() {}, say: t2 => rec.say.push(t2),
+      openPanel: k => { api.panelKind = k; api.panelOpen = true; },
+      closePanel: () => { api.panelKind = null; api.panelOpen = false; },
+      place: () => ({ x: 0, z: 0 }), sound: { blip() {} }, dialogueBusy: () => false,
+      getHour: () => hour, today: () => '2026-12-27' });
+    api.pigeons = ct;
+    const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+    return { ct, state, player, rec, api, beside, setHour: h => { hour = h; } };
+  };
+  { // Six sharp: closed 5.99, open 6.0, greeting only from six, once.
+    const m = mk({ hour: 5.99 }); m.beside();
+    const closedEarly = m.ct.nearest() === null;
+    m.player.pos.x = m.ct.at.x + 14; m.ct.update(0.1, 'play');
+    const noGreetEarly = m.rec.say.length === 0;
+    m.setHour(6.0); m.ct.update(0.1, 'play'); m.ct.update(0.1, 'play');
+    const greetSix = m.rec.say.filter(s => /shankar/i.test(s)).length === 1;
+    m.beside(); const openSix = !!m.ct.nearest();
+    m.setHour(9.99); const openLate = !!m.ct.nearest();
+    m.setHour(10.0); const closedTen = m.ct.nearest() === null;
+    ok('pigeons: six sharp — closed before, greeting lands at six once, ten closes (run 152)',
+      closedEarly && noGreetEarly && greetSix && openSix && openLate && closedTen,
+      `early ${closedEarly}/${noGreetEarly} greet ${greetSix} open ${openSix}/${openLate} ten ${closedTen}`); }
+  { // Dawn neighbours both ways: closer paper/flower/watchman/parakeets win F, farther yield.
+    const wins = ['paperD', 'flowerD', 'watchmanD', 'parakeetsD'].every(k => {
+      const closer = mk({ [k]: 1 }); closer.beside(3);
+      const farther = mk({ [k]: 4.4 }); farther.beside(3);
+      return closer.ct.nearest() === null && !!farther.ct.nearest();
+    });
+    ok('pigeons: dawn neighbours (paper/flower/watchman/parakeets) closer win F, farther yield (run 152)',
+      wins, `wins ${wins}`); }
+  { // Fixtures solid incl. the water bowl; Shankar does not peck, birds do.
+    const m = mk(); m.beside(6);
+    let maxShankarRot = 0;
+    for (let i = 0; i < 40; i++) { m.ct.update(0.1, 'play');
+      const c2 = m.rec.scene.getObjectByName('pigeon-corner');
+      const sh2 = c2.children.find(c => Math.abs(c.position.x + 0.9) < 0.01 &&
+        Math.abs(c.position.z + 0.6) < 0.01);
+      maxShankarRot = Math.max(maxShankarRot, Math.abs(sh2?.rotation.x ?? 0)); }
+    const bowlSolid = m.rec.solids.some(s =>
+      Math.abs(s.c[0] - (m.ct.at.x + 1.2)) < 0.01 && Math.abs(s.c[1] - (m.ct.at.z + 0.9)) < 0.01);
+    const corner = m.rec.scene.getObjectByName('pigeon-corner');
+    const shankar = corner.children.find(c => Math.abs(c.position.x + 0.9) < 0.01 &&
+      Math.abs(c.position.z + 0.6) < 0.01);
+    const flock = corner.children.find(c => c.children.length === 9);
+    const birdsPeck = flock.children.some(b => b.rotation.x > 0.05);
+    m.setHour(11); m.ct.update(0.1, 'play');
+    const bowlStays = m.rec.solids.some(s =>
+      Math.abs(s.c[0] - (m.ct.at.x + 1.2)) < 0.01 && Math.abs(s.c[1] - (m.ct.at.z + 0.9)) < 0.01);
+    ok('pigeons: water bowl is a solid fixture at all hours; Shankar stands, flock pecks (run 152)',
+      bowlSolid && bowlStays && !!shankar && maxShankarRot === 0 && birdsPeck,
+      `bowl ${bowlSolid}/${bowlStays} shankarRot ${maxShankarRot} peck ${birdsPeck} solids ${m.rec.solids.length}`); }
+  { // Partial states: prompt/diary name only what is left; spent-in-effect diary stays honest.
+    const fed = mk({ pigeons: { feeds: 1, bowls: 0, talks: 0, lastFeed: '2026-12-27', lastBowl: '', lastTalk: '' } });
+    const prompt = fed.ct.promptText(), diary = fed.ct.diaryHtml();
+    const partial = /bowl/i.test(prompt) && /talk/i.test(prompt) && !/grain/i.test(prompt) &&
+      /refill the water bowl/.test(diary) && /hear the dawn talk/.test(diary) && !/scatter grain/.test(diary);
+    const full = mk({ comfort: 100, energy: 100,
+      pigeons: { feeds: 0, bowls: 0, talks: 1, lastFeed: '', lastBowl: '', lastTalk: '2026-12-27' } });
+    full.beside();
+    const fullDiary = full.ct.diaryHtml();
+    const honest = full.ct.nearest() === null &&
+      !/grain scattered, bowl filled/.test(fullDiary);
+    const src = fs.readFileSync(new URL('../src/pigeons.js', import.meta.url), 'utf8');
+    const feet = /\[-0\.9, -0\.6\]/.test(src) && /\[1\.2, 0\.9\]/.test(src);
+    ok('pigeons: partial prompt/diary name only what is left; spent-in-effect diary honest; feet match props (run 152)',
+      partial && honest && feet,
+      `partial ${partial} honest ${honest} feet ${feet} diary ${fullDiary.slice(-140)}`); }
+  { // Greeting after today's grain must not claim he is scattering for you.
+    const m = mk({ pigeons: { feeds: 1, bowls: 0, talks: 0, lastFeed: '2026-12-27', lastBowl: '', lastTalk: '' } });
+    m.player.pos.x = m.ct.at.x + 14; m.player.pos.z = m.ct.at.z; m.player.pos.y = m.ct.at.y;
+    m.ct.update(0.1, 'play');
+    const greet = m.rec.say.find(s => /shankar/i.test(s)) ?? '';
+    ok('pigeons: greeting after grain done does not claim scattering (run 152)',
+      !!greet && !/scattering grain/.test(greet), `greet ${greet.slice(0, 90)}`); }
+}
+
+// Run 153: Irfan's Kulfi Cart — four till ten in the evening.
+{
+  let kfMod = null;
+  try { kfMod = await import('../src/kulfi.js'); } catch { /* pre-feature */ }
+  if (!kfMod?.createKulfi) {
+    ok('kulfi module exists (run 153)', false, 'src/kulfi.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { kulfi: over.kulfi ?? { kulfis: 0, churns: 0, talks: 0, lastKulfi: '', lastChurn: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40,
+        energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        puri: claimant(over.puriD), cat: claimant(over.catD), tale: claimant(over.taleD),
+        muse: { hearKulfi: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-27'; let hour = over.hour ?? 18;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const ct = kfMod.createKulfi({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.kulfi = ct;
+      const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { ct, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('kulfi: cart on both campuses, diary (run 153)',
+        !!m.ct.at && !!r.ct.at && /irfan|kulfi/i.test(m.ct.diaryHtml()), `ec ${!!m.ct.at} rr ${!!r.ct.at}`); }
+    { const m = mk(); m.beside(); m.ct.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.kulfi.kulfis; m.key('Digit1');
+      const ate = { n: m.state.kulfi.kulfis, spent: m.rec.spent, hunger: m.state.hunger, bond: m.rec.heard };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+      const again = { n: m.state.kulfi.kulfis, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const churned = { n: m.state.kulfi.churns, spent: m.rec.spent };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
+      ok('kulfi: kulfi once a day priced, help churn, evening talk, held digit safe, bond+XP (run 153)',
+        held === 0 && ate.n === 1 && ate.spent === 50 && ate.hunger > 40 && ate.bond >= 1 &&
+        again.n === 1 && again.spent === 50 && again.panel === 'kulfi' &&
+        churned.n === 1 && churned.spent === 50 && m.state.kulfi.talks === 1 && m.rec.xp > 0,
+        `held ${held} ate ${JSON.stringify(ate)} again ${JSON.stringify(again)} talks ${m.state.kulfi.talks}`); }
+    { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
+      const s = kfMod.sanitizeKulfi({ kulfis: -2, churns: 1e9, lastKulfi: 'x' });
+      ok('kulfi: broke refused uncharged+unmarked, rewards-paused ends visit; sanitize (run 153)',
+        broke.state.kulfi.kulfis === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'kulfi' &&
+        off.state.kulfi.talks === 0 && off.api.panelKind === null &&
+        s.kulfis === 0 && s.churns === 99999 && s.lastKulfi === '',
+        `broke ${broke.state.kulfi.kulfis}/${broke.rec.spent}`); }
+    { const early = mk({ hour: 15 }); early.beside();
+      const late = mk({ hour: 22.5 }); late.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ puriD: 1 }); closer.beside(3);
+      const farther = mk({ puriD: 4.4 }); farther.beside(3);
+      const spent = mk({ kulfi: { kulfis: 3, churns: 1, talks: 1, lastKulfi: '2026-12-27', lastChurn: '2026-12-27', lastTalk: '2026-12-27' } });
+      spent.beside();
+      const eve = mk(); eve.beside(); eve.ct.update(0.1, 'play');
+      const solidsEve = eve.rec.liveSolids.size;
+      eve.setHour(22.5); eve.ct.update(0.1, 'play');
+      const corner = eve.rec.scene.getObjectByName('kulfi-cart');
+      ok('kulfi: four till ten only, gone in outbreak/swim, closer puri wins F, spent yields, fixtures solid after hours (run 153, amended run 154)',
+        early.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        spent.ct.nearest() === null && !!corner && solidsEve === 6 && eve.rec.liveSolids.size === 5,
+        `early ${!!early.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 21.9 }); m.beside(); m.ct.interact(); m.setHour(22.1); m.ct.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.kulfi.talks === 0;
+      const greet = mk(); greet.player.pos.x = greet.ct.at.x + 14; greet.player.pos.z = greet.ct.at.z;
+      greet.player.pos.y = greet.ct.at.y; greet.ct.update(0.1, 'play'); greet.ct.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.ct.at.x + 5; roof.player.pos.z = roof.ct.at.z;
+      roof.player.pos.y = roof.ct.at.y + 12; roof.ct.update(0.1, 'play');
+      roof.player.pos.x = roof.ct.at.x + 14; roof.player.pos.y = roof.ct.at.y; roof.ct.update(0.1, 'play');
+      const future = mk({ kulfi: { kulfis: 1, churns: 1, talks: 1, lastKulfi: '2026-12-28', lastChurn: '2026-12-28', lastTalk: '2026-12-28' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ kulfi: { nearest: () => ({ d: 1 }) } }, 'puri', 3);
+      const apart = stallsSoFar({ kulfi: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ kulfi: { kulfis: 1, churns: 1, talks: 1, lastKulfi: '2026-12-27', lastChurn: '2026-12-27', lastTalk: '2026-12-27' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.ct.diaryHtml();
+      ok('kulfi: panel closes at ten; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 153)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /irfan|kulfi/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /irfan|kulfi/i.test(s2)).length === 1 &&
+        future.ct.nearest() === null && future.state.kulfi.kulfis === 1 &&
+        claimants.includes('kulfi') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /kulfi/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('kulfi')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 21.9 }); mid.beside(); mid.ct.interact();
+      mid.setDay('2026-12-28'); mid.setHour(18); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.ct.interact(); zed.api.zombie.active = true;
+      zed.ct.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.ct.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'kulfi' && part.state.kulfi.kulfis === 0;
+      part.key('Digit1'); part.ct.cd = 0; part.beside();
+      const prompt = part.ct.promptText();
+      const swap = mk(); swap.beside(); swap.ct.interact();
+      swap.state.kulfi = { kulfis: 7, churns: 0, talks: 0, lastKulfi: '', lastChurn: '', lastTalk: '' };
+      swap.ct.update(0.1, 'play'); swap.key('Digit3');
+      const full = mk({ hunger: 100, comfort: 100 }); full.beside(); full.ct.interact(); full.key('Digit1');
+      const fullRefused = full.state.kulfi.kulfis === 0 && full.rec.spent === 0 && full.api.panelKind === 'kulfi';
+      ok('kulfi: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest; load-slot closes; full stomach refuses kulfi (run 153)',
+        mid.state.kulfi.talks === 0 && mid.api.panelKind === null &&
+        zed.state.kulfi.kulfis === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /churn/i.test(prompt) && /talk/i.test(prompt) && !/eat|kulfi on/i.test(prompt) &&
+        swap.api.panelKind === null && swap.state.kulfi.talks === 0 && swap.state.kulfi.kulfis === 7 &&
+        fullRefused,
+        `mid talks ${mid.state.kulfi.talks} zed ${zed.state.kulfi.kulfis}/${zed.rec.spent} stray ${straySafe} prompt ${prompt}`); }
+  }
+}
+
+
+// Run 154: interplay hunt on Irfan's Kulfi Cart — evening seams.
+{
+  const kfMod = await import('../src/kulfi.js');
+  const mk = (over = {}) => {
+    const places = over.noPlace ? {} : { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+    const state = { kulfi: over.kulfi ?? { kulfis: 0, churns: 0, talks: 0, lastKulfi: '', lastChurn: '', lastTalk: '' },
+      muse: { met: 1, bond: 10 }, cash: 500, comfort: over.comfort ?? 40,
+      energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: false };
+    const rec = { say: [], panels: [], closeHooks: [], handlers: [], liveSolids: new Set(), scene: new THREE.Scene() };
+    let nextSolid = 1;
+    const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+    const api = { campus: 'ec', panelOpen: false, panelKind: null, rewardsOff: () => false,
+      gainXp() {}, spend: n => { if (state.cash < n) return false; state.cash -= n; return true; },
+      onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: false },
+      adda: { active: !!over.adda }, tale: claimant(over.taleD), cat: claimant(over.catD),
+      balloon: claimant(over.balloonD), puri: claimant(over.puriD),
+      muse: { hearKulfi: () => true } };
+    let hour = over.hour ?? 18;
+    const realAdd = globalThis.addEventListener;
+    globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+    const ct = kfMod.createKulfi({ scene: rec.scene, world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+        addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+        removeSolid: h => rec.liveSolids.delete(h) },
+      player, api, state, save() {}, say: t2 => rec.say.push(t2),
+      openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+      closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+      place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+      getHour: () => hour, today: () => '2026-12-27' });
+    if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+    api.kulfi = ct;
+    const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+    return { ct, state, player, rec, api, beside, setHour: h => { hour = h; } };
+  };
+  { // Full stomach+comfort: greeting must not pitch kulfi it will refuse;
+    // panel buttons must label the full-stat refusals, not just done-today.
+    const full = mk({ hunger: 100, comfort: 100, energy: 100 });
+    full.player.pos.x = full.ct.at.x + 14; full.player.pos.z = full.ct.at.z; full.player.pos.y = full.ct.at.y;
+    full.ct.update(0.1, 'play');
+    const greet = full.rec.say.find(s2 => /irfan|kulfi|bell/i.test(s2)) ?? '';
+    const panel = mk({ hunger: 100, comfort: 100, energy: 100 });
+    panel.beside(); panel.ct.interact();
+    const html = panel.rec.panels.at(-1)?.[1] ?? '';
+    ok('kulfi: greeting/panel do not pitch full-stat acts (run 154)',
+      !!greet && !/malai|kesar-pista/i.test(greet) &&
+      /full/i.test(html) && !/Eat a kulfi on a stick \(₹50\)</.test(html),
+      `greet ${greet.slice(0, 80)} panelFull ${/full/i.test(html)}`); }
+  { // Sign board ends are visible at head height: fixture solids must
+    // cover them, spawn waits while the player stands in the footprint,
+    // and a campus with no spot gets an honest diary, not a phantom cart.
+    const m = mk(); m.player.pos.x = m.ct.at.x; m.player.pos.z = m.ct.at.z; m.player.pos.y = m.ct.at.y;
+    m.ct.update(0.1, 'play');
+    const waited = m.rec.liveSolids.size;
+    m.beside(6); m.ct.update(0.1, 'play');
+    const landed = m.rec.liveSolids.size;
+    m.setHour(22.5); m.ct.update(0.1, 'play');
+    const fixtures = m.rec.liveSolids.size;
+    const none = mk({ noPlace: true });
+    ok('kulfi: sign ends solid, spawn waits, no-cart diary honest (run 154)',
+      waited === 1 && landed === 6 && fixtures === 5 &&
+      none.ct.at === null && !/rings the bell at four this|at the cart now/i.test(none.ct.diaryHtml()),
+      `waited ${waited} landed ${landed} fixtures ${fixtures} diary ${none.ct.diaryHtml().slice(-90)}`); }
+  { // Evening neighbours hunted clean: closer tale/cat/balloon win F,
+    // farther yield; adda active yields and closes the panel; four sharp.
+    const closer = mk({ taleD: 1 }); closer.beside(3);
+    const farther = mk({ taleD: 4.4, catD: 4.5, balloonD: 4.6 }); farther.beside(3);
+    const adda = mk(); adda.beside(); adda.ct.interact(); adda.api.adda.active = true;
+    adda.ct.update(0.1, 'play');
+    const sharp = mk({ hour: 16 }); sharp.beside();
+    const before = mk({ hour: 15.99 }); before.beside();
+    ok('kulfi: evening neighbours both ways, adda closes panel, four sharp (run 154)',
+      closer.ct.nearest() === null && !!farther.ct.nearest() &&
+      adda.api.panelKind === null && !!sharp.ct.nearest() && before.ct.nearest() === null &&
+      /this afternoon/.test(before.ct.diaryHtml()),
+      `closer ${!!closer.ct.nearest()} farther ${!!farther.ct.nearest()} addaPanel ${adda.api.panelKind}`); }
+}
+
+
+// Run 155: Farida's Mehndi Corner — eleven till seven, fest-season hands.
+{
+  let mhMod = null;
+  try { mhMod = await import('../src/mehndi.js'); } catch { /* pre-feature */ }
+  if (!mhMod?.createMehndi) {
+    ok('mehndi module exists (run 155)', false, 'src/mehndi.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = over.noPlace ? {} : { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { mehndi: over.mehndi ?? { palms: 0, helps: 0, talks: 0, lastPalm: '', lastHelp: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40,
+        energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        chess: claimant(over.chessD), cat: claimant(over.catD), tale: claimant(over.taleD),
+        coconut: claimant(over.coconutD), balloon: claimant(over.balloonD), parrot: claimant(over.parrotD),
+        muse: { hearMehndi: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-27'; let hour = over.hour ?? 15;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const ct = mhMod.createMehndi({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.mehndi = ct;
+      const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { ct, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('mehndi: corner on both campuses, diary (run 155)',
+        !!m.ct.at && !!r.ct.at && /farida|mehndi/i.test(m.ct.diaryHtml()), `ec ${!!m.ct.at} rr ${!!r.ct.at}`); }
+    { const m = mk(); m.beside(); m.ct.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.mehndi.palms; m.key('Digit1');
+      const ate = { n: m.state.mehndi.palms, spent: m.rec.spent, comfort: m.state.comfort, bond: m.rec.heard };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+      const again = { n: m.state.mehndi.palms, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const helped = { n: m.state.mehndi.helps, spent: m.rec.spent };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
+      ok('mehndi: palm once a day priced, help with cones, fest talk, held digit safe, bond+XP (run 155)',
+        held === 0 && ate.n === 1 && ate.spent === 60 && ate.comfort > 40 && ate.bond >= 1 &&
+        again.n === 1 && again.spent === 60 && again.panel === 'mehndi' &&
+        helped.n === 1 && helped.spent === 60 && m.state.mehndi.talks === 1 && m.rec.xp > 0,
+        `held ${held} ate ${JSON.stringify(ate)} again ${JSON.stringify(again)} talks ${m.state.mehndi.talks}`); }
+    { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
+      const s = mhMod.sanitizeMehndi({ palms: -2, helps: 1e9, lastPalm: 'x' });
+      ok('mehndi: broke refused uncharged+unmarked, rewards-paused ends visit; sanitize (run 155)',
+        broke.state.mehndi.palms === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'mehndi' &&
+        off.state.mehndi.talks === 0 && off.api.panelKind === null &&
+        s.palms === 0 && s.helps === 99999 && s.lastPalm === '',
+        `broke ${broke.state.mehndi.palms}/${broke.rec.spent}`); }
+    { const early = mk({ hour: 10 }); early.beside();
+      const late = mk({ hour: 19.5 }); late.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ chessD: 1 }); closer.beside(3);
+      const farther = mk({ chessD: 4.4 }); farther.beside(3);
+      const spent = mk({ mehndi: { palms: 3, helps: 1, talks: 1, lastPalm: '2026-12-27', lastHelp: '2026-12-27', lastTalk: '2026-12-27' } });
+      spent.beside();
+      const eve = mk(); eve.beside(); eve.ct.update(0.1, 'play');
+      const solidsEve = eve.rec.liveSolids.size;
+      eve.setHour(19.5); eve.ct.update(0.1, 'play');
+      const corner = eve.rec.scene.getObjectByName('mehndi-corner');
+      ok('mehndi: eleven till seven only, gone in outbreak/swim, closer chess wins F, spent yields, fixtures solid after hours (run 155)',
+        early.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        spent.ct.nearest() === null && !!corner && solidsEve === 7 && eve.rec.liveSolids.size === 5,
+        `early ${!!early.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 18.9 }); m.beside(); m.ct.interact(); m.setHour(19.1); m.ct.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.mehndi.talks === 0;
+      const greet = mk(); greet.player.pos.x = greet.ct.at.x + 14; greet.player.pos.z = greet.ct.at.z;
+      greet.player.pos.y = greet.ct.at.y; greet.ct.update(0.1, 'play'); greet.ct.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.ct.at.x + 5; roof.player.pos.z = roof.ct.at.z;
+      roof.player.pos.y = roof.ct.at.y + 12; roof.ct.update(0.1, 'play');
+      roof.player.pos.x = roof.ct.at.x + 14; roof.player.pos.y = roof.ct.at.y; roof.ct.update(0.1, 'play');
+      const future = mk({ mehndi: { palms: 1, helps: 1, talks: 1, lastPalm: '2026-12-28', lastHelp: '2026-12-28', lastTalk: '2026-12-28' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ mehndi: { nearest: () => ({ d: 1 }) } }, 'chess', 3);
+      const apart = stallsSoFar({ mehndi: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ mehndi: { palms: 1, helps: 1, talks: 1, lastPalm: '2026-12-27', lastHelp: '2026-12-27', lastTalk: '2026-12-27' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.ct.diaryHtml();
+      ok('mehndi: panel closes at seven; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 155)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /farida|mehndi/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /farida|mehndi/i.test(s2)).length === 1 &&
+        future.ct.nearest() === null && future.state.mehndi.palms === 1 &&
+        claimants.includes('mehndi') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /mehndi/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('mehndi')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 18.9 }); mid.beside(); mid.ct.interact();
+      mid.setDay('2026-12-28'); mid.setHour(15); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.ct.interact(); zed.api.zombie.active = true;
+      zed.ct.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.ct.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'mehndi' && part.state.mehndi.palms === 0;
+      part.key('Digit1'); part.ct.cd = 0; part.beside();
+      const prompt = part.ct.promptText();
+      const swap = mk(); swap.beside(); swap.ct.interact();
+      swap.state.mehndi = { palms: 7, helps: 0, talks: 0, lastPalm: '', lastHelp: '', lastTalk: '' };
+      swap.ct.update(0.1, 'play'); swap.key('Digit3');
+      const full = mk({ comfort: 100 }); full.beside(); full.ct.interact(); full.key('Digit1');
+      const fullRefused = full.state.mehndi.palms === 0 && full.rec.spent === 0 && full.api.panelKind === 'mehndi';
+      ok('mehndi: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest; load-slot closes; full comfort refuses palm (run 155)',
+        mid.state.mehndi.talks === 0 && mid.api.panelKind === null &&
+        zed.state.mehndi.palms === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /cone|help/i.test(prompt) && /talk/i.test(prompt) && !/palm/i.test(prompt) &&
+        swap.api.panelKind === null && swap.state.mehndi.talks === 0 && swap.state.mehndi.palms === 7 &&
+        fullRefused,
+        `mid talks ${mid.state.mehndi.talks} zed ${zed.state.mehndi.palms}/${zed.rec.spent} stray ${straySafe} prompt ${prompt}`); }
+    { // Run 156 hunt: midday neighbours both ways; eleven/seven sharp.
+      const closer = mk({ coconutD: 1 }); closer.beside(3);
+      const farther = mk({ coconutD: 4.4, balloonD: 4.5, parrotD: 4.6 }); farther.beside(3);
+      const before = mk({ hour: 10.99 }); before.beside();
+      const sharp = mk({ hour: 11 }); sharp.beside();
+      const seven = mk({ hour: 19 }); seven.beside();
+      ok('mehndi: coconut/balloon/parrot neighbours both ways, eleven and seven sharp (run 156)',
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        before.ct.nearest() === null && /eleven this morning/.test(before.ct.diaryHtml()) &&
+        !!sharp.ct.nearest() && seven.ct.nearest() === null &&
+        /eleven tomorrow morning/.test(seven.ct.diaryHtml()),
+        `closer ${!!closer.ct.nearest()} farther ${!!farther.ct.nearest()} sharp ${!!sharp.ct.nearest()}`); }
+    { // Greeting: silent before eleven, busy lane at eleven defers
+      // unmarked and lands once; full comfort gets no palm pitch.
+      const g = mk({ hour: 10.5 });
+      g.player.pos.x = g.ct.at.x + 14; g.player.pos.z = g.ct.at.z; g.player.pos.y = g.ct.at.y;
+      g.ct.update(0.1, 'play');
+      const earlySilent = g.rec.say.length === 0;
+      g.setHour(11); g.api.__greetAt = Date.now(); g.ct.update(0.1, 'play');
+      const deferred = g.rec.say.length === 0;
+      g.api.__greetAt = 0; g.ct.update(0.1, 'play'); g.ct.update(0.1, 'play');
+      const full = mk({ comfort: 100 });
+      full.player.pos.x = full.ct.at.x + 14; full.player.pos.z = full.ct.at.z; full.player.pos.y = full.ct.at.y;
+      full.ct.update(0.1, 'play');
+      ok('mehndi: greeting silent before eleven, busy lane defers unmarked, full comfort unpitched (run 156)',
+        earlySilent && deferred &&
+        g.rec.say.filter(s2 => /farida|mehndi/i.test(s2)).length === 1 &&
+        full.rec.say.length === 1 && !/hidden initial/i.test(full.rec.say[0]),
+        `early ${earlySilent} deferred ${deferred} greet ${g.rec.say.length} full ${full.rec.say[0]}`); }
+    { // Diary partials: full comfort never promises a palm;
+      // spent-in-effect names only acts done; no-corner honest.
+      const full = mk({ comfort: 100 });
+      const spentFx = mk({ comfort: 100, energy: 100,
+        mehndi: { palms: 0, helps: 0, talks: 1, lastPalm: '', lastHelp: '', lastTalk: '2026-12-27' } });
+      spentFx.beside();
+      const none = mk({ noPlace: true });
+      none.ct.update(0.1, 'play');
+      ok('mehndi: diary partials honest, spent-in-effect yields F, no-corner diary (run 156)',
+        !/mehndi on one palm/.test(full.ct.diaryHtml()) && /help roll the cones/.test(full.ct.diaryHtml()) &&
+        spentFx.ct.nearest() === null && /Nothing left/.test(spentFx.ct.diaryHtml()) &&
+        /talk heard/.test(spentFx.ct.diaryHtml()) && !/palm drawn|cones rolled/.test(spentFx.ct.diaryHtml()) &&
+        none.ct.at === null && none.ct.nearest() === null &&
+        !/at the corner now|sets the table at eleven/.test(none.ct.diaryHtml()),
+        `full ${full.ct.diaryHtml().slice(-110)} none ${none.ct.diaryHtml().slice(-90)}`); }
+    { // Solids spawn-wait with the player in the table footprint.
+      const m = mk(); m.player.pos.x = m.ct.at.x; m.player.pos.z = m.ct.at.z; m.player.pos.y = m.ct.at.y;
+      m.ct.update(0.1, 'play');
+      const waited = m.rec.liveSolids.size;
+      m.beside(6); m.ct.update(0.1, 'play');
+      const landed = m.rec.liveSolids.size;
+      m.setHour(19.5); m.ct.update(0.1, 'play');
+      ok('mehndi: solids spawn-wait in footprint, land on step-out, fixtures stay (run 156)',
+        waited === 2 && landed === 7 && m.rec.liveSolids.size === 5,
+        `waited ${waited} landed ${landed} fixtures ${m.rec.liveSolids.size}`); }
+    { // Walk-away closes and lands nothing; stat caps hold.
+      const m = mk(); m.beside(); m.ct.interact(); m.beside(10); m.ct.update(0.1, 'play');
+      const closed = m.api.panelKind === null; m.key('Digit1');
+      const cap = mk({ comfort: 95 }); cap.beside(); cap.ct.interact(); cap.key('Digit1');
+      const cap2 = mk({ comfort: 98, energy: 98 }); cap2.beside(); cap2.ct.interact(); cap2.key('Digit2');
+      ok('mehndi: walk-away closes panel, digit lands nothing, caps hold (run 156)',
+        closed && m.state.mehndi.palms === 0 && m.rec.spent === 0 &&
+        cap.state.comfort === 100 && cap.rec.spent === 60 &&
+        cap2.state.comfort === 100 && cap2.state.energy === 100,
+        `closed ${closed} cap ${cap.state.comfort} cap2 ${cap2.state.comfort}/${cap2.state.energy}`); }
+    { // Cash drains / stats fill behind the open panel: refusals
+      // uncharged+unmarked, panel stays, talk still lands.
+      const m = mk(); m.beside(); m.ct.interact(); m.state.cash = 5; m.key('Digit1');
+      const brokeBehind = m.state.mehndi.palms === 0 && m.rec.spent === 0 && m.api.panelKind === 'mehndi';
+      m.key('Digit3');
+      const f = mk(); f.beside(); f.ct.interact();
+      f.state.comfort = 100; f.state.energy = 100; f.key('Digit1'); f.key('Digit2');
+      const fullBehind = f.state.mehndi.palms === 0 && f.state.mehndi.helps === 0 &&
+        f.rec.spent === 0 && f.api.panelKind === 'mehndi';
+      f.key('Digit3');
+      ok('mehndi: cash/stats move behind panel refused uncharged, talk lands (run 156)',
+        brokeBehind && m.state.mehndi.talks === 1 && fullBehind && f.state.mehndi.talks === 1,
+        `broke ${brokeBehind} talks ${m.state.mehndi.talks} full ${fullBehind} ftalks ${f.state.mehndi.talks}`); }
+  }
+}
+
+
+
+// Run 157, garden pass 5 probes: bond memory names a specific act,
+// low sign boards hang at head height, spent diary claims undone acts.
+{
+  const mkStall = async (file, create, hear, hour, over = {}) => {
+    const mod = await import(file);
+    const state = { muse: { met: 1, bond: 10 }, cash: 500, comfort: over.comfort ?? 40,
+      energy: over.energy ?? 40, hunger: 40, ...over.state };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: false };
+    const rec = { say: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+    let nextSolid = 1;
+    const api = { campus: 'ec', panelOpen: false, panelKind: null, rewardsOff: () => false,
+      gainXp() {}, spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+      onPanelClose() {}, zombie: { active: false }, adda: { active: false },
+      muse: { [hear]: () => { rec.heard++; return true; } } };
+    const realAdd = globalThis.addEventListener;
+    globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+    const ct = mod[create]({ scene: rec.scene, world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+        addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+        removeSolid: h => rec.liveSolids.delete(h) },
+      player, api, state, save() {}, say: t2 => rec.say.push(t2),
+      openPanel: k => { api.panelKind = k; api.panelOpen = true; },
+      closePanel: () => { api.panelKind = null; api.panelOpen = false; },
+      place: () => ({ x: 0, z: 0 }), sound: { blip() {} }, dialogueBusy: () => false,
+      getHour: () => hour, today: () => '2026-12-27' });
+    if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+    const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+    const key = code => { for (const fn of rec.handlers)
+      fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' } }); };
+    return { ct, state, player, rec, api, beside, key };
+  };
+  { // Talk alone must not write "carried a balloon" into Muse's
+    // notebook; buying the balloon must.
+    const m = await mkStall('../src/balloon.js', 'createBalloon', 'hearBalloon', 18);
+    m.beside(); m.ct.interact(); m.key('Digit3');
+    const talkHeard = m.rec.heard;
+    m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+    ok('garden: bond memory gated on the act it names — talk does not hear, buy does (run 157)',
+      talkHeard === 0 && m.rec.heard === 1 && m.state.balloon.talks === 1 && m.state.balloon.buys === 1,
+      `talkHeard ${talkHeard} heard ${m.rec.heard}`); }
+  { // Low sign boards (balloon/cat/pigeons, centre y 1.5): board
+    // ends are fixture solids, so open-hours solids include them
+    // and they stay after hours.
+    const bal = await mkStall('../src/balloon.js', 'createBalloon', 'hearBalloon', 18);
+    bal.beside(); bal.ct.update(0.1, 'play');
+    const cat = await mkStall('../src/cat.js', 'createCat', 'hearCat', 18);
+    cat.beside(); cat.ct.update(0.1, 'play');
+    const pig = await mkStall('../src/pigeons.js', 'createPigeons', 'hearPigeons', 8);
+    pig.beside(); pig.ct.update(0.1, 'play');
+    ok('garden: low sign board ends solid at balloon/cat/pigeons (run 157)',
+      bal.rec.liveSolids.size === 5 && cat.rec.liveSolids.size === 8 && pig.rec.liveSolids.size === 6,
+      `bal ${bal.rec.liveSolids.size} cat ${cat.rec.liveSolids.size} pig ${pig.rec.liveSolids.size}`); }
+  { // Spent-in-effect diary names only acts done.
+    const m = await mkStall('../src/balloon.js', 'createBalloon', 'hearBalloon', 18,
+      { comfort: 100, energy: 100,
+        state: { balloon: { buys: 0, ties: 0, talks: 1, lastBuy: '', lastTie: '', lastTalk: '2026-12-27' } } });
+    const diary = m.ct.diaryHtml();
+    ok('garden: balloon spent diary names only acts done (run 157)',
+      /talk heard/.test(diary) && !/balloon carried|bunch tied/.test(diary),
+      diary.slice(-140)); }
+}
+
+// Run 158: Anthony's Typewriter Poems — four till nine, a poem for whoever sits.
+{
+  let ptMod = null;
+  try { ptMod = await import('../src/poet.js'); } catch { /* pre-feature */ }
+  if (!ptMod?.createPoet) {
+    ok('poet module exists (run 158)', false, 'src/poet.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = over.noPlace ? {} : { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { poet: over.poet ?? { poems: 0, helps: 0, talks: 0, lastPoem: '', lastHelp: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40,
+        energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        kulfi: claimant(over.kulfiD), mehndi: claimant(over.mehndiD), tale: claimant(over.taleD), cat: claimant(over.catD),
+        muse: { hearPoet: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-27'; let hour = over.hour ?? 18;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const ct = ptMod.createPoet({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.poet = ct;
+      const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { ct, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('poet: desk on both campuses, diary (run 158)',
+        !!m.ct.at && !!r.ct.at && /anthony|poem/i.test(m.ct.diaryHtml()), `ec ${!!m.ct.at} rr ${!!r.ct.at}`); }
+    { const m = mk(); m.beside(); m.ct.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.poet.poems; m.key('Digit1');
+      const got = { n: m.state.poet.poems, spent: m.rec.spent, comfort: m.state.comfort, bond: m.rec.heard };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+      const again = { n: m.state.poet.poems, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const helped = { n: m.state.poet.helps, spent: m.rec.spent };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
+      ok('poet: poem once a day priced, help with ribbons, evening talk, held digit safe, bond+XP (run 158)',
+        held === 0 && got.n === 1 && got.spent === 40 && got.comfort > 40 && got.bond >= 1 &&
+        again.n === 1 && again.spent === 40 && again.panel === 'poet' &&
+        helped.n === 1 && helped.spent === 40 && m.state.poet.talks === 1 && m.rec.xp > 0,
+        `held ${held} got ${JSON.stringify(got)} again ${JSON.stringify(again)} talks ${m.state.poet.talks}`); }
+    { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
+      const s = ptMod.sanitizePoet({ poems: -2, helps: 1e9, lastPoem: 'x' });
+      ok('poet: broke refused uncharged+unmarked, rewards-paused ends visit; sanitize (run 158)',
+        broke.state.poet.poems === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'poet' &&
+        off.state.poet.talks === 0 && off.api.panelKind === null &&
+        s.poems === 0 && s.helps === 99999 && s.lastPoem === '',
+        `broke ${broke.state.poet.poems}/${broke.rec.spent}`); }
+    { const early = mk({ hour: 15 }); early.beside();
+      const late = mk({ hour: 21.5 }); late.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ kulfiD: 1 }); closer.beside(3);
+      const farther = mk({ kulfiD: 4.4 }); farther.beside(3);
+      const spent = mk({ poet: { poems: 3, helps: 1, talks: 1, lastPoem: '2026-12-27', lastHelp: '2026-12-27', lastTalk: '2026-12-27' } });
+      spent.beside();
+      const eve = mk(); eve.beside(); eve.ct.update(0.1, 'play');
+      const solidsEve = eve.rec.liveSolids.size;
+      eve.setHour(21.5); eve.ct.update(0.1, 'play');
+      const desk = eve.rec.scene.getObjectByName('poet-desk');
+      ok('poet: four till nine only, gone in outbreak/swim, closer kulfi wins F, spent yields, fixtures solid after hours (run 158)',
+        early.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        spent.ct.nearest() === null && !!desk && solidsEve === 7 && eve.rec.liveSolids.size === 5,
+        `early ${!!early.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 20.9 }); m.beside(); m.ct.interact(); m.setHour(21.1); m.ct.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.poet.talks === 0;
+      const greet = mk(); greet.player.pos.x = greet.ct.at.x + 14; greet.player.pos.z = greet.ct.at.z;
+      greet.player.pos.y = greet.ct.at.y; greet.ct.update(0.1, 'play'); greet.ct.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.ct.at.x + 5; roof.player.pos.z = roof.ct.at.z;
+      roof.player.pos.y = roof.ct.at.y + 12; roof.ct.update(0.1, 'play');
+      roof.player.pos.x = roof.ct.at.x + 14; roof.player.pos.y = roof.ct.at.y; roof.ct.update(0.1, 'play');
+      const future = mk({ poet: { poems: 1, helps: 1, talks: 1, lastPoem: '2026-12-28', lastHelp: '2026-12-28', lastTalk: '2026-12-28' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ poet: { nearest: () => ({ d: 1 }) } }, 'kulfi', 3);
+      const apart = stallsSoFar({ poet: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ poet: { poems: 1, helps: 1, talks: 1, lastPoem: '2026-12-27', lastHelp: '2026-12-27', lastTalk: '2026-12-27' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.ct.diaryHtml();
+      ok('poet: panel closes at nine; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 158)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /anthony|typewriter|poem/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /anthony|typewriter|poem/i.test(s2)).length === 1 &&
+        future.ct.nearest() === null && future.state.poet.poems === 1 &&
+        claimants.includes('poet') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /anthony|poem/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('poet')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 20.9 }); mid.beside(); mid.ct.interact();
+      mid.setDay('2026-12-28'); mid.setHour(18); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.ct.interact(); zed.api.zombie.active = true;
+      zed.ct.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.ct.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'poet' && part.state.poet.poems === 0;
+      part.key('Digit1'); part.ct.cd = 0; part.beside();
+      const prompt = part.ct.promptText();
+      const swap = mk(); swap.beside(); swap.ct.interact();
+      swap.state.poet = { poems: 7, helps: 0, talks: 0, lastPoem: '', lastHelp: '', lastTalk: '' };
+      swap.ct.update(0.1, 'play'); swap.key('Digit3');
+      const full = mk({ comfort: 100 }); full.beside(); full.ct.interact(); full.key('Digit1');
+      const fullRefused = full.state.poet.poems === 0 && full.rec.spent === 0 && full.api.panelKind === 'poet';
+      ok('poet: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest; load-slot closes; full comfort refuses poem (run 158)',
+        mid.state.poet.talks === 0 && mid.api.panelKind === null &&
+        zed.state.poet.poems === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /ribbon|help/i.test(prompt) && /talk/i.test(prompt) && !/poem/i.test(prompt) &&
+        swap.api.panelKind === null && swap.state.poet.talks === 0 && fullRefused,
+        `mid ${mid.state.poet.talks} zed ${zed.state.poet.poems} stray ${straySafe} prompt ${prompt} swap ${swap.api.panelKind} full ${fullRefused}`); }
+    { // Run 159 hunt: evening neighbours both ways; four/nine sharp; adda owns the moment.
+      const closer = mk({ catD: 1 }); closer.beside(3);
+      const farther = mk({ catD: 4.4, mehndiD: 4.5, taleD: 4.6 }); farther.beside(3);
+      const before = mk({ hour: 15.99 }); before.beside();
+      const sharp = mk({ hour: 16 }); sharp.beside();
+      const nine = mk({ hour: 21 }); nine.beside();
+      const adda = mk(); adda.beside(); adda.ct.interact();
+      adda.api.adda.active = true; adda.ct.update(0.1, 'play'); adda.key('Digit1');
+      ok('poet: cat/mehndi/tale neighbours both ways, four and nine sharp, adda closes panel (run 159)',
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        before.ct.nearest() === null && /four this afternoon/.test(before.ct.diaryHtml()) &&
+        !!sharp.ct.nearest() && nine.ct.nearest() === null &&
+        /four tomorrow afternoon/.test(nine.ct.diaryHtml()) &&
+        adda.api.panelKind === null && adda.state.poet.poems === 0 && adda.rec.spent === 0,
+        `closer ${!!closer.ct.nearest()} farther ${!!farther.ct.nearest()} sharp ${!!sharp.ct.nearest()} adda ${adda.api.panelKind}`); }
+    { // Greeting: silent before four, busy lane at four defers
+      // unmarked and lands once; full comfort gets no poem pitch.
+      const g = mk({ hour: 15.5 });
+      g.player.pos.x = g.ct.at.x + 14; g.player.pos.z = g.ct.at.z; g.player.pos.y = g.ct.at.y;
+      g.ct.update(0.1, 'play');
+      const earlySilent = g.rec.say.length === 0;
+      g.setHour(16); g.api.__greetAt = Date.now(); g.ct.update(0.1, 'play');
+      const deferred = g.rec.say.length === 0;
+      g.api.__greetAt = 0; g.ct.update(0.1, 'play'); g.ct.update(0.1, 'play');
+      const full = mk({ comfort: 100 });
+      full.player.pos.x = full.ct.at.x + 14; full.player.pos.z = full.ct.at.z; full.player.pos.y = full.ct.at.y;
+      full.ct.update(0.1, 'play');
+      ok('poet: greeting silent before four, busy lane defers unmarked, full comfort unpitched (run 159)',
+        earlySilent && deferred &&
+        g.rec.say.filter(s2 => /anthony|typewriter/i.test(s2)).length === 1 &&
+        full.rec.say.length === 1 && !/your evening handed back/i.test(full.rec.say[0]),
+        `early ${earlySilent} deferred ${deferred} greet ${g.rec.say.length} full ${full.rec.say[0]}`); }
+    { // Diary partials: full comfort never promises a poem;
+      // spent-in-effect names only acts done; no-corner honest.
+      const full = mk({ comfort: 100 });
+      const spentFx = mk({ comfort: 100, energy: 100,
+        poet: { poems: 0, helps: 0, talks: 1, lastPoem: '', lastHelp: '', lastTalk: '2026-12-27' } });
+      spentFx.beside();
+      const none = mk({ noPlace: true });
+      none.ct.update(0.1, 'play');
+      ok('poet: diary partials honest, spent-in-effect yields F, no-corner diary (run 159)',
+        !/a poem of your own/.test(full.ct.diaryHtml()) && /help sort the ribbons/.test(full.ct.diaryHtml()) &&
+        spentFx.ct.nearest() === null && /Nothing left/.test(spentFx.ct.diaryHtml()) &&
+        /talk heard/.test(spentFx.ct.diaryHtml()) && !/poem typed|ribbons sorted/.test(spentFx.ct.diaryHtml()) &&
+        none.ct.at === null && none.ct.nearest() === null &&
+        !/at the desk now|sets the desk at four/.test(none.ct.diaryHtml()),
+        `full ${full.ct.diaryHtml().slice(-110)} none ${none.ct.diaryHtml().slice(-90)}`); }
+    { // Solids spawn-wait with the player in the desk footprint.
+      const m = mk(); m.player.pos.x = m.ct.at.x; m.player.pos.z = m.ct.at.z; m.player.pos.y = m.ct.at.y;
+      m.ct.update(0.1, 'play');
+      const waited = m.rec.liveSolids.size;
+      m.beside(6); m.ct.update(0.1, 'play');
+      const landed = m.rec.liveSolids.size;
+      m.setHour(21.5); m.ct.update(0.1, 'play');
+      ok('poet: solids spawn-wait in footprint, land on step-out, fixtures stay (run 159)',
+        waited === 2 && landed === 7 && m.rec.liveSolids.size === 5,
+        `waited ${waited} landed ${landed} fixtures ${m.rec.liveSolids.size}`); }
+    { // Walk-away closes and lands nothing; stat caps hold.
+      const m = mk(); m.beside(); m.ct.interact(); m.beside(10); m.ct.update(0.1, 'play');
+      const closed = m.api.panelKind === null; m.key('Digit1');
+      const cap = mk({ comfort: 95 }); cap.beside(); cap.ct.interact(); cap.key('Digit1');
+      const cap2 = mk({ comfort: 98, energy: 98 }); cap2.beside(); cap2.ct.interact(); cap2.key('Digit2');
+      const cap3 = mk({ comfort: 96 }); cap3.beside(); cap3.ct.interact(); cap3.key('Digit3');
+      ok('poet: walk-away closes panel, digit lands nothing, caps hold (run 159)',
+        closed && m.state.poet.poems === 0 && m.rec.spent === 0 &&
+        cap.state.comfort === 100 && cap.rec.spent === 40 &&
+        cap2.state.comfort === 100 && cap2.state.energy === 100 &&
+        cap3.state.comfort === 100 && cap3.state.poet.talks === 1,
+        `closed ${closed} cap ${cap.state.comfort} cap2 ${cap2.state.comfort}/${cap2.state.energy} cap3 ${cap3.state.comfort}`); }
+    { // Cash drains / stats fill behind the open panel: refusals
+      // uncharged+unmarked, panel stays, talk still lands.
+      const m = mk(); m.beside(); m.ct.interact(); m.state.cash = 5; m.key('Digit1');
+      const brokeBehind = m.state.poet.poems === 0 && m.rec.spent === 0 && m.api.panelKind === 'poet';
+      m.key('Digit3');
+      const f = mk(); f.beside(); f.ct.interact();
+      f.state.comfort = 100; f.state.energy = 100; f.key('Digit1'); f.key('Digit2');
+      const fullBehind = f.state.poet.poems === 0 && f.state.poet.helps === 0 &&
+        f.rec.spent === 0 && f.api.panelKind === 'poet';
+      f.key('Digit3');
+      ok('poet: cash/stats move behind panel refused uncharged, talk lands (run 159)',
+        brokeBehind && m.state.poet.talks === 1 && fullBehind && f.state.poet.talks === 1,
+        `broke ${brokeBehind} talks ${m.state.poet.talks} full ${fullBehind} ftalks ${f.state.poet.talks}`); }
+
+  }
+}
+
+// Run 160: Manjula's Dosa Tawa — seven till eleven, crisp at the edges.
+{
+  let dsMod = null;
+  try { dsMod = await import('../src/dosa.js'); } catch { /* pre-feature */ }
+  if (!dsMod?.createDosa) {
+    ok('dosa module exists (run 160)', false, 'src/dosa.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = over.noPlace ? {} : { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { dosa: over.dosa ?? { dosas: 0, helps: 0, talks: 0, lastDosa: '', lastHelp: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40,
+        energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        kulfi: claimant(over.kulfiD), mehndi: claimant(over.mehndiD), tale: claimant(over.taleD), cat: claimant(over.catD),
+        muse: { hearDosa: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-27'; let hour = over.hour ?? 20;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const ct = dsMod.createDosa({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.dosa = ct;
+      const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { ct, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('dosa: cart on both campuses, diary (run 160)',
+        !!m.ct.at && !!r.ct.at && /manjula|dosa/i.test(m.ct.diaryHtml()), `ec ${!!m.ct.at} rr ${!!r.ct.at}`); }
+    { const m = mk(); m.beside(); m.ct.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.dosa.dosas; m.key('Digit1');
+      const got = { n: m.state.dosa.dosas, spent: m.rec.spent, hunger: m.state.hunger, bond: m.rec.heard };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+      const again = { n: m.state.dosa.dosas, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const helped = { n: m.state.dosa.helps, spent: m.rec.spent };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
+      ok('dosa: dosa once a day priced, help wipe the tawa, night talk, held digit safe, bond+XP (run 160)',
+        held === 0 && got.n === 1 && got.spent === 60 && got.hunger > 40 && got.bond >= 1 &&
+        again.n === 1 && again.spent === 60 && again.panel === 'dosa' &&
+        helped.n === 1 && helped.spent === 60 && m.state.dosa.talks === 1 && m.rec.xp > 0,
+        `held ${held} got ${JSON.stringify(got)} again ${JSON.stringify(again)} talks ${m.state.dosa.talks}`); }
+    { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
+      const s = dsMod.sanitizeDosa({ dosas: -2, helps: 1e9, lastDosa: 'x' });
+      ok('dosa: broke refused uncharged+unmarked, rewards-paused ends visit; sanitize (run 160)',
+        broke.state.dosa.dosas === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'dosa' &&
+        off.state.dosa.talks === 0 && off.api.panelKind === null &&
+        s.dosas === 0 && s.helps === 99999 && s.lastDosa === '',
+        `broke ${broke.state.dosa.dosas}/${broke.rec.spent}`); }
+    { const early = mk({ hour: 18 }); early.beside();
+      const late = mk({ hour: 23.5 }); late.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ kulfiD: 1 }); closer.beside(3);
+      const farther = mk({ kulfiD: 4.4 }); farther.beside(3);
+      const spent = mk({ dosa: { dosas: 3, helps: 1, talks: 1, lastDosa: '2026-12-27', lastHelp: '2026-12-27', lastTalk: '2026-12-27' } });
+      spent.beside();
+      const eve = mk(); eve.beside(); eve.ct.update(0.1, 'play');
+      const solidsEve = eve.rec.liveSolids.size;
+      eve.setHour(23.5); eve.ct.update(0.1, 'play');
+      const desk = eve.rec.scene.getObjectByName('dosa-cart');
+      ok('dosa: seven till eleven only, gone in outbreak/swim, closer kulfi wins F, spent yields, fixtures solid after hours (run 160)',
+        early.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        spent.ct.nearest() === null && !!desk && solidsEve === 7 && eve.rec.liveSolids.size === 5,
+        `early ${!!early.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 22.9 }); m.beside(); m.ct.interact(); m.setHour(23.1); m.ct.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.dosa.talks === 0;
+      const greet = mk(); greet.player.pos.x = greet.ct.at.x + 14; greet.player.pos.z = greet.ct.at.z;
+      greet.player.pos.y = greet.ct.at.y; greet.ct.update(0.1, 'play'); greet.ct.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.ct.at.x + 5; roof.player.pos.z = roof.ct.at.z;
+      roof.player.pos.y = roof.ct.at.y + 12; roof.ct.update(0.1, 'play');
+      roof.player.pos.x = roof.ct.at.x + 14; roof.player.pos.y = roof.ct.at.y; roof.ct.update(0.1, 'play');
+      const future = mk({ dosa: { dosas: 1, helps: 1, talks: 1, lastDosa: '2026-12-28', lastHelp: '2026-12-28', lastTalk: '2026-12-28' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ dosa: { nearest: () => ({ d: 1 }) } }, 'kulfi', 3);
+      const apart = stallsSoFar({ dosa: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ dosa: { dosas: 1, helps: 1, talks: 1, lastDosa: '2026-12-27', lastHelp: '2026-12-27', lastTalk: '2026-12-27' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.ct.diaryHtml();
+      ok('dosa: panel closes at eleven; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 160)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /manjula|tawa|dosa/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /manjula|tawa|dosa/i.test(s2)).length === 1 &&
+        future.ct.nearest() === null && future.state.dosa.dosas === 1 &&
+        claimants.includes('dosa') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /manjula|dosa/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('dosa')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 22.9 }); mid.beside(); mid.ct.interact();
+      mid.setDay('2026-12-28'); mid.setHour(20); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.ct.interact(); zed.api.zombie.active = true;
+      zed.ct.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.ct.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'dosa' && part.state.dosa.dosas === 0;
+      part.key('Digit1'); part.ct.cd = 0; part.beside();
+      const prompt = part.ct.promptText();
+      const swap = mk(); swap.beside(); swap.ct.interact();
+      swap.state.dosa = { dosas: 7, helps: 0, talks: 0, lastDosa: '', lastHelp: '', lastTalk: '' };
+      swap.ct.update(0.1, 'play'); swap.key('Digit3');
+      const full = mk({ hunger: 100 }); full.beside(); full.ct.interact(); full.key('Digit1');
+      const fullRefused = full.state.dosa.dosas === 0 && full.rec.spent === 0 && full.api.panelKind === 'dosa';
+      ok('dosa: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest; load-slot closes; full stomach refuses dosa (run 160)',
+        mid.state.dosa.talks === 0 && mid.api.panelKind === null &&
+        zed.state.dosa.dosas === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /tawa|help/i.test(prompt) && /talk/i.test(prompt) && !/a dosa off/i.test(prompt) &&
+        swap.api.panelKind === null && swap.state.dosa.talks === 0 && fullRefused,
+        `mid ${mid.state.dosa.talks} zed ${zed.state.dosa.dosas} stray ${straySafe} prompt ${prompt} swap ${swap.api.panelKind} full ${fullRefused}`); }
   }
 }
 

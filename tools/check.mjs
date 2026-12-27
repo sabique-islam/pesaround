@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture|watchman|parrot|flower|puri|paper|chess|coconut|cat
+//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture|watchman|parrot|flower|puri|paper|chess|coconut|cat|balloon|pigeons|kulfi|mehndi|poet|dosa
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -11,7 +11,7 @@
 //   CHECK_PORT=5312 node tools/check.mjs     dev/preview port (default 5198)
 import { createServer, preview } from 'vite';
 import { chromium } from 'playwright';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 
 const useDist = process.argv.includes('--dist');
 const gpu = process.argv.includes('--gpu');
@@ -33,6 +33,47 @@ const page = await newPage();
 
 const fails = [];
 const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails.push(msg); };
+
+const shotsMissing = [];
+// One screenshot route for every probe section. The old per-section copy
+// raced page.screenshot against a timeout and swallowed the result, so a
+// capture that hung under SwiftShader left no file and nobody noticed —
+// looks shipped uninspected for weeks. snap deletes any stale file first,
+// tries a canvas snapshot in the same task as a forced frame (the WebGL
+// buffer is still there before compositing), falls back to the compositor
+// screenshot, then verifies a fresh PNG actually landed and says so either
+// way. A missing shot is loud, never silent; it does not fail the section,
+// whose assertions already ran.
+const snap = async (page, path) => {
+  try { unlinkSync(path); } catch { /* no stale shot to clear */ }
+  const landed = () => { try { const b = readFileSync(path);
+    return b.length > 1000 && b[0] === 0x89 && b[1] === 0x50 ? b.length : 0; } catch { return 0; } };
+  let why = '';
+  try {
+    const shot = await Promise.race([page.evaluate(() => {
+      window.pes?.frames?.(1, true);
+      const c = document.querySelector('#gl');
+      return { w: c?.width ?? -1, h: c?.height ?? -1,
+        url: c?.toDataURL('image/png') ?? '' };
+    }), new Promise(res => setTimeout(() => res(null), 45000))]);
+    const url = shot?.url ?? '';
+    if (url.startsWith('data:image/png;base64,'))
+      writeFileSync(path, Buffer.from(url.slice(22), 'base64'));
+    else why = `canvas gave ${url.length} chars`;
+    if (!landed()) why = shot ? `canvas ${shot.w}x${shot.h} PNG ${url.length} chars did not land` : 'canvas evaluate timed out';
+  } catch (e) { why = `canvas threw ${String(e).slice(0, 120)}`; }
+  if (!landed()) {
+    try { unlinkSync(path); } catch { /* nothing partial to clear */ }
+    await Promise.race([page.screenshot({ path }).catch(() => {}),
+      new Promise(res => setTimeout(res, 10000))]);
+  }
+  const bytes = landed();
+  if (bytes) console.log(`shot ${path} ${bytes} bytes — open it before claiming the look`);
+  else { shotsMissing.push(path);
+    console.log(`shot MISSING ${path} — capture produced no file (${why}), look NOT inspected`); }
+  return !!bytes;
+};
+
 const t0 = Date.now();
 await page.goto(`${base}?q=low&step`);
 await page.waitForFunction(() => window.pes?.ready, null, { timeout: 600_000 });
@@ -3406,8 +3447,7 @@ const checkGhost = async pg => {
       shotOpacity: +GH.her.opacity.toFixed(2) };
   });
   console.log('ghost diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/nila.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 45000))]);
+  await snap(pg, '/tmp/nila.png');
   check(r.haunts.length === 3 && r.present && r.opacity > 0.1 && r.panel === 'ghost' &&
     r.after.chapter === 1 && r.after.trust === 8 && r.after.yieldsF && r.vanished && r.diary,
     `ghost: Nila manifests at night, slow F + Digit1 tells chapter 1, charging vanishes her (${JSON.stringify(r)})`);
@@ -3440,8 +3480,7 @@ const checkCritters = async pg => {
       id: c.id, trunkSolid, diary: /Squirrels/.test(CR.diaryHtml()) };
   });
   console.log('critters diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/critters.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/critters.png');
   check(r.squirrels >= 5 && r.crows >= 6 && r.hit === r.name && r.after.feeds === 1 &&
     r.after.trust > 0 && r.after.puff === 1 && r.after.yieldsF && r.diary &&
     /^(ec|rr):squirrel:/.test(r.id) && r.trunkSolid,
@@ -3591,8 +3630,7 @@ const checkRadio = async pg => {
       diary: /Campus Radio/i.test(R.diaryHtml()), phone: /Campus Radio/i.test(phone) };
   });
   console.log('radio diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/radio.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 45000))]);
+  await snap(pg, '/tmp/radio.png');
   check(r.panel && r.songs && r.heldSongs && r.ded && r.requests === 1 && r.dedications === 1 &&
     r.lastFor === 'dogs' && r.wall && r.diary && r.phone,
     `radio: real F requests, digits dedicate to the dogs, wall + diary carry it (${JSON.stringify(r)})`);
@@ -3657,8 +3695,7 @@ const checkPost = async pg => {
       musePanelPost: /Postbox/i.test(musePanel) };
   });
   console.log('post diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/postbox.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 45000))]);
+  await snap(pg, '/tmp/postbox.png');
   check(r.panel && r.write && r.heldSent === 0 && r.sent === 1 && r.topic === 'worry' &&
     r.ready && r.reply && r.replies === 1 && r.pending === null && r.diary && r.phone &&
     /on its way/i.test(r.waitPrompt) && /Postbox/i.test(r.musePrompt) && r.musePanelPost,
@@ -3704,8 +3741,7 @@ const checkKite = async pg => {
       phone: /Kite/i.test(phone) };
   });
   console.log('kite diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/kite.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 45000))]);
+  await snap(pg, '/tmp/kite.png');
   check(r.launched && r.alt1 > r.alt0 + 3 && r.str1 > 30 && r.bank > 0.2 &&
     /KITE/i.test(r.objective) && !r.active && r.flights === 1 && r.bestAlt > 10 &&
     r.diary && r.phone,
@@ -3751,8 +3787,7 @@ const checkFireflies = async pg => {
       phone: /Firefly/i.test(phone) };
   });
   console.log('fireflies diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/fireflies.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 45000))]);
+  await snap(pg, '/tmp/fireflies.png');
   check(r.panel && r.jar1 === 1 && r.jar2 === 2 && r.after.jar === 0 &&
     r.after.wishes === 1 && r.after.caught === 2 && r.after.released === 2 &&
     r.diary && r.phone,
@@ -3800,8 +3835,7 @@ const checkParakeets = async pg => {
       phone: /Parakeet|Mithu/i.test(phone) };
   });
   console.log('parakeets diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/parakeets.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/parakeets.png');
   check(r.panel && r.fed.feeds === 1 && r.fed.cash === 480 && r.fed.trust >= 6 &&
     r.after.watches === 1 && r.after.trust > r.fed.trust && r.spentYields && r.diary && r.phone,
     `parakeets: real F opens roost, Digit1 grain, Digit2 watch, diary carries it (${JSON.stringify(r)})`);
@@ -3853,8 +3887,7 @@ const checkRangoli = async pg => {
       diary: /Rangoli/i.test(RG.diaryHtml()), phone: /Rangoli/i.test(phone) };
   });
   console.log('rangoli diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/rangoli.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/rangoli.png');
   check(r.panel && r.helped.helped === 1 && r.helped.cash === 500 &&
     r.mari.marigolds === 1 && r.mari.cash === 470 && r.admired === 1 &&
     r.spentYields && r.diary && r.phone,
@@ -3901,8 +3934,7 @@ const checkShelf = async pg => {
       phone: /Book-Swap/i.test(phone) };
   });
   console.log('shelf diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/shelf.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/shelf.png');
   check(r.panel && r.took.taken === 1 && !!r.took.holding && r.read === 1 &&
     r.diary && r.phone,
     `shelf: real F opens shelf, Digit1 takes book, Digit3 reads page, diary carries it (${JSON.stringify(r)})`);
@@ -3952,8 +3984,7 @@ const checkLost = async pg => {
       diary: /Lost/i.test(LF.diaryHtml()), phone: /Lost/i.test(phone) };
   });
   console.log('lost diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/lost.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/lost.png');
   check(r.panel && r.took.taken === 1 && !!r.took.holding &&
     r.back.returned === 1 && r.back.holding === '' && r.diary && r.phone,
     `lost: real F opens box, Digit1 takes thing, real F at owner returns it, diary carries it (${JSON.stringify(r)})`);
@@ -4000,8 +4031,7 @@ const checkGarden = async pg => {
       diary: /Mess Garden/i.test(GD.diaryHtml()), phone: /Mess Garden/i.test(phone) };
   });
   console.log('garden diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/garden.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/garden.png');
   check(r.panel && r.planted.planted === 1 && !!r.planted.bed &&
     r.watered.waters === 1 && r.watered.bedWaters === 1 && r.diary && r.phone,
     `garden: real F opens beds, Digit1 plants, Digit2 waters, diary carries it (${JSON.stringify(r)})`);
@@ -4053,8 +4083,7 @@ const checkStars = async pg => {
       diary: /Star Club/i.test(ST.diaryHtml()), phone: /Star Club/i.test(phone) };
   });
   console.log('stars diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/stars.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/stars.png');
   check(r.panel && r.named.identified === 1 && r.named.log.length === 1 &&
     r.sketched === 1 && r.diary && r.phone,
     `stars: real F opens telescope, Digit names tonight's sky, Digit4 sketches, diary carries it (${JSON.stringify(r)})`);
@@ -4095,8 +4124,7 @@ const checkShaping = async pg => {
       diary: /Shaping Book/i.test(SB.diaryHtml()), phone: /Shaping Book/i.test(phone) };
   });
   console.log('shaping diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/shaping.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/shaping.png');
   check(r.panel && r.inked.shaped === 1 && r.inked.pending === 'lanterns' &&
     r.inked.alive === '' && r.diary && r.phone,
     `shaping: real F opens the book, Digit1 inks lanterns for tomorrow, diary carries it (${JSON.stringify(r)})`);
@@ -4137,8 +4165,7 @@ const checkBench = async pg => {
       diary: /Listening Bench/i.test(BN.diaryHtml()), phone: /Listening Bench/i.test(phone) };
   });
   console.log('bench diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/bench.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/bench.png');
   check(r.panel && r.heard.listened === 1 && r.heard.choice === 1 &&
     r.heard.pending && r.diary && r.phone,
     `bench: real F opens the bench, Digit2 listens, diary carries it (${JSON.stringify(r)})`);
@@ -4180,8 +4207,7 @@ const checkPeacock = async pg => {
       diary: /Mayura/i.test(PC.diaryHtml()), phone: /Mayura/i.test(phone) };
   });
   console.log('peacock diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/peacock.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/peacock.png');
   check(r.panel && r.done.grains === 1 && r.done.watches === 1 &&
     r.done.trust === 8 && r.done.displaying && r.diary && r.phone,
     `peacock: real F at dawn, Digit1 grain, Digit2 watch, fan up, diary carries her (${JSON.stringify(r)})`);
@@ -4224,8 +4250,7 @@ const checkTale = async pg => {
       diary: /Story Hour/i.test(TL.diaryHtml()), phone: /Story Hour/i.test(phone) };
   });
   console.log('tale diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/tale.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/tale.png');
   check(r.panel && r.stage === 'tale-tell' && r.done.heard === 1 && r.done.told === 1 &&
     r.done.theme === 'river' && r.diary && r.phone,
     `tale: real F at dusk, Digit1 listen, Digit2 tell+theme, diary carries it (${JSON.stringify(r)})`);
@@ -4268,8 +4293,7 @@ const checkMaggi = async pg => {
       diary: /Maggi Point/i.test(MG.diaryHtml()), phone: /Maggi Point/i.test(phone) };
   });
   console.log('maggi diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/maggi.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/maggi.png');
   check(r.panel && r.done.bowls === 1 && r.done.listens === 1 &&
     r.done.hunger > 40 && r.done.cash === 460 && r.diary && r.phone,
     `maggi: real F at night, Digit1 bowl, Digit3 listen, diary carries it (${JSON.stringify(r)})`);
@@ -4314,8 +4338,7 @@ const checkXerox = async pg => {
       diary: /Xerox Counter/i.test(XR.diaryHtml()), phone: /Xerox Counter/i.test(phone) };
   });
   console.log('xerox diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/xerox.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/xerox.png');
   check(r.panel && r.done.notes === 1 && r.done.queues === 1 &&
     r.done.subj === 'dsa' && r.done.dsa === 14 && r.done.cash === 470 && r.diary && r.phone,
     `xerox: real F in office hours, Digit1 notes lift weakest, Digit3 queue, diary carries it (${JSON.stringify(r)})`);
@@ -4361,8 +4384,7 @@ const checkBarber = async pg => {
       diary: /Barber under the Tree/i.test(BB.diaryHtml()), phone: /Barber under the Tree/i.test(phone) };
   });
   console.log('barber diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/barber.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/barber.png');
   check(r.panel && r.done.cuts === 1 && r.done.talks === 1 &&
     r.styleAfter !== r.styleBefore && r.done.cash === 420 && r.diary && r.phone,
     `barber: real F in barber hours, Digit1 restyles hair, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4410,8 +4432,7 @@ const checkTailor = async pg => {
       diary: /Tailoring Table/i.test(TL.diaryHtml()), phone: /Tailoring Table/i.test(phone) };
   });
   console.log('tailor diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/tailor.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/tailor.png');
   check(r.panel && r.done.shirts === 1 && r.done.talks === 1 &&
     r.shirtAfter !== r.shirtBefore && r.done.cash === 350 && r.diary && r.phone,
     `tailor: real F in tailor hours, Digit1 stitches new shirt colour, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4457,8 +4478,7 @@ const checkCobbler = async pg => {
       diary: /Cobbler by the Gate/i.test(CB.diaryHtml()), phone: /Cobbler by the Gate/i.test(phone) };
   });
   console.log('cobbler diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/cobbler.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/cobbler.png');
   check(r.panel && r.done.repairs === 1 && r.done.talks === 1 &&
     r.staminaAfter >= 99 && r.done.cash === 430 && r.diary && r.phone,
     `cobbler: real F in cobbler hours, Digit1 heals stamina, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4505,8 +4525,7 @@ const checkPuncture = async pg => {
       diary: /Puncture Point/i.test(PP.diaryHtml()), phone: /Puncture Point/i.test(phone) };
   });
   console.log('puncture diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/puncture.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/puncture.png');
   check(r.panel && r.done.repairs === 1 && r.done.talks === 1 &&
     r.dmgAfter === 0 && r.done.cash === 325 && r.diary && r.phone,
     `puncture: real F in workshop hours, Digit1 heals vehicle damage, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4551,8 +4570,7 @@ const checkWatchman = async pg => {
       diary: /Night Watchman/i.test(WM.diaryHtml()), phone: /Night Watchman/i.test(phone) };
   });
   console.log('watchman diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/watchman.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/watchman.png');
   check(r.panel && r.done.settles === 1 && r.done.talks === 1 &&
     r.attAfter === 0 && r.done.cash === 140 && r.done.fines === 360 && r.diary && r.phone,
     `watchman: real F at night, Digit1 settles security stars, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4595,8 +4613,7 @@ const checkParrot = async pg => {
       diary: /Parrot Astrologer/i.test(PA.diaryHtml()), phone: /Parrot Astrologer/i.test(phone) };
   });
   console.log('parrot diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/parrot.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/parrot.png');
   check(r.panel && r.done.fortunes === 1 && r.done.talks === 1 &&
     r.done.cash === 450 && r.diary && r.phone,
     `parrot: real F in office hours, Digit1 fortune card, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4639,8 +4656,7 @@ const checkFlower = async pg => {
       diary: /Flower Akka/i.test(FL.diaryHtml()), phone: /Flower Akka/i.test(phone) };
   });
   console.log('flower diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/flower.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/flower.png');
   check(r.panel && r.done.strands === 1 && r.done.talks === 1 &&
     r.done.cash === 470 && r.diary && r.phone,
     `flower: real F in the morning, Digit1 jasmine strand, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4683,8 +4699,7 @@ const checkPuri = async pg => {
       diary: /Pani Puri Cart/i.test(PU.diaryHtml()), phone: /Pani Puri Cart/i.test(phone) };
   });
   console.log('puri diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/puri.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/puri.png');
   check(r.panel && r.done.plates === 1 && r.done.talks === 1 &&
     r.done.cash === 460 && r.done.hunger > 40 && r.diary && r.phone,
     `puri: real F in the evening, Digit1 plate, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4727,8 +4742,7 @@ const checkPaper = async pg => {
       diary: /Morning Paper/i.test(NP.diaryHtml()), phone: /Morning Paper/i.test(phone) };
   });
   console.log('paper diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/paper.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/paper.png');
   check(r.panel && r.done.papers === 1 && r.done.talks === 1 &&
     r.done.cash === 490 && r.done.comfort > 40 && r.diary && r.phone,
     `paper: real F at dawn, Digit1 paper, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4771,8 +4785,7 @@ const checkChess = async pg => {
       diary: /Chess Corner/i.test(CH.diaryHtml()), phone: /Chess Corner/i.test(phone) };
   });
   console.log('chess diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/chess.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/chess.png');
   check(r.panel && r.done.games === 1 && r.done.talks === 1 &&
     r.done.cash === 480 && r.done.comfort > 40 && r.diary && r.phone,
     `chess: real F in the afternoon, Digit1 position, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4815,8 +4828,7 @@ const checkCoconut = async pg => {
       diary: /Tender Coconut/i.test(CO.diaryHtml()), phone: /Tender Coconut/i.test(phone) };
   });
   console.log('coconut diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/coconut.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/coconut.png');
   check(r.panel && r.done.drinks === 1 && r.done.talks === 1 &&
     r.done.cash === 460 && r.done.hunger > 40 && r.diary && r.phone,
     `coconut: real F at noon, Digit1 drink, Digit3 talk, diary carries it (${JSON.stringify(r)})`);
@@ -4859,12 +4871,271 @@ const checkCat = async pg => {
       diary: /Pattu/i.test(CT.diaryHtml()), phone: /Pattu/i.test(phone) };
   });
   console.log('cat diag', JSON.stringify(r));
-  await Promise.race([pg.screenshot({ path: '/tmp/cat.png' }).catch(() => {}),
-    new Promise(res => setTimeout(res, 20000))]);
+  await snap(pg, '/tmp/cat.png');
   check(r.panel && r.done.feeds === 1 && r.done.sits === 1 &&
     r.done.cash === 480 && r.done.comfort > 40 && r.diary && r.phone,
     `cat: real F in the evening, Digit1 milk, Digit3 wall sit, diary carries it (${JSON.stringify(r)})`);
 };
+
+// Rani and the Balloon Bunch (run 148), standalone subset: real F at
+// the stand in the afternoon, Digit1 balloon, Digit3 gate talk.
+const checkBalloon = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, CT = G.balloon;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.cat = { buys: 0, ties: 0, talks: 0, lastBuy: '', lastTie: '', lastTalk: '' };
+    G.state.cash = 500; G.state.comfort = 40; G.state.muse.met = 1;
+    pes.time(17);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'puri', 'paper', 'chess', 'coconut', 'cat', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = CT.at.x + 60; mp.z = CT.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - CT.at.x, n.z - CT.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(CT.at.x + 3.4, CT.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    CT.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { buys: G.state.balloon.buys, talks: G.state.balloon.talks,
+      cash: G.state.cash, comfort: G.state.comfort, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(CT.at.x), z: Math.round(CT.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Rani/i.test(panel), done,
+      diary: /Rani/i.test(CT.diaryHtml()), phone: /Rani/i.test(phone) };
+  });
+  console.log('balloon diag', JSON.stringify(r));
+  await snap(pg, '/tmp/balloon.png');
+  check(r.panel && r.done.buys === 1 && r.done.talks === 1 &&
+    r.done.cash === 470 && r.done.comfort > 40 && r.diary && r.phone,
+    `balloon: real F in the afternoon, Digit1 balloon, Digit3 gate talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+// Shankar and the Pigeons (run 150), standalone subset: real F at
+// the bench in the morning, Digit1 grain, Digit3 dawn talk.
+const checkPigeons = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, CT = G.pigeons;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.pigeons = { feeds: 0, bowls: 0, talks: 0, lastFeed: '', lastBowl: '', lastTalk: '' };
+    G.state.cash = 500; G.state.comfort = 40; G.state.muse.met = 1;
+    pes.time(8);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'puri', 'paper', 'chess', 'coconut', 'cat', 'balloon', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = CT.at.x + 60; mp.z = CT.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - CT.at.x, n.z - CT.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(CT.at.x + 3.4, CT.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    CT.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { feeds: G.state.pigeons.feeds, talks: G.state.pigeons.talks,
+      cash: G.state.cash, comfort: G.state.comfort, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(CT.at.x), z: Math.round(CT.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Shankar/i.test(panel), done,
+      diary: /Shankar/i.test(CT.diaryHtml()), phone: /Shankar/i.test(phone) };
+  });
+  console.log('pigeons diag', JSON.stringify(r));
+  await snap(pg, '/tmp/pigeons.png');
+  check(r.panel && r.done.feeds === 1 && r.done.talks === 1 &&
+    r.done.cash === 480 && r.done.comfort > 40 && r.diary && r.phone,
+    `pigeons: real F in the morning, Digit1 grain, Digit3 dawn talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+// Irfan's Kulfi Cart (run 153), standalone subset: real F at
+// the cart in the evening, Digit1 kulfi, Digit3 evening talk.
+const checkKulfi = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, CT = G.kulfi;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.kulfi = { kulfis: 0, churns: 0, talks: 0, lastKulfi: '', lastChurn: '', lastTalk: '' };
+    G.state.cash = 500; G.state.comfort = 40; G.state.hunger = 40; G.state.muse.met = 1;
+    pes.time(18);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'puri', 'paper', 'chess', 'coconut', 'cat', 'balloon', 'pigeons', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = CT.at.x + 60; mp.z = CT.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - CT.at.x, n.z - CT.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(CT.at.x + 3.4, CT.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    CT.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { kulfis: G.state.kulfi.kulfis, talks: G.state.kulfi.talks,
+      cash: G.state.cash, comfort: G.state.comfort, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(CT.at.x), z: Math.round(CT.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Irfan/i.test(panel), done,
+      diary: /Irfan/i.test(CT.diaryHtml()), phone: /Irfan/i.test(phone) };
+  });
+  console.log('kulfi diag', JSON.stringify(r));
+  await snap(pg, '/tmp/kulfi.png');
+  check(r.panel && r.done.kulfis === 1 && r.done.talks === 1 &&
+    r.done.cash === 450 && r.done.comfort > 40 && r.diary && r.phone,
+    `kulfi: real F in the evening, Digit1 kulfi, Digit3 evening talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+// Farida's Mehndi Corner (run 155), standalone subset: real F at
+// the corner in the afternoon, Digit1 palm, Digit3 fest talk.
+const checkMehndi = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, CT = G.mehndi;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.mehndi = { palms: 0, helps: 0, talks: 0, lastPalm: '', lastHelp: '', lastTalk: '' };
+    G.state.cash = 500; G.state.comfort = 40; G.state.hunger = 40; G.state.muse.met = 1;
+    pes.time(15);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'puri', 'paper', 'chess', 'coconut', 'cat', 'balloon', 'pigeons', 'kulfi', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = CT.at.x + 60; mp.z = CT.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - CT.at.x, n.z - CT.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(CT.at.x + 3.4, CT.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    CT.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { palms: G.state.mehndi.palms, talks: G.state.mehndi.talks,
+      cash: G.state.cash, comfort: G.state.comfort, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(CT.at.x), z: Math.round(CT.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Farida/i.test(panel), done,
+      diary: /Farida/i.test(CT.diaryHtml()), phone: /Farida/i.test(phone) };
+  });
+  console.log('mehndi diag', JSON.stringify(r));
+  await snap(pg, '/tmp/mehndi.png');
+  check(r.panel && r.done.palms === 1 && r.done.talks === 1 &&
+    r.done.cash === 440 && r.done.comfort > 40 && r.diary && r.phone,
+    `mehndi: real F in the afternoon, Digit1 palm, Digit3 fest talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+
+// Anthony's Typewriter Poems (run 158), standalone subset: real F at
+// the desk in the evening, Digit1 poem, Digit3 evening talk.
+const checkPoet = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, CT = G.poet;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.poet = { poems: 0, helps: 0, talks: 0, lastPoem: '', lastHelp: '', lastTalk: '' };
+    G.state.cash = 500; G.state.comfort = 40; G.state.hunger = 40; G.state.muse.met = 1;
+    pes.time(18);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'puri', 'paper', 'chess', 'coconut', 'cat', 'balloon', 'pigeons', 'kulfi', 'mehndi', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = CT.at.x + 60; mp.z = CT.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - CT.at.x, n.z - CT.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(CT.at.x + 3.4, CT.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    CT.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { poems: G.state.poet.poems, talks: G.state.poet.talks,
+      cash: G.state.cash, comfort: G.state.comfort, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(CT.at.x), z: Math.round(CT.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Anthony/i.test(panel), done,
+      diary: /Anthony/i.test(CT.diaryHtml()), phone: /Anthony/i.test(phone) };
+  });
+  console.log('poet diag', JSON.stringify(r));
+  await snap(pg, '/tmp/poet.png');
+  check(r.panel && r.done.poems === 1 && r.done.talks === 1 &&
+    r.done.cash === 460 && r.done.comfort > 40 && r.diary && r.phone,
+    `poet: real F in the evening, Digit1 poem, Digit3 evening talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+// Manjula's Dosa Tawa (run 160), standalone subset: real F at
+// the cart at night, Digit1 dosa, Digit3 night talk.
+const checkDosa = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, CT = G.dosa;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.dosa = { dosas: 0, helps: 0, talks: 0, lastDosa: '', lastHelp: '', lastTalk: '' };
+    G.state.cash = 500; G.state.comfort = 40; G.state.hunger = 40; G.state.muse.met = 1;
+    pes.time(20);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'puri', 'paper', 'chess', 'coconut', 'cat', 'balloon', 'pigeons', 'kulfi', 'mehndi', 'poet', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = CT.at.x + 60; mp.z = CT.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - CT.at.x, n.z - CT.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(CT.at.x + 3.4, CT.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    CT.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { dosas: G.state.dosa.dosas, talks: G.state.dosa.talks,
+      cash: G.state.cash, hunger: G.state.hunger, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(CT.at.x), z: Math.round(CT.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Manjula/i.test(panel), done,
+      diary: /Manjula/i.test(CT.diaryHtml()), phone: /Manjula/i.test(phone) };
+  });
+  console.log('dosa diag', JSON.stringify(r));
+  await snap(pg, '/tmp/dosa.png');
+  check(r.panel && r.done.dosas === 1 && r.done.talks === 1 &&
+    r.done.cash === 440 && r.done.hunger > 40 && r.diary && r.phone,
+    `dosa: real F at night, Digit1 dosa, Digit3 night talk, diary carries it (${JSON.stringify(r)})`);
+};
+
 
 if (only) {
   if (only === 'sutta') await checkSutta(page);
@@ -4913,6 +5184,12 @@ if (only) {
   else if (only === 'chess') await checkChess(page);
   else if (only === 'coconut') await checkCoconut(page);
   else if (only === 'cat') await checkCat(page);
+  else if (only === 'balloon') await checkBalloon(page);
+  else if (only === 'pigeons') await checkPigeons(page);
+  else if (only === 'kulfi') await checkKulfi(page);
+  else if (only === 'mehndi') await checkMehndi(page);
+  else if (only === 'poet') await checkPoet(page);
+  else if (only === 'dosa') await checkDosa(page);
   else if (only === 'audit') { await checkPlacement(page); await checkStallsApart(page, 'Electronic City'); }
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);
@@ -4957,7 +5234,8 @@ if (only) {
   check(realErrors.length === 0, `no console errors${realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''}`);
   await browser.close();
   await (useDist ? server.httpServer.close() : server.close());
-  process.exit(fails.length ? 1 : 0);
+  if (shotsMissing.length) console.log(`shots missing (${shotsMissing.length}): ${shotsMissing.join(', ')} — those looks are NOT inspected`);
+process.exit(fails.length ? 1 : 0);
 }
 
 const pos = () => page.evaluate(() => { const p = window.pes.player.pos; return { x: p.x, y: p.y, z: p.z }; });

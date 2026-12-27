@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, randomFrom, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
@@ -152,15 +152,11 @@ export function createShelf(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = S();
-  function syncTimeline() {
-    if (state.shelf === seenState) return false;
-    seenState = S();
+  const syncTimeline = timelineSwap(S(), () => state.shelf, () => {
     cd = 0; seenDay = ''; refuse.reset(); shownDay = ''; panelDay = '';
     dressShelf();
     if (api.panelKind === 'shelf') closePanel();
-    return true;
-  }
+  });
   const sh = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

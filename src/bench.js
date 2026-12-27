@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedDay } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
@@ -209,15 +209,11 @@ export function createBench(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.bench;
-  function syncTimeline() {
-    if (state.bench === seenState) return false;
-    seenState = state.bench;
+  const syncTimeline = timelineSwap(state.bench, () => state.bench, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'bench') closePanel();
-    return true;
-  }
+  });
   const bn = { at, todayConfidence, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

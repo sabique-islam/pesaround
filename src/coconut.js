@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Tender Coconut Cart (run 143, god mandate) — at ten, when the
@@ -129,15 +129,12 @@ export function createCoconut(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.coconut, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.coconut === seenState) return false;
-    seenState = state.coconut;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.coconut, () => state.coconut, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'coconut') closePanel();
-    return true;
-  }
+  });
   const co = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -232,7 +229,7 @@ export function createCoconut(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'drink' ? 5 : 4, 'The Tender Coconut Cart');
-    if (state.muse?.met) api.muse?.hearCoconut?.();
+    if (kind === 'drink' && state.muse?.met) api.muse?.hearCoconut?.();
     cd = 6; save(); closePanel(); return true;
   }
 

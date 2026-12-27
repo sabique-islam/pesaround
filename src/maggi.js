@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
@@ -139,15 +139,12 @@ export function createMaggi(deps) {
 
   let cd = 0, seenNight = '', panelNight = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.maggi, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.maggi === seenState) return false;
-    seenState = state.maggi;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.maggi, () => state.maggi, () => {
     cd = 0; seenNight = ''; refuse.reset(); panelNight = '';
     S();
     if (api.panelKind === 'maggi') closePanel();
-    return true;
-  }
+  });
   const mg = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -247,7 +244,7 @@ export function createMaggi(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'listen' ? 6 : 4, 'The 2 a.m. Maggi Point');
-    if (state.muse?.met) api.muse?.hearMaggi?.();
+    if (kind === 'listen' && state.muse?.met) api.muse?.hearMaggi?.();
     cd = 6; save(); closePanel(); return true;
   }
 

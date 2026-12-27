@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid, panelDigits } from './interplay.js';
+import { busyWorld, greetingLane, museBeside, outbid, panelDigits, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
@@ -87,15 +87,11 @@ export function createFireflies(deps) {
   }
 
   let jar = 0, cd = 0, passCd = 0, seenNight = '', chargedIn = false;
-  let seenState = S();
-  function syncTimeline() {
-    if (state.fireflies === seenState) return false;
-    seenState = S();
+  const syncTimeline = timelineSwap(S(), () => state.fireflies, () => {
     // Load-slot: the jar in your hand belongs to the old timeline.
     jar = 0; cd = 0; passCd = 0; chargedIn = false; seenNight = '';
     if (api.panelKind === 'fireflies') closePanel();
-    return true;
-  }
+  });
   const ff = { at, get jar() { return jar; }, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {

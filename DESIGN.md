@@ -1199,9 +1199,106 @@ starts tablets at a capped resolution with medium shadows and adjusts from real 
   "Chosen By The Cat", phone today+help, height-gated greeting on
   the lane, spent diary outranks busy, diary/prompt name only
   what is left, midnight/outbreak/rewards gates, labelled digits
-  only, wall+solids retire at nine (solids wait till the player
-  steps out), future clamp, load-slot panel close. Animals are
+  only, future clamp, load-slot panel close. Run-147 interplay
+  hunt: wall/bench/sign are fixtures — visible+solid outside
+  court hours, only Pattu and her audience retire at nine;
+  full comfort refuses the milk uncharged+unmarked and full
+  comfort+energy refuses the string (spent-in-effect, F yields
+  when only gated acts remain; the sit always lands). Animals are
   residents: she does not come to people; people are permitted.
+
+- Rani and the Balloon Bunch (run 148): colour by the string by
+  the plaza, three till eight, gone in an outbreak — stand and
+  sign are fixtures, Rani and the bobbing bunch keep hours,
+  clear-searched >=9 m from every stall/resident spot and
+  Muse's corner. F: Digit1 buy a balloon (₹30, comfort; full
+  comfort refused uncharged+unmarked, spent-in-effect yields
+  F), Digit2 help tie the bunch (energy+comfort), Digit3 gate
+  talk (ten rotate by day) — once each a day, broke refused
+  uncharged+unmarked panel stays, spent yields F, CLAIMS+STALLS
+  from birth, Muse bond via hearBalloon, buzz deed "Carries
+  Colour Properly", phone today+help, height-gated greeting on
+  the lane, spent diary outranks busy, diary/prompt name only
+  what is left, midnight/outbreak/rewards gates, labelled
+  digits only, future clamp, load-slot panel close. Knot tied
+  twice: one for the balloon, one for the person.
+
+- Shankar and the Pigeons (run 150): the flock's old man by the
+  plaza, six till ten, gone in an outbreak — bench, sign and
+  water bowl are fixtures, Shankar and the pecking flock keep
+  hours, clear-searched >=9 m from every stall/resident spot and
+  Muse's corner. F: Digit1 scatter grain (₹20, comfort; full
+  comfort refused uncharged+unmarked, spent-in-effect yields
+  F), Digit2 wash and refill the water bowl (energy+comfort),
+  Digit3 dawn talk (ten rotate by day) — once each a day, broke
+  refused uncharged+unmarked panel stays, spent yields F,
+  CLAIMS+STALLS from birth, Muse bond via hearPigeons, buzz
+  deed "Known To The Flock", phone today+help, height-gated
+  greeting on the lane, spent diary outranks busy, diary/prompt
+  name only what is left, midnight/outbreak/rewards gates,
+  labelled digits only, future clamp, load-slot panel close.
+  An arc, never a pile: everybody eats, nobody fights. Run-150
+  Run-152 interplay hunt: the water bowl was walk-through (no
+  solid), Shankar himself pecked with the flock (he was in the
+  pecking figures list), placement feet were copied from the
+  balloon template and matched no prop, the spent-in-effect
+  diary claimed grain/bowl done when only stats were full, and
+  the greeting claimed scattering after today's grain — all
+  fixed with permanent probes; six-sharp greeting and dawn
+  neighbours (paper/flower/watchman/parakeets) both ways hunted
+  clean. The spent-diary wording class still stands in ~17
+  other stalls — garden candidate.
+  also fixed two run-149 balloon probes that asserted wrong
+  behaviour (fixtures wait, Rani's clear solid lands; the prompt
+  name contains "Balloon") — behaviour was correct, probes were
+  not, and the suite is green again at 770.
+
+- Irfan's Kulfi Cart (run 153): the evening bell by the plaza,
+  four till ten, gone in an outbreak — cart, sign and stool are
+  fixtures, Irfan keeps hours and churns in slow circles,
+  clear-searched >=9 m from every stall/resident spot and Muse's
+  corner. F: Digit1 eat a kulfi (₹50, hunger+comfort; full
+  stomach+comfort refused uncharged+unmarked, spent-in-effect
+  yields F), Digit2 help churn the clay pots (energy+comfort),
+  Digit3 evening talk (ten rotate by day) — once each a day,
+  broke refused uncharged+unmarked panel stays, spent yields F,
+  CLAIMS+STALLS from birth, Muse bond via hearKulfi, buzz deed
+  "Forgiven At Four", phone today+help, height-gated greeting on
+  the lane, spent diary outranks busy and names only acts done,
+  diary/prompt name only what is left, midnight/outbreak/rewards
+  gates, labelled digits only, future clamp, load-slot panel
+  close. He does not sell kulfi; he sells four o'clock.
+  Run 154 interplay hunt: greeting no longer pitches malai to a
+  full stomach, panel buttons label full-stat refusals, sign-board
+  ends are solid fixtures (feet sampled too), no-cart diary is
+  honest; evening neighbours (tale/cat/balloon/adda) and four
+  sharp hunted clean. Balloon's identical sign board is a garden
+  candidate.
+
+- Farida's Mehndi Corner (run 155): fest-season hands in the
+  plaza shade, eleven till seven, gone in an outbreak — low
+  table, sign (board ends solid from birth) and cushion stack
+  are fixtures, Farida and her sitter keep hours, clear-searched
+  >=9 m from every stall/resident spot and Muse's corner. F:
+  Digit1 mehndi on one palm (₹60, comfort; full comfort refused
+  uncharged+unmarked, spent-in-effect yields F), Digit2 help
+  roll the fresh cones (energy+comfort), Digit3 fest talk (ten
+  rotate by day) — once each a day, broke refused
+  uncharged+unmarked panel stays, spent yields F, CLAIMS+STALLS
+  from birth, Muse bond via hearMehndi, buzz deed "Steady
+  Hands", phone today+help, height-gated greeting on the lane
+  (honest at full comfort / after today's palm), spent diary
+  outranks busy and names only acts done, diary/prompt name
+  only what is left, midnight/outbreak/rewards gates, labelled
+  digits only, future clamp, load-slot panel close. She does
+  not draw patterns; she draws proof somebody sat still.
+  Run 156 interplay hunt: clean — coconut/balloon/parrot
+  neighbours both ways, eleven/seven sharp with honest diary
+  wording, greeting silent before eleven and deferred unmarked
+  on a busy lane, full-comfort diary/greeting never pitch the
+  palm, spent-in-effect diary names only acts done, no-corner
+  diary honest, solids spawn-wait in the footprint, walk-away
+  and behind-panel cash/stat moves land nothing uncharged.
 
 ## Hosting
 
@@ -1216,6 +1313,88 @@ Not chosen yet. The game is a static build in `dist/`, so any static host works.
   unchanged. 23 identical refuseSay copies (with per-module tick and
   timeline reset) became one refuser. tools/lint.mjs rules
   `panel-digit-copy` and `refuse-copy` fail any new copy.
+
+- Garden pass 4 (run 151, Samwise principle): the load-slot timeline
+  swap lives in one place (interplay timelineSwap). 30 modules had
+  copied syncTimeline, each with its own seen-record variable and
+  return convention (radio returned nothing); the shared watcher fires
+  the module's resets once per record swap and re-reads the record
+  after, so a reset that creates it does not re-fire. Check
+  screenshots likewise: 32 sections raced the compositor screenshot
+  against a timeout and swallowed the result, so captures that hung
+  under SwiftShader left no file and looks shipped uninspected. One
+  snap() helper deletes any stale file, tries a canvas snapshot
+  (step mode now preserves the drawing buffer, like shot mode), falls
+  back to the compositor, verifies a fresh PNG landed, and logs
+  `shot MISSING … look NOT inspected` with the reason when it did
+  not. Capture still stalls in this environment (canvas readback
+  times out at 45 s) — but it can no longer fail silently. Rules
+  `timeline-copy` and `screenshot-swallow` fail any new copy.
+
+- Anthony's Typewriter Poems (run 158): eight lines for whoever
+  sits, by the plaza, four till nine, gone in an outbreak —
+  folding desk, sign (board ends solid from birth) and paper
+  crate are fixtures, Anthony and his listener keep hours,
+  clear-searched >=9 m from every stall/resident spot and
+  Muse's corner. F: Digit1 a poem of your own (₹40, comfort;
+  full comfort refused uncharged+unmarked, spent-in-effect
+  yields F), Digit2 help sort the ribbons and paper
+  (energy+comfort), Digit3 evening talk (ten rotate by day) —
+  once each a day, broke refused uncharged+unmarked panel
+  stays, spent yields F, CLAIMS+STALLS from birth, Muse bond
+  via hearPoet gated on the poem, buzz deed "Eight Lines",
+  phone today+help, height-gated greeting on the lane (honest
+  at full comfort / after today's poem), spent diary outranks
+  busy and names only acts done, diary/prompt name only what
+  is left, midnight/outbreak/rewards gates, labelled digits
+  only, future clamp, load-slot panel close. He does not sell
+  poems; he sells proof somebody stopped and sat.
+- Run 159 interplay hunt on the typewriter desk: clean. Cat,
+  mehndi and tale neighbours yield/win F both ways, four and
+  nine are sharp (diary says this/tomorrow afternoon honestly),
+  an active adda closes the panel uncharged, the greeting is
+  silent before four and defers unmarked on a busy lane, full
+  comfort is never pitched a poem in greeting or diary,
+  spent-in-effect names only the talk heard, solids spawn-wait
+  in the desk footprint and fixtures stay after nine,
+  walk-away lands nothing, caps hold, and cash/stats moving
+  behind the open panel refuse uncharged while talk lands.
+  Six permanent probes; no code changed.
+- Manjula's Dosa Tawa (run 160): the last warm thing before
+  sleep, by the plaza, seven till eleven, gone in an outbreak —
+  cart, sign (board ends solid from birth) and plate stack are
+  fixtures, Manjula and her late customer keep hours,
+  clear-searched >=9 m from every stall/resident spot and
+  Muse's corner. F: Digit1 a dosa off the tawa (₹60,
+  hunger+comfort; full stomach refused uncharged+unmarked,
+  spent-in-effect yields F), Digit2 help wipe the tawa and
+  stack plates (energy+comfort), Digit3 night talk (ten rotate
+  by day) — once each a night, broke refused
+  uncharged+unmarked panel stays, spent yields F,
+  CLAIMS+STALLS from birth, Muse bond via hearDosa gated on
+  the dosa, buzz deed "Golden And Crisp", phone today+help,
+  height-gated greeting on the lane (honest at full stomach /
+  after tonight's dosa), spent diary outranks busy and names
+  only acts done, diary/prompt name only what is left,
+  midnight/outbreak/rewards gates, labelled digits only,
+  future clamp, load-slot panel close. She does not sell
+  dosas; she sells the last warm thing before sleep.
+- Garden pass 5 (run 157, Samwise principle): Muse's notebook only
+  claims the act that happened. 19 stalls called hearX on every act,
+  so a talk-only visit wrote "carried a balloon" / "printed the
+  notes" into her memory and spent the bond reward; each call is
+  now gated on the signature act its text names (buy, cut, sit,
+  game, repair, drink, strand, eat, listen, palm, paper, fortune,
+  feed, plate, shirt, settle, notes), so other acts neither claim
+  it nor consume the cooldown. Low sign boards are solid at the
+  ends: balloon, cat and pigeons kept the 1.5 m board kulfi
+  (run 154) and mehndi (run 155) had already fixed, walk-through
+  at head height; board-end fixture solids now land with the sign
+  and are sampled in clearSpot feet. The balloon spent diary names
+  only acts done (done list, like pigeons/kulfi/mehndi) instead of
+  claiming a carried balloon and tied bunch at full stats. Rules
+  `bond-memory-act`, `sign-board-ends` and `spent-diary-done-list`
+  fail any new copy.
 
 ## Sources
 

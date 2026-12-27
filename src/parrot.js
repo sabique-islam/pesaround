@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser } from './interplay.js';
+import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Parrot Astrologer (run 132, god mandate) — Velu anna spreads a
@@ -166,15 +166,12 @@ export function createParrot(deps) {
 
   let cd = 0, seenDay = '', panelDay = '';
   const refuse = refuser(say), refuseSay = refuse.say;
-  let seenState = state.parrot, swayT = Math.random() * 10;
-  function syncTimeline() {
-    if (state.parrot === seenState) return false;
-    seenState = state.parrot;
+  let swayT = Math.random() * 10;
+  const syncTimeline = timelineSwap(state.parrot, () => state.parrot, () => {
     cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'parrot') closePanel();
-    return true;
-  }
+  });
   const pa = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
@@ -264,7 +261,7 @@ export function createParrot(deps) {
       sound?.blip?.('ok');
     }
     api.gainXp(kind === 'fortune' ? 6 : 4, 'The Parrot Astrologer');
-    if (state.muse?.met) api.muse?.hearParrot?.();
+    if (kind === 'fortune' && state.muse?.met) api.muse?.hearParrot?.();
     cd = 6; save(); closePanel(); return true;
   }
 
