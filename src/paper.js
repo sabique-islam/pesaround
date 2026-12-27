@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Morning Paper (run 139, god mandate) — before the campus is
@@ -50,9 +50,7 @@ export function createPaper(deps) {
   const talkToday = () => DAWN_TALK[hash(todayKey()) % DAWN_TALK.length];
 
   const home = place('Campus Entrance') ?? place('Plaza') ?? place('PES Lawn');
-  const apart = [...stallsSoFar(api),
-    api.watchman?.at, api.cobbler?.at, api.puncture?.at, api.parrot?.at, api.flower?.at, api.puri?.at,
-    api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x + 12, home.z - 8,
     { feet: [...ring(3.2), [-1.7, -0.8], [1.6, 1.3], [0, -1.1], [0, 0], [-1.0, 0.8], [1.1, -0.5]], apart });
   const at = spot ? { ...spot, name: 'The Morning Paper' } : null;
@@ -147,12 +145,7 @@ export function createPaper(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -227,14 +220,14 @@ export function createPaper(deps) {
     const left = [s.lastPaper === t ? null : "read today's paper",
       s.lastFold === t ? null : 'help fold the inserts',
       s.lastTalk === t ? null : 'hear the dawn talk'].filter(Boolean);
-    const now = api.zombie?.active
-      ? 'The bundle stays home while the outbreak lasts — even the news has limits.'
-      : !openHours()
-      ? `The bundle is gone till five ${hour() < 5 ? 'this morning' : 'tomorrow morning'}.`
-      : spentAll() ? 'Nothing left the bundle can do for you this morning. Devaraj anna would call that a complete morning.'
-      : busyWorld(api)
-      ? 'Devaraj anna is sorting by the entrance, but your morning is spoken for — finish what you are in the middle of first.'
-      : `It is open now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No entrance corner on this campus would hold his bundle — Devaraj anna is sorting somewhere beyond the gates today.',
+      zombie: 'The bundle stays home while the outbreak lasts — even the news has limits.',
+      closed: `The bundle is gone till five ${hour() < 5 ? 'this morning' : 'tomorrow morning'}.`,
+      spent: 'Nothing left the bundle can do for you this morning. Devaraj anna would call that a complete morning.',
+      busy: 'Devaraj anna is sorting by the entrance, but your morning is spoken for — finish what you are in the middle of first.',
+      open: `It is open now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>The Morning Paper</b> — Devaraj anna's bundle by the entrance: the first edition of the campus, five till nine. Papers ${s.papers}, inserts folded ${s.folds}, talks ${s.talks}. ${now}</p>`;
   }
 

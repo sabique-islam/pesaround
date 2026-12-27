@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Tender Coconut Cart (run 143, god mandate) — at ten, when the
@@ -51,9 +51,7 @@ export function createCoconut(deps) {
   const talkToday = () => CART_TALK[hash(todayKey()) % CART_TALK.length];
 
   const home = place('Plaza') ?? place('PES Lawn') ?? place('Campus Entrance');
-  const apart = [...stallsSoFar(api),
-    api.chess?.at, api.paper?.at, api.puri?.at, api.flower?.at, api.parrot?.at,
-    api.watchman?.at, api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x + 16, home.z - 6,
     { feet: [...ring(3.2), [-1.8, -0.9], [1.6, 1.1], [0, -1.2], [0, 0], [-1.2, 0.9], [1.3, -0.7]], apart });
   const at = spot ? { ...spot, name: 'The Tender Coconut Cart' } : null;
@@ -160,12 +158,7 @@ export function createCoconut(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -245,14 +238,14 @@ export function createCoconut(deps) {
     const left = [s.lastDrink === t || fullStomach() ? null : 'drink a tender coconut',
       s.lastSplit === t ? null : 'help split and stack the husks',
       s.lastTalk === t ? null : 'hear the cart talk'].filter(Boolean);
-    const now = api.zombie?.active
-      ? 'The cart stays home while the outbreak lasts — even noon has limits.'
-      : !openHours()
-      ? `The cart rolls into the shade at ten ${hour() < 10 ? 'this morning' : 'tomorrow morning'}.`
-      : spentAll() ? 'Nothing left the cart can do for you today. Kumar anna would call that a complete day.'
-      : busyWorld(api)
-      ? 'Kumar anna is tapping coconuts in the shade, but your day is spoken for — finish what you are in the middle of first.'
-      : `It is open now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No shade on this campus would hold his cart — Kumar anna is tapping coconuts somewhere beyond the gates today.',
+      zombie: 'The cart stays home while the outbreak lasts — even noon has limits.',
+      closed: `The cart rolls into the shade at ten ${hour() < 10 ? 'this morning' : 'tomorrow morning'}.`,
+      spent: 'Nothing left the cart can do for you today. Kumar anna would call that a complete day.',
+      busy: 'Kumar anna is tapping coconuts in the shade, but your day is spoken for — finish what you are in the middle of first.',
+      open: `It is open now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>The Tender Coconut Cart</b> — Kumar anna's pyramid in the midday shade, ten till six. Drunk ${s.drinks}, husks split ${s.splits}, talks ${s.talks}. ${now}</p>`;
   }
 

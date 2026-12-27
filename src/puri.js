@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Pani Puri Cart (run 136, god mandate) — Bhaskar bhaiya wheels his
@@ -53,9 +53,7 @@ export function createPuri(deps) {
   const talkToday = () => CART_TALK[hash(todayKey()) % CART_TALK.length];
 
   const home = place('Plaza') ?? place('PES Lawn') ?? place('Campus Entrance');
-  const apart = [...stallsSoFar(api),
-    api.watchman?.at, api.cobbler?.at, api.puncture?.at, api.parrot?.at, api.flower?.at,
-    api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x - 14, home.z + 10,
     { feet: [...ring(3.2), [-1.9, -0.9], [1.8, 1.5], [0, -1.2], [0, 0], [-1.1, 0.9], [1.2, -0.6]], apart });
   const at = spot ? { ...spot, name: 'The Pani Puri Cart' } : null;
@@ -163,12 +161,7 @@ export function createPuri(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -247,14 +240,14 @@ export function createPuri(deps) {
     const left = [s.lastPlate === t || fullStomach() ? null : 'eat a plate of puris',
       s.lastCrush === t ? null : 'help crush the puris',
       s.lastTalk === t ? null : 'hear the cart talk'].filter(Boolean);
-    const now = api.zombie?.active
-      ? 'The cart stays home while the outbreak lasts — even pani has limits.'
-      : !openHours()
-      ? `The cart is home till four ${hour() < 16 ? 'this afternoon' : 'tomorrow afternoon'}.`
-      : spentAll() ? 'Nothing left the cart can do for you tonight. Bhaskar bhaiya would call that a complete evening.'
-      : busyWorld(api)
-      ? 'Bhaskar bhaiya is cracking puris by the plaza, but your day is spoken for — finish what you are in the middle of first.'
-      : `It is open now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold his cart — Bhaskar bhaiya is cracking puris somewhere beyond the gates today.',
+      zombie: 'The cart stays home while the outbreak lasts — even pani has limits.',
+      closed: `The cart is home till four ${hour() < 16 ? 'this afternoon' : 'tomorrow afternoon'}.`,
+      spent: 'Nothing left the cart can do for you tonight. Bhaskar bhaiya would call that a complete evening.',
+      busy: 'Bhaskar bhaiya is cracking puris by the plaza, but your day is spoken for — finish what you are in the middle of first.',
+      open: `It is open now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>The Pani Puri Cart</b> — Bhaskar bhaiya's cart by the plaza: six puris a plate, pani to your courage, four till half nine. Plates ${s.plates}, puris crushed ${s.crushes}, talks ${s.talks}. ${now}</p>`;
   }
 

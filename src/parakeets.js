@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
@@ -126,12 +126,7 @@ export function createParakeets(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6.5 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !phase() || drizzle() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { r: 6.5, shut: !phase() || drizzle() });
 
   // Refusals keep the panel open (broke feeders may still watch), so
   // the line itself throttles instead of spamming per press (run 99).

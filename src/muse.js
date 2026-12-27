@@ -893,6 +893,7 @@ export function createMuse(deps) {
     // A poem typed beside her (run 158): same bond path.
     hearPoet: () => M().met ? reward('typewriter-poems', 43200, 2, 0, "sat at Anthony's desk and told him what today was about, and carried eight typed lines away folded") : false,
     hearDosa: () => M().met ? reward('dosa-tawa', 43200, 2, 0, "ate a dosa at Manjula's tawa in the steam and the lamplight, crisp at the edges, and the night was fed properly") : false,
+    hearCane: () => M().met ? reward('sugarcane-press', 43200, 2, 0, "drank a glass at Girish's press in the morning shade, ginger and lemon, and the day tasted possible around them both") : false,
     hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {

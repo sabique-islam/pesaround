@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Xerox Counter (run 120, god mandate) — every campus runs on
@@ -186,12 +186,7 @@ export function createXerox(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -278,14 +273,14 @@ export function createXerox(deps) {
   function diaryHtml() {
     syncTimeline();
     const s = S(), weak = weakest();
-    const now = api.zombie?.active
-      ? 'The shutter stays down while the outbreak lasts — even anna has limits.'
-      : !openHours()
-      ? `The counter is shuttered till half seven ${hour() < 7.5 ? 'today' : 'tomorrow'}.`
-      : spentAll() ? 'Nothing left the counter can do for you today. Anna would call that a complete education.'
-      : busyWorld(api)
-      ? 'The copier is humming, but your day is spoken for — finish what you are in the middle of first.'
-      : `It is open now — ${weak && knowOf(weak.id) < 100 ? `${weak.name} notes would do you good` : 'the queue still talks, even for a topper'}, if you go and stand in it.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold his counter — anna is copying somewhere beyond the gates today.',
+      zombie: 'The shutter stays down while the outbreak lasts — even anna has limits.',
+      closed: `The counter is shuttered till half seven ${hour() < 7.5 ? 'today' : 'tomorrow'}.`,
+      spent: 'Nothing left the counter can do for you today. Anna would call that a complete education.',
+      busy: 'The copier is humming, but your day is spoken for — finish what you are in the middle of first.',
+      open: `It is open now — ${weak && knowOf(weak.id) < 100 ? `${weak.name} notes would do you good` : 'the queue still talks, even for a topper'}, if you go and stand in it.` } });
     return `<p class="gp-note"><b>The Xerox Counter</b> — anna's counter by the ${rr ? 'old block' : 'library'}: one copier, paper stacks, and the queue that knows everything, half seven till half eight. Print notes for your weakest subject, bind a report, or hear the queue. Notes ${s.notes}, bound ${s.binds}. ${now}</p>`;
   }
 

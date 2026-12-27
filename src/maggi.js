@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
@@ -170,12 +170,7 @@ export function createMaggi(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -257,14 +252,14 @@ export function createMaggi(deps) {
   function diaryHtml() {
     syncTimeline();
     const s = S();
-    const now = api.zombie?.active
-      ? 'No stall while the outbreak lasts — the bulb stays dark.'
-      : !openHours()
-      ? 'The cart is shuttered till half nine tonight.'
-      : spentAll() ? 'Nothing left the stall can do for you tonight. The owls approve.'
-      : busyWorld(api)
-      ? 'The kettle is on, but your night is spoken for — finish what you are in the middle of first.'
-      : 'It is open now — steam over the hostel wall, if you go and sit.';
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No hostel wall on this campus would hold her stall — the kettle is on somewhere beyond the gates tonight.',
+      zombie: 'No stall while the outbreak lasts — the bulb stays dark.',
+      closed: 'The cart is shuttered till half nine tonight.',
+      spent: 'Nothing left the stall can do for you tonight. The owls approve.',
+      busy: 'The kettle is on, but your night is spoken for — finish what you are in the middle of first.',
+      open: 'It is open now — steam over the hostel wall, if you go and sit.' } });
     return `<p class="gp-note"><b>The 2 a.m. Maggi Point</b> — Muse's night stall by the ${rr ? 'hostel' : 'boys\u2019 hostel'}: one bulb, one kettle, three night owls, half nine till half two. A bowl, a kadak chai, or just sit and hear the night. Bowls ${s.bowls}, nights sat ${s.listens}. ${now}</p>`;
   }
 

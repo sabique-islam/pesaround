@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, eveningOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Night Watchman (run 130, god mandate) — Ravi uncle keeps the
@@ -60,9 +60,7 @@ export function createWatchman(deps) {
 
   const home = place('Campus Entrance') ?? place('Security') ??
     place('Admission Enquiry') ?? place('Plaza');
-  const apart = [...stallsSoFar(api),
-    api.cobbler?.at, api.puncture?.at, api.ghost?.at, api.adda?.at,
-    api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x + 10, home.z + 8,
     { feet: ring(3.2), apart });
   const at = spot ? { ...spot, name: 'The Night Watchman' } : null;
@@ -166,12 +164,7 @@ export function createWatchman(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -255,15 +248,14 @@ export function createWatchman(deps) {
     const s = S(), st = stars(), t = nightKey();
     const left = [s.lastChai === t || fullAlready() ? null : 'share the flask',
       s.lastTalk === t ? null : 'hear the night talk'].filter(Boolean);
-    const now = api.zombie?.active
-      ? 'The cabin stays dark while the outbreak lasts — even Ravi uncle has limits.'
-      : !openHours()
-      ? `The cabin is shut till six ${hour() < 6 ? 'this evening' : 'tonight'}.`
-      : spentAll() ? 'No stars and nothing left the cabin can do for you tonight. Ravi uncle would call that a complete night education.'
-      : busyWorld(api)
-      ? 'The lantern is lit, but your night is spoken for — finish what you are in the middle of first.'
-      : st > 0.05 ? `Security has ${st.toFixed(1)} stars against you — ₹${settleCost(st)} at the cabin and the page is clean.`
-      : `It is open now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No gate corner on this campus would hold his cabin — Ravi uncle is keeping the register somewhere beyond the gates tonight.',
+      zombie: 'The cabin stays dark while the outbreak lasts — even Ravi uncle has limits.',
+      closed: `The cabin is shut till six ${hour() < 6 ? 'this evening' : 'tonight'}.`,
+      spent: 'No stars and nothing left the cabin can do for you tonight. Ravi uncle would call that a complete night education.',
+      busy: 'The lantern is lit, but your night is spoken for — finish what you are in the middle of first.',
+      open: st > 0.05 ? `Security has ${st.toFixed(1)} stars against you — ₹${settleCost(st)} at the cabin and the page is clean.` : `It is open now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>The Night Watchman</b> — Ravi uncle's cabin at the gate: a lantern, a flask, and the register, six till six. Settle security stars for honest money, take flask chai, or hear the night talk. Settled ${s.settles}, chais ${s.chais}, talks ${s.talks}. ${now}</p>`;
   }
 

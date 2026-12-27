@@ -3,7 +3,7 @@
 //   node tools/check.mjs [--dist] [--gpu]     --dist checks the production build in dist/ instead of the dev server
 //   CHECK_ONLY=sutta node tools/check.mjs    boot + sutta-galli probe only (the full tail --
 //                                            second-page reload etc. -- can hang under SwiftShader)
-//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture|watchman|parrot|flower|puri|paper|chess|coconut|cat|balloon|pigeons|kulfi|mehndi|poet|dosa
+//   CHECK_ONLY=rr|pillion|qwave|tail|audit|phone|vehicles|economy|perf|systems|muse|animals|life|street|story|lake|adda|ghost|critters|buzz|grove|wall|radio|post|kite|fireflies|parakeets|rangoli|shelf|lost|garden|stars|shaping|bench|peacock|tale|maggi|xerox|barber|tailor|cobbler|puncture|watchman|parrot|flower|puri|paper|chess|coconut|cat|balloon|pigeons|kulfi|mehndi|poet|dosa|cane
 //                                            boot + that one probe only (tail = save slot +
 //                                            second-page reload + GL/console + sutta). The full
 //                                            suite can exceed sandbox time under SwiftShader;
@@ -5137,6 +5137,50 @@ const checkDosa = async pg => {
 };
 
 
+// Girish's Sugarcane Press (run 162), standalone subset: real F at
+// the press in the morning, Digit1 juice, Digit3 press talk.
+const checkCane = async pg => {
+  const r = await pg.evaluate(() => {
+    const pes = window.pes, G = pes.gameplay, CT = G.cane;
+    const down = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    const up = code => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    const key = code => { down(code); up(code); };
+    G.state.cane = { glasses: 0, helps: 0, talks: 0, lastGlass: '', lastHelp: '', lastTalk: '' };
+    G.state.cash = 500; G.state.comfort = 40; G.state.energy = 40; G.state.muse.met = 1;
+    pes.time(11);
+    for (const c of G.critters?.list ?? []) c.cd = 999;
+    for (const a of G.animals?.list ?? []) { a.cd = 999; a.fetchCd = 999; a.petCd = 999; a.x += 80; a.z += 80; }
+    for (const k of ['post', 'kite', 'fireflies', 'parakeets', 'rangoli', 'shelf', 'lost', 'garden', 'stars', 'shaping', 'bench', 'peacock', 'tale', 'maggi', 'xerox', 'barber', 'tailor', 'cobbler', 'puncture', 'watchman', 'parrot', 'flower', 'puri', 'paper', 'chess', 'coconut', 'cat', 'balloon', 'pigeons', 'kulfi', 'mehndi', 'poet', 'dosa', 'ghost'])
+      if (G[k]) G[k].cd = 999;
+    const mp = G.muse.person(); if (mp) { mp.x = CT.at.x + 60; mp.z = CT.at.z + 60; }
+    for (const n of pes.crowd?.list ?? [])
+      if (Math.hypot(n.x - CT.at.x, n.z - CT.at.z) < 30) { n.x += 90; n.z += 90; }
+    pes.tp(CT.at.x + 3.4, CT.at.z, Math.PI / 2); pes.sim(0.6); pes.frames(3, true);
+    const prompt = document.getElementById('prompt')?.textContent ?? '';
+    key('KeyF'); pes.sim(0.4);
+    const panel = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Digit1'); pes.sim(0.4);
+    CT.cd = 0; pes.sim(0.2);
+    key('KeyF'); pes.sim(0.4);
+    key('Digit3'); pes.sim(0.4);
+    const done = { glasses: G.state.cane.glasses, talks: G.state.cane.talks,
+      cash: G.state.cash, energy: G.state.energy, kind: G.panelKind };
+    key('KeyP'); pes.sim(0.4);
+    document.querySelector('[data-tab="today"]')?.click(); pes.sim(0.3);
+    const phone = document.querySelector('.gp-panel')?.textContent ?? '';
+    key('Escape'); pes.sim(0.3);
+    return { at: { x: Math.round(CT.at.x), z: Math.round(CT.at.z) },
+      prompt: prompt.slice(0, 90), panel: /Girish/i.test(panel), done,
+      diary: /Girish/i.test(CT.diaryHtml()), phone: /Girish/i.test(phone) };
+  });
+  console.log('cane diag', JSON.stringify(r));
+  await snap(pg, '/tmp/cane.png');
+  check(r.panel && r.done.glasses === 1 && r.done.talks === 1 &&
+    r.done.cash === 460 && r.done.energy > 40 && r.diary && r.phone,
+    `cane: real F in the morning, Digit1 juice, Digit3 press talk, diary carries it (${JSON.stringify(r)})`);
+};
+
+
 if (only) {
   if (only === 'sutta') await checkSutta(page);
   else if (only === 'phone') { await checkPanelButtons(page); await checkPhone(page); }
@@ -5190,6 +5234,7 @@ if (only) {
   else if (only === 'mehndi') await checkMehndi(page);
   else if (only === 'poet') await checkPoet(page);
   else if (only === 'dosa') await checkDosa(page);
+  else if (only === 'cane') await checkCane(page);
   else if (only === 'audit') { await checkPlacement(page); await checkStallsApart(page, 'Electronic City'); }
   else if (only === 'pillion') await checkPillion(page, true);
   else if (only === 'qwave') await checkQwave(page);

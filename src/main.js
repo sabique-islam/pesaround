@@ -570,6 +570,8 @@ async function boot() {
     if (ptHit && (!museHit || ptHit.d < museHit.d)) { gameplay.poet.interact(); return; }
     const dsHit = gameplay.dosa?.nearest();
     if (dsHit && (!museHit || dsHit.d < museHit.d)) { gameplay.dosa.interact(); return; }
+    const cnHit = gameplay.cane?.nearest();
+    if (cnHit && (!museHit || cnHit.d < museHit.d)) { gameplay.cane.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -612,6 +614,7 @@ async function boot() {
     if (gameplay.mehndi?.nearest()) { gameplay.mehndi.interact(); return; } // Farida's Mehndi Corner, eleven till seven
     if (gameplay.poet?.nearest()) { gameplay.poet.interact(); return; } // Anthony's Typewriter Poems, four till nine
     if (gameplay.dosa?.nearest()) { gameplay.dosa.interact(); return; } // Manjula's Dosa Tawa, seven till eleven
+    if (gameplay.cane?.nearest()) { gameplay.cane.interact(); return; } // Girish's Sugarcane Press, eight till four
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -737,6 +740,8 @@ async function boot() {
     if (ptHitP && (!museHitP || ptHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.poet.promptText()}`;
     const dsHitP = gameplay.dosa?.nearest();
     if (dsHitP && (!museHitP || dsHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.dosa.promptText()}`;
+    const cnHitP = gameplay.cane?.nearest();
+    if (cnHitP && (!museHitP || cnHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.cane.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -786,6 +791,7 @@ async function boot() {
     if (gameplay.mehndi?.nearest()) return `<kbd>F</kbd>${gameplay.mehndi.promptText()}`;
     if (gameplay.poet?.nearest()) return `<kbd>F</kbd>${gameplay.poet.promptText()}`;
     if (gameplay.dosa?.nearest()) return `<kbd>F</kbd>${gameplay.dosa.promptText()}`;
+    if (gameplay.cane?.nearest()) return `<kbd>F</kbd>${gameplay.cane.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -892,6 +898,8 @@ async function boot() {
     if (ptHitL && (!museHitL || ptHitL.d < museHitL.d)) return 'Typewriter Poems';
     const dsHitL = gameplay.dosa?.nearest();
     if (dsHitL && (!museHitL || dsHitL.d < museHitL.d)) return 'Dosa Tawa';
+    const cnHitL = gameplay.cane?.nearest();
+    if (cnHitL && (!museHitL || cnHitL.d < museHitL.d)) return 'Sugarcane Press';
     if (xrHitL && (!museHitL || xrHitL.d < museHitL.d)) return 'Xerox Counter';
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
@@ -938,6 +946,7 @@ async function boot() {
     if (gameplay.mehndi?.nearest()) return 'Mehndi Corner';
     if (gameplay.poet?.nearest()) return 'Typewriter Poems';
     if (gameplay.dosa?.nearest()) return 'Dosa Tawa';
+    if (gameplay.cane?.nearest()) return 'Sugarcane Press';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

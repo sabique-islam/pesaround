@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Manjula's Dosa Tawa (run 160, god mandate) — every campus
@@ -56,9 +56,7 @@ export function createDosa(deps) {
   const talkToday = () => NIGHT_TALK[hash(todayKey()) % NIGHT_TALK.length];
 
   const home = place('Plaza') ?? place('PES Lawn');
-  const apart = [...stallsSoFar(api),
-    api.poet?.at, api.mehndi?.at, api.kulfi?.at, api.pigeons?.at, api.balloon?.at, api.cat?.at, api.coconut?.at, api.chess?.at, api.paper?.at, api.puri?.at, api.flower?.at, api.parrot?.at,
-    api.watchman?.at, api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x - 22, home.z + 14,
     { feet: [...ring(3.2), [1.7, -0.8], [2.21, -0.59], [1.19, -1.01], [0, 0], [-0.9, -0.7], [0.9, 0.7], [1.4, 0.9]], apart });
   const at = spot ? { ...spot, name: "Manjula's Dosa Tawa" } : null;
@@ -156,12 +154,7 @@ export function createDosa(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
@@ -247,16 +240,14 @@ export function createDosa(deps) {
     const done = [s.lastDosa === t ? 'dosa eaten' : null,
       s.lastHelp === t ? 'tawa wiped' : null,
       s.lastTalk === t ? 'talk heard' : null].filter(Boolean);
-    const now = !at
-      ? 'No corner of this campus would hold her cart — the tawa is hot somewhere beyond the gates tonight.'
-      : api.zombie?.active
-      ? 'The cart stands cold and silent while the outbreak lasts — Manjula has taken her tawa somewhere safer.'
-      : !openHours()
-      ? `She wheels the cart out at seven ${hour() < 19 ? 'this evening' : 'tomorrow evening'}, when the night gets hungry.`
-      : spentAll() ? `Nothing left at the cart tonight${done.length ? ` — ${done.join(', ')}` : ''}. The tawa hisses on without you.`
-      : busyWorld(api)
-      ? 'Manjula and her tawa are at the cart, but your night is spoken for — finish what you are in the middle of first.'
-      : `She is at the cart now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold her cart — the tawa is hot somewhere beyond the gates tonight.',
+      zombie: 'The cart stands cold and silent while the outbreak lasts — Manjula has taken her tawa somewhere safer.',
+      closed: `She wheels the cart out at seven ${hour() < 19 ? 'this evening' : 'tomorrow evening'}, when the night gets hungry.`,
+      spent: `Nothing left at the cart tonight${done.length ? ` — ${done.join(', ')}` : ''}. The tawa hisses on without you.`,
+      busy: 'Manjula and her tawa are at the cart, but your night is spoken for — finish what you are in the middle of first.',
+      open: `She is at the cart now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>Manjula's Dosa Tawa</b> — the last warm thing before sleep, seven till eleven. Dosas ${s.dosas}, tawa helps ${s.helps}, night talks ${s.talks}. ${now}</p>`;
   }
 

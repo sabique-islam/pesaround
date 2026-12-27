@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Flower Akka (run 134, god mandate) — Selvi akka sets her basket
@@ -51,9 +51,7 @@ export function createFlower(deps) {
   const talkToday = () => BASKET_TALK[hash(todayKey()) % BASKET_TALK.length];
 
   const home = place('Campus Entrance') ?? place('Plaza') ?? place('PES Lawn');
-  const apart = [...stallsSoFar(api),
-    api.watchman?.at, api.cobbler?.at, api.puncture?.at, api.parrot?.at,
-    api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x + 14, home.z - 8,
     { feet: [...ring(3.2), [-1.9, -0.8], [1.7, 1.6], [0.55, 0.75], [1.55, 0.75],
         [-0.5, -1.15], [-0.5, 0], [0.9, -0.4]], apart });
@@ -173,12 +171,7 @@ export function createFlower(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -252,14 +245,14 @@ export function createFlower(deps) {
     const left = [s.lastStrand === t ? null : 'wear a jasmine strand',
       s.lastString === t ? null : 'help string marigolds',
       s.lastTalk === t ? null : 'hear the basket talk'].filter(Boolean);
-    const now = api.zombie?.active
-      ? 'The basket stays packed while the outbreak lasts — even jasmine has limits.'
-      : !openHours()
-      ? `The basket is packed till six ${hour() < 6 ? 'this morning' : 'tomorrow morning'}.`
-      : spentAll() ? 'Strand worn, marigolds strung, talk heard. Selvi akka would call that a complete morning.'
-      : busyWorld(api)
-      ? 'Selvi akka is stringing by the gate, but your day is spoken for — finish what you are in the middle of first.'
-      : `It is open now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No entrance corner on this campus would hold her basket — Selvi akka is stringing somewhere beyond the gates today.',
+      zombie: 'The basket stays packed while the outbreak lasts — even jasmine has limits.',
+      closed: `The basket is packed till six ${hour() < 6 ? 'this morning' : 'tomorrow morning'}.`,
+      spent: 'Strand worn, marigolds strung, talk heard. Selvi akka would call that a complete morning.',
+      busy: 'Selvi akka is stringing by the gate, but your day is spoken for — finish what you are in the middle of first.',
+      open: `It is open now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>The Flower Akka</b> — Selvi akka's basket by the entrance: jasmine for the hair, marigold for the door, six till noon. Strands ${s.strands}, marigolds strung ${s.strings}, talks ${s.talks}. ${now}</p>`;
   }
 

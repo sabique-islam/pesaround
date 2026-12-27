@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, randomFrom, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
@@ -183,12 +183,7 @@ export function createShelf(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 5.5 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !awake() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { r: 5.5, shut: !awake() });
 
   
   function act(a) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Irfan's Kulfi Cart (run 153, god mandate) — every campus evening
@@ -57,9 +57,7 @@ export function createKulfi(deps) {
   const talkToday = () => EVENING_TALK[hash(todayKey()) % EVENING_TALK.length];
 
   const home = place('Plaza') ?? place('PES Lawn');
-  const apart = [...stallsSoFar(api),
-    api.pigeons?.at, api.balloon?.at, api.cat?.at, api.coconut?.at, api.chess?.at, api.paper?.at, api.puri?.at, api.flower?.at, api.parrot?.at,
-    api.watchman?.at, api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x + 18, home.z - 10,
     { feet: [...ring(3.2), [-1.7, -0.8], [-1.19, -1.01], [-2.21, -0.59], [0, 0], [-0.9, -0.7], [1.3, 0.8]], apart });
   const at = spot ? { ...spot, name: "Irfan's Kulfi Cart" } : null;
@@ -159,12 +157,7 @@ export function createKulfi(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
@@ -250,16 +243,14 @@ export function createKulfi(deps) {
     const done = [s.lastKulfi === t ? 'kulfi eaten' : null,
       s.lastChurn === t ? 'pots churned' : null,
       s.lastTalk === t ? 'talk heard' : null].filter(Boolean);
-    const now = !at
-      ? 'No corner of this campus would hold his cart — the bell rings somewhere beyond the gates tonight.'
-      : api.zombie?.active
-      ? 'The cart stands banked and silent while the outbreak lasts — Irfan has taken his bell somewhere safer.'
-      : !openHours()
-      ? `He rings the bell at four ${hour() < 16 ? 'this afternoon' : 'tomorrow afternoon'}, when the day needs forgiving.`
-      : spentAll() ? `Nothing left at the cart today${done.length ? ` — ${done.join(', ')}` : ''}. The pots set on without you.`
-      : busyWorld(api)
-      ? 'Irfan and his bell are at the cart, but your day is spoken for — finish what you are in the middle of first.'
-      : `He is at the cart now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold his cart — the bell rings somewhere beyond the gates tonight.',
+      zombie: 'The cart stands banked and silent while the outbreak lasts — Irfan has taken his bell somewhere safer.',
+      closed: `He rings the bell at four ${hour() < 16 ? 'this afternoon' : 'tomorrow afternoon'}, when the day needs forgiving.`,
+      spent: `Nothing left at the cart today${done.length ? ` — ${done.join(', ')}` : ''}. The pots set on without you.`,
+      busy: 'Irfan and his bell are at the cart, but your day is spoken for — finish what you are in the middle of first.',
+      open: `He is at the cart now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>Irfan's Kulfi Cart</b> — the bell rings at four, till ten. Kulfis ${s.kulfis}, churns ${s.churns}, evening talks ${s.talks}. ${now}</p>`;
   }
 

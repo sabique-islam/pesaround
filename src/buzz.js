@@ -242,6 +242,11 @@ export const DEEDS = [
     lines: ["Somebody ate at Manjula's tawa again, standing in the steam like it was weather.",
       "Manjula's Dosa Tawa has a regular now. Dosas eaten, iron wiped, and they stay for the night talk.",
       'Golden And Crisp, that one. Manjula keeps their plate warm and their sorrows unrepeated, and everybody knows what that means.'] },
+  { id: 'cane', at: [1, 4, 10, 20], title: 'Sweet By The Glass',
+    count: s => (s.cane?.glasses ?? 0) + (s.cane?.helps ?? 0) + (s.cane?.talks ?? 0),
+    lines: ["Somebody drank at Girish's press again, standing in the shade like it was weather.",
+      "Girish's Sugarcane Press has a regular now. Glasses poured, stalks stacked, and they stay for the press talk.",
+      'Sweet By The Glass, that one. Girish keeps their ginger ready and their deadlines unrepeated, and everybody knows what that means.'] },
   // state.fines is rupees paid (₹150/₹300 a fine), not a count — thresholds are rupees.
   { id: 'fines', at: [150, 450, 900, 1800], title: "Security's Favourite Headache", menace: true,
     count: s => (s.fines ?? 0),

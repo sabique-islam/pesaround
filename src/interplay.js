@@ -16,7 +16,7 @@ export const busyWorld = (api, ...except) =>
 // A new claimant goes in one of these groups, and everyone who yields to that group yields to it.
 const at = (...a) => x => x.nearest?.(...a)?.d, shop = x => x.nearest?.()?.dist;
 export const CLAIMS = {
-  stall: { barber: at(), tailor: at(), xerox: at(), maggi: at(), cobbler: at(), puncture: at(), watchman: at(), parrot: at(), flower: at(), puri: at(), paper: at(), chess: at(), coconut: at(), cat: at(), balloon: at(), pigeons: at(), kulfi: at(), mehndi: at(), poet: at(), dosa: at(), tale: at() },
+  stall: { barber: at(), tailor: at(), xerox: at(), maggi: at(), cobbler: at(), puncture: at(), watchman: at(), parrot: at(), flower: at(), puri: at(), paper: at(), chess: at(), coconut: at(), cat: at(), balloon: at(), pigeons: at(), kulfi: at(), mehndi: at(), poet: at(), dosa: at(), cane: at(), tale: at() },
   resident: { critters: at(), street: at(), animals: at(), social: x => x.nearestStudent?.()?.dist, adda: at(),
     grove: at(), wall: at(), radio: at(), lake: at('watcher') },
   hobby: { peacock: at(), bench: at(), shaping: at(), stars: at(), fireflies: at(), parakeets: at() },
@@ -106,4 +106,33 @@ export function timelineSwap(seen, record, onSwap) {
     seen = record();
     return true;
   };
+}
+
+/** The diary's "now" line, one ordering for every stall: no corner
+ * found on this campus first (the diary must never claim a stall
+ * that clearSpot could not place — 16 stalls did, run 163), then
+ * outbreak, closed hours, spent for the day (outranks busy: a spent
+ * stall stays spent however busy the player is), busy world, open.
+ * Each stall supplies its own six lines; the order is not theirs
+ * to copy. */
+export function diaryNow({ at, zombie, open, spent, busy, lines }) {
+  if (!at) return lines.noSpot;
+  if (zombie) return lines.zombie;
+  if (!open) return lines.closed;
+  if (spent) return lines.spent;
+  if (busy) return lines.busy;
+  return lines.open;
+}
+
+/** The world moved on from an open panel: the player walked off
+ * (past `r` metres or `dy` up), the place shut (`shut`), another
+ * activity owns the moment, or the player is riding, flying,
+ * seated or swimming. 33 copies of this check each kept their own
+ * radius and shut condition (garden pass 6, run 163); the radius
+ * and shut stay the module's, the rest is not theirs to copy. */
+export function movedOn(api, at, player, { r = 7, dy = 3.5, shut = false } = {}) {
+  const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > r ||
+    Math.abs(at.y - player.pos.y) > dy;
+  return !!(busyWorld(api) || far || shut ||
+    player.vehicle || player.flying || player.seat || player.swimming);
 }

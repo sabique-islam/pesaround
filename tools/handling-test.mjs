@@ -10805,6 +10805,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
         onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
         kulfi: claimant(over.kulfiD), mehndi: claimant(over.mehndiD), tale: claimant(over.taleD), cat: claimant(over.catD),
+        poet: claimant(over.poetD), watchman: claimant(over.watchmanD),
         muse: { hearDosa: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
       let day = over.day ?? '2026-12-27'; let hour = over.hour ?? 20;
       const realAdd = globalThis.addEventListener;
@@ -10907,7 +10908,400 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         straySafe && /tawa|help/i.test(prompt) && /talk/i.test(prompt) && !/a dosa off/i.test(prompt) &&
         swap.api.panelKind === null && swap.state.dosa.talks === 0 && fullRefused,
         `mid ${mid.state.dosa.talks} zed ${zed.state.dosa.dosas} stray ${straySafe} prompt ${prompt} swap ${swap.api.panelKind} full ${fullRefused}`); }
+    { // Run 161 hunt: night neighbours both ways (poet till nine,
+      // kulfi till ten, watchman from six); seven/eleven sharp;
+      // adda owns the moment and closes the panel uncharged.
+      const closer = mk({ poetD: 1 }); closer.beside(3);
+      const farther = mk({ poetD: 4.4, kulfiD: 4.5, watchmanD: 4.6, taleD: 4.7 }); farther.beside(3);
+      const before = mk({ hour: 18.99 }); before.beside();
+      const sharp = mk({ hour: 19 }); sharp.beside();
+      const eleven = mk({ hour: 23 }); eleven.beside();
+      const small = mk({ hour: 0.5 });
+      const adda = mk(); adda.beside(); adda.ct.interact();
+      adda.api.adda.active = true; adda.ct.update(0.1, 'play'); adda.key('Digit1');
+      ok('dosa: poet/kulfi/watchman/tale neighbours both ways, seven and eleven sharp, adda closes panel (run 161)',
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        before.ct.nearest() === null && /seven this evening/.test(before.ct.diaryHtml()) &&
+        !!sharp.ct.nearest() && eleven.ct.nearest() === null &&
+        /seven tomorrow evening/.test(eleven.ct.diaryHtml()) &&
+        /seven this evening/.test(small.ct.diaryHtml()) &&
+        adda.api.panelKind === null && adda.state.dosa.dosas === 0 && adda.rec.spent === 0,
+        `closer ${!!closer.ct.nearest()} farther ${!!farther.ct.nearest()} sharp ${!!sharp.ct.nearest()} adda ${adda.api.panelKind}`); }
+    { // Greeting: silent before seven, busy lane at seven defers
+      // unmarked and lands once; full stomach gets no dosa pitch.
+      const g = mk({ hour: 18.5 });
+      g.player.pos.x = g.ct.at.x + 14; g.player.pos.z = g.ct.at.z; g.player.pos.y = g.ct.at.y;
+      g.ct.update(0.1, 'play');
+      const earlySilent = g.rec.say.length === 0;
+      g.setHour(19); g.api.__greetAt = Date.now(); g.ct.update(0.1, 'play');
+      const deferred = g.rec.say.length === 0;
+      g.api.__greetAt = 0; g.ct.update(0.1, 'play'); g.ct.update(0.1, 'play');
+      const full = mk({ hunger: 100 });
+      full.player.pos.x = full.ct.at.x + 14; full.player.pos.z = full.ct.at.z; full.player.pos.y = full.ct.at.y;
+      full.ct.update(0.1, 'play');
+      ok('dosa: greeting silent before seven, busy lane defers unmarked, full stomach unpitched (run 161)',
+        earlySilent && deferred &&
+        g.rec.say.filter(s2 => /manjula|tawa/i.test(s2)).length === 1 &&
+        full.rec.say.length === 1 && !/spreading dosas/i.test(full.rec.say[0]),
+        `early ${earlySilent} deferred ${deferred} greet ${g.rec.say.length} full ${full.rec.say[0]}`); }
+    { // Diary partials: full stomach never promises a dosa;
+      // spent-in-effect names only acts done; no-corner honest.
+      const full = mk({ hunger: 100 });
+      const spentFx = mk({ hunger: 100, comfort: 100, energy: 100,
+        dosa: { dosas: 0, helps: 0, talks: 1, lastDosa: '', lastHelp: '', lastTalk: '2026-12-27' } });
+      spentFx.beside();
+      const none = mk({ noPlace: true });
+      none.ct.update(0.1, 'play');
+      ok('dosa: diary partials honest, spent-in-effect yields F, no-corner diary (run 161)',
+        !/a dosa off the tawa/.test(full.ct.diaryHtml()) && /help wipe the tawa/.test(full.ct.diaryHtml()) &&
+        spentFx.ct.nearest() === null && /Nothing left/.test(spentFx.ct.diaryHtml()) &&
+        /talk heard/.test(spentFx.ct.diaryHtml()) && !/dosa eaten|tawa wiped/.test(spentFx.ct.diaryHtml()) &&
+        none.ct.at === null && none.ct.nearest() === null &&
+        !/at the cart now|wheels the cart out/.test(none.ct.diaryHtml()),
+        `full ${full.ct.diaryHtml().slice(-110)} none ${none.ct.diaryHtml().slice(-90)}`); }
+    { // Solids spawn-wait with the player in the cart footprint.
+      const m = mk(); m.player.pos.x = m.ct.at.x; m.player.pos.z = m.ct.at.z; m.player.pos.y = m.ct.at.y;
+      m.ct.update(0.1, 'play');
+      const waited = m.rec.liveSolids.size;
+      m.beside(6); m.ct.update(0.1, 'play');
+      const landed = m.rec.liveSolids.size;
+      m.setHour(23.5); m.ct.update(0.1, 'play');
+      ok('dosa: solids spawn-wait in footprint, land on step-out, fixtures stay (run 161)',
+        waited === 2 && landed === 7 && m.rec.liveSolids.size === 5,
+        `waited ${waited} landed ${landed} fixtures ${m.rec.liveSolids.size}`); }
+    { // Walk-away closes and lands nothing; stat caps hold —
+      // the dosa feeds hunger and comfort, help lifts both.
+      const m = mk(); m.beside(); m.ct.interact(); m.beside(10); m.ct.update(0.1, 'play');
+      const closed = m.api.panelKind === null; m.key('Digit1');
+      const cap = mk({ hunger: 90, comfort: 96 }); cap.beside(); cap.ct.interact(); cap.key('Digit1');
+      const cap2 = mk({ comfort: 98, energy: 98 }); cap2.beside(); cap2.ct.interact(); cap2.key('Digit2');
+      const cap3 = mk({ comfort: 96 }); cap3.beside(); cap3.ct.interact(); cap3.key('Digit3');
+      ok('dosa: walk-away closes panel, digit lands nothing, caps hold (run 161)',
+        closed && m.state.dosa.dosas === 0 && m.rec.spent === 0 &&
+        cap.state.hunger === 100 && cap.state.comfort === 100 && cap.rec.spent === 60 &&
+        cap2.state.comfort === 100 && cap2.state.energy === 100 &&
+        cap3.state.comfort === 100 && cap3.state.dosa.talks === 1,
+        `closed ${closed} cap ${cap.state.hunger}/${cap.state.comfort} cap2 ${cap2.state.comfort}/${cap2.state.energy} cap3 ${cap3.state.comfort}`); }
+    { // Cash drains / stats fill behind the open panel: refusals
+      // uncharged+unmarked, panel stays, talk still lands.
+      const m = mk(); m.beside(); m.ct.interact(); m.state.cash = 5; m.key('Digit1');
+      const brokeBehind = m.state.dosa.dosas === 0 && m.rec.spent === 0 && m.api.panelKind === 'dosa';
+      m.key('Digit3');
+      const f = mk(); f.beside(); f.ct.interact();
+      f.state.hunger = 100; f.state.comfort = 100; f.state.energy = 100;
+      f.key('Digit1'); f.key('Digit2');
+      const fullBehind = f.state.dosa.dosas === 0 && f.state.dosa.helps === 0 &&
+        f.rec.spent === 0 && f.api.panelKind === 'dosa';
+      f.key('Digit3');
+      ok('dosa: cash/stats move behind panel refused uncharged, talk lands (run 161)',
+        brokeBehind && m.state.dosa.talks === 1 && fullBehind && f.state.dosa.talks === 1,
+        `broke ${brokeBehind} talks ${m.state.dosa.talks} full ${fullBehind} ftalks ${f.state.dosa.talks}`); }
   }
+}
+
+// Run 162: Girish's Sugarcane Press — eight till four, sweet by the glass.
+{
+  let cnMod = null;
+  try { cnMod = await import('../src/cane.js'); } catch { /* pre-feature */ }
+  if (!cnMod?.createCane) {
+    ok('cane module exists (run 162)', false, 'src/cane.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = over.noPlace ? {} : { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { cane: over.cane ?? { glasses: 0, helps: 0, talks: 0, lastGlass: '', lastHelp: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40,
+        energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        coconut: claimant(over.coconutD), mehndi: claimant(over.mehndiD), tale: claimant(over.taleD), cat: claimant(over.catD),
+        pigeons: claimant(over.pigeonsD), paper: claimant(over.paperD), flower: claimant(over.flowerD),
+        poet: claimant(over.poetD), watchman: claimant(over.watchmanD),
+        muse: { hearCane: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-27'; let hour = over.hour ?? 11;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const ct = cnMod.createCane({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.cane = ct;
+      const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { ct, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('cane: press on both campuses, diary (run 162)',
+        !!m.ct.at && !!r.ct.at && /girish|cane/i.test(m.ct.diaryHtml()), `ec ${!!m.ct.at} rr ${!!r.ct.at}`); }
+    { const m = mk(); m.beside(); m.ct.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.cane.glasses; m.key('Digit1');
+      const got = { n: m.state.cane.glasses, spent: m.rec.spent, energy: m.state.energy, bond: m.rec.heard };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+      const again = { n: m.state.cane.glasses, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const helped = { n: m.state.cane.helps, spent: m.rec.spent };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
+      ok('cane: juice once a day priced, help feed the press, press talk, held digit safe, bond+XP (run 162)',
+        held === 0 && got.n === 1 && got.spent === 40 && got.energy > 40 && got.bond >= 1 &&
+        again.n === 1 && again.spent === 40 && again.panel === 'cane' &&
+        helped.n === 1 && helped.spent === 40 && m.state.cane.talks === 1 && m.rec.xp > 0,
+        `held ${held} got ${JSON.stringify(got)} again ${JSON.stringify(again)} talks ${m.state.cane.talks}`); }
+    { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
+      const s = cnMod.sanitizeCane({ glasses: -2, helps: 1e9, lastGlass: 'x' });
+      ok('cane: broke refused uncharged+unmarked, rewards-paused ends visit; sanitize (run 162)',
+        broke.state.cane.glasses === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'cane' &&
+        off.state.cane.talks === 0 && off.api.panelKind === null &&
+        s.glasses === 0 && s.helps === 99999 && s.lastGlass === '',
+        `broke ${broke.state.cane.glasses}/${broke.rec.spent}`); }
+    { const early = mk({ hour: 7 }); early.beside();
+      const late = mk({ hour: 16.5 }); late.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ coconutD: 1 }); closer.beside(3);
+      const farther = mk({ coconutD: 4.4 }); farther.beside(3);
+      const spent = mk({ cane: { glasses: 3, helps: 1, talks: 1, lastGlass: '2026-12-27', lastHelp: '2026-12-27', lastTalk: '2026-12-27' } });
+      spent.beside();
+      const eve = mk(); eve.beside(); eve.ct.update(0.1, 'play');
+      const solidsEve = eve.rec.liveSolids.size;
+      eve.setHour(16.5); eve.ct.update(0.1, 'play');
+      const desk = eve.rec.scene.getObjectByName('cane-press');
+      ok('cane: eight till four only, gone in outbreak/swim, closer coconut wins F, spent yields, fixtures solid after hours (run 162)',
+        early.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        spent.ct.nearest() === null && !!desk && solidsEve === 7 && eve.rec.liveSolids.size === 5,
+        `early ${!!early.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 15.9 }); m.beside(); m.ct.interact(); m.setHour(16.1); m.ct.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.cane.talks === 0;
+      const greet = mk(); greet.player.pos.x = greet.ct.at.x + 14; greet.player.pos.z = greet.ct.at.z;
+      greet.player.pos.y = greet.ct.at.y; greet.ct.update(0.1, 'play'); greet.ct.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.ct.at.x + 5; roof.player.pos.z = roof.ct.at.z;
+      roof.player.pos.y = roof.ct.at.y + 12; roof.ct.update(0.1, 'play');
+      roof.player.pos.x = roof.ct.at.x + 14; roof.player.pos.y = roof.ct.at.y; roof.ct.update(0.1, 'play');
+      const future = mk({ cane: { glasses: 1, helps: 1, talks: 1, lastGlass: '2026-12-28', lastHelp: '2026-12-28', lastTalk: '2026-12-28' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ cane: { nearest: () => ({ d: 1 }) } }, 'coconut', 3);
+      const apart = stallsSoFar({ cane: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ cane: { glasses: 1, helps: 1, talks: 1, lastGlass: '2026-12-27', lastHelp: '2026-12-27', lastTalk: '2026-12-27' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.ct.diaryHtml();
+      ok('cane: panel closes at four; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 162)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /girish|press|cane/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /girish|press|cane/i.test(s2)).length === 1 &&
+        future.ct.nearest() === null && future.state.cane.glasses === 1 &&
+        claimants.includes('cane') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /girish|cane/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('cane')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 15.9 }); mid.beside(); mid.ct.interact();
+      mid.setDay('2026-12-28'); mid.setHour(11); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.ct.interact(); zed.api.zombie.active = true;
+      zed.ct.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.ct.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'cane' && part.state.cane.glasses === 0;
+      part.key('Digit1'); part.ct.cd = 0; part.beside();
+      const prompt = part.ct.promptText();
+      const swap = mk(); swap.beside(); swap.ct.interact();
+      swap.state.cane = { glasses: 7, helps: 0, talks: 0, lastGlass: '', lastHelp: '', lastTalk: '' };
+      swap.ct.update(0.1, 'play'); swap.key('Digit3');
+      const full = mk({ energy: 100 }); full.beside(); full.ct.interact(); full.key('Digit1');
+      const fullRefused = full.state.cane.glasses === 0 && full.rec.spent === 0 && full.api.panelKind === 'cane';
+      ok('cane: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest; load-slot closes; full energy refuses juice (run 162)',
+        mid.state.cane.talks === 0 && mid.api.panelKind === null &&
+        zed.state.cane.glasses === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /press|help/i.test(prompt) && /talk/i.test(prompt) && !/a glass/i.test(prompt) &&
+        swap.api.panelKind === null && swap.state.cane.talks === 0 && fullRefused,
+        `mid ${mid.state.cane.talks} zed ${zed.state.cane.glasses} stray ${straySafe} prompt ${prompt} swap ${swap.api.panelKind} full ${fullRefused}`); }
+    { // Run 164 hunt: morning neighbours both ways (pigeons till
+      // ten, paper till nine, flower from six, coconut from ten,
+      // mehndi from eleven); eight/four sharp; adda closes panel.
+      const closer = mk({ pigeonsD: 1 }); closer.beside(3);
+      const farther = mk({ paperD: 4.4, flowerD: 4.5, coconutD: 4.6, mehndiD: 4.7 }); farther.beside(3);
+      const before = mk({ hour: 7.99 }); before.beside();
+      const sharp = mk({ hour: 8 }); sharp.beside();
+      const four = mk({ hour: 16 }); four.beside();
+      const small = mk({ hour: 0.5 });
+      const adda = mk(); adda.beside(); adda.ct.interact();
+      adda.api.adda.active = true; adda.ct.update(0.1, 'play'); adda.key('Digit1');
+      ok('cane: pigeons/paper/flower/coconut/mehndi neighbours both ways, eight and four sharp, adda closes panel (run 164)',
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        before.ct.nearest() === null && /eight this morning/.test(before.ct.diaryHtml()) &&
+        !!sharp.ct.nearest() && four.ct.nearest() === null &&
+        /eight tomorrow morning/.test(four.ct.diaryHtml()) &&
+        /eight this morning/.test(small.ct.diaryHtml()) &&
+        adda.api.panelKind === null && adda.state.cane.glasses === 0 && adda.rec.spent === 0,
+        `closer ${!!closer.ct.nearest()} farther ${!!farther.ct.nearest()} sharp ${!!sharp.ct.nearest()} adda ${adda.api.panelKind}`); }
+    { // Greeting: silent before eight, busy lane at eight defers
+      // unmarked and lands once; full energy gets no juice pitch.
+      const g = mk({ hour: 7.5 });
+      g.player.pos.x = g.ct.at.x + 14; g.player.pos.z = g.ct.at.z; g.player.pos.y = g.ct.at.y;
+      g.ct.update(0.1, 'play');
+      const earlySilent = g.rec.say.length === 0;
+      g.setHour(8); g.api.__greetAt = Date.now(); g.ct.update(0.1, 'play');
+      const deferred = g.rec.say.length === 0;
+      g.api.__greetAt = 0; g.ct.update(0.1, 'play'); g.ct.update(0.1, 'play');
+      const full = mk({ energy: 100 });
+      full.player.pos.x = full.ct.at.x + 14; full.player.pos.z = full.ct.at.z; full.player.pos.y = full.ct.at.y;
+      full.ct.update(0.1, 'play');
+      ok('cane: greeting silent before eight, busy lane defers unmarked, full energy unpitched (run 164)',
+        earlySilent && deferred &&
+        g.rec.say.filter(s2 => /girish|press|cane/i.test(s2)).length === 1 &&
+        full.rec.say.length === 1 && !/crushing cane at his press/.test(full.rec.say[0]),
+        `early ${earlySilent} deferred ${deferred} greet ${g.rec.say.length} full ${full.rec.say[0]}`); }
+    { // Diary partials: full energy never promises a glass;
+      // spent-in-effect names only acts done; no-corner honest.
+      const full = mk({ energy: 100 });
+      const spentFx = mk({ energy: 100, comfort: 100,
+        cane: { glasses: 0, helps: 0, talks: 1, lastGlass: '', lastHelp: '', lastTalk: '2026-12-27' } });
+      spentFx.beside();
+      const none = mk({ noPlace: true });
+      none.ct.update(0.1, 'play');
+      ok('cane: diary partials honest, spent-in-effect yields F, no-corner diary (run 164)',
+        !/a glass of cane juice/.test(full.ct.diaryHtml()) && /help feed the press/.test(full.ct.diaryHtml()) &&
+        spentFx.ct.nearest() === null && /Nothing left/.test(spentFx.ct.diaryHtml()) &&
+        /talk heard/.test(spentFx.ct.diaryHtml()) && !/juice drunk|press fed/.test(spentFx.ct.diaryHtml()) &&
+        none.ct.at === null && none.ct.nearest() === null &&
+        !/at the press now|sets the press up at eight/.test(none.ct.diaryHtml()),
+        `full ${full.ct.diaryHtml().slice(-110)} none ${none.ct.diaryHtml().slice(-90)}`); }
+    { // Solids spawn-wait with the player in the press footprint.
+      const m = mk(); m.player.pos.x = m.ct.at.x; m.player.pos.z = m.ct.at.z; m.player.pos.y = m.ct.at.y;
+      m.ct.update(0.1, 'play');
+      const waited = m.rec.liveSolids.size;
+      m.beside(6); m.ct.update(0.1, 'play');
+      const landed = m.rec.liveSolids.size;
+      m.setHour(16.5); m.ct.update(0.1, 'play');
+      ok('cane: solids spawn-wait in footprint, land on step-out, fixtures stay (run 164)',
+        waited === 2 && landed === 7 && m.rec.liveSolids.size === 5,
+        `waited ${waited} landed ${landed} fixtures ${m.rec.liveSolids.size}`); }
+    { // Walk-away closes and lands nothing; stat caps hold —
+      // the juice lifts energy/hunger/comfort, help lifts two.
+      const m = mk(); m.beside(); m.ct.interact(); m.beside(10); m.ct.update(0.1, 'play');
+      const closed = m.api.panelKind === null; m.key('Digit1');
+      const cap = mk({ energy: 90, hunger: 96, comfort: 96 }); cap.beside(); cap.ct.interact(); cap.key('Digit1');
+      const cap2 = mk({ comfort: 98, energy: 98 }); cap2.beside(); cap2.ct.interact(); cap2.key('Digit2');
+      const cap3 = mk({ comfort: 96 }); cap3.beside(); cap3.ct.interact(); cap3.key('Digit3');
+      ok('cane: walk-away closes panel, digit lands nothing, caps hold (run 164)',
+        closed && m.state.cane.glasses === 0 && m.rec.spent === 0 &&
+        cap.state.energy === 100 && cap.state.hunger === 100 && cap.state.comfort === 100 && cap.rec.spent === 40 &&
+        cap2.state.comfort === 100 && cap2.state.energy === 100 &&
+        cap3.state.comfort === 100 && cap3.state.cane.talks === 1,
+        `closed ${closed} cap ${cap.state.energy}/${cap.state.hunger}/${cap.state.comfort} cap2 ${cap2.state.comfort}/${cap2.state.energy} cap3 ${cap3.state.comfort}`); }
+    { // Cash drains / stats fill behind the open panel: refusals
+      // uncharged+unmarked, panel stays, talk still lands.
+      const m = mk(); m.beside(); m.ct.interact(); m.state.cash = 5; m.key('Digit1');
+      const brokeBehind = m.state.cane.glasses === 0 && m.rec.spent === 0 && m.api.panelKind === 'cane';
+      m.key('Digit3');
+      const f = mk(); f.beside(); f.ct.interact();
+      f.state.energy = 100; f.state.comfort = 100;
+      f.key('Digit1'); f.key('Digit2');
+      const fullBehind = f.state.cane.glasses === 0 && f.state.cane.helps === 0 &&
+        f.rec.spent === 0 && f.api.panelKind === 'cane';
+      f.key('Digit3');
+      ok('cane: cash/stats move behind panel refused uncharged, talk lands (run 164)',
+        brokeBehind && m.state.cane.talks === 1 && fullBehind && f.state.cane.talks === 1,
+        `broke ${brokeBehind} talks ${m.state.cane.talks} full ${fullBehind} ftalks ${f.state.cane.talks}`); }
+  }
+}
+
+
+// Run 163, garden pass 6 probes: diary chain copies (16 stalls
+// missing the no-corner branch kulfi got in run 154), worldMovedOn
+// copies, hand-kept apart lists duplicating stallsSoFar.
+{
+  const mkNone = async (file, create, hour) => {
+    const mod = await import(file);
+    const state = { muse: { met: 1, bond: 10 }, cash: 500, comfort: 40, energy: 40, hunger: 40 };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: false };
+    const api = { campus: 'ec', panelOpen: false, panelKind: null, rewardsOff: () => false,
+      gainXp() {}, spend: () => true, onPanelClose() {}, zombie: { active: false },
+      adda: { active: false }, muse: {} };
+    const realAdd = globalThis.addEventListener;
+    globalThis.addEventListener = () => {};
+    const ct = mod[create]({ scene: new THREE.Scene(), world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+        addSolid: () => 1, removeSolid() {} },
+      player, api, state, save() {}, say() {},
+      openPanel: k => { api.panelKind = k; api.panelOpen = true; },
+      closePanel: () => { api.panelKind = null; api.panelOpen = false; },
+      place: () => null, sound: { blip() {} }, dialogueBusy: () => false,
+      getHour: () => hour, today: () => '2026-12-27' });
+    if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+    return ct;
+  };
+  { // No corner found: the diary must not claim a stand, a wall
+    // court, or an opening hour on this campus.
+    const bal = await mkNone('../src/balloon.js', 'createBalloon', 17);
+    const cat = await mkNone('../src/cat.js', 'createCat', 18);
+    const pig = await mkNone('../src/pigeons.js', 'createPigeons', 8);
+    ok('garden: no-corner diary honest at balloon/cat/pigeons (run 163)',
+      bal.at === null && cat.at === null && pig.at === null &&
+      !/at the stand now|back at three|stand stands empty/.test(bal.diaryHtml()) &&
+      !/on the wall now|Court resumes|wall stands empty/.test(cat.diaryHtml()) &&
+      !/at the bench now|back at six|bench stands empty/.test(pig.diaryHtml()),
+      `bal ${bal.diaryHtml().slice(-100)} cat ${cat.diaryHtml().slice(-100)}`); }
+  { // One diary ordering for every stall: no-corner, outbreak,
+    // closed, spent (outranks busy), busy, open.
+    const ip = await import('../src/interplay.js');
+    const lines = { noSpot: 'N', zombie: 'Z', closed: 'C', spent: 'S', busy: 'B', open: 'O' };
+    const at = { x: 0, z: 0 };
+    const pick = o => ip.diaryNow?.({ at, zombie: false, open: true, spent: false, busy: false, lines, ...o });
+    ok('garden: diaryNow orders no-corner/outbreak/closed/spent/busy/open (run 163)',
+      pick({ at: null, zombie: true }) === 'N' && pick({ zombie: true, open: false }) === 'Z' &&
+      pick({ open: false, spent: true }) === 'C' && pick({ spent: true, busy: true }) === 'S' &&
+      pick({ busy: true }) === 'B' && pick({}) === 'O',
+      `diaryNow ${typeof ip.diaryNow}`); }
+  { // One moved-on check: far, high, shut, busy world, vehicle,
+    // swim all close the panel; beside and open does not.
+    const ip = await import('../src/interplay.js');
+    const at = { x: 0, y: 0, z: 0 };
+    const player = { pos: { x: 3, y: 0, z: 0 }, vehicle: null, flying: false, seat: null, swimming: false };
+    const api = { zombie: { active: false } };
+    const mv = (p, o) => ip.movedOn?.(api, at, { ...player, ...p }, o);
+    ok('garden: movedOn far/high/shut/busy/vehicle/swim, calm beside (run 163)',
+      mv({}) === false && mv({ pos: { x: 8, y: 0, z: 0 } }) === true &&
+      mv({ pos: { x: 3, y: 4, z: 0 } }) === true && mv({}, { shut: true }) === true &&
+      mv({ vehicle: {} }) === true && mv({ swimming: true }) === true &&
+      mv({ pos: { x: 6.5, y: 0, z: 0 } }, { r: 6 }) === true &&
+      mv({ pos: { x: 6.5, y: 0, z: 0 } }) === false &&
+      ip.movedOn?.(api, null, player) === true &&
+      ip.movedOn?.({ zombie: { active: true } }, at, player) === true,
+      `movedOn ${typeof ip.movedOn}`); }
+  { // stallsSoFar already names every stall the hand-kept apart
+    // lists repeated: a neighbour on the search centre pushes the
+    // new stall at least 9 m away with no manual list.
+    const cn = await import('../src/cane.js');
+    const state = { muse: { met: 1, bond: 10 }, cash: 500, comfort: 40, energy: 40, hunger: 40 };
+    const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: false };
+    const api = { campus: 'ec', panelOpen: false, panelKind: null, rewardsOff: () => false,
+      gainXp() {}, spend: () => true, onPanelClose() {}, zombie: { active: false },
+      adda: { active: false }, balloon: { at: { x: 26, y: 0, z: -18 } },
+      muse: { corner: { x: 26, y: 0, z: -18 } } };
+    const realAdd = globalThis.addEventListener;
+    globalThis.addEventListener = () => {};
+    const ct = cn.createCane({ scene: new THREE.Scene(), world: { roads: [], areas: [] },
+      spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+        addSolid: () => 1, removeSolid() {} },
+      player, api, state, save() {}, say() {},
+      openPanel: k => { api.panelKind = k; api.panelOpen = true; },
+      closePanel: () => { api.panelKind = null; api.panelOpen = false; },
+      place: () => ({ x: 0, z: 0 }), sound: { blip() {} }, dialogueBusy: () => false,
+      getHour: () => 11, today: () => '2026-12-27' });
+    if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+    ok('garden: apart from stallsSoFar alone keeps 9 m from neighbours (run 163)',
+      !!ct.at && Math.hypot(ct.at.x - 26, ct.at.z + 18) >= 9,
+      `at ${ct.at?.x},${ct.at?.z}`); }
 }
 
 console.log(out.join('\\n'));

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Farida's Mehndi Corner (run 155, god mandate) — fest season
@@ -57,9 +57,7 @@ export function createMehndi(deps) {
   const talkToday = () => FEST_TALK[hash(todayKey()) % FEST_TALK.length];
 
   const home = place('Plaza') ?? place('PES Lawn');
-  const apart = [...stallsSoFar(api),
-    api.kulfi?.at, api.pigeons?.at, api.balloon?.at, api.cat?.at, api.coconut?.at, api.chess?.at, api.paper?.at, api.puri?.at, api.flower?.at, api.parrot?.at,
-    api.watchman?.at, api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x - 14, home.z + 16,
     { feet: [...ring(3.2), [1.7, -0.8], [2.21, -0.59], [1.19, -1.01], [0, 0], [-0.9, -0.7], [0.9, 0.7], [1.4, 0.9]], apart });
   const at = spot ? { ...spot, name: "Farida's Mehndi Corner" } : null;
@@ -157,12 +155,7 @@ export function createMehndi(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
@@ -247,16 +240,14 @@ export function createMehndi(deps) {
     const done = [s.lastPalm === t ? 'palm drawn' : null,
       s.lastHelp === t ? 'cones rolled' : null,
       s.lastTalk === t ? 'talk heard' : null].filter(Boolean);
-    const now = !at
-      ? 'No corner of this campus would hold her table — the peacocks are drawn somewhere beyond the gates today.'
-      : api.zombie?.active
-      ? 'The table stands folded and silent while the outbreak lasts — Farida has taken her cones somewhere safer.'
-      : !openHours()
-      ? `She sets the table at eleven ${hour() < 11 ? 'this morning' : 'tomorrow morning'}, when the fest needs hands.`
-      : spentAll() ? `Nothing left at the corner today${done.length ? ` — ${done.join(', ')}` : ''}. The peacocks dry on without you.`
-      : busyWorld(api)
-      ? 'Farida and her cones are at the corner, but your day is spoken for — finish what you are in the middle of first.'
-      : `She is at the corner now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold her table — the peacocks are drawn somewhere beyond the gates today.',
+      zombie: 'The table stands folded and silent while the outbreak lasts — Farida has taken her cones somewhere safer.',
+      closed: `She sets the table at eleven ${hour() < 11 ? 'this morning' : 'tomorrow morning'}, when the fest needs hands.`,
+      spent: `Nothing left at the corner today${done.length ? ` — ${done.join(', ')}` : ''}. The peacocks dry on without you.`,
+      busy: 'Farida and her cones are at the corner, but your day is spoken for — finish what you are in the middle of first.',
+      open: `She is at the corner now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>Farida's Mehndi Corner</b> — fest-season hands, eleven till seven. Palms ${s.palms}, cone helps ${s.helps}, fest talks ${s.talks}. ${now}</p>`;
   }
 

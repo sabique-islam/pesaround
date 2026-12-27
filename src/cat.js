@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Pattu, the Hostel-Wall Cat (run 146, god mandate) — every hostel
@@ -57,9 +57,7 @@ export function createCat(deps) {
   const sitToday = () => WALL_SITS[hash(todayKey()) % WALL_SITS.length];
 
   const home = place('Boys Hostel') ?? place('PES Boys Hostel') ?? place('Plaza') ?? place('PES Lawn');
-  const apart = [...stallsSoFar(api),
-    api.coconut?.at, api.chess?.at, api.paper?.at, api.puri?.at, api.flower?.at, api.parrot?.at,
-    api.watchman?.at, api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x + 14, home.z + 8,
     { feet: [...ring(3.2), [-1.7, -0.8], [-1.19, -1.01], [-2.21, -0.59], [1.7, 0.8], [0, -1.1], [0, 0], [-0.9, 0.9], [1.2, -0.6]], apart });
   const at = spot ? { ...spot, name: 'Pattu, the Hostel-Wall Cat' } : null;
@@ -161,12 +159,7 @@ export function createCat(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
@@ -248,14 +241,14 @@ export function createCat(deps) {
     const left = [s.lastFeed === t || fullComfort() ? null : 'bring her a saucer of milk',
       s.lastPlay === t || stringSpent() ? null : 'trail the string for her',
       s.lastSit === t ? null : 'sit on the wall with her'].filter(Boolean);
-    const now = api.zombie?.active
-      ? 'The wall stands empty while the outbreak lasts — Pattu has retired somewhere safer and will not say where.'
-      : !openHours()
-      ? `Court resumes at four ${hour() < 16 ? 'this afternoon' : 'tomorrow afternoon'}, when the light lands on her stone.`
-      : spentAll() ? 'Nothing left she will permit today. You have been chosen, in the small way she allows, and that is the whole of it.'
-      : busyWorld(api)
-      ? 'Pattu is holding court on the wall, but your day is spoken for — finish what you are in the middle of first.'
-      : `She is on the wall now — ${left.join(', ')} still permitted.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No wall on this campus is hers today — Pattu has chosen somewhere beyond the gates, and will not say where.',
+      zombie: 'The wall stands empty while the outbreak lasts — Pattu has retired somewhere safer and will not say where.',
+      closed: `Court resumes at four ${hour() < 16 ? 'this afternoon' : 'tomorrow afternoon'}, when the light lands on her stone.`,
+      spent: 'Nothing left she will permit today. You have been chosen, in the small way she allows, and that is the whole of it.',
+      busy: 'Pattu is holding court on the wall, but your day is spoken for — finish what you are in the middle of first.',
+      open: `She is on the wall now — ${left.join(', ')} still permitted.` } });
     return `<p class="gp-note"><b>Pattu, the Hostel-Wall Cat</b> — silk coat, low wall, four till nine. Saucers ${s.feeds}, string games ${s.plays}, evenings sat ${s.sits}. ${now}</p>`;
   }
 

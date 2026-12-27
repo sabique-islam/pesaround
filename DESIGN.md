@@ -1379,6 +1379,39 @@ Not chosen yet. The game is a static build in `dist/`, so any static host works.
   midnight/outbreak/rewards gates, labelled digits only,
   future clamp, load-slot panel close. She does not sell
   dosas; she sells the last warm thing before sleep.
+- Dosa interplay hunt (run 161): clean, no bugs, none invented.
+  Poet/kulfi/watchman/tale neighbours closer-win/farther-yield
+  both ways, seven and eleven sharp with honest this/tomorrow
+  evening diary (small hours say this evening), adda closes the
+  panel uncharged, greeting silent before seven, busy lane
+  defers unmarked and lands once, full stomach unpitched,
+  diary partials and spent-in-effect name only acts done,
+  no-corner honest, solids spawn-wait in the cart footprint
+  (2 figures land, 7 on step-out, 5 fixtures after eleven),
+  walk-away lands nothing, hunger/comfort/energy caps hold,
+  cash/stats moving behind the panel refuse uncharged while
+  talk lands. Six permanent probes; no code changed.
+- Girish's Sugarcane Press (run 162, god mandate): by eight
+  the plaza is already warm and the first lectures are losing
+  people. Girish sets his press where the shade will be at
+  noon, cane leaning like green spears, eight till four:
+  Digit1 a glass of cane juice \u20b940 (energy+hunger+comfort;
+  full energy refused uncharged+unmarked, spent-in-effect
+  yields F from birth), Digit2 help feed the press and stack
+  the stalks (energy+comfort), Digit3 press talk (ten rotate
+  by day) \u2014 once each a day; broke refused uncharged+unmarked
+  panel stays; spent yields F; CLAIMS stall + spot STALLS
+  from birth (closer coconut cart wins F, press outbids
+  farther); Muse bond via hearCane gated on the juice; buzz
+  deed "Sweet By The Glass"; phone today+help; height-gated
+  greeting on the lane (honest at full energy / after today's
+  glass); spent diary outranks busy and names only acts done;
+  diary/prompt name only what's left; panel past four/across
+  midnight/outbreak/rewards-paused lands nothing; labelled
+  digits only, held digit safe; press+sign+bundle fixtures
+  stay after four, figures retire; future clamp; load-slot
+  panel close. He does not sell juice; he sells the part of
+  the day where it tastes possible again.
 - Garden pass 5 (run 157, Samwise principle): Muse's notebook only
   claims the act that happened. 19 stalls called hearX on every act,
   so a talk-only visit wrote "carried a balloon" / "printed the
@@ -1395,6 +1428,34 @@ Not chosen yet. The game is a static build in `dist/`, so any static host works.
   claiming a carried balloon and tied bunch at full stats. Rules
   `bond-memory-act`, `sign-board-ends` and `spent-diary-done-list`
   fail any new copy.
+- Garden pass 6 (run 163, Samwise principle): the diary ordering
+  is written once. 22 stalls copied the zombie/closed/spent/busy/
+  open ternary chain; kulfi (run 154) gained a no-corner branch and
+  the next four stalls copied it, but 16 older stalls (and tale)
+  still claimed a place clearSpot never found. diaryNow in
+  interplay.js owns the order — no-corner, outbreak, closed, spent
+  (outranks busy), busy, open — and each stall supplies six lines;
+  tale also gained the busy line it never had. The panel moved-on
+  check is movedOn in interplay.js: 33 copies each kept their own
+  radius and shut condition, now passed as { r, dy, shut }. Apart
+  lists are stallsSoFar plus Muse's corner: 15 hand-kept lists
+  repeated stallsSoFar entry by entry, and their ghost/adda/
+  street/lake entries were always undefined (those modules export
+  stands, not at). Rules `diary-chain-copy`, `moved-on-copy` and
+  `apart-list-copy` fail any new copy; `spent-diary-done-list` now
+  also reads the diaryNow lines shape. Bench and peacock diaries
+  keep their own ordering (no outbreak/busy semantics there).
+- Cane interplay hunt (run 164): clean, no code changed. Morning
+  neighbours both ways (pigeons/paper/flower/coconut/mehndi),
+  eight and four sharp with honest this/tomorrow-morning diary
+  (small hours say this morning), adda closes the panel
+  uncharged, greeting silent before eight, busy lane defers
+  unmarked and lands once, full energy unpitched, diary partials
+  and spent-in-effect name only acts done, no-corner honest,
+  solids spawn-wait in the press footprint (2 figures land, 7 on
+  step-out, 5 fixtures after four), walk-away lands nothing,
+  energy/hunger/comfort caps hold, cash/stats moving behind the
+  panel refuse uncharged while talk lands. Six permanent probes.
 
 ## Sources
 

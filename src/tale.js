@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
@@ -170,12 +170,7 @@ export function createTale(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() || drizzle() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() || drizzle() });
 
   
   // Shared guards for every act that lands something.
@@ -265,13 +260,16 @@ export function createTale(deps) {
   function diaryHtml() {
     syncTimeline();
     const s = S(), t = todayKey(), [title] = taleTonight();
-    const now = api.zombie?.active
-      ? 'No circle while the outbreak lasts — the lanterns stay dark.'
-      : !openHours()
-      ? 'The cushions wait for dusk — the hour is twenty-five past six to nineish.'
-      : drizzle() ? 'Drizzle keeps the circle under cover tonight.'
-      : spentAll() ? 'You have heard, told and chai\u2019d tonight. The lanterns approve.'
-      : `It is story hour now — tonight she tells “${title}”, if you go and sit.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active,
+      open: openHours() && !drizzle(), spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold her circle — the lanterns are lit somewhere beyond the gates tonight.',
+      zombie: 'No circle while the outbreak lasts — the lanterns stay dark.',
+      closed: !openHours()
+        ? 'The cushions wait for dusk — the hour is twenty-five past six to nineish.'
+        : 'Drizzle keeps the circle under cover tonight.',
+      spent: 'You have heard, told and chai\u2019d tonight. The lanterns approve.',
+      busy: 'The circle is gathering by the lanterns, but your evening is spoken for — finish what you are in the middle of first.',
+      open: `It is story hour now — tonight she tells “${title}”, if you go and sit.` } });
     const echo = s.theme && s.themeDay && s.themeDay < t && s.echoedDay <= s.themeDay
       ? ` Your ${s.theme} from the other night is still owed an echo — listen tonight.` : '';
     return `<p class="gp-note"><b>The Story Hour</b> — Muse's dusk circle by the ${rr ? 'lawn' : 'plaza'}: lanterns, cushions, five students, one tale a night. Listen, tell your own (she remembers the theme and weaves it into tomorrow), or stand the circle chai. Heard ${s.heard}, told ${s.told}. ${now}${echo}</p>`;

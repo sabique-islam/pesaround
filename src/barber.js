@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
@@ -186,12 +186,7 @@ export function createBarber(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -271,14 +266,14 @@ export function createBarber(deps) {
   function diaryHtml() {
     syncTimeline();
     const s = S();
-    const now = api.zombie?.active
-      ? 'The chair stays folded while the outbreak lasts — even Raju has limits.'
-      : !openHours()
-      ? `The chair is folded till nine ${hour() < 9 ? 'today' : 'tomorrow'}.`
-      : spentAll() ? 'Nothing left the chair can do for you today. Raju would call that a complete hostel education.'
-      : busyWorld(api)
-      ? 'The scissors are snipping, but your day is spoken for — finish what you are in the middle of first.'
-      : `It is open now — your hair is ${curStyle()}, and Raju has opinions, if you go and sit.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No tree on this campus would hold his chair — Raju is cutting somewhere beyond the gates today.',
+      zombie: 'The chair stays folded while the outbreak lasts — even Raju has limits.',
+      closed: `The chair is folded till nine ${hour() < 9 ? 'today' : 'tomorrow'}.`,
+      spent: 'Nothing left the chair can do for you today. Raju would call that a complete hostel education.',
+      busy: 'The scissors are snipping, but your day is spoken for — finish what you are in the middle of first.',
+      open: `It is open now — your hair is ${curStyle()}, and Raju has opinions, if you go and sit.` } });
     return `<p class="gp-note"><b>The Barber under the Tree</b> — Raju's chair by the hostel: one mirror on the trunk, a striped pole, and the queue that hears everything first, nine till nine. Restyle for real, head massage, or chair talk. Cuts ${s.cuts}, massages ${s.massages}, chair talks ${s.talks}. ${now}</p>`;
   }
 

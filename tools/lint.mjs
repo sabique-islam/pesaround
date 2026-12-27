@@ -49,7 +49,7 @@ function* spentDiaryClaimsUndone(text) {
   if (spentAt < 0 || !text.slice(spentAt, spentAt + 400).includes('||')) return;
   // Spent can be reached through a state gate, so a spent diary line
   // listing completed acts as a literal claims acts never done.
-  for (const m of text.matchAll(/spentAll\(\) \? '[^']* — [^']*, [^']*, [^']*\.'/g)) yield m;
+  for (const m of text.matchAll(/(?:spentAll\(\) \?|spent:) '[^']* — [^']*, [^']*, [^']*\.'/g)) yield m;
 }
 
 const RULES = [
@@ -211,6 +211,38 @@ const RULES = [
     return (s.lastBuy === t || fullComfort()) &&
       (s.lastTie === t || tieSpent()) && s.lastTalk === t; };
     const now = spentAll() ? 'Nothing left today — balloon carried, bunch tied, talk heard.' : '';`,
+  },
+  {
+    id: 'diary-chain-copy',
+    in: /^src\/(?!interplay\.js)/,
+    // 21 copies of the diary ordering; kulfi (run 154) gained the
+    // no-corner branch and the next four stalls copied it, but the
+    // 16 older stalls kept claiming a place clearSpot never found
+    // (garden pass 6, run 163).
+    bad: /const now = (?:!at|api\.zombie\?\.active)\s*\n\s*\?/g,
+    fix: "call diaryNow({ at, zombie, open, spent, busy, lines }) from src/interplay.js; supply all six lines, noSpot included",
+    was: `const now = api.zombie?.active
+      ? 'The stand stands empty while the outbreak lasts.'`,
+  },
+  {
+    id: 'moved-on-copy',
+    in: /^src\/(?!interplay\.js)/,
+    // 33 copies of the panel-close check, each with its own radius
+    // and shut condition to keep in step (garden pass 6, run 163).
+    bad: /function worldMovedOn\b/g,
+    fix: "const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() }) from src/interplay.js; r/dy only when they differ",
+    was: 'function worldMovedOn() { const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7;',
+  },
+  {
+    id: 'apart-list-copy',
+    in: /^src\//,
+    // 15 hand-kept apart lists repeated stallsSoFar entry by entry,
+    // growing one line per new stall; ghost/adda/street/lake have
+    // no at at all, so those entries were always undefined
+    // (garden pass 6, run 163).
+    bad: /api\.\w+\?\.at,/g,
+    fix: "apart is [...stallsSoFar(api), api.muse?.corner]; a new stall goes in STALLS in src/world/spot.js, not in every neighbour's list",
+    was: 'const apart = [...stallsSoFar(api), api.cane?.at, api.dosa?.at, api.poet?.at,',
   },
   {
     id: 'unused-import',

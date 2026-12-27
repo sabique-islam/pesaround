@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
@@ -243,13 +243,7 @@ export function createLost(deps) {
     return true;
   }
 
-  function worldMovedOn(kind) {
-    const target = kind === 'owner' ? ownerAt() : at;
-    const far = !target || Math.hypot(target.x - player.pos.x, target.z - player.pos.z) > 5.5 ||
-      Math.abs(target.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !awake() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = (kind) => movedOn(api, kind === 'owner' ? ownerAt() : at, player, { r: 5.5, shut: !awake() });
 
   
   function act(a) {

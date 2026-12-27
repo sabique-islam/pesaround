@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Cobbler by the Gate (run 126, god mandate) — Basanna sits on
@@ -183,12 +183,7 @@ export function createCobbler(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -271,14 +266,14 @@ export function createCobbler(deps) {
   function diaryHtml() {
     syncTimeline();
     const s = S();
-    const now = api.zombie?.active
-      ? 'The mat stays rolled while the outbreak lasts — even Basanna has limits.'
-      : !openHours()
-      ? `The mat is rolled till eight ${hour() < 8 ? 'today' : 'tomorrow'}.`
-      : spentAll() ? 'Nothing left the mat can do for you today. Basanna would call that a complete gate education.'
-      : busyWorld(api)
-      ? 'The awl is working, but your day is spoken for — finish what you are in the middle of first.'
-      : 'It is open now — Basanna has already read your soles from across the path, kindly, if you go and sit.';
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No gate corner on this campus would hold his mat — Basanna is healing soles somewhere beyond the gates today.',
+      zombie: 'The mat stays rolled while the outbreak lasts — even Basanna has limits.',
+      closed: `The mat is rolled till eight ${hour() < 8 ? 'today' : 'tomorrow'}.`,
+      spent: 'Nothing left the mat can do for you today. Basanna would call that a complete gate education.',
+      busy: 'The awl is working, but your day is spoken for — finish what you are in the middle of first.',
+      open: 'It is open now — Basanna has already read your soles from across the path, kindly, if you go and sit.' } });
     return `<p class="gp-note"><b>The Cobbler by the Gate</b> — Basanna's mat where the campus meets the road: an umbrella, a rack of healed shoes, and the queue that hears everything second, eight till seven. Heal your soles for real sprint, take a polish, or hear the mat talk. Repairs ${s.repairs}, polishes ${s.polishes}, talks ${s.talks}. ${now}</p>`;
   }
 

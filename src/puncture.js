@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
@@ -216,12 +216,7 @@ export function createPuncture(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -307,15 +302,14 @@ export function createPuncture(deps) {
   function diaryHtml() {
     syncTimeline();
     const s = S(), w = wreck();
-    const now = api.zombie?.active
-      ? 'The bench stays covered while the outbreak lasts — even Salim has limits.'
-      : !openHours()
-      ? `The bench is covered till seven ${hour() < 7 ? 'today' : 'tomorrow'}.`
-      : spentAll() ? 'Nothing bent, nothing pulling, and today\'s talk already heard. Salim would call that a complete parking education.'
-      : busyWorld(api)
-      ? 'The spanner is turning, but your day is spoken for — finish what you are in the middle of first.'
-      : w ? `Your ${w.m?.name ?? 'machine'} sits ${Math.round(w.damage * 100)}% bent within his hearing — ₹${repairCost(w)} and it rolls straight.`
-      : 'It is open now — roll anything bent to the bench and he will price it by the squeak.';
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No parking corner on this campus would hold his bench — Salim is truing wheels somewhere beyond the gates today.',
+      zombie: 'The bench stays covered while the outbreak lasts — even Salim has limits.',
+      closed: `The bench is covered till seven ${hour() < 7 ? 'today' : 'tomorrow'}.`,
+      spent: 'Nothing bent, nothing pulling, and today\'s talk already heard. Salim would call that a complete parking education.',
+      busy: 'The spanner is turning, but your day is spoken for — finish what you are in the middle of first.',
+      open: w ? `Your ${w.m?.name ?? 'machine'} sits ${Math.round(w.damage * 100)}% bent within his hearing — ₹${repairCost(w)} and it rolls straight.` : 'It is open now — roll anything bent to the bench and he will price it by the squeak.' } });
     return `<p class="gp-note"><b>Puncture Point</b> — Salim's bench where the campus parks: a tyre stack, tubes on a rail, and the jam jar of nails, seven till nine. Heal a bent machine for honest money, true the pull, or hear the workshop talk. Repairs ${s.repairs}, air &amp; true-ups ${s.airs}, talks ${s.talks}. ${now}</p>`;
   }
 

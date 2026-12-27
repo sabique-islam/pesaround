@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Chess Corner (run 141, god mandate) — every afternoon at three,
@@ -51,9 +51,7 @@ export function createChess(deps) {
   const talkToday = () => CORNER_TALK[hash(todayKey()) % CORNER_TALK.length];
 
   const home = place('Plaza') ?? place('PES Lawn') ?? place('Campus Entrance');
-  const apart = [...stallsSoFar(api),
-    api.paper?.at, api.puri?.at, api.flower?.at, api.parrot?.at, api.watchman?.at,
-    api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x - 14, home.z + 10,
     { feet: [...ring(3.2), [-1.7, -0.8], [1.5, 1.2], [0, -1.1], [0, 0], [-1.1, 0.9], [1.2, -0.6]], apart });
   const at = spot ? { ...spot, name: 'The Chess Corner' } : null;
@@ -153,12 +151,7 @@ export function createChess(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -233,14 +226,14 @@ export function createChess(deps) {
     const left = [s.lastGame === t ? null : "play today's position",
       s.lastKibit === t ? null : 'kibitz and set the pieces',
       s.lastTalk === t ? null : 'hear the corner talk'].filter(Boolean);
-    const now = api.zombie?.active
-      ? 'The board stays folded while the outbreak lasts — even the corner has limits.'
-      : !openHours()
-      ? `The corner is just a stone table till three ${hour() < 15 ? 'this afternoon' : 'tomorrow afternoon'}.`
-      : spentAll() ? 'Nothing left the corner can do for you this afternoon. Murthy uncle would call that a complete afternoon.'
-      : busyWorld(api)
-      ? 'Murthy uncle is setting the pieces by the plaza, but your afternoon is spoken for — finish what you are in the middle of first.'
-      : `It is open now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold his board — Murthy uncle is setting the pieces somewhere beyond the gates today.',
+      zombie: 'The board stays folded while the outbreak lasts — even the corner has limits.',
+      closed: `The corner is just a stone table till three ${hour() < 15 ? 'this afternoon' : 'tomorrow afternoon'}.`,
+      spent: 'Nothing left the corner can do for you this afternoon. Murthy uncle would call that a complete afternoon.',
+      busy: 'Murthy uncle is setting the pieces by the plaza, but your afternoon is spoken for — finish what you are in the middle of first.',
+      open: `It is open now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>The Chess Corner</b> — Murthy uncle's board by the plaza: sixty-four squares of honesty, three till seven. Positions ${s.games}, kibitzed ${s.kibits}, talks ${s.talks}. ${now}</p>`;
   }
 

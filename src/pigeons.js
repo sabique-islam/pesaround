@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Shankar and the Pigeons (run 150, god mandate) — every campus
@@ -54,9 +54,7 @@ export function createPigeons(deps) {
   const talkToday = () => DAWN_TALK[hash(todayKey()) % DAWN_TALK.length];
 
   const home = place('Plaza') ?? place('PES Lawn');
-  const apart = [...stallsSoFar(api),
-    api.balloon?.at, api.cat?.at, api.coconut?.at, api.chess?.at, api.paper?.at, api.puri?.at, api.flower?.at, api.parrot?.at,
-    api.watchman?.at, api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x - 14, home.z + 14,
     { feet: [...ring(3.2), [-1.7, -0.8], [-1.19, -1.01], [-2.21, -0.59], [0, 0], [-0.9, -0.6], [1.2, 0.9]], apart });
   const at = spot ? { ...spot, name: 'Shankar and the Pigeons' } : null;
@@ -162,12 +160,7 @@ export function createPigeons(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
@@ -252,14 +245,14 @@ export function createPigeons(deps) {
     const done = [s.lastFeed === t ? 'grain scattered' : null,
       s.lastBowl === t ? 'bowl filled' : null,
       s.lastTalk === t ? 'talk heard' : null].filter(Boolean);
-    const now = api.zombie?.active
-      ? 'The bench stands empty while the outbreak lasts — Shankar has taken his grain somewhere safer.'
-      : !openHours()
-      ? `He is back at six ${hour() < 6 ? 'this morning' : 'tomorrow morning'}, when the plaza wakes and the flock comes down.`
-      : spentAll() ? `Nothing left for the flock today${done.length ? ` — ${done.join(', ')}` : ''}. The pigeons peck on without you.`
-      : busyWorld(api)
-      ? 'Shankar and his flock are at the bench, but your day is spoken for — finish what you are in the middle of first.'
-      : `He is at the bench now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold his bench — Shankar is scattering grain somewhere beyond the gates today.',
+      zombie: 'The bench stands empty while the outbreak lasts — Shankar has taken his grain somewhere safer.',
+      closed: `He is back at six ${hour() < 6 ? 'this morning' : 'tomorrow morning'}, when the plaza wakes and the flock comes down.`,
+      spent: `Nothing left for the flock today${done.length ? ` — ${done.join(', ')}` : ''}. The pigeons peck on without you.`,
+      busy: 'Shankar and his flock are at the bench, but your day is spoken for — finish what you are in the middle of first.',
+      open: `He is at the bench now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>Shankar and the Pigeons</b> — an arc, never a pile, six till ten. Grain ${s.feeds}, bowls ${s.bowls}, dawn talks ${s.talks}. ${now}</p>`;
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Anthony's Typewriter Poems (run 158, god mandate) — every
@@ -56,9 +56,7 @@ export function createPoet(deps) {
   const talkToday = () => EVENING_TALK[hash(todayKey()) % EVENING_TALK.length];
 
   const home = place('Plaza') ?? place('PES Lawn');
-  const apart = [...stallsSoFar(api),
-    api.mehndi?.at, api.kulfi?.at, api.pigeons?.at, api.balloon?.at, api.cat?.at, api.coconut?.at, api.chess?.at, api.paper?.at, api.puri?.at, api.flower?.at, api.parrot?.at,
-    api.watchman?.at, api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x + 22, home.z - 12,
     { feet: [...ring(3.2), [1.7, -0.8], [2.21, -0.59], [1.19, -1.01], [0, 0], [-0.9, -0.7], [0.9, 0.7], [1.4, 0.9]], apart });
   const at = spot ? { ...spot, name: "Anthony's Typewriter Poems" } : null;
@@ -156,12 +154,7 @@ export function createPoet(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
@@ -246,16 +239,14 @@ export function createPoet(deps) {
     const done = [s.lastPoem === t ? 'poem typed' : null,
       s.lastHelp === t ? 'ribbons sorted' : null,
       s.lastTalk === t ? 'talk heard' : null].filter(Boolean);
-    const now = !at
-      ? 'No corner of this campus would hold his desk — the poems are typed somewhere beyond the gates tonight.'
-      : api.zombie?.active
-      ? 'The desk stands folded and silent while the outbreak lasts — Anthony has taken his typewriter somewhere safer.'
-      : !openHours()
-      ? `He sets the desk at four ${hour() < 16 ? 'this afternoon' : 'tomorrow afternoon'}, when the evenings need poems.`
-      : spentAll() ? `Nothing left at the desk today${done.length ? ` — ${done.join(', ')}` : ''}. The keys clatter on without you.`
-      : busyWorld(api)
-      ? 'Anthony and his typewriter are at the desk, but your day is spoken for — finish what you are in the middle of first.'
-      : `He is at the desk now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold his desk — the poems are typed somewhere beyond the gates tonight.',
+      zombie: 'The desk stands folded and silent while the outbreak lasts — Anthony has taken his typewriter somewhere safer.',
+      closed: `He sets the desk at four ${hour() < 16 ? 'this afternoon' : 'tomorrow afternoon'}, when the evenings need poems.`,
+      spent: `Nothing left at the desk today${done.length ? ` — ${done.join(', ')}` : ''}. The keys clatter on without you.`,
+      busy: 'Anthony and his typewriter are at the desk, but your day is spoken for — finish what you are in the middle of first.',
+      open: `He is at the desk now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>Anthony's Typewriter Poems</b> — eight lines for whoever sits, four till nine. Poems ${s.poems}, ribbon helps ${s.helps}, evening talks ${s.talks}. ${now}</p>`;
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // The Parrot Astrologer (run 132, god mandate) — Velu anna spreads a
@@ -81,9 +81,7 @@ export function createParrot(deps) {
   const talkToday = () => MAT_TALK[hash(todayKey()) % MAT_TALK.length];
 
   const home = place('Plaza') ?? place('Campus Entrance') ?? place('PES Lawn');
-  const apart = [...stallsSoFar(api),
-    api.watchman?.at, api.cobbler?.at, api.puncture?.at, api.ghost?.at,
-    api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x - 12, home.z + 10,
     { feet: ring(3.2), apart });
   const at = spot ? { ...spot, name: 'The Parrot Astrologer' } : null;
@@ -197,12 +195,7 @@ export function createParrot(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -277,14 +270,14 @@ export function createParrot(deps) {
     const left = [s.lastFortune === t ? null : 'let Raja pick your card',
       s.lastFeed === t ? null : 'feed him groundnuts',
       s.lastTalk === t ? null : 'sit for the mat talk'].filter(Boolean);
-    const now = api.zombie?.active
-      ? 'The mat stays rolled while the outbreak lasts — even Raja has limits.'
-      : !openHours()
-      ? `The mat is rolled till nine ${hour() < 9 ? 'this morning' : 'tomorrow morning'}.`
-      : spentAll() ? 'Card picked, parrot fed, talk heard. Velu anna would call that a complete consultation.'
-      : busyWorld(api)
-      ? 'Raja is on the mat, but your day is spoken for — finish what you are in the middle of first.'
-      : `It is open now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No shade on this campus would hold his mat — Raja is picking cards somewhere beyond the gates today.',
+      zombie: 'The mat stays rolled while the outbreak lasts — even Raja has limits.',
+      closed: `The mat is rolled till nine ${hour() < 9 ? 'this morning' : 'tomorrow morning'}.`,
+      spent: 'Card picked, parrot fed, talk heard. Velu anna would call that a complete consultation.',
+      busy: 'Raja is on the mat, but your day is spoken for — finish what you are in the middle of first.',
+      open: `It is open now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>The Parrot Astrologer</b> — Velu anna's mat in the shade: twenty-seven cards, one parrot, nine till seven. Raja picks, Velu anna translates. Fortunes ${s.fortunes}, groundnuts ${s.feeds}, talks ${s.talks}. ${now}</p>`;
   }
 

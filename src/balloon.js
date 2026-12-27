@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Rani and the Balloon Bunch (run 148, god mandate) — every
@@ -55,9 +55,7 @@ export function createBalloon(deps) {
   const talkToday = () => GATE_TALK[hash(todayKey()) % GATE_TALK.length];
 
   const home = place('Plaza') ?? place('PES Lawn');
-  const apart = [...stallsSoFar(api),
-    api.cat?.at, api.coconut?.at, api.chess?.at, api.paper?.at, api.puri?.at, api.flower?.at, api.parrot?.at,
-    api.watchman?.at, api.ghost?.at, api.adda?.at, api.street?.at, api.lake?.at, api.muse?.corner];
+  const apart = [...stallsSoFar(api), api.muse?.corner];
   const spot = home && clearSpot({ world, spatial }, home.x + 16, home.z + 10,
     { feet: [...ring(3.2), [-1.7, -0.8], [-1.19, -1.01], [-2.21, -0.59], [1.7, 0.8], [0, -1.1], [0, 0], [-0.9, 0.9], [1.2, -0.6]], apart });
   const at = spot ? { ...spot, name: 'Rani and the Balloon Bunch' } : null;
@@ -149,12 +147,7 @@ export function createBalloon(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   function guard() {
     if (panelDay && panelDay !== todayKey()) {
@@ -239,14 +232,14 @@ export function createBalloon(deps) {
     const done = [s.lastBuy === t ? 'balloon carried' : null,
       s.lastTie === t ? 'bunch tied' : null,
       s.lastTalk === t ? 'talk heard' : null].filter(Boolean);
-    const now = api.zombie?.active
-      ? 'The stand stands empty while the outbreak lasts — Rani has taken her colours somewhere safer.'
-      : !openHours()
-      ? `She is back at three ${hour() < 15 ? 'this afternoon' : 'tomorrow afternoon'}, when the crowd slows and colour sells.`
-      : spentAll() ? `Nothing left to let go of today${done.length ? ` — ${done.join(', ')}` : ''}. The bunch bobs on without you.`
-      : busyWorld(api)
-      ? 'Rani and her bunch are at the stand, but your day is spoken for — finish what you are in the middle of first.'
-      : `She is at the stand now — ${left.join(', ')} still on offer.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold her stand — the bunch is bobbing somewhere beyond the gates today.',
+      zombie: 'The stand stands empty while the outbreak lasts — Rani has taken her colours somewhere safer.',
+      closed: `She is back at three ${hour() < 15 ? 'this afternoon' : 'tomorrow afternoon'}, when the crowd slows and colour sells.`,
+      spent: `Nothing left to let go of today${done.length ? ` — ${done.join(', ')}` : ''}. The bunch bobs on without you.`,
+      busy: 'Rani and her bunch are at the stand, but your day is spoken for — finish what you are in the middle of first.',
+      open: `She is at the stand now — ${left.join(', ')} still on offer.` } });
     return `<p class="gp-note"><b>Rani and the Balloon Bunch</b> — colour by the string, three till eight. Balloons ${s.buys}, bunches tied ${s.ties}, gate talks ${s.talks}. ${now}</p>`;
   }
 

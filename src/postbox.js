@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, outbid, panelDigits, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, outbid, panelDigits, timelineSwap } from './interplay.js';
 import { dayKeyOf, esc, holdDays, savedCount, savedDay } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
@@ -136,11 +136,7 @@ export function createPostbox(deps) {
       <button data-act="post-back"><span>Back</span><small>5</small></button>`, act);
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6 ||
-      Math.abs(at.y - player.pos.y) > 3;
-    return busyWorld(api) || far || player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { r: 6, dy: 3 });
 
   function act(a) {
     if (typeof a !== 'string') return false;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { LOOKS } from './character.js';
-import { busyWorld, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Masterji's Tailoring Table (run 124, god mandate) — by the plaza,
@@ -203,12 +203,7 @@ export function createTailor(deps) {
     return true;
   }
 
-  function worldMovedOn() {
-    const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 7 ||
-      Math.abs(at.y - player.pos.y) > 3.5;
-    return busyWorld(api) || far || !openHours() ||
-      player.vehicle || player.flying || player.seat || player.swimming;
-  }
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() });
 
   
   function guard() {
@@ -285,14 +280,14 @@ export function createTailor(deps) {
   function diaryHtml() {
     syncTimeline();
     const s = S();
-    const now = api.zombie?.active
-      ? 'The table stays covered while the outbreak lasts — even Masterji has limits.'
-      : !openHours()
-      ? `The cloth is folded till ten ${hour() < 10 ? 'today' : 'tomorrow'}.`
-      : spentAll() ? 'Shirt, fit and table talk done. Masterji would call that a complete plaza education.'
-      : busyWorld(api)
-      ? 'The needle is running, but your day is spoken for — finish what you are in the middle of first.'
-      : `It is open now — you are wearing ${SHIRT_NAMES[curShirt()]}, ${curFit()} fit, and Masterji has opinions, if you go and stand.`;
+    const now = diaryNow({ at, zombie: api.zombie?.active, open: openHours(),
+      spent: spentAll(), busy: busyWorld(api), lines: {
+      noSpot: 'No corner of this campus would hold his table — Masterji is stitching somewhere beyond the gates today.',
+      zombie: 'The table stays covered while the outbreak lasts — even Masterji has limits.',
+      closed: `The cloth is folded till ten ${hour() < 10 ? 'today' : 'tomorrow'}.`,
+      spent: 'Shirt, fit and table talk done. Masterji would call that a complete plaza education.',
+      busy: 'The needle is running, but your day is spoken for — finish what you are in the middle of first.',
+      open: `It is open now — you are wearing ${SHIRT_NAMES[curShirt()]}, ${curFit()} fit, and Masterji has opinions, if you go and stand.` } });
     return `<p class="gp-note"><b>Masterji's Tailoring Table</b> — by the plaza: a treadle machine, bolts of cloth, shirts breathing on a line, and the queue that hears everything second, ten till eight. Stitch a new shirt colour for real, alter your fit, or hear the table talk. Shirts ${s.shirts}, fits ${s.fits}, table talks ${s.talks}. ${now}</p>`;
   }
 
