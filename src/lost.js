@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, ofTheDay, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
 // Security where the campus's small losses wait: one umbrella, one
@@ -43,11 +43,7 @@ export const LOST = [
   { thing: 'a single silver jhumka', owner: 'Lakshmi', colour: '#c8ccd2', ec: 'Open-Air Theatre', rr: 'Student Lounge',
     thanks: 'One jhumka is a statement, but two is the outfit. You have restored the outfit.' },
 ];
-export function itemFor(day) {
-  const t = Date.parse(`${day}T12:00:00Z`);
-  const idx = Number.isFinite(t) ? Math.floor(t / 86400000) : 0;
-  return LOST[((idx % LOST.length) + LOST.length) % LOST.length];
-}
+export const itemFor = day => ofTheDay(LOST, day);
 // What you leave: found things rotate on their own offset, so the
 // box never asks you to hand back the thing you just picked up.
 export const FOUND = [
@@ -56,11 +52,7 @@ export const FOUND = [
   'a coin purse with exactly eleven rupees', 'a pair of sunglasses, one arm loose',
   'a name badge from a fest two years ago',
 ];
-export function foundFor(day) {
-  const t = Date.parse(`${day}T12:00:00Z`);
-  const idx = Number.isFinite(t) ? Math.floor(t / 86400000) + 3 : 3;
-  return FOUND[((idx % FOUND.length) + FOUND.length) % FOUND.length];
-}
+export const foundFor = day => ofTheDay(FOUND, day, 3);
 const REGISTER = [
   'Register, last page: "Umbrella, black, claimed. Owner cried a little. We pretended not to see."',
   'Register: "One glove returned. The other glove sends its regards from a drawer."',
@@ -302,8 +294,7 @@ export function createLost(deps) {
     } else {
       s.lastRead = t; s.read++;
       api.gainXp(2, 'the lost & found box');
-      const t2 = Date.parse(`${t}T12:00:00Z`);
-      say(REGISTER[Math.abs(Math.floor(t2 / 86400000)) % REGISTER.length]);
+      say(ofTheDay(REGISTER, t));
     }
     shownDay = ''; dress();
     sound?.blip?.('ok');

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { dayKeyOf, holdDays, randomFrom, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, ofTheDay, randomFrom, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
 // Muse keeps at the library steps (the GJ Block at RR): a roofed
@@ -43,11 +43,7 @@ export const BOOKS = [
   { title: 'How the Campus Wakes', author: 'M.', spine: '#26303a',
     first: 'First the dogs, then the parakeets, then the chai stall, then — reluctantly — us.' },
 ];
-export function bookFor(day) {
-  const t = Date.parse(`${day}T12:00:00Z`);
-  const idx = Number.isFinite(t) ? Math.floor(t / 86400000) : 0;
-  return BOOKS[((idx % BOOKS.length) + BOOKS.length) % BOOKS.length];
-}
+export const bookFor = day => ofTheDay(BOOKS, day);
 
 export function sanitizeShelf(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};

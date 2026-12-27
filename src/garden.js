@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, dayNumber, holdDays, ofTheDay, savedCount, savedDay } from './util.js';
 
 // The bed row, 3.3 m either side with its sign and can.
 const ROW = [-3, -2, -1, 0, 1, 2, 3].flatMap(k => [-0.55, 0, 0.55].map(dz => [k * 1.1, dz]));
@@ -14,11 +14,6 @@ const ROW = [-3, -2, -1, 0, 1, 2, 3].flatMap(k => [-0.55, 0, 0.55].map(dz => [k 
 // with both hands. Watering hurries it a little. Neglect does not
 // kill it; Bengaluru rain and the mess staff see to that. This
 // world remembers what you planted, and feeds you back.
-
-const dayNum = day => {
-  const t = Date.parse(`${day}T12:00:00Z`);
-  return Number.isFinite(t) ? Math.floor(t / 86400000) : 0;
-};
 
 export const CROPS = [
   { crop: 'tomatoes', seed: 'tomato seeds', colour: '#c94f2e', leaf: '#3f7a3a',
@@ -36,15 +31,12 @@ export const CROPS = [
   { crop: 'marigolds', seed: 'marigold seeds', colour: '#e8871e', leaf: '#4a7a3a',
     harvest: 'a garland of marigolds for the canteen counter' },
 ];
-export function seedFor(day) {
-  const idx = dayNum(day);
-  return CROPS[((idx % CROPS.length) + CROPS.length) % CROPS.length];
-}
+export const seedFor = day => ofTheDay(CROPS, day);
 // Growth: a bed needs four days of sky; each watering (up to two
 // counted) hurries it by half a day. Absence never withers it.
 export function stageOf(bed, today) {
   if (!bed) return { stage: 'empty', ready: false, age: 0 };
-  const age = Math.max(0, dayNum(today) - dayNum(bed.day));
+  const age = Math.max(0, dayNumber(today) - dayNumber(bed.day));
   const eff = age + Math.min(bed.waters ?? 0, 2) * 0.5;
   const stage = eff >= 4 ? 'ready' : eff >= 3 ? 'budding' : eff >= 2 ? 'leafy'
     : eff >= 1 ? 'sprouting' : 'seeded';

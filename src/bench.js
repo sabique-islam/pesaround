@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, ofTheDay, savedDay } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
 // its buildings; it is who is quietly having a hard day in it.
@@ -148,11 +148,7 @@ export function createBench(deps) {
   const openHours = () => hour() >= 7 && hour() < 22;
   const busy = () => api.panelOpen || busyWorld(api);
   const spent = () => S().lastDay === todayKey();
-  const todayConfidence = () => {
-    const [y, m, d] = todayKey().split('-').map(Number);
-    const n = Math.floor(Date.UTC(y, m - 1, d) / 86400000);
-    return CONFIDENCES[((n % CONFIDENCES.length) + CONFIDENCES.length) % CONFIDENCES.length];
-  };
+  const todayConfidence = () => ofTheDay(CONFIDENCES, todayKey());
   const followText = () => {
     const s = S(), c = byId(s.follow);
     return c && s.followChoice >= 0 ? c.choices[s.followChoice].tomorrow : '';

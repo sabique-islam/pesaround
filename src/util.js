@@ -22,6 +22,13 @@ export const randomFrom = seed => () => ((seed = (seed * 16807) % 2147483647) / 
 export const dayKeyOf = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+/** Days since 1970 for a calendar day, YYYY-MM-DD; 0 when it is not one. */
+export const dayNumber = day => Math.floor((Date.parse(`${day}T12:00:00Z`) || 0) / 86400000);
+
+/** That day's turn from a list that goes round, one each day. Pass the player's own day: a new one comes at midnight. */
+export const ofTheDay = (list, day, shift = 0) =>
+  list[(((dayNumber(day) + shift) % list.length) + list.length) % list.length];
+
 /** The day an evening began: before noon it is still last night, so 23:00 and 01:00 share one. */
 export const eveningOf = (day, hour) => {
   if (hour >= 12) return day;

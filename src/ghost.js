@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { panelDigits } from './interplay.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
-import { clamp, dayKeyOf, esc, eveningOf, lerpAngle, randomFrom } from './util.js';
+import { clamp, dayKeyOf, esc, eveningOf, lerpAngle, ofTheDay, randomFrom } from './util.js';
 
 // The campus ghost (run 80, god decision 2026-12-24: "I dont know, you're
 // the god, pls act like one, i need high ownership from u" — decided, not
@@ -155,9 +155,8 @@ export function createGhost(deps) {
   function pickHaunt() {
     if (!haunts.length) return null;
     // Tonight's haunt rotates by date; after a vanish she moves on.
-    const day = Math.floor(Date.now() / 86400000);
     const idx = her.haunt ? (haunts.indexOf(her.haunt) + 1 + ((rnd() * (haunts.length - 1)) | 0)) % haunts.length
-      : day % haunts.length;
+      : haunts.indexOf(ofTheDay(haunts, nightKeyOf()));
     const haunt = haunts[idx];
     return { haunt, point: haunt.points[(rnd() * haunt.points.length) | 0] };
   }
@@ -372,7 +371,7 @@ export function createGhost(deps) {
     const g = G();
     if (!g.met && !isNight()) return '';
     const tonight = her.state === 'present' && her.haunt ? her.haunt
-      : haunts.length ? haunts[Math.floor(Date.now() / 86400000) % haunts.length] : null;
+      : ofTheDay(haunts, nightKeyOf()) ?? null;
     return `<p class="gp-note">The night librarian · ${g.met
       ? `${GHOST_NAME} trusts you ${Math.round(g.trust)}/100, chapter ${Math.min(g.chapter + 1, CHAPTERS.length)} of ${CHAPTERS.length}${g.bookmark ? ', and her bookmark is yours' : ''}.`
       : 'Something keeps the night rounds here. The dogs know.'} ${isNight() && tonight

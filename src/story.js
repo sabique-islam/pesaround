@@ -1,6 +1,6 @@
 import { roadClearance } from './world/placement.js';
 import { busyWorld } from './interplay.js';
-import { clamp, hash, esc } from './util.js';
+import { clamp, dayKeyOf, esc, hash, ofTheDay } from './util.js';
 
 // Student story arcs (run 65, god mandate): the cast have lives that unfold
 // whether or not you are watching — a rivalry softening into respect, a
@@ -119,8 +119,7 @@ export function createStory(deps) {
   const hour = () => getHour?.() ?? 12;
   const inWindow = () => hour() >= 8 && hour() < 21.5;
   // Featured arc rotates by day; others can still stage if you are near them.
-  const dayN = () => Math.floor(Date.now() / 86400000);
-  const featured = () => ARCS[dayN() % ARCS.length];
+  const featured = () => ofTheDay(ARCS, dayKeyOf());
   let forced = null; // probe staging
   const cooldown = new Map(); // arcId -> seconds left before next chapter stages
   let scene = null; // {arc, chapter, a, b, phase: summon|lines|choice, lineIdx, lineT, x, z}

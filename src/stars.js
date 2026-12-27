@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, dayNumber, holdDays, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
 const FEET = [[0, 0, 0.75], [1.7, 0.5, 0.45], [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.32], [1.15, 1, 0.18]]
@@ -15,11 +15,6 @@ const FEET = [[0, 0, 0.75], [1.7, 0.5, 0.45], [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.
 // On a clear night you can name tonight's sky from its shape, log
 // it in the star log, or sketch it badly and honestly. The campus
 // is small; the sky is the expansion that was always there.
-
-const dayNum = day => {
-  const t = Date.parse(`${day}T12:00:00Z`);
-  return Number.isFinite(t) ? Math.floor(t / 86400000) : 0;
-};
 
 // One constellation per month, the one actually up in the evening
 // sky over Bengaluru that month. Clue first, name earned.
@@ -53,7 +48,7 @@ export function skyFor(day) {
   const month = clamp((+String(day).slice(5, 7) || 1) - 1, 0, 11);
   const sky = SKIES[month];
   const others = [SKIES[(month + 5) % 12].name, SKIES[(month + 8) % 12].name];
-  const at = ((dayNum(day) % 3) + 3) % 3;
+  const at = ((dayNumber(day) % 3) + 3) % 3;
   const choices = [...others];
   choices.splice(at, 0, sky.name);
   return { ...sky, choices };

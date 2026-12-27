@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { touchMode } from './touch.js';
 import { roadClearance } from './world/placement.js';
 import { busyWorld } from './interplay.js';
-import { clamp, esc } from './util.js';
+import { clamp, dayKeyOf, esc, ofTheDay } from './util.js';
 
 const pick = (arr, seed) => arr[Math.abs(Math.floor(seed)) % arr.length];
 
@@ -528,10 +528,10 @@ export function createMuse(deps) {
   }
   const stickyToday = () => {
     const taught = M().taught ?? [];
-    const day = Math.floor(Date.now() / 86400000);
-    if (M().bond >= 35) return STICKY_FAMILY[day % STICKY_FAMILY.length];
-    if (taught.length) return STICKY_TAUGHT[day % STICKY_TAUGHT.length](taught.length);
-    return STICKY[day % STICKY.length].replace('Biscuit', onEC() ? 'Biscuit' : 'Bunty');
+    const day = dayKeyOf();
+    if (M().bond >= 35) return ofTheDay(STICKY_FAMILY, day);
+    if (taught.length) return ofTheDay(STICKY_TAUGHT, day)(taught.length);
+    return ofTheDay(STICKY, day).replace('Biscuit', onEC() ? 'Biscuit' : 'Bunty');
   };
   // Replies queue (run 74): a note and a gift left the same day each earn
   // their own reply — the second used to overwrite the first, bond and

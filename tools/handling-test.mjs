@@ -42,6 +42,12 @@ const make = (key, z = 0, h = 0) => { const v = new Vehicle(key, '#c33', 0, z, h
 const go = (v, secs, inp, probe) => { for (let t = 0; t < secs; t += 1 / 60) { g.drive(v, 1 / 60, typeof inp === 'function' ? inp(t) : inp); probe?.(v, t); if (v.crash) return v.crashWhy; } return null; };
 const out = [];
 const ok = (name, pass, info) => { out.push(`${pass ? 'PASS' : 'FAIL'} ${name} ${info}`); };
+/** Run `fn` with the clock stopped at `ms`, for new Date() and Date.now() alike. */
+const clockAt = (ms, fn) => {
+  const RealDate = Date;
+  globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [ms])); } static now() { return ms; } };
+  try { return fn(); } finally { globalThis.Date = RealDate; }
+};
 const keys = Object.keys(MODELS);
 // 1 every model drives forward without NaN and reaches a sane speed
 for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }); ok(`drive ${k}`, Number.isFinite(v.x + v.z) && v.v > 3 && !why, `${(v.v * 3.6).toFixed(0)} km/h ${why ?? ''}`); }
@@ -2767,11 +2773,8 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       invited && !m.mu.invite && (m.state.muse.invites ?? 0) === 1,
       `invited ${invited} invites ${m.state.muse.invites}`); }
   { const m = mk({ taught: ['machaa'] }); m.goCorner();
-    const realNow = Date.now; const texts = [];
-    try { for (const off of [0, 86400000, 2 * 86400000]) {
-      Date.now = () => realNow() + off;
-      m.mu.actOn('corner-read'); texts.push(m.rec.panel?.html ?? ''); } }
-    finally { Date.now = realNow; }
+    const now = Date.now(), texts = [0, 86400000, 2 * 86400000].map(off =>
+      clockAt(now + off, () => { m.mu.actOn('corner-read'); return m.rec.panel?.html ?? ''; }));
     ok('sticky note keeps rotating after you teach her (not one template forever) (run 74)',
       new Set(texts).size === 3, `distinct ${new Set(texts).size}`); }
 }
@@ -4612,6 +4615,19 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       ok('saves: every saved day is held to today', !looseDays.length, `pass it to holdDays (src/util.js) where the state is read: ${looseDays.join(', ')}`);
       ok('util: an evening keeps its date past midnight', [['2027-01-01', 0], ['2027-01-01', 11.9], ['2027-01-01', 12], ['2028-03-01', 1]]
         .map(a => eveningOf(...a)).join() === '2026-12-31,2026-12-31,2027-01-01,2028-02-29');
+      { // The featured story used to turn over at midnight UTC, which is 5:30 AM on both campuses.
+        const zone = process.env.TZ;
+        const { createStory } = await import('../src/story.js');
+        const story = createStory({ api: { onPanelClose() {} }, state: {}, player: { pos: { x: 0, y: 0, z: 0 } }, crowd: { people: [] },
+          place: name => ({ x: 0, z: 0, name }), save() {}, say() {} });
+        let seen;
+        try {
+          process.env.TZ = 'Asia/Kolkata';
+          seen = ['2026-12-26T23:59', '2026-12-27T00:01', '2026-12-27T23:59', '2026-12-28T00:01']
+            .map(t => clockAt(Date.parse(`${t}+05:30`), () => story.featured().id));
+        } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
+        ok('story: the story of the day changes at midnight on campus', seen[0] !== seen[1] && seen[1] === seen[2] && seen[2] !== seen[3], seen.join());
+      }
       const homeless = [];
       for (const campus of ['ec', 'rr']) {
         const world = JSON.parse(fs.readFileSync(new URL(`../public/data/${campus}/world.json`, import.meta.url), 'utf8'));
