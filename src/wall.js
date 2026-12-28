@@ -14,7 +14,7 @@ import { clamp, hash, dayKeyOf, savedCount, esc } from './util.js';
 // what stays is that everybody was here.
 
 export const KINDS = ['campus', 'muse', 'you', 'buzz', 'grove', 'nila'];
-export const YOUR_LINES = [
+const YOUR_LINES = [
   'I was here. The chai was kadak and so was I.',
   'Day one of being a regular. The dogs have accepted me.',
   'Note to future me: it gets easier, and the adda helps.',

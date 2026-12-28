@@ -11,7 +11,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // day is the house rule — the second never tastes like the
 // first, he says, and he refuses to sell you a lesser
 // memory. Smoke, sweetness, a little burn: dusk, edible.
-export const BHUTTA_COST = 30;
+const BHUTTA_COST = 30;
 const COAL_TALK = [
   'Devappa turns the cob a quarter at a time, never hurrying the coals. "Corn tells you when," he says. "People who rush it are eating charcoal and calling it dinner."',
   '"My mother sold bhutta outside a cinema in Mandya," he says. "Interval crowds, forty cobs in fifteen minutes. I learned arithmetic from her queue."',

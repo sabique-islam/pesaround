@@ -17,13 +17,13 @@ import { clamp, dayKeyOf, esc, eveningOf, lerpAngle, ofTheDay, randomFrom } from
 // will slowly decide you are part of the night too. Trust and her story
 // chapters persist; the last chapter is a keepsake, not a reward screen.
 
-export const GHOST_NAME = 'Nila';
+const GHOST_NAME = 'Nila';
 // Her night spans midnight (21:30-04:30), so the night's key is the
 // date the evening began — a calendar-date key reset her nightly trust
 // cap at midnight and counted one night as two (run 81).
 export const nightKeyOf = (d = new Date()) => eveningOf(dayKeyOf(d), d.getHours());
-export const GHOST_FROM = 21.5, GHOST_TO = 4.5;
-export const HAUNTS = {
+const GHOST_FROM = 21.5, GHOST_TO = 4.5;
+const HAUNTS = {
   ec: [
     { place: 'PESU Library', label: 'the library stacks' },
     { place: 'Beratena Agrahara Lake', label: 'the lake bund' },

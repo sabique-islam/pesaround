@@ -736,7 +736,7 @@ function paintBox(w, h, d) {
 // panel {panel, x, z, amt} in vehicle space (+z forward, +x the vehicle's left); hits near an existing
 // spot deepen it, hits elsewhere start a new one. Panel totals and the steering pull derive from the
 // spots, so the bent side is always the side that was actually hit.
-export const PANELS = ['front', 'rear', 'left', 'right', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight', 'under'];
+const PANELS = ['front', 'rear', 'left', 'right', 'frontLeft', 'frontRight', 'rearLeft', 'rearRight', 'under'];
 const PANEL_IN = { // inward direction (x, z) a dent on each panel is pushed
   front: [0, -1], rear: [0, 1], left: [-1, 0], right: [1, 0],
   frontLeft: [-0.707, -0.707], frontRight: [0.707, -0.707], rearLeft: [-0.707, 0.707], rearRight: [0.707, 0.707],

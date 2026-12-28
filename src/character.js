@@ -556,7 +556,7 @@ export function partGeometry(name, detail = 1) {
   return g;
 }
 
-export const HEAD = partGeometry('head', 1);
+const HEAD = partGeometry('head', 1);
 const _up = new THREE.Vector3(0, 1, 0);
 const _down = new THREE.Vector3(0, -1, 0);
 const _o = new THREE.Vector3();

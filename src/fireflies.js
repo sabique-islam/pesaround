@@ -12,7 +12,7 @@ import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './ut
 // They shelter in drizzle, sleep by day, and vanish in an outbreak:
 // fellow residents with hours of their own, not decoration.
 
-export const JAR_MAX = 5;
+const JAR_MAX = 5;
 
 export function sanitizeFireflies(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};

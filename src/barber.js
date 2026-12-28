@@ -10,8 +10,8 @@ import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 // work the exam-week knots out of your head, or just talk while
 // the scissors keep time. The chair hears everything first.
 
-export const CUT_COST = 80;
-export const MASSAGE_COST = 60;
+const CUT_COST = 80;
+const MASSAGE_COST = 60;
 const STYLES = ['short', 'long', 'tied'];
 const STYLE_SAY = {
   long: 'Raju combs it out, nods once, and lets it fall long — "Hostel winter look. Trust the process, maga." The mirror agrees. You walk out taller than the chair.',

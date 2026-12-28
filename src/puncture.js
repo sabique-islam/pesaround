@@ -11,8 +11,8 @@ import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 // scaled to how bent it is. Air and a true-up for the pull, and
 // workshop talk while the spanner turns.
 
-export const AIR_COST = 30;
-export const repairCost = v => 50 + Math.round(250 * clamp(+v?.damage || 0, 0, 1));
+const AIR_COST = 30;
+const repairCost = v => 50 + Math.round(250 * clamp(+v?.damage || 0, 0, 1));
 const WORKSHOP_TALK = [
   'Salim spins the wheel and listens the way doctors listen to chests. "There," he says. "That squeak is not the cycle. That squeak is last week."',
   'A student asks if the puncture can wait till tomorrow. Salim holds the tube up to the light. "It already waited," he says. "That is how it got this honest."',

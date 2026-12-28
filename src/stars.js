@@ -18,7 +18,7 @@ const FEET = [[0, 0, 0.75], [1.7, 0.5, 0.45], [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.
 
 // One constellation per month, the one actually up in the evening
 // sky over Bengaluru that month. Clue first, name earned.
-export const SKIES = [
+const SKIES = [
   { id: 'taurus', name: 'Taurus', clue: 'a V of stars for a face, one red eye glaring, horns tipped with light',
     story: 'the bull, red Aldebaran for an eye, the Pleiades riding his shoulder like a handful of thrown salt' },
   { id: 'gemini', name: 'Gemini', clue: 'two bright heads side by side, two long bodies running parallel down the sky',

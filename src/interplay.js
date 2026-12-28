@@ -80,7 +80,7 @@ export function greetingLane(api, now = Date.now()) {
 /** True when no solid in `specs` ([dx, dz, r, top] around `at`) would
  * spawn overlapping the player — a stall opening around someone standing
  * in its spot waits till they step out instead of shoving them. */
-export const solidsClearOfPlayer = (at, specs, player) => !specs.some(([sx, sz, r, top]) =>
+const solidsClearOfPlayer = (at, specs, player) => !specs.some(([sx, sz, r, top]) =>
   Math.hypot(at.x + sx - player.pos.x, at.z + sz - player.pos.z) < r + 0.35 &&
   player.pos.y < at.y + top && player.pos.y > at.y - 1);
 

@@ -13,7 +13,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // light goes, the king is laid down gently, and the corner is just a
 // stone table again until tomorrow.
 
-export const CHESS_COST = 20;
+const CHESS_COST = 20;
 const CORNER_TALK = [
   'Murthy uncle sets the pieces without looking at the board. "Sixty-four squares," he says. "More honesty than most meetings. The knight never pretends to be a bishop."',
   '"Everyone wants to sacrifice the queen," he says. "Romance. First learn to sacrifice a pawn and mean it. Small losses, chosen well, are the whole of life."',

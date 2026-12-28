@@ -13,9 +13,9 @@ import { dayKeyOf, holdDays, ofTheDay, savedCount, savedDay } from './util.js';
 // threshold. Beauty for its own sake, on a schedule, like the
 // parakeets keep — the campus greeting its own morning.
 
-export const MARIGOLD_COST = 30;
+const MARIGOLD_COST = 30;
 
-export const PATTERNS = [
+const PATTERNS = [
   { name: 'the Sun Wheel', rings: ['#e8a13a', '#c94f2e', '#f2e3c9', '#7fae5a'], dots: '#f2e3c9' },
   { name: 'the Peacock Fan', rings: ['#2e7f86', '#3a5f9e', '#7fae5a', '#e8a13a'], dots: '#c94f2e' },
   { name: 'the Lotus Pond', rings: ['#d97ba6', '#f2e3c9', '#7fae5a', '#2e7f86'], dots: '#e8a13a' },

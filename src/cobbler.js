@@ -11,8 +11,8 @@ import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 // repair puts the spring back in your sprint; a polish puts the
 // shine back in your day; the mat talk is free and worth more.
 
-export const REPAIR_COST = 70;
-export const POLISH_COST = 40;
+const REPAIR_COST = 70;
+const POLISH_COST = 40;
 const MAT_TALK = [
   'Basanna turns a shoe over and reads it like a palm. "Left heel worn," he says. "You turn corners fast and forgive slow. Both can be mended."',
   'A first-year brings sandals held together by hope and one staple. Basanna sighs the sigh of a man who has seen hope before. "Sit. Hope needs stitching."',

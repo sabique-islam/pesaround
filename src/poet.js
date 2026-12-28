@@ -11,7 +11,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // person per day, about whatever they are carrying. He asks
 // one question — "what is today about?" — and never repeats
 // an answer back wrong.
-export const POET_COST = 40;
+const POET_COST = 40;
 const EVENING_TALK = [
   'Anthony feeds a fresh sheet in and cracks his knuckles like a pianist. "Paper first," he says. "Courage second. That is the whole method."',
   '"I typed love letters for hostel boys in 1987," Anthony says. "Two rupees a page, spelling corrected free. Half of them married. I take some credit."',

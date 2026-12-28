@@ -10,7 +10,7 @@ import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './ut
 // chai, or sit and hear what the night owls are saying tonight. The
 // campus at 2 a.m. is a different country; this is its embassy.
 
-export const BOWL_COST = 40;
+const BOWL_COST = 40;
 export const CHAI_COST = 20;
 const VIGNETTES = [
   'Two final-years are debugging a placement aptitude test like it owes them money. "The trick," one says, "is to look employable at 2 a.m." Nobody here does. The maggi does not judge.',

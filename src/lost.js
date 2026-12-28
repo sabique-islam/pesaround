@@ -46,13 +46,13 @@ export const LOST = [
 export const itemFor = day => ofTheDay(LOST, day);
 // What you leave: found things rotate on their own offset, so the
 // box never asks you to hand back the thing you just picked up.
-export const FOUND = [
+const FOUND = [
   'a blue hair tie', 'a bus pass in a cracked sleeve', 'a single earphone, wired, brave',
   'a hostel key with a paper tag', 'a folded timetable, much annotated',
   'a coin purse with exactly eleven rupees', 'a pair of sunglasses, one arm loose',
   'a name badge from a fest two years ago',
 ];
-export const foundFor = day => ofTheDay(FOUND, day, 3);
+const foundFor = day => ofTheDay(FOUND, day, 3);
 const REGISTER = [
   'Register, last page: "Umbrella, black, claimed. Owner cried a little. We pretended not to see."',
   'Register: "One glove returned. The other glove sends its regards from a drawer."',

@@ -15,8 +15,8 @@ import { clamp, dayKeyOf, esc, savedCount, randomFrom } from './util.js';
 // a kind world), monsoon drizzle watering deeper. A tree you planted in
 // first year shading your adda in final year is the whole point.
 
-export const PLANT_COST = 50;
-export const STAGES = [
+const PLANT_COST = 50;
+const STAGES = [
   { at: 0, word: 'sapling', scale: 0.22 },
   { at: 3, word: 'young tree', scale: 0.45 },
   { at: 8, word: 'tree', scale: 0.72 },
@@ -26,7 +26,7 @@ export const STAGES = [
 export const stageOf = g => STAGES.reduce((s, st, i) => (g >= st.at ? i : s), 0);
 
 // place: real campus places only; dx/dz is a wish, clearSpot finds the truth.
-export const PLOTS = {
+const PLOTS = {
   ec: [
     { id: 'plaza-gulmohar', name: 'Agni', species: 'gulmohar', place: 'Plaza', dx: -13, dz: -9, bloom: '#c94f2e' },
     { id: 'library-rain', name: 'Granth', species: 'rain tree', place: 'PESU Library', dx: 11, dz: 8, bloom: '#7fae5a' },

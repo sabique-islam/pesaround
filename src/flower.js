@@ -13,7 +13,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // for first. By noon the basket is empty and so is the pavement:
 // a morning that has been properly started does not need her.
 
-export const STRAND_COST = 30;
+const STRAND_COST = 30;
 const BASKET_TALK = [
   'Selvi akka strings without looking, needle flashing. "Jasmine for the hair, marigold for the door, rose for the sorry," she says. "Every flower has its department. Like your college."',
   'A professor buys marigolds every Friday and never says for whom. "Twenty years," Selvi akka says. "Some thresholds you just keep bright."',

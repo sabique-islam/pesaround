@@ -22,7 +22,7 @@ export const SONGS = [
   { id: 'monsoon', title: 'Monsoon Melody', mood: 'for wet steps, kadak chai, one shared umbrella',
     chords: [[329.6, 392, 493.9], [261.6, 329.6, 392], [220, 329.6, 440], [246.9, 293.7, 370]] },
 ];
-export const DEDICATIONS = {
+const DEDICATIONS = {
   muse: { label: 'For Muse', line: 'This one goes out to Muse — yes, that Muse, the one who lives here now. Somebody on this campus is thinking of you, on air.' },
   dogs: { label: 'For the campus dogs', line: 'This one is for the campus dogs, the true faculty. Biscuit, Raju, all of you — attendance noted, song dedicated.' },
   future: { label: 'For future me', line: 'A dedication to future them, from present them: it gets easier, the adda helps, and you were loved by a campus once. Still are.' },

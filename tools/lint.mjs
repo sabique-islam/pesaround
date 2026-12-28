@@ -57,6 +57,17 @@ function* promptThatActs(text) {
     for (const m of fn[0].matchAll(/(?<=[{};]\s*)gameplay\??\.[\w.?]+\([^;]*\);|\breturn;/g)) yield { ...m, index: fn.index + m.index };
 }
 
+let wordFiles; // word -> how many files hold it
+function* unusedExports(text) {
+  if (!wordFiles) {
+    wordFiles = new Map();
+    for (const f of files) for (const w of new Set(readFileSync(join(root, f), 'utf8').match(/[\w$]+/g)))
+      wordFiles.set(w, (wordFiles.get(w) ?? 0) + 1);
+  }
+  for (const m of text.matchAll(/^export (?:async )?(?:const|let|function\*?|class) ([\w$]+)/gm))
+    if ((wordFiles.get(m[1]) ?? 0) < 2) yield m;
+}
+
 const RULES = [
   {
     id: 'seat-then-wait',
@@ -314,6 +325,14 @@ const RULES = [
     bad: unusedImports,
     fix: 'this file never uses one of these names: drop it from the import',
     was: "import { hint, touchMode } from './touch.js';\nif (touchMode()) go();",
+  },
+  {
+    id: 'unused-export',
+    in: /^src\//,
+    // Nearly 60 names were exported and used by no other file, so nobody could tell what was safe to change.
+    bad: unusedExports,
+    fix: 'no other file uses this: drop the export, and the code too if nothing here uses it',
+    was: 'export const MASSAGE_COST = 60;',
   },
 ];
 

@@ -22,7 +22,7 @@ import { clamp, esc, lerpAngle, randomFrom } from './util.js';
 // stands on the shore nearest campus. Species keep real hours; your
 // life list persists. Simulated only near the player.
 
-export const LAKES = {
+const LAKES = {
   ec: [
     { place: 'Beratena Agrahara Lake', main: true, watcher: 'Kamala aunty · birdwatcher' },
     { place: 'Doddathogur Lake' },

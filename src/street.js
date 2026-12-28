@@ -25,7 +25,7 @@ import { clamp, esc, lerpAngle, randomFrom } from './util.js';
 // searched clear of solids and carriageways at boot, never eyeballed into
 // a road. Simulated only near the player, hidden past 170 m.
 
-export const DISTRICTS = {
+const DISTRICTS = {
   ec: [
     { place: 'Beratena Agrahara Metro', kind: 'stall', n: 6, stall: 'Beratena chai stall', vendor: 'Raju · chai anna' },
     { place: 'Electronic City Metro', kind: 'flow', n: 6 },
@@ -37,7 +37,7 @@ export const DISTRICTS = {
     { place: 'Vidyanagara Park', kind: 'flow', n: 4 },
   ],
 };
-export const COWS = {
+const COWS = {
   ec: { name: 'Lakshmi', place: 'Campus Entrance' },
   rr: { name: 'Gowri', place: 'Admission Enquiry' },
 };

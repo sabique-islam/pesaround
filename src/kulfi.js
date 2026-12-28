@@ -12,7 +12,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // fast campus. He knows who is celebrating, who is consoling,
 // and who is pretending neither.
 
-export const KULFI_COST = 50;
+const KULFI_COST = 50;
 const EVENING_TALK = [
   'Irfan lifts a clay pot from the salted ice and listens to it, actually listens. "Not yet," he says. "Kulfi sets when it is ready. Like placements. Like rain."',
   '"My grandfather sold from a bicycle in Shivajinagar," Irfan says, churning. "Same pots. The bicycle retired. The pots refused."',

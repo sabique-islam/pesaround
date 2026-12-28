@@ -11,7 +11,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // person per night is the house rule — she has seen what a
 // second does to a morning lecture. Crisp at the edges,
 // soft in the middle, like the students she feeds.
-export const DOSA_COST = 60;
+const DOSA_COST = 60;
 const NIGHT_TALK = [
   'Manjula flicks water on the tawa and listens to it hiss. "The iron tells you when," she says. "People who rush the batter get pale dosas and pale lives."',
   '"My mother ground batter on a stone," Manjula says, spreading a perfect circle. "I have a grinder and still I apologise to her every morning."',

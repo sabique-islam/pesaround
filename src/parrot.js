@@ -12,8 +12,8 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // picked the card anybody wanted. That, Velu anna says, is how you
 // know it is working.
 
-export const FORTUNE_COST = 50;
-export const FEED_COST = 10;
+const FORTUNE_COST = 50;
+const FEED_COST = 10;
 const CARDS = [
   ['The Peacock', 'A proud creature is showing off somewhere near the theatre lawn at the blue hours. Go and be unimpressed, quietly. It works on peacocks and people.'],
   ['The Register', 'A man with a book knows your name almost right. Whatever you are carrying, own up to it before six in the morning.'],

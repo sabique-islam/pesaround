@@ -11,7 +11,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // per person per day is the house rule — sugar is a loan,
 // he says, and the afternoon collects. Ginger, lemon, a
 // pinch of salt: the whole day, briefly, tastes possible.
-export const CANE_COST = 40;
+const CANE_COST = 40;
 const PRESS_TALK = [
   'Girish feeds a stalk through twice and nods at the second pass. "First crush is for the juice," he says. "Second is for my pride. The stalk keeps nothing from me."',
   '"My father pressed cane outside a bus stand for thirty years," Girish says. "He could tell a bad stalk by its sound. I am still learning the language."',

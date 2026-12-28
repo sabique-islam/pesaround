@@ -46,7 +46,7 @@ export const SONGS = [
     lines: ['Biscuit at the gate and Rani on the plaza stone,',
       'the dogs know all our names here, so this campus is a home.'] },
 ];
-export const ADDA_FROM = 17.8, ADDA_TO = 20.6, SONG_BEATS = 32;
+const ADDA_FROM = 17.8, ADDA_TO = 20.6, SONG_BEATS = 32;
 
 export function createAdda(deps) {
   const { scene, world, spatial, player, crowd, api, state, save, say, dialogue, banner, place, sound, getHour } = deps;

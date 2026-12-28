@@ -11,8 +11,8 @@ import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 // colour for real, alter your fit, or talk while the needle keeps
 // time. Nobody leaves his table quite the shape they arrived.
 
-export const SHIRT_COST = 150;
-export const FIT_COST = 100;
+const SHIRT_COST = 150;
+const FIT_COST = 100;
 const SHIRT_NAMES = ['white', 'PES blue', 'maroon', 'black', 'olive', 'mustard', 'terracotta', 'purple'];
 const FITS = ['straight', 'cargo', 'baggy'];
 const FIT_SAY = {

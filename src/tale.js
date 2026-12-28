@@ -12,7 +12,7 @@ import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 // it seen: people sitting in a ring, listening properly.
 
 export const CHAI_COST = 40;
-export const THEMES = ['river', 'hostel', 'star'];
+const THEMES = ['river', 'hostel', 'star'];
 const THEME_LINE = {
   river: 'a river that changed its mind',
   hostel: 'a hostel corridor at 2 a.m.',

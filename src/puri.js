@@ -12,7 +12,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // nine the steel pots are empty, the last puri is always free, and the
 // cart rolls home through the dark smelling of mint and tamarind.
 
-export const PLATE_COST = 40;
+const PLATE_COST = 40;
 const CART_TALK = [
   'Bhaskar bhaiya cracks puris one-handed, thumb, fill, dip, hand over, never breaking eye contact with the queue. "Speed is respect," he says. "A puri that waits is a puri that drowns."',
   'A final-year orders extra teekha before every placement interview. "If I can survive your pani, bhaiya, HR is nothing." He has been placed twice. The ritual continues anyway.',

@@ -12,7 +12,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // By six the husks are stacked, the pyramid is a memory, and the
 // cart rolls home through the cooling light.
 
-export const COCONUT_COST = 40;
+const COCONUT_COST = 40;
 const CART_TALK = [
   'Kumar anna taps a coconut and listens like a doctor. "This one," he says. "Sweet. The tree was happy that week. You can hear happiness if you tap gently."',
   '"People think shade is free," he says, splitting a husk in one stroke. "Shade is rented. From the tree, from the hour, from whoever planted before you were born. Pay with thanks."',

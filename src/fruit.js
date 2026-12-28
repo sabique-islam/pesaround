@@ -10,7 +10,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // rule — fruit is for sharing, he says, and a second bunch
 // means somebody near you went without. He polishes every
 // apple on his sleeve like it is going somewhere important.
-export const FRUIT_COST = 50;
+const FRUIT_COST = 50;
 const CART_TALK = [
   'Yusuf weighs a bunch in his palm without looking at the scale. "Two hundred grams of honesty," he says. "The scale agrees with me. It has learned."',
   '"My father sold fruit outside a school in Mysuru," he says. "Children with one rupee and big plans. I learned change-making and mercy in the same queue."',

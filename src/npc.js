@@ -39,7 +39,7 @@ function rollLook(rnd) {
 const FIRST_F = ['Aanya', 'Aditi', 'Ananya', 'Anika', 'Bhavya', 'Deepika', 'Divya', 'Diya', 'Harini', 'Ishita', 'Kavya', 'Keerthana', 'Lakshmi', 'Meera', 'Meghana', 'Nandini', 'Nikhila', 'Pooja', 'Priya', 'Rachana', 'Riya', 'Sahana', 'Shreya', 'Sneha', 'Sowmya', 'Tanvi', 'Vaishnavi', 'Varsha', 'Vidya', 'Yashaswini'];
 const FIRST_M = ['Aarav', 'Abhishek', 'Aditya', 'Akash', 'Aman', 'Arjun', 'Ashwin', 'Chethan', 'Darshan', 'Gaurav', 'Harsha', 'Kabir', 'Karthik', 'Kiran', 'Manoj', 'Nikhil', 'Nithin', 'Pranav', 'Rahul', 'Rajesh', 'Rakesh', 'Rohan', 'Sachin', 'Sandeep', 'Shashank', 'Siddharth', 'Suraj', 'Varun', 'Vikram', 'Vinay'];
 const SURNAMES = ['Acharya', 'Bhat', 'Chandra', 'Desai', 'Gowda', 'Hegde', 'Iyer', 'Joshi', 'Kamath', 'Kulkarni', 'Kumar', 'Mehta', 'Menon', 'Murthy', 'Nair', 'Patel', 'Pillai', 'Prasad', 'Rai', 'Rao', 'Reddy', 'Sharma', 'Shetty', 'Singh', 'Srinivas', 'Subramani', 'Verma', 'Yadav'];
-export const ARCHETYPES = ['topper', 'athlete', 'artist', 'coder', 'foodie', 'senior', 'junior', 'clubber'];
+const ARCHETYPES = ['topper', 'athlete', 'artist', 'coder', 'foodie', 'senior', 'junior', 'clubber'];
 const ARCH_W = [0.13, 0.12, 0.10, 0.18, 0.15, 0.12, 0.12, 0.08]; // cumulative-picked, same order
 /** Seeded 0..1 stream for one student index; independent of spawn order / crowd size. */
 function seeded(i, salt = 0) {

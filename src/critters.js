@@ -48,7 +48,7 @@ export const ROSTER = {
     { kind: 'crow', name: 'Ravan', place: 'PES University Cricket Ground', dx: 12, dz: 9 },
   ],
 };
-export const GIFT_AT = [25, 50, 75];
+const GIFT_AT = [25, 50, 75];
 const trustWord = t => t >= 75 ? 'family, basically' : t >= 50 ? 'devoted' : t >= 25 ? 'fond of you' : t >= 8 ? 'knows your face' : 'wary stranger';
 const FEED_LINES = {
   squirrel: [

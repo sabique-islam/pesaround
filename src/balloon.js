@@ -10,7 +10,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // the day is not only deadlines. She ties each knot like it
 // matters, because to the person carrying it home, it does.
 
-export const BALLOON_COST = 30;
+const BALLOON_COST = 30;
 const GATE_TALK = [
   'Rani can read a crowd by its balloons: red for birthdays, blue for apologies, the silver one for somebody who passed something hard.',
   'A first-year buys one for no reason and carries it into the library like a flag. Rani nods. That is the correct reason.',

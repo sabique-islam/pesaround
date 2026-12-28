@@ -11,8 +11,8 @@ import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 // you are weakest in, get a report bound like it matters, or just
 // stand in the queue and hear what the campus is saying today.
 
-export const NOTES_COST = 30;
-export const BIND_COST = 50;
+const NOTES_COST = 30;
+const BIND_COST = 50;
 const FALLBACK_SUBJECTS = [
   { id: 'dsa', name: 'Data Structures' }, { id: 'dbms', name: 'Database Systems' },
   { id: 'os', name: 'Operating Systems' }, { id: 'cn', name: 'Computer Networks' },

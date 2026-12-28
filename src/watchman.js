@@ -13,7 +13,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // somehow it works better.
 
 export const CHAI_COST = 20;
-export const settleCost = attention =>
+const settleCost = attention =>
   120 * Math.max(1, Math.ceil(clamp(+attention || 0, 0, 3)));
 const ROUNDS_TALK = [
   'Ravi uncle walks his round with the torch pointed at the ground. "Faces are for daytime," he says. "At night I check feet. Feet are honest."',

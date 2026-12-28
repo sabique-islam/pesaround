@@ -383,7 +383,7 @@ function drawEmblem(x, cx, cy, r) {
 }
 
 /** A board with the name in the campus type, on two posts (or flat on a wall). */
-export function signboard(s, phys) {
+function signboard(s, phys) {
   const g = new THREE.Group();
   const cv = document.createElement('canvas'), W = s.small ? 512 : 1024, H = Math.round((W * s.h) / s.w);
   cv.width = W; cv.height = H; const x = cv.getContext('2d');

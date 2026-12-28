@@ -13,7 +13,7 @@ import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 // and you keep it. Fellow resident, not decoration.
 
 export const GRAIN_COST = 15;
-export const CALL_TRUST = 20;
+const CALL_TRUST = 20;
 const FEATHER_AT = [25, 50, 75, 100];
 
 export function sanitizePeacock(raw) {

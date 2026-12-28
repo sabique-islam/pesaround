@@ -208,7 +208,7 @@ export function buildInteriors(world, facade, phys) {
 }
 
 /** Indoors there is no sun: add tube-light fill as emissive proportional to the surface colour. */
-export function indoorLit(m, k) {
+function indoorLit(m, k) {
   m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${k.toFixed(2)};`); };
   m.customProgramCacheKey = () => `indoor${k}`;
   return m;

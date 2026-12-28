@@ -32,7 +32,7 @@ const byId = id => SHAPINGS.find(s => s.id === id) ?? null;
 // Every prop that stands in the world is solid while it stands —
 // and only while it stands (run 111: walk-through lantern posts,
 // and no invisible walls from yesterday's shaping). [dx, dz, r, top]
-export const PROP_SOLIDS = {
+const PROP_SOLIDS = {
   lanterns: [[-2.2, -1.2, 0.18, 2.5], [2.2, -1.2, 0.18, 2.5]],
   flowers: [-0.9, -0.45, 0, 0.45, 0.9].map(a => [Math.sin(a) * 1.7, Math.cos(a) * 1.7, 0.3, 0.8]),
   birds: [[1.5, -0.6, 0.2, 1.9]],

@@ -22,7 +22,7 @@ export const RACERS = [
   { name: 'Meera', model: 'mt15', top: 26.0, lane: 2.6, skill: 0.97 },
   { name: 'Kiran', model: 'hatch', top: 24.5, lane: 0.4, skill: 0.94 },
 ];
-export const REWARDS = [1500, 900, 500, 300]; // by finishing position
+const REWARDS = [1500, 900, 500, 300]; // by finishing position
 
 /** Corner speed at each circuit point from its heading change (m/s). */
 export const CORNER = CIRCUIT.points.map((p, i) => {

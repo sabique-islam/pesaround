@@ -56,7 +56,7 @@ const DIESEL = x => Math.max(0.3, 1 - 2.2 * (x - 0.45) ** 2);
  *   rlm: rear-lift mitigation (superbike ABS keeps the rear down unless the rider asks for a stoppie).
  *   front: share of the weight on the front axle (cars).
  */
-export const SPECS = {
+const SPECS = {
   duke: { kw: 23, rev: 10500, idle: 1500, gears: [2.833, 1.875, 1.429, 1.143, 0.957, 0.84], abs: true },
   guerrilla: { kw: 29.4, rev: 8750, idle: 1300, gears: [2.75, 1.85, 1.41, 1.14, 0.96, 0.84], abs: true },
   hunter: { kw: 14.9, rev: 6500, idle: 1000, gears: [3.07, 2.0, 1.47, 1.14, 0.97], abs: true },

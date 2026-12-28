@@ -24,7 +24,7 @@ import { clamp, hash, dayKeyOf, esc } from './util.js';
 // becomes busy mid-gathering is handed straight back to their routine.
 
 // place: [EC name, RR name] — real places only, outdoor so a circle can stand.
-export const EVENTS = [
+const EVENTS = [
   { id: 'fest', name: 'Fest prep', days: [4, 5], from: 15.5, to: 19.5, place: ['Plaza', 'PES Lawn'],
     blurb: 'Banners half-painted, a speaker being argued with, somebody\'s playlist on trial. The fest is not here yet and already owns the week.',
     lines: ['If the main stage faces that way, the whole plaza becomes a pit. Trust.', 'I have seen the sponsor list. We are eating well this fest.', 'Practice at six, banners at seven, panic at eight. Schedule is schedule.', 'Whoever books the food stalls this year gets a statue. Small one.'],

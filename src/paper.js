@@ -12,7 +12,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // of the press. By nine the bundle is string and memory, and he is
 // gone before the first lecture can ask him anything.
 
-export const PAPER_COST = 10;
+const PAPER_COST = 10;
 const DAWN_TALK = [
   'Devaraj anna folds inserts without looking, thumb, crease, tuck. "Thirty years," he says. "The paper folds itself now. I just supervise."',
   '"Everyone reads the back page first," he says. "Scores before news. A campus is honest at six in the morning."',

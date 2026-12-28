@@ -12,7 +12,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // correct and their offering is warm. At nine she retires to
 // wherever cats retire, which is none of anybody's business.
 
-export const CAT_COST = 20;
+const CAT_COST = 20;
 const WALL_SITS = [
   'Pattu watches the hostel gate with the patience of a toll collector. Everybody who passes is assessed, most are found adequate, none are told.',
   'A first-year tries to pet her too fast and gets the slow blink of correction. Pattu is teaching manners. The syllabus is her.',

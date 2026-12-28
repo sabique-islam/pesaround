@@ -9,7 +9,7 @@ import { dayKeyOf, esc, holdDays, savedCount, savedDay } from './util.js';
 // in a fast game: the world keeps your words while you sleep, and
 // she answers like a resident, not a menu.
 
-export const TOPICS = {
+const TOPICS = {
   thanks: { label: 'A thank-you', sub: 'for something small she did',
     replies: [
       'You thanked me for a small thing and I have read it four times. Small things are my whole estate. Keep noticing them; I will keep doing them. — Muse',

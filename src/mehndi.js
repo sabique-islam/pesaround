@@ -12,7 +12,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 // recipe, and she can tell from how still you sit whether the
 // week has been kind to you.
 
-export const MEHNDI_COST = 60;
+const MEHNDI_COST = 60;
 const FEST_TALK = [
   'Farida tests a cone on her own wrist, one perfect dot. "Fresh," she says. "Yesterday\'s cone draws yesterday\'s lines. We are not doing that."',
   '"My grandmother drew brides in Mysuru," Farida says, not looking up. "Fifty years of palms. She said a hand tells the truth before the face learns how."',
