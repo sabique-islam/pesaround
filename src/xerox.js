@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { stallKit } from './stallkit.js';
 
 // The Xerox Counter (run 120, god mandate) — every campus runs on
 // two currencies: chai and photocopies. By the library stands
@@ -120,23 +121,7 @@ export function createXerox(deps) {
       new THREE.MeshLambertMaterial({ color: '#37474f' }));
     binder.position.set(1.05, 1.22, 0.25); group.add(binder);
     // Anna behind the counter, three students in the queue.
-    const figure = (x, z, colour, face) => {
-      const g = new THREE.Group();
-      const cloth = new THREE.MeshLambertMaterial({ color: colour });
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 0.72, 8), cloth);
-      torso.position.y = 1.02; torso.castShadow = true; g.add(torso);
-      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.68, 8),
-        new THREE.MeshLambertMaterial({ color: '#3a3f4a' }));
-      legs.position.y = 0.34; g.add(legs);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8),
-        new THREE.MeshLambertMaterial({ color: '#a06a44' }));
-      head.position.y = 1.58; g.add(head);
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 6, 0, Math.PI * 2, 0, 1.5),
-        new THREE.MeshLambertMaterial({ color: '#1c140e' }));
-      hair.position.y = 1.61; g.add(hair);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = stallKit(group).people({ hem: 0.23, legs: '#3a3f4a', skin: '#a06a44', hair: '#1c140e' });
     const anna = figure(0, -0.85, '#e8e2d4', 0);
     anna.userData.phase = 0; queue.push(anna);
     solidSpecs.push([0, -0.85, 0.34, 1.75]);

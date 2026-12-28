@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { stallKit } from './stallkit.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
 // keeps his stall where the campus parks: a workbench, a stack of
@@ -152,23 +153,7 @@ export function createPuncture(deps) {
     const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 10),
       new THREE.MeshLambertMaterial({ color: '#b8c4c8' }));
     jar.position.set(0.75, 0.98, -0.8); group.add(jar);
-    const figure = (x, z, colour, face) => {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 0.72, 8),
-        new THREE.MeshLambertMaterial({ color: colour }));
-      torso.position.y = 1.02; torso.castShadow = true; g.add(torso);
-      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.68, 8),
-        new THREE.MeshLambertMaterial({ color: '#33383f' }));
-      legs.position.y = 0.34; g.add(legs);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8),
-        new THREE.MeshLambertMaterial({ color: '#6b4630' }));
-      head.position.y = 1.58; g.add(head);
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 6, 0, Math.PI * 2, 0, 1.5),
-        new THREE.MeshLambertMaterial({ color: '#1c1c1f' }));
-      hair.position.y = 1.61; g.add(hair);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = stallKit(group).people({ hem: 0.23, legs: '#33383f', hair: '#1c1c1f' });
     const salim = figure(0.1, -0.05, '#31556e', 0.2);
     salim.userData.phase = 0; figures.push(salim);
     solidSpecs.push([0.1, -0.05, 0.36, 1.75]);

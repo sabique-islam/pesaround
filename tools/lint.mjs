@@ -325,6 +325,14 @@ const RULES = [
   }`,
   },
   {
+    id: 'stall-parts-copy',
+    in: /^src\/(?!stallkit\.js)/,
+    // 22 stalls each carried their own copy of the same person, and 17 of the same box.
+    bad: /const figure = \([^)]*\) => \{|const box = \(w, h, d, c, x, y, z\) =>/g,
+    fix: 'const { mat, box, people, wrapped } = stallKit(group) from src/stallkit.js; people({ skin, legs, hair, cap }) makes the figures',
+    was: 'const figure = (x, z, colour, face, skin) => {',
+  },
+  {
     id: 'hangout-by-hand',
     in: /^src\/main\.js$/,
     // Each of 36 hangouts was written out six times here: twice each for F, the prompt and the touch button.

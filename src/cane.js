@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { stallKit } from './stallkit.js';
 
 // Girish's Sugarcane Press (run 162, god mandate) — by eight
 // the plaza is already warm and the first lectures are
@@ -65,11 +66,7 @@ export function createCane(deps) {
   const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'cane-press';
-    const mat = c => new THREE.MeshLambertMaterial({ color: c });
-    const box = (w, h, d, c, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-      m.position.set(x, y, z); m.castShadow = true; group.add(m); return m;
-    };
+    const { mat, box, wrapped: figure } = stallKit(group);
     // The press, sign and cane bundle are fixtures of the corner;
     // Girish and his thirsty customer keep eight-till-four hours.
     box(1.5, 0.1, 0.9, '#5a6e2e', 0, 0.72, 0); // press counter
@@ -97,19 +94,6 @@ export function createCane(deps) {
     const cushion = box(0.55, 0.18, 0.55, '#7a5c38', 1.4, 0.09, 0.9); cushion.rotation.y = 0.2;
     const cushion2 = box(0.5, 0.16, 0.5, '#f2ead8', 1.4, 0.26, 0.9); cushion2.rotation.y = -0.15;
     solidSpecs.push([1.4, 0.9, 0.42, 0.4, true]);
-    const figure = (x, z, colour, face, skin) => {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.26, 0.66, 8), mat(colour));
-      torso.position.y = 0.78; torso.castShadow = true; g.add(torso);
-      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.38, 0.42, 10), mat(colour));
-      skirt.position.y = 0.24; g.add(skirt);
-      const head2 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat(skin));
-      head2.position.y = 1.3; g.add(head2);
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), mat('#241a14'));
-      hair.scale.set(1, 1.15, 1); hair.position.set(0, 1.34, -0.04); g.add(hair);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
     const girish = figure(-0.9, -0.7, '#2e6e5a', 0.9, '#6e4526');
     girish.userData.phase = 0.7; figures.push(girish);
     solidSpecs.push([-0.9, -0.7, 0.36, 1.5]);

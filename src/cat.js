@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { stallKit } from './stallkit.js';
 
 // Pattu, the Hostel-Wall Cat (run 146, god mandate) — every hostel
 // has one cat who owns it, and this one's name is Pattu, silk, for
@@ -67,11 +68,7 @@ export function createCat(deps) {
   let tail = null;
   if (at) {
     group = new THREE.Group(); group.name = 'cat-wall';
-    const mat = c => new THREE.MeshLambertMaterial({ color: c });
-    const box = (w, h, d, c, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-      m.position.set(x, y, z); m.castShadow = true; group.add(m); return m;
-    };
+    const { mat, box, people } = stallKit(group);
     // The low wall, its cap stones, and the saucer that is always washed.
     box(3.4, 0.55, 0.45, '#9a8a76', 0, 0.28, 0);
     box(3.6, 0.1, 0.6, '#b3a28a', 0, 0.6, 0);
@@ -107,17 +104,7 @@ export function createCat(deps) {
     const sign = box(1.2, 0.42, 0.06, '#5a4a3a', -1.7, 1.5, -0.8); sign.rotation.y = 0.4;
     // Board ends hang at head height: solid, not walk-through (run 157).
     solidSpecs.push([-1.19, -1.01, 0.18, 1.71, true], [-2.21, -0.59, 0.18, 1.71, true]);
-    const figure = (x, z, colour, face) => {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 0.72, 8), mat(colour));
-      torso.position.y = 1.02; torso.castShadow = true; g.add(torso);
-      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.68, 8), mat(colour));
-      legs.position.y = 0.34; g.add(legs);
-      const head2 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat('#6b4630'));
-      head2.position.y = 1.58; g.add(head2);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = people();
     const student = figure(1.2, -0.9, '#7a4a6a', -2.4);
     student.userData.phase = 1.9; figures.push(student);
     solidSpecs.push([1.2, -0.9, 0.34, 1.75]);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { stallKit } from './stallkit.js';
 
 // The Parrot Astrologer (run 132, god mandate) — Velu anna spreads a
 // mat in the shade, nine till seven, and Raja the parrot does the
@@ -90,11 +91,7 @@ export function createParrot(deps) {
   const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'parrot-mat';
-    const mat = c => new THREE.MeshLambertMaterial({ color: c });
-    const box = (w, h, d, c, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-      m.position.set(x, y, z); m.castShadow = true; group.add(m); return m;
-    };
+    const { mat, box, people } = stallKit(group);
     // The mat, the card fan, the little cage with its door open.
     box(2.6, 0.05, 1.8, '#8a3b4a', 0, 0.03, 0);
     box(2.6, 0.06, 0.18, '#d8a24a', 0, 0.035, 0.82);
@@ -126,19 +123,7 @@ export function createParrot(deps) {
     solidSpecs.push([0, 1.7, 0.38, 0.45]);
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.1, 0.09, 10), mat('#c9a24a'));
     bowl.position.set(0.95, 0.1, 0.55); group.add(bowl);
-    const figure = (x, z, colour, face, seated) => {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 0.72, 8), mat(colour));
-      torso.position.y = seated ? 0.72 : 1.02; torso.castShadow = true; g.add(torso);
-      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.68, 8), mat('#e8e2d2'));
-      legs.position.y = seated ? 0.2 : 0.34;
-      if (seated) legs.scale.set(1.25, 0.55, 1.25);
-      g.add(legs);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat('#6b4630'));
-      head.position.y = seated ? 1.28 : 1.58; g.add(head);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = people({ hem: 0.23, legs: '#e8e2d2', sit: { torso: 0.72, legs: 0.2, head: 1.28, wide: 1.25, tall: 0.55 } });
     const velu = figure(0, -0.55, '#d8a24a', 0, true);
     velu.userData.phase = 0; figures.push(velu);
     solidSpecs.push([0, -0.55, 0.4, 1.45]);

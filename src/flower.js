@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { stallKit } from './stallkit.js';
 
 // The Flower Akka (run 134, god mandate) — Selvi akka sets her basket
 // down by the entrance at six, when the light is still deciding, and
@@ -61,11 +62,7 @@ export function createFlower(deps) {
   const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'flower-basket';
-    const mat = c => new THREE.MeshLambertMaterial({ color: c });
-    const box = (w, h, d, c, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-      m.position.set(x, y, z); m.castShadow = true; group.add(m); return m;
-    };
+    const { mat, box, people } = stallKit(group);
     const ball = (r, c, x, y, z) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), mat(c));
       m.position.set(x, y, z); group.add(m); return m;
@@ -111,19 +108,7 @@ export function createFlower(deps) {
       ball(0.045, i % 2 ? '#e8862a' : '#f5f2e4',
         Math.sin(a) * (1.6 + (i % 3) * 0.4), 0.03, 1.2 + Math.cos(a) * 0.7).scale.y = 0.35;
     }
-    const figure = (x, z, colour, face, seated) => {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 0.72, 8), mat(colour));
-      torso.position.y = seated ? 0.7 : 1.02; torso.castShadow = true; g.add(torso);
-      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.68, 8), mat(colour));
-      legs.position.y = seated ? 0.18 : 0.34;
-      if (seated) legs.scale.set(1.3, 0.5, 1.3);
-      g.add(legs);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat('#6b4630'));
-      head.position.y = seated ? 1.26 : 1.58; g.add(head);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = people({ sit: { torso: 0.7, legs: 0.18, head: 1.26, wide: 1.3, tall: 0.5 } });
     const selvi = figure(-0.5, -1.15, '#b03060', 0, true);
     selvi.userData.phase = 0; figures.push(selvi);
     solidSpecs.push([-0.5, -1.15, 0.42, 1.45]);

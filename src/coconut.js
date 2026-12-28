@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { stallKit } from './stallkit.js';
 
 // The Tender Coconut Cart (run 143, god mandate) — at ten, when the
 // Bengaluru sun stops being polite, Kumar anna wheels his cart into
@@ -60,11 +61,7 @@ export function createCoconut(deps) {
   const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'coconut-cart';
-    const mat = c => new THREE.MeshLambertMaterial({ color: c });
-    const box = (w, h, d, c, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-      m.position.set(x, y, z); m.castShadow = true; group.add(m); return m;
-    };
+    const { mat, box, people } = stallKit(group);
     // The cart: painted bed, two big wheels, handles, a pyramid of green.
     box(2.0, 0.12, 1.2, '#2a7a5a', 0, 0.85, 0);
     box(2.0, 0.35, 0.08, '#1f5c44', 0, 1.05, -0.56);
@@ -103,17 +100,7 @@ export function createCoconut(deps) {
     const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.46, 10), mat('#8a6a48'));
     stool.position.set(0, 0.23, -1.2); stool.castShadow = true; group.add(stool);
     solidSpecs.push([0, -1.2, 0.32, 0.46]);
-    const figure = (x, z, colour, face) => {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 0.72, 8), mat(colour));
-      torso.position.y = 1.02; torso.castShadow = true; g.add(torso);
-      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.68, 8), mat(colour));
-      legs.position.y = 0.34; g.add(legs);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat('#6b4630'));
-      head.position.y = 1.58; g.add(head);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = people();
     const kumar = figure(0.2, 1.15, '#e8e0cc', Math.PI);
     kumar.userData.phase = 0; figures.push(kumar);
     solidSpecs.push([0.2, 1.15, 0.36, 1.75]);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { stallKit } from './stallkit.js';
 
 // Irfan's Kulfi Cart (run 153, god mandate) — every campus evening
 // deserves a bell. Irfan rings his at four, when the light goes
@@ -66,11 +67,7 @@ export function createKulfi(deps) {
   const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'kulfi-cart';
-    const mat = c => new THREE.MeshLambertMaterial({ color: c });
-    const box = (w, h, d, c, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-      m.position.set(x, y, z); m.castShadow = true; group.add(m); return m;
-    };
+    const { mat, box, people } = stallKit(group);
     // The cart, sign and stool are fixtures of the corner; Irfan
     // keeps four-till-ten hours and rings the bell at both ends.
     box(1.7, 0.85, 0.9, '#2e6a6e', 0, 0.72, 0); // painted cart body
@@ -103,19 +100,7 @@ export function createKulfi(deps) {
     const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.45, 10), mat('#7a5c3e'));
     stool.position.set(1.3, 0.22, 0.8); stool.castShadow = true; group.add(stool);
     solidSpecs.push([1.3, 0.8, 0.3, 0.5, true]);
-    const figure = (x, z, colour, face) => {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 0.72, 8), mat(colour));
-      torso.position.y = 1.02; torso.castShadow = true; g.add(torso);
-      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.68, 8), mat('#4a4238'));
-      legs.position.y = 0.34; g.add(legs);
-      const head2 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat('#7a4a2e'));
-      head2.position.y = 1.58; g.add(head2);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.07, 10), mat('#f2ead8'));
-      cap.position.y = 1.7; g.add(cap);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = people({ legs: '#4a4238', skin: '#7a4a2e', cap: '#f2ead8' });
     const irfan = figure(-0.9, -0.7, '#e8e2d4', 0.9);
     irfan.userData.phase = 1.4; figures.push(irfan);
     solidSpecs.push([-0.9, -0.7, 0.34, 1.75]);

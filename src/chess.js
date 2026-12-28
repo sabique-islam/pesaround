@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { stallKit } from './stallkit.js';
 
 // The Chess Corner (run 141, god mandate) — every afternoon at three,
 // Murthy uncle unfolds his board on the stone table by the plaza,
@@ -60,11 +61,7 @@ export function createChess(deps) {
   const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'chess-corner';
-    const mat = c => new THREE.MeshLambertMaterial({ color: c });
-    const box = (w, h, d, c, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-      m.position.set(x, y, z); m.castShadow = true; group.add(m); return m;
-    };
+    const { mat, box, people } = stallKit(group);
     // The stone table, board chequered in two tones, pieces mid-game.
     box(1.5, 0.1, 1.5, '#8d8578', 0, 0.72, 0);
     box(0.5, 0.68, 0.5, '#7a7264', 0, 0.34, 0);
@@ -96,17 +93,7 @@ export function createChess(deps) {
     box(0.34, 0.05, 0.26, '#b84a2a', -1.1, 0.03, 0.9); // the notebook, one line a game
     const flask = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.3, 10), mat('#3a6a8c'));
     flask.position.set(1.2, 0.15, -0.6); group.add(flask);
-    const figure = (x, z, colour, face) => {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 0.72, 8), mat(colour));
-      torso.position.y = 1.02; torso.castShadow = true; g.add(torso);
-      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.68, 8), mat(colour));
-      legs.position.y = 0.34; g.add(legs);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat('#6b4630'));
-      head.position.y = 1.58; g.add(head);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = people();
     const murthy = figure(0, -1.55, '#e8e0cc', 0);
     murthy.userData.phase = 0; figures.push(murthy);
     solidSpecs.push([0, -1.55, 0.36, 1.75]);

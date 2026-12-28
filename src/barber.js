@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { stallKit } from './stallkit.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
 // has one: Raju, a chair, a mirror nailed to the trunk, a striped
@@ -98,25 +99,7 @@ export function createBarber(deps) {
       new THREE.MeshLambertMaterial({ color: '#8a9096' }));
     post.position.set(0, 0.27, -0.55); group.add(post);
     solidSpecs.push([0, -0.55, 0.45, 1.3]);
-    const figure = (x, z, colour, face, seated = false) => {
-      const g = new THREE.Group();
-      const cloth = new THREE.MeshLambertMaterial({ color: colour });
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 0.72, 8), cloth);
-      torso.position.y = seated ? 0.95 : 1.02; torso.castShadow = true; g.add(torso);
-      if (!seated) {
-        const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.68, 8),
-          new THREE.MeshLambertMaterial({ color: '#3a3f4a' }));
-        legs.position.y = 0.34; g.add(legs);
-      }
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8),
-        new THREE.MeshLambertMaterial({ color: '#a06a44' }));
-      head.position.y = seated ? 1.5 : 1.58; g.add(head);
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 6, 0, Math.PI * 2, 0, 1.5),
-        new THREE.MeshLambertMaterial({ color: '#1c140e' }));
-      hair.position.y = (seated ? 1.5 : 1.58) + 0.03; g.add(hair);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = stallKit(group).people({ hem: 0.23, legs: '#3a3f4a', skin: '#a06a44', hair: '#1c140e' });
     const customer = figure(0, -0.55, '#d8d2c2', Math.PI, true); // cape
     customer.userData.phase = 0; figures.push(customer);
     const raju = figure(0.55, -0.35, '#2e6f6a', -0.7);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { stallKit } from './stallkit.js';
 
 // The Cobbler by the Gate (run 126, god mandate) — Basanna sits on
 // his mat where the campus meets the road, awl in hand, a rack of
@@ -114,25 +115,7 @@ export function createCobbler(deps) {
     const last = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.13),
       new THREE.MeshLambertMaterial({ color: '#4a3a28' }));
     last.position.set(-0.35, 0.46, -0.75); group.add(last);
-    const figure = (x, z, colour, face, seated = false) => {
-      const g = new THREE.Group();
-      const clothM = new THREE.MeshLambertMaterial({ color: colour });
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 0.72, 8), clothM);
-      torso.position.y = seated ? 0.95 : 1.02; torso.castShadow = true; g.add(torso);
-      if (!seated) {
-        const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.68, 8),
-          new THREE.MeshLambertMaterial({ color: '#3a3f4a' }));
-        legs.position.y = 0.34; g.add(legs);
-      }
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8),
-        new THREE.MeshLambertMaterial({ color: '#5f3b26' }));
-      head.position.y = seated ? 1.5 : 1.58; g.add(head);
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 6, 0, Math.PI * 2, 0, 1.5),
-        new THREE.MeshLambertMaterial({ color: '#c9c9c9' }));
-      hair.position.y = (seated ? 1.5 : 1.58) + 0.03; g.add(hair);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = stallKit(group).people({ hem: 0.23, legs: '#3a3f4a', skin: '#5f3b26', hair: '#c9c9c9' });
     const basanna = figure(0.15, -0.05, '#d8cfc0', 0.1, true);
     basanna.position.y = -0.55; basanna.userData.phase = 0; figures.push(basanna);
     solidSpecs.push([0.15, -0.05, 0.36, 1.1]);

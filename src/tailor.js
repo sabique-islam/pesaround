@@ -3,6 +3,7 @@ import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { LOOKS } from './character.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { stallKit } from './stallkit.js';
 
 // Masterji's Tailoring Table (run 124, god mandate) — by the plaza,
 // a treadle machine, bolts of cloth, shirts hanging on a line like
@@ -127,25 +128,7 @@ export function createTailor(deps) {
       shirt.position.set(-1.4 + i * 0.7, 1.82, 0.9);
       shirt.userData.phase = i * 1.1; group.add(shirt); hanging.push(shirt);
     });
-    const figure = (x, z, colour, face, seated = false) => {
-      const g = new THREE.Group();
-      const clothM = new THREE.MeshLambertMaterial({ color: colour });
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 0.72, 8), clothM);
-      torso.position.y = seated ? 0.95 : 1.02; torso.castShadow = true; g.add(torso);
-      if (!seated) {
-        const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.68, 8),
-          new THREE.MeshLambertMaterial({ color: '#3a3f4a' }));
-        legs.position.y = 0.34; g.add(legs);
-      }
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8),
-        new THREE.MeshLambertMaterial({ color: '#8d5a3b' }));
-      head.position.y = seated ? 1.5 : 1.58; g.add(head);
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 6, 0, Math.PI * 2, 0, 1.5),
-        new THREE.MeshLambertMaterial({ color: '#8a8a8a' }));
-      hair.position.y = (seated ? 1.5 : 1.58) + 0.03; g.add(hair);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = stallKit(group).people({ hem: 0.23, legs: '#3a3f4a', skin: '#8d5a3b', hair: '#8a8a8a' });
     const masterji = figure(-0.45, -1.05, '#e9e4da', 0.15, true);
     masterji.position.y = -0.42; masterji.userData.phase = 0; figures.push(masterji);
     solidSpecs.push([-0.45, -1.05, 0.34, 1.4]);

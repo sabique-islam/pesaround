@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { stallKit } from './stallkit.js';
 
 // The Morning Paper (run 139, god mandate) — before the campus is
 // properly awake, Devaraj anna cycles in with the day's papers tied in
@@ -59,11 +60,7 @@ export function createPaper(deps) {
   const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'morning-paper';
-    const mat = c => new THREE.MeshLambertMaterial({ color: c });
-    const box = (w, h, d, c, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-      m.position.set(x, y, z); m.castShadow = true; group.add(m); return m;
-    };
+    const { mat, box, people } = stallKit(group);
     // The sorting mat: paper stacks in three piles, inserts to one side.
     box(2.0, 0.06, 1.4, '#7a5a3a', 0, 0.03, 0);
     solidSpecs.push([0, 0, 1.15, 0.5]);
@@ -90,17 +87,7 @@ export function createPaper(deps) {
     solidSpecs.push([-1.0, 0.8, 0.3, 0.42]);
     const flask = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.3, 10), mat('#b84a2a'));
     flask.position.set(1.1, 0.15, -0.5); group.add(flask);
-    const figure = (x, z, colour, face) => {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 0.72, 8), mat(colour));
-      torso.position.y = 1.02; torso.castShadow = true; g.add(torso);
-      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.68, 8), mat(colour));
-      legs.position.y = 0.34; g.add(legs);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat('#6b4630'));
-      head.position.y = 1.58; g.add(head);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = people();
     const devaraj = figure(0, -1.1, '#d8cfb8', 0);
     devaraj.userData.phase = 0; figures.push(devaraj);
     solidSpecs.push([0, -1.1, 0.36, 1.75]);

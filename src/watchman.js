@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, dayKeyOf, eveningOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
+import { stallKit } from './stallkit.js';
 
 // The Night Watchman (run 130, god mandate) — Ravi uncle keeps the
 // gate cabin from six till six: a lantern, a flask, a register with
@@ -69,11 +70,7 @@ export function createWatchman(deps) {
   const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'watchman-cabin';
-    const mat = c => new THREE.MeshLambertMaterial({ color: c });
-    const box = (w, h, d, c, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-      m.position.set(x, y, z); m.castShadow = true; group.add(m); return m;
-    };
+    const { mat, box, people } = stallKit(group);
     // The cabin: walls, a window that glows, a roof with opinions.
     box(2.4, 2.3, 0.12, '#d8cfc0', 0, 1.15, -1.1);
     box(0.12, 2.3, 2.2, '#d8cfc0', -1.2, 1.15, 0);
@@ -105,19 +102,7 @@ export function createWatchman(deps) {
     box(1.6, 0.08, 0.4, '#5a4632', 1.9, 0.48, 1.6);
     for (const lx of [1.25, 2.55]) box(0.08, 0.48, 0.34, '#4a3a28', lx, 0.24, 1.6);
     solidSpecs.push([1.9, 1.6, 0.85, 0.6, true]);
-    const figure = (x, z, colour, face) => {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 0.72, 8), mat(colour));
-      torso.position.y = 1.02; torso.castShadow = true; g.add(torso);
-      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.68, 8), mat('#33383f'));
-      legs.position.y = 0.34; g.add(legs);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat('#6b4630'));
-      head.position.y = 1.58; g.add(head);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.09, 10), mat('#274156'));
-      cap.position.y = 1.7; g.add(cap);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      group.add(g); return g;
-    };
+    const figure = people({ hem: 0.23, legs: '#33383f', cap: '#274156', capTall: 0.09 });
     const ravi = figure(0.2, 2.35, '#274156', 0.15);
     ravi.userData.phase = 0; figures.push(ravi);
     solidSpecs.push([0.2, 2.35, 0.36, 1.75]);
