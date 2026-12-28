@@ -21,6 +21,7 @@ import { createStory } from '../src/story.js';
 import { createLake } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
 import { CLAIMS, OWNERS, busyWorld, outbid, rideAction } from '../src/interplay.js';
+import { CIRCUIT } from '../src/race-circuit.js';
 import { placePoint, stallsSoFar } from '../src/world/spot.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -4580,6 +4581,17 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
           asked === 0 && started === 1 && opened === 1 && told.length === 1 && rideAction({}, { v: 0 }) === null &&
           [offer, stopped].every(a => a.label && a.prompt.includes('<kbd>F</kbd>')) && [rolling, filling].every(a => !a.label && a.prompt),
           `asking did ${asked} things, F started ${started} races and opened ${opened} pumps`); }
+      { const { createRace } = await import('../src/race.js');
+        const [x, z] = CIRCUIT.points[0], said = [], mission = { active: null };
+        const api = { missions: mission, setObjective: t => said.push(t), setMarker() {} };
+        const race = createRace({ api, state: {}, player: { vehicle: { x, z, v: 0 } }, garage: {}, banner() {}, say() {}, dialogue() {} });
+        const free = !!race.nearest(); mission.active = { id: 'm' }; race.update(0.1, 'play');
+        ok('race: the start line offers a race, but not over a mission or anything else that is running',
+          free && race.nearest() === null && !said.length, `free ${free} said ${said.join(' / ')}`);
+        const world = id => JSON.parse(fs.readFileSync(new URL(`../public/data/${id}/world.json`, import.meta.url), 'utf8'));
+        const offRoad = CIRCUIT.points.filter(([px, pz]) => roadClearance(world(CIRCUIT.campus), px, pz).clearance > 0);
+        ok('race: every checkpoint is on a road of the campus the circuit names', !offRoad.length && CIRCUIT.campus !== undefined,
+          `set campus in src/race-circuit.js: ${offRoad.map(p => p[2]).join(', ')}`); }
       const one = d => ({ nearest: () => ({ d, dist: d }), nearestStudent: () => ({ dist: d }), nearestGiver: () => ({ dist: d }) });
       const deaf = claimants.filter(k => !outbid({ [k]: one(1) }, 'me', 2) || outbid({ [k]: one(3) }, 'me', 2) || outbid({ [k]: one(1) }, k, 2));
       const pair = {}; for (const [k, d] of [['bench', 2], ['tale', 1]]) pair[k] = { nearest: () => outbid(pair, k, d) ? null : { d } };

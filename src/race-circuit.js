@@ -16,6 +16,7 @@
 
 export const CIRCUIT = {
   id: 'hosur-loop',
+  campus: 'ec', // the points below are Electronic City's; on Ring Road they run through houses
   name: 'Hosur Road Loop',
   laps: 3,
   // [x, z, label] in race order; the loop closes back to the first point.

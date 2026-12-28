@@ -9,6 +9,7 @@
 // their last progress, so the opposite carriageway (~19 m away across
 // the barrier) can never steal the projection or fake a lap.
 import { CIRCUIT, circuitLengths, circuitPointAt } from './race-circuit.js';
+import { busyWorld } from './interplay.js';
 import { hint } from './touch.js';
 import { clamp, esc } from './util.js';
 
@@ -98,7 +99,7 @@ export function createRace(deps) {
   };
   /** Stopped in a vehicle at the HP Avenue break: F starts the race. */
   function nearest() {
-    if (phase !== 'idle' || !player.vehicle || player.vehicle.fly) return null;
+    if (phase !== 'idle' || !player.vehicle || player.vehicle.fly || busyWorld(api, 'race')) return null;
     const d = distToStart();
     return d < 55 && Math.abs(player.vehicle.v ?? 0) < 3 ? { d } : null;
   }

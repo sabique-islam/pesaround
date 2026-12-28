@@ -70,6 +70,7 @@ import { createCane, sanitizeCane } from './cane.js';
 import { createBhutta, sanitizeBhutta } from './bhutta.js';
 import { createFruit, sanitizeFruit } from './fruit.js';
 import { createRace, sanitizeRace } from './race.js';
+import { CIRCUIT } from './race-circuit.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -780,7 +781,7 @@ export function createGameplay(ctx) {
   api.register('cane', createCane(deps));
   api.register('bhutta', createBhutta(deps));
   api.register('fruit', createFruit(deps));
-  api.register('race', createRace(deps));
+  if (CAMPUS.id === CIRCUIT.campus) api.register('race', createRace(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

@@ -175,7 +175,7 @@ export function createPhone(deps) {
         : row('F, then 9', 'Coffee date with a friend (20+): walk together, three conversation rounds, chemistry pays friendship'),
       touchMode() ? row('Talk, then Plan group lunch', 'Treat a friend (12+) and nearby students at the nearest food spot')
         : row('F, then 8', 'Plan group lunch: treat a friend (12+) and nearby students at the nearest food spot'),
-      row('Hosur Road Loop', 'College-mate circuit racing: stop in a vehicle at the Hewlett Packard Avenue break south of Electronic City metro, F to race Arjun, Meera and Kiran over 3 laps to the Beratena Agrahara turnaround and back — the median is concrete, the turnarounds are the real ones'),
+      !api.race ? '' : row('Hosur Road Loop', 'College-mate circuit racing: stop in a vehicle at the Hewlett Packard Avenue break south of Electronic City metro, F to race Arjun, Meera and Kiran over 3 laps to the Beratena Agrahara turnaround and back — the median is concrete, the turnarounds are the real ones'),
       row('ZOMBIEPES', 'Zombie outbreak cheat: fetch antidote coffee, do not get tagged'),
       row('E', 'Ride / drive / sit / lift'),
       row('P / Tab', 'Phone · I consume from bag · M map'),
