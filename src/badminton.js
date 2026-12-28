@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 
 // Playable badminton at the open-air theatre court (Ivy's god-mode licence,
 // run 50): the court, lines and net are already props at frame
@@ -76,7 +76,7 @@ export function createBadminton(deps) {
   }
 
   function nearest() {
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || busy()) return null;
+    if (phase !== 'idle' || !isOnFoot(player) || busy()) return null;
     const [u, v] = toUV(player.pos.x, player.pos.z);
     if (Math.abs(u) > 5.5 || Math.abs(v) > 9.5) return null; // on the theatre court plot
     if (Math.abs(player.pos.y - groundY) > 2.5) return null; // not from the steps/roof above
@@ -103,7 +103,7 @@ export function createBadminton(deps) {
   }
 
   function start() {
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat) return false;
+    if (phase !== 'idle' || !isOnFoot(player)) return false;
     if (busy()) { say('Finish what you are doing first — the court can wait.'); return false; }
     opp = pickOpponent();
     if (!opp) { say('Nobody around for a game — the theatre court needs an opponent.'); return false; }
@@ -382,7 +382,7 @@ export function createBadminton(deps) {
   function update(dt, mode) {
     if (phase === 'idle') return;
     if (mode !== 'play' || api.panelOpen) return; // phone/pause freezes the match
-    if (player.vehicle || player.flying || player.seat) { quit('You left the court mid-match.'); return; }
+    if (!isOnFoot(player)) { quit('You left the court mid-match.'); return; }
     if (busy()) { quit('Match cut short — something came up.'); return; }
     // A teleport / security escort ends the match instead of being clamped
     // back onto the court.

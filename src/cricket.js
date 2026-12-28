@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 
 // Playable cricket at the campus ground (Ivy's god-mode licence, run 24): a
 // two-over chase at the real pitch the props already draw — stumps, creases,
@@ -74,13 +74,13 @@ export function createCricket(deps) {
     // An innings and a mission are exclusive: both own the objective HUD, and
     // a mission timer (or a photo objective at the ground) would run on while
     // the student is pinned to the crease.
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || busyWorld(api, 'cricket', 'adda')) return null;
+    if (phase !== 'idle' || !isOnFoot(player) || busyWorld(api, 'cricket', 'adda')) return null;
     const d = Math.hypot(player.pos.x - ground.x, player.pos.z - ground.z);
     return d < 16 ? { dist: d } : null;
   }
 
   function start() {
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat) return false;
+    if (phase !== 'idle' || !isOnFoot(player)) return false;
     if (api.missions?.active) { say(`Finish or abandon “${api.missions.active.def.title}” first (phone, P)`); return false; }
     if (api.zombie?.active) { say('Survive the outbreak first — the chase can wait'); return false; }
     if (api.lunch?.active) { say('Finish lunch first — the chase can wait'); return false; }
@@ -229,7 +229,7 @@ export function createCricket(deps) {
   function update(dt, mode) {
     if (phase === 'idle') return;
     if (mode !== 'play' || api.panelOpen) return; // phone/pause freezes the match
-    if (player.vehicle || player.flying || player.seat) { quit('You walked off mid-innings.'); return; }
+    if (!isOnFoot(player)) { quit('You walked off mid-innings.'); return; }
     const cx = creaseX, cz = creaseZ;
     // Anything that moves the student well away from the crease ends the
     // innings instead of being undone by the pin below: a 3-star security

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { touchMode } from './touch.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 
 // Playable carrom at the baked games-room boards (Ivy's god-mode licence,
 // run 54): DESIGN names carrom in the MRD indoor games, and both campus
@@ -139,7 +139,7 @@ export function createCarrom(deps) {
   }
 
   function nearest() {
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || busy()) return null;
+    if (phase !== 'idle' || !isOnFoot(player) || busy()) return null;
     let best = null, bd = 2.4 * 2.4;
     for (const b of boards) {
       if (Math.abs(player.pos.y - b.y) > 1.8) continue; // same floor only
@@ -199,7 +199,7 @@ export function createCarrom(deps) {
   }
 
   function start() {
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat) return false;
+    if (phase !== 'idle' || !isOnFoot(player)) return false;
     if (busy()) { say('Finish what you are doing first — the board can wait.'); return false; }
     const near = nearest();
     if (!near) return false;
@@ -525,7 +525,7 @@ export function createCarrom(deps) {
   function update(dt, mode) {
     if (phase === 'idle') return;
     if (mode !== 'play' || api.panelOpen) return; // phone/pause freezes the board
-    if (player.vehicle || player.flying || player.seat) { quit('You left the board mid-game.'); return; }
+    if (!isOnFoot(player)) { quit('You left the board mid-game.'); return; }
     if (busy()) { quit('Board cut short — something came up.'); return; }
     if (Math.hypot(player.pos.x - prevPX, player.pos.z - prevPZ) > 3.2) {
       quit('You left the board — game over.'); return;

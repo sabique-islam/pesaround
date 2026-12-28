@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { panelDigits } from './interplay.js';
+import { panelDigits, isOnFoot } from './interplay.js';
 import { roadClearance } from './world/placement.js';
 import { clamp, esc, lerpAngle, randomFrom } from './util.js';
 
@@ -284,7 +284,7 @@ export function createLake(deps) {
   // kind: 'watcher' (a person at arm's length — high F priority) or
   // 'shore' (an ambient zone — yields to students/shops/givers, run 70).
   function nearest(kind) {
-    if (player.vehicle || player.flying || player.seat) return null;
+    if (!isOnFoot(player)) return null;
     const h = hour();
     if (kind !== 'shore' && watcher && h >= 5.5 && h < 19.5 &&
         Math.hypot(watcher.x - player.pos.x, watcher.z - player.pos.z) < 3.4 &&

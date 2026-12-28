@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { panelDigits } from './interplay.js';
+import { panelDigits, isOnFoot } from './interplay.js';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
@@ -278,7 +278,7 @@ export function createStreet(deps) {
     .sort((x, y) => ITEMS[x].price - ITEMS[y].price)[0] ?? null;
 
   function nearest() {
-    if (player.vehicle || player.flying || player.seat) return null;
+    if (!isOnFoot(player)) return null;
     if (cow && cow.petCd <= 0) {
       const d = Math.hypot(cow.x - player.pos.x, cow.z - player.pos.z);
       if (d < 3.2 && Math.abs(cow.y - player.pos.y) < 2.5) return { kind: 'cow', d };

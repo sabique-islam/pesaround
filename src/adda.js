@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 import { clamp, hash, dayKeyOf, esc } from './util.js';
 
 // The evening adda (run 77, god mandate — living world): every dusk, as the
@@ -57,7 +57,7 @@ export function createAdda(deps) {
   const at = () => place('Plaza') ?? place('PES Lawn');
   const dayKey = () => dayKeyOf();
 
-  const playerBusy = () => api.panelOpen || player.vehicle || player.flying || player.seat ||
+  const playerBusy = () => api.panelOpen || !isOnFoot(player) ||
     busyWorld(api, 'adda');
   const personBusy = p => !p || p.name === 'Muse' || p.down || p.zombie || p.engaged || p.queue ||
     p.poseKind || p.mode === 'sit' || p.asleep || p.following || p.lunch || p.date || p.life ||
@@ -345,7 +345,7 @@ export function createAdda(deps) {
       if (active) {
         const pd = Math.hypot(player.pos.x - circle.x, player.pos.z - circle.z);
         if (pd > 7.5) endParticipation('You drift out of the circle; the chorus follows you a few steps.');
-        else if (player.vehicle || player.flying || player.seat || api.panelOpen || api.missions?.active)
+        else if (!isOnFoot(player) || api.panelOpen || api.missions?.active)
           endParticipation();
       }
       for (const m of [...circle.members]) {

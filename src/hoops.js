@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 
 // Playable basketball at the EC court (Ivy's god-mode licence, run 48): the
 // terracotta court and both hoops are already baked from the real place
@@ -95,7 +95,7 @@ export function createHoops(deps) {
   }
 
   function nearest() {
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || busy()) return null;
+    if (phase !== 'idle' || !isOnFoot(player) || busy()) return null;
     const [u, v] = toUV(player.pos.x, player.pos.z);
     if (Math.abs(u) > 8.5 || Math.abs(v) > 15) return null; // on the court plot, not the road beside it
     if (Math.abs(player.pos.y - groundY) > 2.5) return null; // not from a roof/flyover above it
@@ -103,7 +103,7 @@ export function createHoops(deps) {
   }
 
   function start() {
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat) return false;
+    if (phase !== 'idle' || !isOnFoot(player)) return false;
     if (busy()) { say('Finish what you are doing first — the court can wait.'); return false; }
     api.setMarker(null);
     shot = 0; spotIdx = 0; points = 0; made = 0; streak = 0; bestStreak = 0; last = '';
@@ -280,7 +280,7 @@ export function createHoops(deps) {
   function update(dt, mode) {
     if (phase === 'idle') return;
     if (mode !== 'play' || api.panelOpen) return; // phone/pause freezes the round
-    if (player.vehicle || player.flying || player.seat) { quit('You left the court mid-round.'); return; }
+    if (!isOnFoot(player)) { quit('You left the court mid-round.'); return; }
     if (busy()) { quit('Round cut short — something came up.'); return; }
     const sp = spot();
     // Teleport/escort/spectate away from the spot ends the round instead of

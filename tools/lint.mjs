@@ -118,7 +118,8 @@ const RULES = [
     id: 'on-foot-copy',
     in: /^src\/(?!interplay\.js)/,
     // Over 100 copies, in four different orders; a fifth way of moving would have had to reach every one.
-    bad: /(?:!?player\.(?:vehicle|flying|seat|swimming)\s*(?:\|\||&&)\s*){3}!?player\.(?:vehicle|flying|seat|swimming)\b/g,
+    // 24 more left swimming out, so a story could start with the player out in the lake.
+    bad: /(?:!?player\.(?:vehicle|flying|seat|swimming)\s*(?:\|\||&&)\s*){2}!?player\.(?:vehicle|flying|seat|swimming)\b/g,
     fix: "import { isOnFoot } from './interplay.js' and ask isOnFoot(player)",
     was: `player.vehicle || player.flying || player.seat || player.swimming;`,
   },

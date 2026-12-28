@@ -1,5 +1,5 @@
 import { roadClearance } from './world/placement.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, esc, hash, ofTheDay } from './util.js';
 
 // Student story arcs (run 65, god mandate): the cast have lives that unfold
@@ -125,7 +125,7 @@ export function createStory(deps) {
   let scene = null; // {arc, chapter, a, b, phase: summon|lines|choice, lineIdx, lineT, x, z}
   let gossip = null, gossipT = 0, scanT = 0, globalCd = 0; // scenes do not queue back-to-back
 
-  const playerBusy = () => api.panelOpen || player.vehicle || player.flying || player.seat ||
+  const playerBusy = () => api.panelOpen || !isOnFoot(player) ||
     busyWorld(api, 'adda');
   const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
     p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.adda || p.badminton || p.tt || p.carrom ||

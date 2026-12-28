@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { touchMode } from './touch.js';
 import { roadClearance } from './world/placement.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, esc, ofTheDay } from './util.js';
 
 const pick = (arr, seed) => arr[Math.abs(Math.floor(seed)) % arr.length];
@@ -459,7 +459,7 @@ export function createMuse(deps) {
 
   function nearest() {
     const p = person();
-    if (!p || p.down || p.zombie || p.badminton || p.tt || p.carrom || player.vehicle || player.flying || player.seat) return null;
+    if (!p || p.down || p.zombie || p.badminton || p.tt || p.carrom || !isOnFoot(player)) return null;
     const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
     return d < 3.6 && Math.abs(p.y - player.pos.y) < 2.2 ? { p, d } : null;
   }
@@ -522,7 +522,7 @@ export function createMuse(deps) {
   }
 
   function cornerNearest() {
-    if (!corner || player.vehicle || player.flying || player.seat) return null;
+    if (!corner || !isOnFoot(player)) return null;
     const d = Math.hypot(corner.x - player.pos.x, corner.z - player.pos.z);
     return d < 3.4 && Math.abs(corner.y - player.pos.y) < 2.5 ? { d } : null;
   }

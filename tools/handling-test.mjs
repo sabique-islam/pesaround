@@ -2041,6 +2041,10 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     ok('gossip travels after a witnessed chapter (run 65)',
       m.rec.dialogue.some(([, text]) => /Did you hear/.test(text)) && !m.rec.dialogue.some(([, text]) => /let the moment pass/.test(text)),
       JSON.stringify(m.rec.dialogue.slice(-2))); }
+  { const m = mk(); m.player.swimming = true; m.story.debugForce('rivalry'); m.step(6);
+    const inWater = m.story.scene; m.player.swimming = false; m.step(6);
+    ok('no chapter starts while the player swims; it waits for them on the shore', inWater === null && !!m.story.scene,
+      `in water ${JSON.stringify(inWater)} ashore ${JSON.stringify(m.story.scene)}`); }
   { const m = mk({ hour: 23 }); m.step(6);
     ok('no chapters stage at night (run 65)', m.story.scene === null, JSON.stringify(m.story.scene)); }
   { const m = mk(); m.story.debugForce('rivalry'); m.step(2);

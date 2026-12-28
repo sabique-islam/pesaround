@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 import { clamp, hash, dayKeyOf, esc } from './util.js';
 
 // The living world (run 61, god mandate): a campus calendar, gatherings and
@@ -106,7 +106,7 @@ export function createLife(deps) {
   const at = () => { const e = today().event; return place(e.place[0]) ?? place(e.place[1]); };
   const joinedToday = () => L().joined[today().key] === today().event.id;
 
-  const playerBusy = () => api.panelOpen || player.vehicle || player.flying || player.seat ||
+  const playerBusy = () => api.panelOpen || !isOnFoot(player) ||
     busyWorld(api, 'adda');
   const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
     p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.adda || p.badminton || p.tt || p.carrom ||

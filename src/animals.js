@@ -278,7 +278,7 @@ export function createAnimals(deps) {
   }
 
   function nearest() {
-    if (player.vehicle || player.flying || player.seat) return null;
+    if (!isOnFoot(player)) return null;
     const offer = fetchOffer();
     if (offer) return offer; // the stick at your feet outranks petting, even on pet cooldown
     let best = null;

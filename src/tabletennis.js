@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 
 // Playable table tennis at the baked TT tables (Ivy's god-mode licence,
 // run 52): the games rooms already carry real 2.74 x 1.525 m tables with
@@ -89,7 +89,7 @@ export function createTableTennis(deps) {
   }
 
   function nearest() {
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat || busy()) return null;
+    if (phase !== 'idle' || !isOnFoot(player) || busy()) return null;
     let best = null, bd = 2.9 * 2.9;
     for (const tb of tables) {
       if (Math.abs(player.pos.y - tb.y) > 1.8) continue; // same floor only
@@ -124,7 +124,7 @@ export function createTableTennis(deps) {
   }
 
   function start() {
-    if (phase !== 'idle' || player.vehicle || player.flying || player.seat) return false;
+    if (phase !== 'idle' || !isOnFoot(player)) return false;
     if (busy()) { say('Finish what you are doing first — the table can wait.'); return false; }
     const near = nearest();
     if (!near) return false;
@@ -415,7 +415,7 @@ export function createTableTennis(deps) {
   function update(dt, mode) {
     if (phase === 'idle') return;
     if (mode !== 'play' || api.panelOpen) return; // phone/pause freezes the match
-    if (player.vehicle || player.flying || player.seat) { quit('You left the table mid-match.'); return; }
+    if (!isOnFoot(player)) { quit('You left the table mid-match.'); return; }
     if (busy()) { quit('Match cut short — something came up.'); return; }
     // A teleport / security escort ends the match instead of being clamped
     // back to the table.
