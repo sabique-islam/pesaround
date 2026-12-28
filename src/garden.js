@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, dayNumber, holdDays, ofTheDay, savedCount, savedDay } from './util.js';
 
 // The bed row, 3.3 m either side with its sign and can.
@@ -178,7 +178,7 @@ export function createGarden(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !awake() || busy() || spent() ||
-        player.vehicle || player.flying || player.seat || player.swimming) return null;
+        !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     return d < 4.2 && Math.abs(at.y - player.pos.y) < 3 ? { d, kind: 'garden' } : null;
   }
@@ -303,8 +303,7 @@ export function createGarden(deps) {
       group.visible = d < 180;
       if (mode === 'play' && awake() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
-          seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() &&
+          seenDay !== todayKey() && isOnFoot(player) && !busy() && !dialogueBusy?.() &&
           // Only claim the lane when there is a line to say.
           (readyBed(S(), todayKey()) >= 0 || canPlant(S(), todayKey()) ||
             canWater(S(), todayKey())) && greetingLane(api)) {

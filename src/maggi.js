@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
@@ -149,7 +149,7 @@ export function createMaggi(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !openHours() || busy() || spentAll() ||
-        player.vehicle || player.flying || player.seat || player.swimming) return null;
+        !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.8 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'maggi', d) ? null : { d, kind: 'maggi' };
@@ -297,7 +297,7 @@ export function createMaggi(deps) {
         cd = Math.max(cd, 6); closePanel();
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
-      const onFoot = !player.vehicle && !player.seat && !player.swimming && !player.flying;
+      const onFoot = isOnFoot(player);
       if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenNight = nightKey(); // already found it, same floor
       if (d < 20 && d > 8 && seenNight !== nightKey() && onFoot &&
           Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {

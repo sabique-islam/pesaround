@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { dayKeyOf, holdDays, ofTheDay, randomFrom, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
@@ -158,7 +158,7 @@ export function createShelf(deps) {
   function nearest() {
     if (spent()) return null; // spent day yields F entirely (run 99 rule)
     if (!at || cd > 0 || !awake() || busy() ||
-        player.vehicle || player.flying || player.seat || player.swimming) return null;
+        !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     return d < 3.6 && Math.abs(at.y - player.pos.y) < 3 ? { d } : null;
   }
@@ -287,8 +287,7 @@ export function createShelf(deps) {
       // First sighting of the day: the shelf announces itself.
       if (mode === 'play' && awake() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
-          seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() &&
+          seenDay !== todayKey() && isOnFoot(player) && !busy() && !dialogueBusy?.() &&
           // Only claim the lane when there is a line to say.
           !(spent() || S().lastTake === todayKey()) && greetingLane(api)) {
         seenDay = todayKey();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
@@ -96,7 +96,7 @@ export function createFireflies(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !night() || drizzle() || busy() ||
-        player.vehicle || player.flying || player.seat || player.swimming) return null;
+        !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'fireflies', d, 'stall') ? null : { d, jar };
@@ -237,8 +237,7 @@ export function createFireflies(deps) {
         }
       }
       if (jarGlow) {
-        jarGlow.visible = jar > 0 && mode === 'play' && !player.vehicle &&
-          !player.swimming && !player.seat && !player.flying;
+        jarGlow.visible = jar > 0 && mode === 'play' && isOnFoot(player);
         if (jarGlow.visible) {
           jarGlow.position.set(player.pos.x + 0.38, player.pos.y + 1.05, player.pos.z + 0.15);
           const sc = 0.7 + jar * 0.22 + Math.sin((player.time ?? 0) * 3) * 0.06;
@@ -247,8 +246,7 @@ export function createFireflies(deps) {
       }
       // First sighting of the evening: the grove introduces itself once.
       if (mode === 'play' && awake && d < 16 && d > 7.5 && passCd <= 0 &&
-          seenNight !== nightKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() &&
+          seenNight !== nightKey() && isOnFoot(player) && !busy() && !dialogueBusy?.() &&
           greetingLane(api)) {
         seenNight = nightKey(); passCd = 900;
         say('Over the stones, the fireflies are out — Minnu first, as always. Still feet, gentle hands.');

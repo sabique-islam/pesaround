@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { panelDigits } from './interplay.js';
+import { panelDigits, isOnFoot } from './interplay.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
 import { clamp, dayKeyOf, esc, eveningOf, lerpAngle, ofTheDay, randomFrom } from './util.js';
@@ -165,7 +165,7 @@ export function createGhost(deps) {
     // On talk cooldown she yields F/prompt/touch entirely (run 81: she
     // claimed them for 20 s while interact() refused, eating F over
     // animals and shops). No speaking softly while swimming either.
-    if (her.state !== 'present' || her.talkCd > 0 || player.vehicle || player.flying || player.seat || player.swimming) return null;
+    if (her.state !== 'present' || her.talkCd > 0 || !isOnFoot(player)) return null;
     const d = Math.hypot(her.x - player.pos.x, her.z - player.pos.z);
     if (d < 3.6 && Math.abs(her.y - player.pos.y) < 2.6) return { kind: 'ghost', d };
     return null;

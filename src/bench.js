@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, ofTheDay, savedDay } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
@@ -214,7 +214,7 @@ export function createBench(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !openHours() || busy() || spent() ||
-        player.vehicle || player.flying || player.seat || player.swimming) return null;
+        !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
     // Arm's-length residents closer than the bench win F (run 113):
@@ -327,7 +327,7 @@ export function createBench(deps) {
       if (mode !== 'play' || busy() || dialogueBusy?.()) return;
       // Word from yesterday, whenever you first come back to hear it.
       if (followUnseen() && d < 16 && Math.abs(at.y - player.pos.y) < 4 &&
-          !player.vehicle && !player.seat && !player.swimming && !player.flying &&
+          isOnFoot(player) &&
           greetingLane(api)) {
         s.seenFollow = todayKey(); seenDay = todayKey(); save();
         say(followText());
@@ -335,8 +335,7 @@ export function createBench(deps) {
       }
       if (openHours() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
-          seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !spent() && greetingLane(api)) {
+          seenDay !== todayKey() && isOnFoot(player) && !spent() && greetingLane(api)) {
         seenDay = todayKey();
         say(`At the Listening Bench under the ${rr ? 'lawn' : 'library'} trees, ${todayConfidence().who} is sitting with something today. The cushion beside them is free.`);
       }

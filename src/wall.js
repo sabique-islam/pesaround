@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, panelDigits } from './interplay.js';
+import { busyWorld, panelDigits, isOnFoot } from './interplay.js';
 import { clamp, hash, dayKeyOf, savedCount, esc } from './util.js';
 
 // The Chalk Wall (run 88, god mandate) — the campus keeps its own diary
@@ -217,7 +217,7 @@ export function createWall(deps) {
   const wall = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || player.vehicle || player.flying || player.seat || player.swimming || busy()) return null;
+    if (!at || cd > 0 || !isOnFoot(player) || busy()) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     return d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4 ? { d } : null;
   }
@@ -306,7 +306,7 @@ export function createWall(deps) {
       group.visible = d < 180;
       // Passing by, you catch somebody reading it — the wall being a place.
       if (mode === 'play' && d < 8 && d > 3.8 && readCd <= 0 &&
-          !player.vehicle && !player.seat && !player.swimming && !player.flying && !busy()) {
+          isOnFoot(player) && !busy()) {
         readCd = 480;
         const e = S().entries[S().entries.length - 1];
         if (e) say(`Somebody is reading the Chalk Wall, smiling at ${e.who}’s line.`);

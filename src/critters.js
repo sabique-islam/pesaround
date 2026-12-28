@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, esc, lerpAngle, randomFrom } from './util.js';
 
 // Squirrels and crows (run 82, god mandate: "animals as fellow residents"
@@ -203,7 +203,7 @@ export function createCritters(deps) {
   }
 
   function nearest() {
-    if (player.vehicle || player.flying || player.seat || player.swimming || busy()) return null;
+    if (!isOnFoot(player) || busy()) return null;
     let best = null;
     for (const c of list) {
       if (c.cd > 0 || c.y - spatial.groundAt(c.x, c.z) > 1.2) continue; // up a tree: F belongs to whoever is near

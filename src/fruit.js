@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Yusuf's Fruit Cart (run 167, god mandate) — at nine he
@@ -132,7 +132,7 @@ export function createFruit(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !openHours() || busy() || spentAll() ||
-        player.vehicle || player.flying || player.seat || player.swimming) return null;
+        !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.8 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'fruit', d) ? null : { d, kind: 'fruit' };
@@ -287,7 +287,7 @@ export function createFruit(deps) {
         cd = Math.max(cd, 6); closePanel();
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
-      const onFoot = !player.vehicle && !player.seat && !player.swimming && !player.flying;
+      const onFoot = isOnFoot(player);
       if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = todayKey(); // already found it, same floor
       if (d < 20 && d > 8 && seenDay !== todayKey() && onFoot &&
           Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {

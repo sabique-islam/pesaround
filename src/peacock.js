@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
@@ -124,8 +124,7 @@ export function createPeacock(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !phase() || drizzle() || busy() || spentAll() ||
-        startleT > 0 || player.vehicle || player.flying || player.seat ||
-        player.swimming) return null;
+        startleT > 0 || !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
     // Arm's-length residents closer than Mayura win F (run 113 rule).
@@ -279,7 +278,7 @@ export function createPeacock(deps) {
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
       const speed = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
-      const onFoot = !player.vehicle && !player.seat && !player.swimming && !player.flying;
+      const onFoot = isOnFoot(player);
       // Charging in startles her off the lawn (real speed, real feet).
       const toward = d > 0.01 && speed > 0.01
         ? ((at.x - player.pos.x) * (player.vel?.x ?? 0) +

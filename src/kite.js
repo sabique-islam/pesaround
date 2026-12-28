@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
-import { busyWorld, outbid, timelineSwap } from './interplay.js';
+import { busyWorld, outbid, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, savedDay } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
@@ -121,8 +121,7 @@ export function createKite(deps) {
 
   function nearest() {
     syncTimeline();
-    if (!at || phase !== 'idle' || cd > 0 || player.vehicle || player.flying ||
-        player.seat || player.swimming || api.panelOpen || busyWorld(api, 'kite')) return null;
+    if (!at || phase !== 'idle' || cd > 0 || !isOnFoot(player) || api.panelOpen || busyWorld(api, 'kite')) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 3.8 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
     return outbid(api, 'kite', d, 'stall') ? null : { d, night: night(), drizzle: drizzle() };
@@ -140,8 +139,7 @@ export function createKite(deps) {
 
   function start() {
     syncTimeline();
-    if (!at || phase !== 'idle' || player.vehicle || player.flying || player.seat ||
-        player.swimming || api.panelOpen || busyWorld(api, 'kite')) return false;
+    if (!at || phase !== 'idle' || !isOnFoot(player) || api.panelOpen || busyWorld(api, 'kite')) return false;
     // Refusals keep the prompt standing (no cd): the crate explains
     // itself every time you ask, throttled only so F-spam stays quiet.
     if (night() || drizzle()) {
@@ -351,15 +349,14 @@ export function createKite(deps) {
       if (phase !== 'flying') {
         placeKite();
         if (mode === 'play' && !night() && !drizzle() && windAt(player.time ?? 0) > 0.74 &&
-            d > 5 && d < 17 && passCd <= 0 && !player.vehicle && !player.seat &&
-            !player.swimming && !player.flying && !api.panelOpen && !busyWorld(api, 'kite')) {
+            d > 5 && d < 17 && passCd <= 0 && isOnFoot(player) && !api.panelOpen && !busyWorld(api, 'kite')) {
           passCd = 900;
           say('The windsock is standing straight out — kite weather, by the ground.');
         }
         return;
       }
       if (mode !== 'play' || api.panelOpen) return; // phone/pause freezes the sky
-      if (player.vehicle || player.flying || player.seat || player.swimming) {
+      if (!isOnFoot(player)) {
         endFlight(true, 'You leave the string — she drifts down over the grass.'); return;
       }
       if (busyWorld(api, 'kite')) { endFlight(true, 'Something came up — you reel her in fast.'); return; }

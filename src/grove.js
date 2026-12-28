@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, esc, savedCount, randomFrom } from './util.js';
 
 // Muse's grove (run 86, god mandate: "shape how life is seen") — the campus
@@ -164,7 +164,7 @@ export function createGrove(deps) {
   }
 
   function nearest() {
-    if (player.vehicle || player.flying || player.seat || player.swimming || busy()) return null;
+    if (!isOnFoot(player) || busy()) return null;
     let best = null;
     for (const t of list) {
       if (t.cd > 0) continue; // just tended: F belongs to whoever is near
@@ -273,7 +273,7 @@ export function createGrove(deps) {
         t.tree.visible = t.planted && d < 220;
         // A shade tree gets adopted: now and then, passing by, you hear it.
         if (mode === 'play' && t.planted && t.stage >= 3 && d < 9 && t.shadeSaidCd <= 0 &&
-            !player.vehicle && !player.seat && !player.swimming && !player.flying && !busy()) {
+            isOnFoot(player) && !busy()) {
           t.shadeSaidCd = 420;
           say(SHADE_LINES[Math.floor(rnd() * SHADE_LINES.length)](t));
         }

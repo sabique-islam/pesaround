@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, panelDigits, timelineSwap } from './interplay.js';
+import { busyWorld, panelDigits, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, savedCount, esc } from './util.js';
 
 // Campus Radio (run 90, god mandate) — a little booth by MRD with an
@@ -124,7 +124,7 @@ export function createRadio(deps) {
   const radio = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || player.vehicle || player.flying || player.seat || player.swimming || busy()) return null;
+    if (!at || cd > 0 || !isOnFoot(player) || busy()) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     return d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4 ? { d } : null;
   }
@@ -222,7 +222,7 @@ export function createRadio(deps) {
       // escorted/teleported away from the booth, cancels cleanly.
       const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6 ||
         Math.abs(at.y - player.pos.y) > 3;
-      if (busyWorld(api) || far || player.vehicle || player.flying || player.seat || player.swimming) {
+      if (busyWorld(api) || far || !isOnFoot(player)) {
         say('The RJ holds the request — the moment has moved on. Come back to the booth when it settles; today is not spent.');
         pending = null; cd = 15; closePanel(); return true;
       }
@@ -288,7 +288,7 @@ export function createRadio(deps) {
         }
       }
       if (mode === 'play' && golden && d < 10 && d > 3.8 && passCd <= 0 &&
-          !player.vehicle && !player.seat && !player.swimming && !player.flying && !busy() &&
+          isOnFoot(player) && !busy() &&
           !dialogueBusy?.()) {
         passCd = 900;
         say(playing || S().lastDay === dayKeyOf()

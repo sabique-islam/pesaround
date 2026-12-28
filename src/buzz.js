@@ -13,6 +13,7 @@
 // baseline on first sight, so an old save's history does not erupt into
 // twelve rumours at once — only what you do from now on becomes talk.
 import { clamp, dayKeyOf, esc } from './util.js';
+import { isOnFoot } from './interplay.js';
 
 // count(state) reads the owning system's counter. at: deed counts that start
 // a fresh chapter of the rumour. lines: [whisper, campus talk, legend].
@@ -309,7 +310,7 @@ export function createBuzz(deps) {
   const pendingTitles = []; // legend banners wait out panels/outbreaks, never land over them
 
   const playerBusy = () => api.panelOpen || api.zombie?.active || api.missions?.active || api.kite?.active ||
-    player.vehicle || player.seat || player.swimming || player.flying;
+    !isOnFoot(player);
   const personBusy = p => !p || p.down || p.zombie || p.engaged || p.queue || p.poseKind ||
     p.mode === 'sit' || p.lunch || p.date || p.life || p.story || p.adda || p.vendor || p.asleep ||
     api.social?.follower === p;

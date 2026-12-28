@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
-import { busyWorld } from './interplay.js';
+import { busyWorld, isOnFoot } from './interplay.js';
 import { clamp, lerpAngle, randomFrom } from './util.js';
 
 // Campus animals (run 56, Ivy's god mandate: "animals as fellow residents").
@@ -246,7 +246,7 @@ export function createAnimals(deps) {
   function fetchOffer() {
     if (stick.phase !== 'offered' || !stick.dog) return null;
     const a = stick.dog, d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z);
-    return d < 2.9 && Math.abs(a.y - player.pos.y) < 2.2 && !player.vehicle && !player.flying && !player.seat && !player.swimming
+    return d < 2.9 && Math.abs(a.y - player.pos.y) < 2.2 && isOnFoot(player)
       ? { a, d } : null;
   }
   function throwStick(a) {
@@ -670,7 +670,7 @@ export function createAnimals(deps) {
         if (Math.abs(c.x - px) < 140 && Math.abs(c.z - pz) < 140) threatVehicles.push(c);
       playSayCd = Math.max(0, playSayCd - dt);
       // Fetch lifecycle: abandon cleanly, fly the stick, offer a new game.
-      if (stick.dog && (player.vehicle || player.flying || player.seat || player.swimming || busy(false) ||
+      if (stick.dog && (!isOnFoot(player) || busy(false) ||
           Math.hypot(stick.dog.x - px, stick.dog.z - pz) > 45)) endFetch(60);
       if (stick.phase === 'flying') {
         stick.t += dt / 0.85;
@@ -691,7 +691,7 @@ export function createAnimals(deps) {
         stickMesh.position.set(stick.x, stick.y, stick.z);
         stickMesh.rotation.y = stick.dog?.yaw ?? 0;
       }
-      if (stick.phase === 'none' && !busy() && !player.vehicle && !player.flying && !player.seat && !player.swimming) {
+      if (stick.phase === 'none' && !busy() && isOnFoot(player)) {
         for (const a of animals) {
           if (a.kind !== 'dog' || bond(a) < 25 || a.fetchCd > 0 || a.followT <= 0 || sleepy(a)) continue;
           if (a.state !== 'follow' && a.state !== 'idle') continue;

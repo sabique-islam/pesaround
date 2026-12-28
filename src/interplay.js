@@ -24,6 +24,9 @@ export function rideAction(api, vehicle, say) {
     : { prompt: `Stop at ${pump.name} to refuel`, label: '', act };
 }
 
+/** Walking or standing on their own two feet: not riding, flying, sitting or swimming. */
+export const isOnFoot = player => !player.vehicle && !player.flying && !player.seat && !player.swimming;
+
 // Who can claim F, and how far off they stand. The nearest one gets it.
 // A new claimant goes in one of these groups, and everyone who yields to that group yields to it.
 const at = (...a) => x => x.nearest?.(...a)?.d, shop = x => x.nearest?.()?.dist;
@@ -168,6 +171,5 @@ export function diaryNow({ at, zombie, open, spent, busy, lines }) {
 export function movedOn(api, at, player, { r = 7, dy = 3.5, shut = false } = {}) {
   const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > r ||
     Math.abs(at.y - player.pos.y) > dy;
-  return !!(busyWorld(api) || far || shut ||
-    player.vehicle || player.flying || player.seat || player.swimming);
+  return !!(busyWorld(api) || far || shut || !isOnFoot(player));
 }

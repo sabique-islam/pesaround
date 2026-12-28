@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedDay } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
@@ -180,7 +180,7 @@ export function createShaping(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !openHours() || busy() || spent() ||
-        player.vehicle || player.flying || player.seat || player.swimming) return null;
+        !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'shaping', d, 'stall') ? null : { d, kind: 'shaping' };
@@ -282,7 +282,7 @@ export function createShaping(deps) {
       const alive = byId(s.alive);
       if (alive && s.seenAlive < (s.aliveDay || todayKey()) &&
           d < 16 && Math.abs(at.y - player.pos.y) < 4 &&
-          !player.vehicle && !player.seat && !player.swimming && !player.flying &&
+          isOnFoot(player) &&
           greetingLane(api)) {
         s.seenAlive = todayKey(); seenDay = todayKey(); save();
         say(alive.alive);
@@ -290,8 +290,7 @@ export function createShaping(deps) {
       }
       if (openHours() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
-          seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !spent() && greetingLane(api)) {
+          seenDay !== todayKey() && isOnFoot(player) && !spent() && greetingLane(api)) {
         seenDay = todayKey();
         say(`Muse's Shaping Book stands open on the ${rr ? 'lawn' : 'plaza'} — today's page is blank, and it has your name in the margin.`);
       }

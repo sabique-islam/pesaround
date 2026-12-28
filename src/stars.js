@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clamp, dayKeyOf, dayNumber, holdDays, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
@@ -147,7 +147,7 @@ export function createStars(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !night() || drizzle() || busy() || spent() ||
-        player.vehicle || player.flying || player.seat || player.swimming) return null;
+        !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'stars', d, 'stall') ? null : { d, kind: 'stars' };
@@ -265,8 +265,7 @@ export function createStars(deps) {
       group.visible = d < 180;
       if (mode === 'play' && night() && !drizzle() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
-          seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() && !spent() &&
+          seenDay !== todayKey() && isOnFoot(player) && !busy() && !dialogueBusy?.() && !spent() &&
           greetingLane(api)) {
         seenDay = todayKey();
         const sky = skyFor(todayKey());

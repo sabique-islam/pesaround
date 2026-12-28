@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, movedOn, outbid, panelDigits, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, outbid, panelDigits, timelineSwap, isOnFoot } from './interplay.js';
 import { dayKeyOf, esc, holdDays, savedCount, savedDay } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
@@ -99,7 +99,7 @@ export function createPostbox(deps) {
   const post = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || player.vehicle || player.flying || player.seat || player.swimming || busy()) return null;
+    if (!at || cd > 0 || !isOnFoot(player) || busy()) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
     return outbid(api, 'post', d, 'stall') ? null : { d, reply: replyReady() };
@@ -244,7 +244,7 @@ export function createPostbox(deps) {
       if (flag) flag.rotation.z = replyReady() ? 0 : 1.35;
       if (flagMat) flagMat.emissive.set(replyReady() ? '#6e5410' : '#000000');
       if (mode === 'play' && replyReady() && d < 12 && d > 3.8 && passCd <= 0 &&
-          !player.vehicle && !player.seat && !player.swimming && !player.flying && !busy()) {
+          isOnFoot(player) && !busy()) {
         passCd = 900;
         say('The postbox flag is up — Muse\u2019s reply is waiting for you.');
       }

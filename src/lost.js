@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { dayKeyOf, holdDays, ofTheDay, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
@@ -194,7 +194,7 @@ export function createLost(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !awake() || busy() ||
-        player.vehicle || player.flying || player.seat || player.swimming) return null;
+        !isOnFoot(player)) return null;
     const oa = ownerAt();
     let hit = null;
     if (oa) {
@@ -344,8 +344,7 @@ export function createLost(deps) {
       group.visible = d < 180;
       if (mode === 'play' && awake() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
-          seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() &&
+          seenDay !== todayKey() && isOnFoot(player) && !busy() && !dialogueBusy?.() &&
           // Only claim the lane when there is a line to say.
           (S().holding || !(spent() || takeDone(S(), todayKey()))) &&
           greetingLane(api)) {

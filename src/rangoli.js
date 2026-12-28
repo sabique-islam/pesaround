@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { dayKeyOf, holdDays, ofTheDay, savedCount, savedDay } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
@@ -149,7 +149,7 @@ export function createRangoli(deps) {
   function nearest() {
     if (spent()) return null; // spent day yields F entirely (run 99 rule)
     if (!at || cd > 0 || !awake() || drizzle() || busy() ||
-        player.vehicle || player.flying || player.seat || player.swimming) return null;
+        !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'rangoli', d, 'stall') ? null : { d };
@@ -259,8 +259,7 @@ export function createRangoli(deps) {
       // First sighting of the morning: the threshold announces itself.
       if (mode === 'play' && live && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
-          seenDay !== todayKey() && !player.vehicle && !player.seat &&
-          !player.swimming && !player.flying && !busy() && !dialogueBusy?.() && greetingLane(api)) {
+          seenDay !== todayKey() && isOnFoot(player) && !busy() && !dialogueBusy?.() && greetingLane(api)) {
         seenDay = todayKey();
         say(`At the ${rr ? 'lawn' : 'plaza'} threshold, today's rangoli is already drawn — ${patternFor(todayKey()).name}, diyas lit, outer ring waiting for whoever comes first.`);
       }
