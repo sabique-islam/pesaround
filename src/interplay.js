@@ -4,13 +4,25 @@ const active = a => a.active;
 export const OWNERS = {
   missions: active, zombie: active, lunch: active, dating: active, cricket: active, hoops: active, badminton: active,
   tabletennis: active, carrom: active, seminar: active, academics: a => a.studying || a.exam, adda: active,
-  washroom: active, kite: active,
+  washroom: active, kite: active, race: active,
 };
 const ENTRIES = Object.entries(OWNERS);
 
 /** True while any activity other than `except` is running. */
 export const busyWorld = (api, ...except) =>
   ENTRIES.some(([key, on]) => api[key] && !except.includes(key) && on(api[key]));
+
+/** What F does while riding or driving, as { prompt, label, act }, or null. Asking changes nothing: only act() does. */
+export function rideAction(api, vehicle, say) {
+  if (api.race?.nearest()) return { prompt: '<kbd>F</kbd>Race the Hosur Road Loop', label: 'Start race', act: () => api.race.startRace() };
+  const pump = api.fuel?.nearest();
+  if (!pump) return null;
+  const stopped = Math.abs(vehicle.v) < 3;
+  const act = stopped ? () => api.fuel.open() : () => say?.(`Stop beside a dispenser at ${pump.name}, then press F to refuel`);
+  if (api.fuel.filling) return { prompt: `Fuelling at ${pump.name}…`, label: '', act };
+  return stopped ? { prompt: `<kbd>F</kbd>Refuel at ${pump.name}`, label: 'Refuel', act }
+    : { prompt: `Stop at ${pump.name} to refuel`, label: '', act };
+}
 
 // Who can claim F, and how far off they stand. The nearest one gets it.
 // A new claimant goes in one of these groups, and everyone who yields to that group yields to it.

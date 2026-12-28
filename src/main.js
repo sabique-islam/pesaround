@@ -32,6 +32,7 @@ import { PAL } from './palette.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
 import { createLife } from './world/life.js';
 import { createGameplay } from './gameplay.js';
+import { rideAction } from './interplay.js';
 import { readMachine } from './machine.js';
 import { makeAdaptive, stepAdaptive } from './adaptive.js';
 import { loadPack } from './pack.js';
@@ -510,10 +511,7 @@ async function boot() {
   function interactGameplay() {
     if (mode !== 'play' || player.flying) return;
     if (player.vehicle) {
-      if (gameplay.race?.nearest()) { gameplay.race.startRace(); return; }
-      const st = gameplay.fuel?.nearest();
-      if (st && Math.abs(player.vehicle.v) >= 3) { ui.say?.(`Stop beside a dispenser at ${st.name}, then press F to refuel`); return; }
-      if (st) gameplay.fuel.open();
+      rideAction(gameplay, player.vehicle, t => ui.say?.(t))?.act();
       return;
     }
     if (gameplay.panelOpen) { gameplay.closePanel(); return; }
@@ -675,11 +673,7 @@ async function boot() {
   function gameplayPrompt() {
     if (mode !== 'play' || player.flying) return '';
     if (player.vehicle) {
-      if (gameplay.race?.nearest()) { gameplay.race.startRace(); return; }
-      const st = gameplay.fuel?.nearest();
-      if (!st) return '';
-      if (gameplay.fuel.filling) return `Fuelling at ${st.name}…`;
-      return Math.abs(player.vehicle.v) < 3 ? `<kbd>F</kbd>Refuel at ${st.name}` : `Stop at ${st.name} to refuel`;
+      return rideAction(gameplay, player.vehicle)?.prompt ?? '';
     }
     if (gameplay.panelOpen) return '<kbd>Esc</kbd>Close';
     if (gameplay.cricket?.active) return gameplay.cricket.phase === 'delivery'
@@ -859,7 +853,7 @@ async function boot() {
   }
   function gameplayInteractLabel() {
     if (mode !== 'play' || player.flying || gameplay.panelOpen) return '';
-    if (player.vehicle) return gameplay.fuel?.nearest() && Math.abs(player.vehicle.v) < 3 && !gameplay.fuel.filling ? 'Refuel' : '';
+    if (player.vehicle) return rideAction(gameplay, player.vehicle)?.label ?? '';
     if (gameplay.cricket?.active) return 'Swing';
     if (gameplay.hoops?.active) return gameplay.hoops.phase === 'charging' ? 'Shoot'
       : gameplay.hoops.phase === 'ready' && gameplay.hoops.wait <= 0 ? 'Charge' : '';

@@ -52,6 +52,11 @@ function* spentDiaryClaimsUndone(text) {
   for (const m of text.matchAll(/(?:spentAll\(\) \?|spent:) '[^']* — [^']*, [^']*, [^']*\.'/g)) yield m;
 }
 
+function* promptThatActs(text) {
+  for (const fn of text.matchAll(/function (?:gameplayPrompt|gameplayInteractLabel)\(\) \{[\s\S]*?\n  \}/g))
+    for (const m of fn[0].matchAll(/(?<=[{};]\s*)gameplay\??\.[\w.?]+\([^;]*\);|\breturn;/g)) yield { ...m, index: fn.index + m.index };
+}
+
 const RULES = [
   {
     id: 'seat-then-wait',
@@ -273,6 +278,19 @@ const RULES = [
     bad: /\b(?:solidHandles|fixtureHandles)\b/g,
     fix: "const solids = stallSolids(at, solidSpecs, spatial, player) from src/interplay.js; solids.tick(awake) in update, sp[4] marks fixtures",
     was: "const solidSpecs = []; let solidHandles = []; let fixtureHandles = null;",
+  },
+  {
+    id: 'prompt-acts',
+    in: /^src\/main\.js$/,
+    // The line that starts the race was pasted from the F key into the prompt, which is asked every frame:
+    // stopping near the start line began a race nobody had asked for.
+    bad: promptThatActs,
+    fix: 'a prompt only says what F would do: return its text here, and do the thing in interactGameplay or rideAction',
+    was: `function gameplayPrompt() {
+    if (player.vehicle) {
+      if (gameplay.race?.nearest()) { gameplay.race.startRace(); return; }
+    }
+  }`,
   },
   {
     id: 'unused-import',

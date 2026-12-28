@@ -20,7 +20,7 @@ import * as ghostMod from '../src/ghost.js';
 import { createStory } from '../src/story.js';
 import { createLake } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
-import { CLAIMS, OWNERS, busyWorld, outbid } from '../src/interplay.js';
+import { CLAIMS, OWNERS, busyWorld, outbid, rideAction } from '../src/interplay.js';
 import { placePoint, stallsSoFar } from '../src/world/spot.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -4570,6 +4570,16 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         .filter(k => !claimants.includes(k) && !first.includes(k));
       ok('interplay: everyone who can claim F is in the CLAIMS table', claimants.length > 20 && !uncounted.length,
         `add to CLAIMS in src/interplay.js: ${uncounted.join(',')}`);
+      { let started = 0, opened = 0; const told = [];
+        const race = { nearest: () => ({ d: 9 }), startRace: () => started++ }, fuel = { nearest: () => ({ name: 'HP' }), open: () => opened++ };
+        const offer = rideAction({ race, fuel }, { v: 0 }), stopped = rideAction({ fuel }, { v: 0 });
+        const rolling = rideAction({ fuel }, { v: 9 }, t => told.push(t)), filling = rideAction({ fuel: { ...fuel, filling: true } }, { v: 0 });
+        const asked = started + opened + told.length;
+        offer.act(); stopped.act(); rolling.act();
+        ok('interplay: from a vehicle, the prompt and the touch button only offer the race and the pump, F does them',
+          asked === 0 && started === 1 && opened === 1 && told.length === 1 && rideAction({}, { v: 0 }) === null &&
+          [offer, stopped].every(a => a.label && a.prompt.includes('<kbd>F</kbd>')) && [rolling, filling].every(a => !a.label && a.prompt),
+          `asking did ${asked} things, F started ${started} races and opened ${opened} pumps`); }
       const one = d => ({ nearest: () => ({ d, dist: d }), nearestStudent: () => ({ dist: d }), nearestGiver: () => ({ dist: d }) });
       const deaf = claimants.filter(k => !outbid({ [k]: one(1) }, 'me', 2) || outbid({ [k]: one(3) }, 'me', 2) || outbid({ [k]: one(1) }, k, 2));
       const pair = {}; for (const [k, d] of [['bench', 2], ['tale', 1]]) pair[k] = { nearest: () => outbid(pair, k, d) ? null : { d } };
