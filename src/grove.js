@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, isOnFoot } from './interplay.js';
+import { busyWorld, isOnFoot, isDrizzling } from './interplay.js';
 import { clamp, dayKeyOf, esc, savedCount, randomFrom } from './util.js';
 
 // Muse's grove (run 86, god mandate: "shape how life is seen") — the campus
@@ -219,7 +219,7 @@ export function createGrove(deps) {
       sound?.blip?.('talk'); return true;
     }
     const before = t.stage;
-    const drizzle = api.life?.today?.()?.weather === 'drizzle';
+    const drizzle = isDrizzling(api);
     rec.g = clamp(rec.g + (drizzle ? 2 : 1), 0, 30);
     rec.watered = today;
     rec.tended++;

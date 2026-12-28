@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
@@ -37,7 +37,6 @@ export function createPeacock(deps) {
   const hour = () => getHour?.() ?? 7;
   const phase = () => { const h = hour();
     return h >= 5.4 && h < 9 ? 'dawn' : h >= 16 && h < 18.8 ? 'dusk' : null; };
-  const drizzle = () => api.life?.today?.().weather === 'drizzle';
   const busy = () => api.panelOpen || busyWorld(api);
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastGrain === t && s.lastWatch === t &&
@@ -123,7 +122,7 @@ export function createPeacock(deps) {
     get startled() { return startleT > 0; } };
 
   function nearest() {
-    if (!at || cd > 0 || !phase() || drizzle() || busy() || spentAll() ||
+    if (!at || cd > 0 || !phase() || isDrizzling(api) || busy() || spentAll() ||
         startleT > 0 || !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
@@ -146,7 +145,7 @@ export function createPeacock(deps) {
     return true;
   }
 
-  const worldMovedOn = () => movedOn(api, at, player, { r: 6.5, shut: !phase() || drizzle() });
+  const worldMovedOn = () => movedOn(api, at, player, { r: 6.5, shut: !phase() || isDrizzling(api) });
 
   
   function gainTrust(s, n) {
@@ -228,7 +227,7 @@ export function createPeacock(deps) {
     const s = S();
     const now = !phase()
       ? 'She roosts through the loud hours — dawn and dusk are hers.'
-      : drizzle() ? 'Drizzle keeps her under the trees today.'
+      : isDrizzling(api) ? 'Drizzle keeps her under the trees today.'
       : spentAll() ? (s.trust < CALL_TRUST
           ? 'She has had her grain and her audience today; the call is not yours yet. Tomorrow, the blue hours again.'
           : 'She has had her grain, her audience, her answer today. Tomorrow, the blue hours again.')
@@ -254,7 +253,7 @@ export function createPeacock(deps) {
       displayT = Math.max(0, displayT - dt);
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
-      const awake = !!phase() && !drizzle() && !api.zombie?.active;
+      const awake = !!phase() && !isDrizzling(api) && !api.zombie?.active;
       group.visible = d < 180 && awake;
       if (!awake) { stillT = 0; displayT = 0; fanT = Math.max(0, fanT - dt); }
       // The fan opens for display, folds otherwise; she faces her audience.

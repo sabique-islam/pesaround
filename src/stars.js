@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
 import { clamp, dayKeyOf, dayNumber, holdDays, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
@@ -77,7 +77,6 @@ export function createStars(deps) {
   S();
   const hour = () => getHour?.() ?? 20.5;
   const night = () => hour() >= 19.5 && hour() < 23;
-  const drizzle = () => api.life?.today?.().weather === 'drizzle';
   const busy = () => api.panelOpen || busyWorld(api);
   const spent = () => {
     const s = S(), t = todayKey();
@@ -146,7 +145,7 @@ export function createStars(deps) {
   const sc = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !night() || drizzle() || busy() || spent() ||
+    if (!at || cd > 0 || !night() || isDrizzling(api) || busy() || spent() ||
         !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
@@ -172,7 +171,7 @@ export function createStars(deps) {
     return true;
   }
 
-  const worldMovedOn = () => movedOn(api, at, player, { r: 6, shut: !night() || drizzle() });
+  const worldMovedOn = () => movedOn(api, at, player, { r: 6, shut: !night() || isDrizzling(api) });
 
   
   function act(a) {
@@ -263,7 +262,7 @@ export function createStars(deps) {
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       group.visible = d < 180;
-      if (mode === 'play' && night() && !drizzle() && d < 18 && d > 7.5 &&
+      if (mode === 'play' && night() && !isDrizzling(api) && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&
           seenDay !== todayKey() && isOnFoot(player) && !busy() && !dialogueBusy?.() && !spent() &&
           greetingLane(api)) {

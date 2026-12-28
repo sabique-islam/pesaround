@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
@@ -52,7 +52,6 @@ export function createTale(deps) {
   };
   const hour = () => getHour?.() ?? 19.5;
   const openHours = () => { const h = hour(); return h >= 18.4 && h < 21.2; };
-  const drizzle = () => api.life?.today?.().weather === 'drizzle';
   const busy = () => api.panelOpen || busyWorld(api);
   const spentAll = () => { const s = S(), t = todayKey();
     return s.lastListen === t && s.lastTell === t && s.lastChai === t; };
@@ -137,7 +136,7 @@ export function createTale(deps) {
   const tl = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !openHours() || drizzle() || busy() || spentAll() ||
+    if (!at || cd > 0 || !openHours() || isDrizzling(api) || busy() || spentAll() ||
         !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.8 && Math.abs(at.y - player.pos.y) < 3)) return null;
@@ -170,7 +169,7 @@ export function createTale(deps) {
     return true;
   }
 
-  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() || drizzle() });
+  const worldMovedOn = () => movedOn(api, at, player, { shut: !openHours() || isDrizzling(api) });
 
   
   // Shared guards for every act that lands something.
@@ -261,7 +260,7 @@ export function createTale(deps) {
     syncTimeline();
     const s = S(), t = todayKey(), [title] = taleTonight();
     const now = diaryNow({ at, zombie: api.zombie?.active,
-      open: openHours() && !drizzle(), spent: spentAll(), busy: busyWorld(api), lines: {
+      open: openHours() && !isDrizzling(api), spent: spentAll(), busy: busyWorld(api), lines: {
       noSpot: 'No corner of this campus would hold her circle — the lanterns are lit somewhere beyond the gates tonight.',
       zombie: 'No circle while the outbreak lasts — the lanterns stay dark.',
       closed: !openHours()
@@ -291,7 +290,7 @@ export function createTale(deps) {
       refuse.tick(dt);
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
-      const awake = openHours() && !drizzle() && !api.zombie?.active;
+      const awake = openHours() && !isDrizzling(api) && !api.zombie?.active;
       group.visible = d < 180 && awake;
       // Solids follow the visible circle (run 117): no invisible
       // lantern posts by day, no walking through seated students.

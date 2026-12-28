@@ -124,6 +124,13 @@ const RULES = [
     was: `player.vehicle || player.flying || player.seat || player.swimming;`,
   },
   {
+    id: 'weather-copy',
+    in: /^src\/(?!interplay\.js|life\.js)/,
+    bad: /\bweather\s*[=!]==/g,
+    fix: "import { isDrizzling } from './interplay.js': isDrizzling(api)",
+    was: "const drizzle = () => api.life?.today?.().weather === 'drizzle';",
+  },
+  {
     id: 'suppression',
     in: /./,
     bad: /eslint-disable|@ts-(?:ignore|nocheck|expect-error)/g,

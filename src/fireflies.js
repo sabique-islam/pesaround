@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
 import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
@@ -39,7 +39,6 @@ export function createFireflies(deps) {
   };
   S();
   const night = () => hour() >= 18.2 || hour() < 5.4;
-  const drizzle = () => api.life?.today?.().weather === 'drizzle';
   const busy = () => api.panelOpen || busyWorld(api);
   const speed = () => Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
 
@@ -95,7 +94,7 @@ export function createFireflies(deps) {
   const ff = { at, get jar() { return jar; }, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !night() || drizzle() || busy() ||
+    if (!at || cd > 0 || !night() || isDrizzling(api) || busy() ||
         !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
@@ -120,7 +119,7 @@ export function createFireflies(deps) {
     return true;
   }
 
-  const worldMovedOn = () => movedOn(api, at, player, { r: 6.5, shut: !night() || drizzle() });
+  const worldMovedOn = () => movedOn(api, at, player, { r: 6.5, shut: !night() || isDrizzling(api) });
 
   function act(a) {
     if (typeof a !== 'string') return false;
@@ -217,7 +216,7 @@ export function createFireflies(deps) {
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       group.visible = d < 180;
-      const awake = night() && !drizzle() && !api.zombie?.active;
+      const awake = night() && !isDrizzling(api) && !api.zombie?.active;
       if (points) {
         points.visible = awake && d < 160;
         if (points.visible) {

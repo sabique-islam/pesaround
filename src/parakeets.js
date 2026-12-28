@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
@@ -35,7 +35,6 @@ export function createParakeets(deps) {
   // The green hours: dawn ribbon and dusk homecoming, nothing between.
   const phase = () => hour() >= 5.4 && hour() < 8.6 ? 'dawn'
     : hour() >= 16.4 && hour() < 18.6 ? 'dusk' : '';
-  const drizzle = () => api.life?.today?.().weather === 'drizzle';
   const busy = () => api.panelOpen || busyWorld(api);
 
   const home = place('PESU Library') ?? place(rr ? 'PES Lawn' : 'Plaza') ??
@@ -101,7 +100,7 @@ export function createParakeets(deps) {
   function nearest() {
     const s = S(), t = todayKey();
     if (s.lastFeed === t && s.lastWatch === t) return null; // spent: yield F (run 99)
-    if (!at || cd > 0 || !phase() || drizzle() || busy() ||
+    if (!at || cd > 0 || !phase() || isDrizzling(api) || busy() ||
         !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
@@ -126,7 +125,7 @@ export function createParakeets(deps) {
     return true;
   }
 
-  const worldMovedOn = () => movedOn(api, at, player, { r: 6.5, shut: !phase() || drizzle() });
+  const worldMovedOn = () => movedOn(api, at, player, { r: 6.5, shut: !phase() || isDrizzling(api) });
 
   // Refusals keep the panel open (broke feeders may still watch), so
   // the line itself throttles instead of spamming per press (run 99).
@@ -205,7 +204,7 @@ export function createParakeets(deps) {
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       group.visible = d < 180;
-      const awake = !!phase() && !drizzle() && !api.zombie?.active;
+      const awake = !!phase() && !isDrizzling(api) && !api.zombie?.active;
       // Trust is altitude: a known person gets a lower, closer flock.
       const trustK = 1 - (S().trust / 100) * 0.45;
       const t = player.time ?? 0;

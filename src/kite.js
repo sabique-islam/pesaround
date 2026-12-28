@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
-import { busyWorld, outbid, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, outbid, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
 import { clamp, dayKeyOf, savedDay } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
@@ -33,7 +33,6 @@ export function createKite(deps) {
   S();
   const hour = () => getHour?.() ?? 16;
   const night = () => hour() < 6.5 || hour() > 19;
-  const drizzle = () => api.life?.today?.().weather === 'drizzle';
 
   // Edge of the open ground, clear of the pitch (cricket claims F within
   // 16 m of centre; the crate sits well outside that) and of the road.
@@ -124,7 +123,7 @@ export function createKite(deps) {
     if (!at || phase !== 'idle' || cd > 0 || !isOnFoot(player) || api.panelOpen || busyWorld(api, 'kite')) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 3.8 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
-    return outbid(api, 'kite', d, 'stall') ? null : { d, night: night(), drizzle: drizzle() };
+    return outbid(api, 'kite', d, 'stall') ? null : { d, night: night(), drizzle: isDrizzling(api) };
   }
 
   function objective() {
@@ -142,7 +141,7 @@ export function createKite(deps) {
     if (!at || phase !== 'idle' || !isOnFoot(player) || api.panelOpen || busyWorld(api, 'kite')) return false;
     // Refusals keep the prompt standing (no cd): the crate explains
     // itself every time you ask, throttled only so F-spam stays quiet.
-    if (night() || drizzle()) {
+    if (night() || isDrizzling(api)) {
       if (sayCd <= 0) { sayCd = 4;
         say(night() ? 'Too dark to fly — the kite sleeps in its crate. Come back with the light.'
           : 'Drizzle — paper and string would come home soggy. Muse keeps her kite dry today.'); }
@@ -319,7 +318,7 @@ export function createKite(deps) {
     promptText() {
       syncTimeline();
       if (night()) return 'The Kite Crate — too dark to fly tonight';
-      if (drizzle()) return 'The Kite Crate — drizzle, she stays dry today';
+      if (isDrizzling(api)) return 'The Kite Crate — drizzle, she stays dry today';
       const s = S();
       return s.bestAlt > 0
         ? `The Kite Crate — fly Muse's kite (best ${Math.round(s.bestAlt)} m)`
@@ -348,7 +347,7 @@ export function createKite(deps) {
       }
       if (phase !== 'flying') {
         placeKite();
-        if (mode === 'play' && !night() && !drizzle() && windAt(player.time ?? 0) > 0.74 &&
+        if (mode === 'play' && !night() && !isDrizzling(api) && windAt(player.time ?? 0) > 0.74 &&
             d > 5 && d < 17 && passCd <= 0 && isOnFoot(player) && !api.panelOpen && !busyWorld(api, 'kite')) {
           passCd = 900;
           say('The windsock is standing straight out — kite weather, by the ground.');

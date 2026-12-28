@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
 import { dayKeyOf, holdDays, ofTheDay, savedCount, savedDay } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
@@ -50,7 +50,6 @@ export function createRangoli(deps) {
   // The threshold hours: drawn before dawn, bright till the morning
   // crowd's feet have had their say.
   const awake = () => hour() >= 5.8 && hour() < 10.2;
-  const drizzle = () => api.life?.today?.().weather === 'drizzle';
   const busy = () => api.panelOpen || busyWorld(api);
   const spent = () => {
     const s = S(), t = todayKey();
@@ -148,7 +147,7 @@ export function createRangoli(deps) {
 
   function nearest() {
     if (spent()) return null; // spent day yields F entirely (run 99 rule)
-    if (!at || cd > 0 || !awake() || drizzle() || busy() ||
+    if (!at || cd > 0 || !awake() || isDrizzling(api) || busy() ||
         !isOnFoot(player)) return null;
     const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
@@ -170,7 +169,7 @@ export function createRangoli(deps) {
     return true;
   }
 
-  const worldMovedOn = () => movedOn(api, at, player, { r: 6.5, shut: !awake() || drizzle() });
+  const worldMovedOn = () => movedOn(api, at, player, { r: 6.5, shut: !awake() || isDrizzling(api) });
 
   
   const KINDS = {
@@ -249,7 +248,7 @@ export function createRangoli(deps) {
       dressCircle();
       if (!at || !group) return;
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
-      const live = awake() && !drizzle() && !api.zombie?.active;
+      const live = awake() && !isDrizzling(api) && !api.zombie?.active;
       group.visible = live && d < 180;
       const t = player.time ?? 0;
       if (group.visible) flames.forEach((f, i) => {

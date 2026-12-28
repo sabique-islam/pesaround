@@ -24,6 +24,9 @@ export function rideAction(api, vehicle, say) {
     : { prompt: `Stop at ${pump.name} to refuel`, label: '', act };
 }
 
+/** Today's weather on campus is the monsoon drizzle. */
+export const isDrizzling = api => api.life?.today?.()?.weather === 'drizzle';
+
 /** Walking or standing on their own two feet: not riding, flying, sitting or swimming. */
 export const isOnFoot = player => !player.vehicle && !player.flying && !player.seat && !player.swimming;
 
