@@ -915,6 +915,16 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // clear-searched onto the verge, long axis along Hosur Road.
     shelter(-689, -218, -0.91);
     shelter(-572, -182, -0.91);
+    // Konnappana Agrahara bus stops (OSM platform nodes 12030513658 NW side
+    // of the HP Avenue junction, 13062091915 SE side; BMTC): the pair
+    // serving Electronic City station, shelters on the real spots, long
+    // axis along the road, open front facing the carriageway (run 184).
+    shelter(-63.9, 611.3, 2.23);
+    shelter(-63.4, 676.9, -2.29);
+    // Electronic City Metro Parking (OSM node 13070296267, BMRCL motorcycle
+    // parking under the station, run 185): board at the strip's SE end
+    // facing out over the service road.
+    sign('METRO PARKING', -76.4, 587, 2.27, 3.2, 'TWO WHEELERS');
     // Roshni Pan and Tea Stall, Konappana Agrahara signal (-22,672): the real EC
     // sutta spot — pan/tea stall outside campus where students stand and smoke.
     {

@@ -327,6 +327,9 @@ if (campus.bball) for (let i = areas.length - 1; i >= 0; i--) {
 }
 // Paved aprons (campus.json "aprons"), e.g. around EC's main block and Pixel Park so they don't sit in dry grass.
 for (const pts of campus.aprons ?? []) areas.push({ kind: 'pave', pts });
+// Authored parking lots whose OSM feature is a node, not a way (e.g. the
+// BMRCL motorcycle parking under Electronic City station, run 185).
+for (const a of campus.parkingAreas ?? []) areas.push({ kind: 'parking', pts: a.pts, name: a.name });
 // Beratana and Komapana Agrahara lakes are reed-choked or dry beds today; Beratena's open ponds are authored in campus.json paving.
 for (const a of areas) if (/Berat[ae]na|Komapana/.test(a.name ?? '') && a.kind === 'water') a.kind = 'wetland';
 areas.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || Math.abs(area(b.pts)) - Math.abs(area(a.pts)));
@@ -335,7 +338,7 @@ areas.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || Math.abs(area(b.pts)) - Ma
 const [bx0, bz0] = project(BBOX.north, BBOX.west), [bx1, bz1] = project(BBOX.south, BBOX.east);
 const trees = [];
 // No trees in the courtyard (theatre + stage), on the plaza, pool, garden or under canopies.
-const keepClear = [...features.paint.map(p => p.pts), ...(features.water ?? []).map(w => w.pts), ...(campus.clear ?? []).map(c => c.pts), ...canopies.map(c => c.pts)];
+const keepClear = [...features.paint.map(p => p.pts), ...(features.water ?? []).map(w => w.pts), ...(campus.clear ?? []).map(c => c.pts), ...(campus.parkingAreas ?? []).map(a => a.pts), ...canopies.map(c => c.pts)];
 if (campus.sunken) { const s = campus.sunken, f = 1 + s.tiers * 0.12 + 0.15; keepClear.push(ellipsePoly(s.c, s.rx * f, s.rz * f, s.rot, 24)); }
 if (img) {
   const C = 1.0, nx = Math.floor((bx1 - bx0) / C), nz = Math.floor((bz1 - bz0) / C);

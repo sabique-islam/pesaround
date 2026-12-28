@@ -286,5 +286,81 @@ near('Pixel Park baked height', pixelBaked.h, 43.9, 0.05);
 const pixelLift = world.interior.lifts.find(l => l.id === 'pixel-park');
 near('Pixel Park lift stops', pixelLift.ys.length, 12, 0);
 
+// Electronic City bus stops (run 184, OSM mid tile run 171): the BMTC
+// "Konnappana Agrahara" platform pair serving Electronic City station /
+// the Hewlett Packard Avenue junction — NW platform node 12030513658 at
+// (-63.9, 611.3), SE platform node 13062091915 at (-63.4, 676.9). Beratena
+// Agrahara got shelters at its real stops in run 176; this pair had none.
+// Shelter calls in props.js must sit on the OSM spots (clear() may nudge
+// off carriageway, hence 6 m), long axis along the road, open front
+// facing the carriageway (NW rot 2.23, SE rot -2.29).
+{
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  const shelters = [...propsSrc.matchAll(/shelter\((-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+|Math\.PI)\)/g)]
+    .map(m => [Number(m[1]), Number(m[2]), m[3] === 'Math.PI' ? Math.PI : Number(m[3])]);
+  for (const [label, sx, sz, rot] of [['NW', -63.9, 611.3, 2.23], ['SE', -63.4, 676.9, -2.29]]) {
+    const hit = shelters.find(([x, z]) => Math.hypot(x - sx, z - sz) <= 6);
+    near(`Konnappana Agrahara ${label} bus shelter at OSM stop`, hit ? 1 : 0, 1, 0);
+    near(`Konnappana Agrahara ${label} shelter rot faces road`, hit ? hit[2] : 0, rot, 0.05);
+  }
+}
+
+// Electronic City Metro Parking (run 185, OSM node 13070296267): BMRCL
+// motorcycle parking, capacity 980, surface, at (-105.6, 563.2) under the
+// station box SW of its centreline. Bake dropped it (node, not way): no
+// parking area, no place, trees in the strip. Authored strip 78x12 m
+// parallel to the station axis containing the node (OSM has no polygon;
+// imagery cannot see under the box — extent stated in DESIGN).
+{
+  const lot = world.areas.find(a => a.kind === 'parking' && a.name === 'Electronic City Metro Parking');
+  near('EC Metro Parking area present', lot ? 1 : 0, 1, 0);
+  const authored = (campus.parkingAreas ?? []).find(a => a.name === 'Electronic City Metro Parking');
+  near('EC Metro Parking authored in campus.json', authored ? 1 : 0, 1, 0);
+  if (lot) {
+    const cx = lot.pts.reduce((t, p) => t + p[0], 0) / lot.pts.length;
+    const cz = lot.pts.reduce((t, p) => t + p[1], 0) / lot.pts.length;
+    near('EC Metro Parking centroid to OSM node (m)', Math.hypot(cx + 105.6, cz - 563.2), 0, 12);
+    const inPoly = (x, z) => { let s = false; const pts = lot.pts;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, zi] = pts[i], [xj, zj] = pts[j];
+        if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+    near('OSM parking node inside lot', inPoly(-105.6, 563.2) ? 1 : 0, 1, 0);
+    near('trees standing in EC Metro Parking', world.trees.filter(t => inPoly(t[0], t[1])).length, 0, 0);
+    const segd = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+      let t = l2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2 : 0; t = Math.max(0, Math.min(1, t));
+      return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t); };
+    let worst = 1e9;
+    for (const q of lot.pts) for (const r of world.roads) {
+      if (/footway|steps/.test(r.kind)) continue;
+      for (let i = 1; i < r.pts.length; i++) worst = Math.min(worst, segd(q, r.pts[i - 1], r.pts[i]) - r.w / 2);
+    }
+    near('EC Metro Parking corners clear of carriageway', worst > 0 ? 1 : 0, 1, 0);
+  }
+  near('EC Metro Parking place label', world.places.some(p => p.name === 'Electronic City Metro Parking') ? 1 : 0, 1, 0);
+}
+
+// EC station surroundings named places (run 186, deferred from run 184):
+// OSM named nodes falling inside baked but unnamed buildings south/east of
+// Electronic City station. Each must be a rank-2 place on that footprint
+// and the building must carry the name (campus.json osm override).
+for (const [name, nx, nz, bid] of [
+  ['Kauvery Hospital', -149.7, 726.0, 'osm1422502693'],
+  ['Suchi Sagar Electronic City', 50.0, 641.7, 'osm347415087'],
+  ['RR bar', 25.4, 598.1, 'osm347413772'],
+]) {
+  const place = world.places.find(p => p.name === name && p.rank === 2);
+  const cx = place ? place.pts.reduce((a, q) => a + q[0], 0) / place.pts.length : 1e9;
+  const cz = place ? place.pts.reduce((a, q) => a + q[1], 0) / place.pts.length : 1e9;
+  near(`place ${name} centroid within 30m of OSM node`,
+    place && Math.hypot(cx - nx, cz - nz) <= 30 ? 1 : 0, 1, 0);
+  const b = world.buildings.find(b => b.id === bid);
+  near(`building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
+  const inPoly = (x, z, pts) => { let s = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+  near(`OSM node for ${name} inside its building`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+}
+
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

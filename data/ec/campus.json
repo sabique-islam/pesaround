@@ -3,6 +3,9 @@
 
   "title": "PES University, EC Campus",
   "aprons": [[[-92, -60], [62, -60], [62, 50], [-92, 50]]],
+  "parkingAreas": [
+    { "name": "Electronic City Metro Parking", "_note": "OSM node 13070296267 (BMRCL motorcycle parking, capacity 980, surface) at (-105.6, 563.2) under the station box; no OSM polygon and imagery cannot see under the box, so the 78x12 m strip parallel to the station axis containing the node is authored (run 185).", "pts": [[-122.5, 534.3], [-72.4, 594.1], [-81.6, 601.8], [-131.7, 542]] }
+  ],
 
   "grade": [
     { "name": "core", "pts": [[-105, -155], [115, -155], [115, 68], [-105, 68]], "feather": 25 },
@@ -40,7 +43,10 @@
     "1349913925": { "name": "Income Tax CPC", "_note": "OSM way 236976145 Income Tax CPC; this is its baked footprint (run 181)." },
     "1240101180": { "name": "White Feather Wedding Hall", "_note": "OSM way 1349913928 White Feather Wedding Hall; this is its baked footprint (run 181)." },
     "1349913927": { "name": "Maruti Suzuki", "_note": "OSM node 12706349456 inside this footprint (run 181)." },
-    "1559229385": { "name": "GHPS Beratena Agrahara", "_note": "OSM node 6347228492 GHPS Beratena Agrahara just west of this footprint at the map's NW edge (run 181)." }
+    "1559229385": { "name": "GHPS Beratena Agrahara", "_note": "OSM node 6347228492 GHPS Beratena Agrahara just west of this footprint at the map's NW edge (run 181)." },
+    "1422502693": { "name": "Kauvery Hospital", "_note": "OSM node 13955109101 Kauvery hospital on Hewlett Packard Avenue falls inside this footprint (run 186)." },
+    "347415087": { "name": "Suchi Sagar Electronic City", "_note": "OSM node 4446055702 Suchi Sagar Electronic City restaurant falls inside this footprint (run 186)." },
+    "347413772": { "name": "RR bar", "_note": "OSM node 4270227693 RR bar on Hosur Road falls inside this footprint (run 186)." }
   },
 
   "frames": {
@@ -341,7 +347,11 @@
     { "name": "Income Tax CPC", "rank": 2, "pts": [[-737.68, -144.95], [-690.96, -179.74], [-664.42, -144.09], [-711.14, -109.32]] },
     { "name": "White Feather Wedding Hall", "rank": 2, "pts": [[-392.44, 271.6], [-364.65, 280.91], [-385.58, 343.41], [-413.39, 334.09]] },
     { "name": "Maruti Suzuki", "rank": 2, "pts": [[-519.21, 104.66], [-490.59, 82.16], [-459.59, 121.61], [-488.21, 144.1]] },
-    { "name": "GHPS Beratena Agrahara", "rank": 2, "pts": [[-920.19, -663.66], [-910.28, -663.73], [-910, -620.22], [-919.9, -620.15]] }
+    { "name": "GHPS Beratena Agrahara", "rank": 2, "pts": [[-920.19, -663.66], [-910.28, -663.73], [-910, -620.22], [-919.9, -620.15]] },
+    { "name": "Electronic City Metro Parking", "rank": 2, "pts": [[-122.5, 534.3], [-72.4, 594.1], [-81.6, 601.8], [-131.7, 542]] },
+    { "name": "Kauvery Hospital", "rank": 2, "pts": [[-181.1, 758.24], [-180.69, 709.26], [-138.39, 709.05], [-164.08, 750.3], [-174.27, 757.3]] },
+    { "name": "Suchi Sagar Electronic City", "rank": 2, "pts": [[38.04, 636.71], [45.65, 630.89], [70.76, 663.7], [63.15, 669.53]] },
+    { "name": "RR bar", "rank": 2, "pts": [[20.29, 589.98], [33.53, 589.82], [33.86, 615.22], [20.61, 615.39]] }
   ],
 
   "spawn": { "x": 44.5, "z": -65.5, "yaw": -1.35 },

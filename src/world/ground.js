@@ -117,7 +117,7 @@ export function paintGround(world, size, opts = {}) {
       }
       g.restore();
     }
-    if (!map && a.kind === 'parking') parkingPaint(g, a.pts, P, sx, rnd);
+    if (!map && a.kind === 'parking') parkingPaint(g, a.pts, P, sx, rnd, a.name);
     if (!map && a.kind === 'court') {
       // Worn court surface: tonal blotches, scuffs, and a faded boundary line inside the edge.
       g.save(); poly(a.pts); g.clip();
@@ -256,7 +256,7 @@ function longEdgeAngle(pts) {
   return ang;
 }
 
-function parkingPaint(g, pts, P, sx, rnd) {
+function parkingPaint(g, pts, P, sx, rnd, name) {
   // Faded bay lines in rows along the plot's long edge (5 m bays, 6 m aisles), tonal wear, oil stains.
   g.save();
   g.beginPath(); pts.forEach((p, i) => { const [a, b] = P(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.clip();
@@ -265,8 +265,12 @@ function parkingPaint(g, pts, P, sx, rnd) {
   for (let i = 0; i < 46; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (3 + rnd() * 9) * sx; g.fillStyle = rnd() > 0.5 ? 'rgba(255,248,236,0.07)' : 'rgba(52,48,44,0.09)'; g.beginPath(); g.ellipse(x, y, r, r * 0.6, rnd() * 3, 0, 7); g.fill(); }
   const [cx, cz] = P([xs.reduce((t, v) => t + v, 0) / xs.length, zs.reduce((t, v) => t + v, 0) / zs.length]);
   g.translate(cx, cz); g.rotate(longEdgeAngle(pts));
-  const diag = Math.hypot(x1 - x0, z1 - z0), bay = 2.6 * sx, depth = 5 * sx, period = 11 * sx;
-  g.strokeStyle = 'rgba(240,236,222,0.38)'; g.lineWidth = 0.12 * sx; g.beginPath();
+  const diag = Math.hypot(x1 - x0, z1 - z0);
+  // Motorcycle lots (BMRCL metro parking) paint 1 m two-wheeler slots in
+  // 2.2 m-deep rows, not 2.6 m car bays.
+  const moto = /Metro Parking/.test(name ?? '');
+  const bay = (moto ? 1.0 : 2.6) * sx, depth = (moto ? 2.2 : 5) * sx, period = (moto ? 5.4 : 11) * sx;
+  g.strokeStyle = `rgba(240,236,222,${moto ? 0.55 : 0.38})`; g.lineWidth = (moto ? 0.09 : 0.12) * sx; g.beginPath();
   for (let y = -diag / 2; y < diag / 2; y += period) {
     g.moveTo(-diag / 2, y); g.lineTo(diag / 2, y);
     g.moveTo(-diag / 2, y + depth); g.lineTo(diag / 2, y + depth);
