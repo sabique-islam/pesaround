@@ -11304,6 +11304,444 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       `at ${ct.at?.x},${ct.at?.z}`); }
 }
 
+// Run 165: Devappa's Bhutta — four till nine, corn over coals.
+{
+  let bhMod = null;
+  try { bhMod = await import('../src/bhutta.js'); } catch { /* pre-feature */ }
+  if (!bhMod?.createBhutta) {
+    ok('bhutta module exists (run 165)', false, 'src/bhutta.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = over.noPlace ? {} : { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { bhutta: over.bhutta ?? { cobs: 0, helps: 0, talks: 0, lastCob: '', lastHelp: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40,
+        energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        puri: claimant(over.puriD), kulfi: claimant(over.kulfiD), poet: claimant(over.poetD),
+        dosa: claimant(over.dosaD), cat: claimant(over.catD), balloon: claimant(over.balloonD),
+        muse: { hearBhutta: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-28'; let hour = over.hour ?? 18;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const ct = bhMod.createBhutta({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.bhutta = ct;
+      const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { ct, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('bhutta: brazier on both campuses, diary (run 165)',
+        !!m.ct.at && !!r.ct.at && /devappa|bhutta|corn/i.test(m.ct.diaryHtml()), `ec ${!!m.ct.at} rr ${!!r.ct.at}`); }
+    { const m = mk(); m.beside(); m.ct.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.bhutta.cobs; m.key('Digit1');
+      const got = { n: m.state.bhutta.cobs, spent: m.rec.spent, hunger: m.state.hunger, bond: m.rec.heard };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+      const again = { n: m.state.bhutta.cobs, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const helped = { n: m.state.bhutta.helps, spent: m.rec.spent };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
+      ok('bhutta: cob once a day priced, help fan the coals, coal talk, held digit safe, bond+XP (run 165)',
+        held === 0 && got.n === 1 && got.spent === 30 && got.hunger > 40 && got.bond >= 1 &&
+        again.n === 1 && again.spent === 30 && again.panel === 'bhutta' &&
+        helped.n === 1 && helped.spent === 30 && m.state.bhutta.talks === 1 && m.rec.xp > 0,
+        `held ${held} got ${JSON.stringify(got)} again ${JSON.stringify(again)} talks ${m.state.bhutta.talks}`); }
+    { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
+      const s = bhMod.sanitizeBhutta({ cobs: -2, helps: 1e9, lastCob: 'x' });
+      ok('bhutta: broke refused uncharged+unmarked, rewards-paused ends visit; sanitize (run 165)',
+        broke.state.bhutta.cobs === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'bhutta' &&
+        off.state.bhutta.talks === 0 && off.api.panelKind === null &&
+        s.cobs === 0 && s.helps === 99999 && s.lastCob === '',
+        `broke ${broke.state.bhutta.cobs}/${broke.rec.spent}`); }
+    { const early = mk({ hour: 15 }); early.beside();
+      const late = mk({ hour: 21.5 }); late.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ puriD: 1 }); closer.beside(3);
+      const farther = mk({ puriD: 4.4 }); farther.beside(3);
+      const spent = mk({ bhutta: { cobs: 3, helps: 1, talks: 1, lastCob: '2026-12-28', lastHelp: '2026-12-28', lastTalk: '2026-12-28' } });
+      spent.beside();
+      const eve = mk(); eve.beside(); eve.ct.update(0.1, 'play');
+      const solidsEve = eve.rec.liveSolids.size;
+      eve.setHour(21.5); eve.ct.update(0.1, 'play');
+      const desk = eve.rec.scene.getObjectByName('bhutta-brazier');
+      ok('bhutta: four till nine only, gone in outbreak/swim, closer puri wins F, spent yields, fixtures solid after hours (run 165)',
+        early.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        spent.ct.nearest() === null && !!desk && solidsEve === 7 && eve.rec.liveSolids.size === 5,
+        `early ${!!early.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 20.9 }); m.beside(); m.ct.interact(); m.setHour(21.1); m.ct.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.bhutta.talks === 0;
+      const greet = mk(); greet.player.pos.x = greet.ct.at.x + 14; greet.player.pos.z = greet.ct.at.z;
+      greet.player.pos.y = greet.ct.at.y; greet.ct.update(0.1, 'play'); greet.ct.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.ct.at.x + 5; roof.player.pos.z = roof.ct.at.z;
+      roof.player.pos.y = roof.ct.at.y + 12; roof.ct.update(0.1, 'play');
+      roof.player.pos.x = roof.ct.at.x + 14; roof.player.pos.y = roof.ct.at.y; roof.ct.update(0.1, 'play');
+      const future = mk({ bhutta: { cobs: 1, helps: 1, talks: 1, lastCob: '2026-12-29', lastHelp: '2026-12-29', lastTalk: '2026-12-29' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ bhutta: { nearest: () => ({ d: 1 }) } }, 'puri', 3);
+      const apart = stallsSoFar({ bhutta: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ bhutta: { cobs: 1, helps: 1, talks: 1, lastCob: '2026-12-28', lastHelp: '2026-12-28', lastTalk: '2026-12-28' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.ct.diaryHtml();
+      ok('bhutta: panel closes at nine; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 165)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /devappa|bhutta|corn|coal/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /devappa|bhutta|corn|coal/i.test(s2)).length === 1 &&
+        future.ct.nearest() === null && future.state.bhutta.cobs === 1 &&
+        claimants.includes('bhutta') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /devappa|bhutta/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('bhutta')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 20.9 }); mid.beside(); mid.ct.interact();
+      mid.setDay('2026-12-29'); mid.setHour(18); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.ct.interact(); zed.api.zombie.active = true;
+      zed.ct.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.ct.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'bhutta' && part.state.bhutta.cobs === 0;
+      part.key('Digit1'); part.ct.cd = 0; part.beside();
+      const prompt = part.ct.promptText();
+      const swap = mk(); swap.beside(); swap.ct.interact();
+      swap.state.bhutta = { cobs: 7, helps: 0, talks: 0, lastCob: '', lastHelp: '', lastTalk: '' };
+      swap.ct.update(0.1, 'play'); swap.key('Digit3');
+      const full = mk({ hunger: 100 }); full.beside(); full.ct.interact(); full.key('Digit1');
+      const fullRefused = full.state.bhutta.cobs === 0 && full.rec.spent === 0 && full.api.panelKind === 'bhutta';
+      ok('bhutta: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest; load-slot closes; full hunger refuses cob (run 165)',
+        mid.state.bhutta.talks === 0 && mid.api.panelKind === null &&
+        zed.state.bhutta.cobs === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /coal|help|fan/i.test(prompt) && /talk/i.test(prompt) && !/a cob/i.test(prompt) &&
+        swap.api.panelKind === null && swap.state.bhutta.talks === 0 && fullRefused,
+        `mid ${mid.state.bhutta.talks} zed ${zed.state.bhutta.cobs} stray ${straySafe} prompt ${prompt} swap ${swap.api.panelKind} full ${fullRefused}`); }
+    { // Run 166 hunt: dusk neighbours both ways (puri till half
+      // nine, kulfi till ten, poet/cat till nine, dosa from seven,
+      // balloon till eight); four/nine sharp; adda closes panel.
+      const closerEach = ['puri', 'kulfi', 'poet', 'dosa', 'cat', 'balloon'].every(k => {
+        const c = mk({ [k + 'D']: 1 }); c.beside(3); return c.ct.nearest() === null; });
+      const farther = mk({ puriD: 4.4, kulfiD: 4.5, poetD: 4.6, dosaD: 4.7, catD: 4.8, balloonD: 4.9 });
+      farther.beside(3);
+      const before = mk({ hour: 15.99 }); before.beside();
+      const sharp = mk({ hour: 16 }); sharp.beside();
+      const nine = mk({ hour: 21 }); nine.beside();
+      const small = mk({ hour: 0.5 });
+      const adda = mk(); adda.beside(); adda.ct.interact();
+      adda.api.adda.active = true; adda.ct.update(0.1, 'play'); adda.key('Digit1');
+      ok('bhutta: puri/kulfi/poet/dosa/cat/balloon neighbours both ways, four and nine sharp, adda closes panel (run 166)',
+        closerEach && !!farther.ct.nearest() &&
+        before.ct.nearest() === null && /four this evening/.test(before.ct.diaryHtml()) &&
+        !!sharp.ct.nearest() && nine.ct.nearest() === null &&
+        /four tomorrow evening/.test(nine.ct.diaryHtml()) &&
+        /four this evening/.test(small.ct.diaryHtml()) &&
+        adda.api.panelKind === null && adda.state.bhutta.cobs === 0 && adda.rec.spent === 0,
+        `closerEach ${closerEach} farther ${!!farther.ct.nearest()} sharp ${!!sharp.ct.nearest()} adda ${adda.api.panelKind}`); }
+    { // Greeting: silent before four, busy lane at four defers
+      // unmarked and lands once; full hunger gets no cob pitch.
+      const g = mk({ hour: 15.5 });
+      g.player.pos.x = g.ct.at.x + 14; g.player.pos.z = g.ct.at.z; g.player.pos.y = g.ct.at.y;
+      g.ct.update(0.1, 'play');
+      const earlySilent = g.rec.say.length === 0;
+      g.setHour(16); g.api.__greetAt = Date.now(); g.ct.update(0.1, 'play');
+      const deferred = g.rec.say.length === 0;
+      g.api.__greetAt = 0; g.ct.update(0.1, 'play'); g.ct.update(0.1, 'play');
+      const full = mk({ hunger: 100 });
+      full.player.pos.x = full.ct.at.x + 14; full.player.pos.z = full.ct.at.z; full.player.pos.y = full.ct.at.y;
+      full.ct.update(0.1, 'play');
+      ok('bhutta: greeting silent before four, busy lane defers unmarked, full hunger unpitched (run 166)',
+        earlySilent && deferred &&
+        g.rec.say.filter(s2 => /devappa|bhutta|corn|coal/i.test(s2)).length === 1 &&
+        full.rec.say.length === 1 && !/roasting corn over his coals/.test(full.rec.say[0]),
+        `early ${earlySilent} deferred ${deferred} greet ${g.rec.say.length} full ${full.rec.say[0]}`); }
+    { // Diary partials: full hunger never promises a cob;
+      // spent-in-effect names only acts done; no-corner honest.
+      const full = mk({ hunger: 100 });
+      const spentFx = mk({ hunger: 100, comfort: 100, energy: 100,
+        bhutta: { cobs: 0, helps: 0, talks: 1, lastCob: '', lastHelp: '', lastTalk: '2026-12-28' } });
+      spentFx.beside();
+      const none = mk({ noPlace: true });
+      none.ct.update(0.1, 'play');
+      ok('bhutta: diary partials honest, spent-in-effect yields F, no-corner diary (run 166)',
+        !/a roasted cob/.test(full.ct.diaryHtml()) && /help fan the coals/.test(full.ct.diaryHtml()) &&
+        spentFx.ct.nearest() === null && /Nothing left/.test(spentFx.ct.diaryHtml()) &&
+        /talk heard/.test(spentFx.ct.diaryHtml()) && !/cob eaten|coals fanned/.test(spentFx.ct.diaryHtml()) &&
+        none.ct.at === null && none.ct.nearest() === null &&
+        !/at the brazier now|lights the coals at four/.test(none.ct.diaryHtml()),
+        `full ${full.ct.diaryHtml().slice(-110)} none ${none.ct.diaryHtml().slice(-90)}`); }
+    { // Solids spawn-wait with the player in the brazier footprint.
+      const m = mk(); m.player.pos.x = m.ct.at.x; m.player.pos.z = m.ct.at.z; m.player.pos.y = m.ct.at.y;
+      m.ct.update(0.1, 'play');
+      const waited = m.rec.liveSolids.size;
+      m.beside(6); m.ct.update(0.1, 'play');
+      const landed = m.rec.liveSolids.size;
+      m.setHour(21.5); m.ct.update(0.1, 'play');
+      ok('bhutta: solids spawn-wait in footprint, land on step-out, fixtures stay (run 166)',
+        waited === 2 && landed === 7 && m.rec.liveSolids.size === 5,
+        `waited ${waited} landed ${landed} fixtures ${m.rec.liveSolids.size}`); }
+    { // Walk-away closes and lands nothing; stat caps hold —
+      // the cob lifts hunger/comfort/energy, help lifts two.
+      const m = mk(); m.beside(); m.ct.interact(); m.beside(10); m.ct.update(0.1, 'play');
+      const closed = m.api.panelKind === null; m.key('Digit1');
+      const cap = mk({ hunger: 96, comfort: 96, energy: 98 }); cap.beside(); cap.ct.interact(); cap.key('Digit1');
+      const cap2 = mk({ comfort: 98, energy: 98 }); cap2.beside(); cap2.ct.interact(); cap2.key('Digit2');
+      const cap3 = mk({ comfort: 96 }); cap3.beside(); cap3.ct.interact(); cap3.key('Digit3');
+      ok('bhutta: walk-away closes panel, digit lands nothing, caps hold (run 166)',
+        closed && m.state.bhutta.cobs === 0 && m.rec.spent === 0 &&
+        cap.state.hunger === 100 && cap.state.comfort === 100 && cap.state.energy === 100 && cap.rec.spent === 30 &&
+        cap2.state.comfort === 100 && cap2.state.energy === 100 &&
+        cap3.state.comfort === 100 && cap3.state.bhutta.talks === 1,
+        `closed ${closed} cap ${cap.state.hunger}/${cap.state.comfort}/${cap.state.energy} cap2 ${cap2.state.comfort}/${cap2.state.energy} cap3 ${cap3.state.comfort}`); }
+    { // Cash drains / stats fill behind the open panel: refusals
+      // uncharged+unmarked, panel stays, talk still lands.
+      const m = mk(); m.beside(); m.ct.interact(); m.state.cash = 5; m.key('Digit1');
+      const brokeBehind = m.state.bhutta.cobs === 0 && m.rec.spent === 0 && m.api.panelKind === 'bhutta';
+      m.key('Digit3');
+      const f = mk(); f.beside(); f.ct.interact();
+      f.state.hunger = 100; f.state.comfort = 100; f.state.energy = 100;
+      f.key('Digit1'); f.key('Digit2');
+      const fullBehind = f.state.bhutta.cobs === 0 && f.state.bhutta.helps === 0 &&
+        f.rec.spent === 0 && f.api.panelKind === 'bhutta';
+      f.key('Digit3');
+      ok('bhutta: cash/stats move behind panel refused uncharged, talk lands (run 166)',
+        brokeBehind && m.state.bhutta.talks === 1 && fullBehind && f.state.bhutta.talks === 1,
+        `broke ${brokeBehind} talks ${m.state.bhutta.talks} full ${fullBehind} ftalks ${f.state.bhutta.talks}`); }
+  }
+}
+
+
+// Run 167: Yusuf's Fruit Cart — nine till six, bananas in the shade.
+{
+  let frMod = null;
+  try { frMod = await import('../src/fruit.js'); } catch { /* pre-feature */ }
+  if (!frMod?.createFruit) {
+    ok('fruit module exists (run 167)', false, 'src/fruit.js missing');
+  } else {
+    const mk = (over = {}) => {
+      const places = over.noPlace ? {} : { Plaza: { x: 0, z: 0 }, 'PES Lawn': { x: 0, z: 0 } };
+      const state = { fruit: over.fruit ?? { bunches: 0, helps: 0, talks: 0, lastBunch: '', lastHelp: '', lastTalk: '' },
+        muse: { met: over.met ?? 1, bond: 10 }, cash: over.cash ?? 500, comfort: over.comfort ?? 40,
+        energy: over.energy ?? 40, hunger: over.hunger ?? 40 };
+      const player = { pos: { x: 400, y: 0, z: 400 }, vehicle: null, flying: false, seat: null, swimming: !!over.swimming };
+      const rec = { say: [], xp: 0, panels: [], closeHooks: [], handlers: [], heard: 0, spent: 0, liveSolids: new Set(), scene: new THREE.Scene() };
+      let nextSolid = 1;
+      const claimant = d => d != null ? { nearest: () => ({ d }) } : undefined;
+      const api = { campus: over.campus ?? 'ec', panelOpen: false, panelKind: null,
+        rewardsOff: () => !!over.rewardsOff, gainXp: n => { rec.xp += n; },
+        spend: n => { if (state.cash < n) return false; state.cash -= n; rec.spent += n; return true; },
+        onPanelClose: fn => rec.closeHooks.push(fn), zombie: { active: !!over.zombie }, adda: { active: false },
+        cane: claimant(over.caneD), kulfi: claimant(over.kulfiD), poet: claimant(over.poetD),
+        dosa: claimant(over.dosaD), cat: claimant(over.catD), balloon: claimant(over.balloonD),
+        coconut: claimant(over.coconutD), mehndi: claimant(over.mehndiD), pigeons: claimant(over.pigeonsD),
+        flower: claimant(over.flowerD), chess: claimant(over.chessD),
+        muse: { hearFruit: () => { if (!state.muse.met) return false; rec.heard++; return true; } } };
+      let day = over.day ?? '2026-12-28'; let hour = over.hour ?? 12;
+      const realAdd = globalThis.addEventListener;
+      globalThis.addEventListener = (t2, fn) => { if (t2 === 'keydown') rec.handlers.push(fn); };
+      const ct = frMod.createFruit({ scene: rec.scene, world: { roads: [], areas: [] },
+        spatial: { groundAt: () => 0, solidAt: () => -1, collide() {},
+          addSolid: () => { const h = nextSolid++; rec.liveSolids.add(h); return h; },
+          removeSolid: h => rec.liveSolids.delete(h) },
+        player, api, state, save() {}, say: t2 => rec.say.push(t2),
+        openPanel: (k, h) => { api.panelKind = k; api.panelOpen = true; rec.panels.push([k, h]); },
+        closePanel: () => { const k = api.panelKind; api.panelKind = null; api.panelOpen = false; rec.closeHooks.forEach(f => f(k)); },
+        place: n => places[n] ?? null, sound: { blip() {} }, dialogueBusy: () => false,
+        getHour: () => hour, today: () => day });
+      if (realAdd) globalThis.addEventListener = realAdd; else delete globalThis.addEventListener;
+      api.fruit = ct;
+      const beside = (d = 3) => { player.pos.x = ct.at.x + d; player.pos.z = ct.at.z; player.pos.y = ct.at.y; };
+      const key = (code, o2 = {}) => { for (const fn of rec.handlers)
+        fn({ code, repeat: false, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BODY' }, ...o2 }); };
+      return { ct, state, player, rec, api, beside, key, setDay: d => { day = d; }, setHour: h => { hour = h; } };
+    };
+    { const m = mk(); const r = mk({ campus: 'rr' });
+      ok('fruit: cart on both campuses, diary (run 167)',
+        !!m.ct.at && !!r.ct.at && /yusuf|fruit|banana/i.test(m.ct.diaryHtml()), `ec ${!!m.ct.at} rr ${!!r.ct.at}`); }
+    { const m = mk(); m.beside(); m.ct.interact(); m.key('Digit1', { repeat: true });
+      const held = m.state.fruit.bunches; m.key('Digit1');
+      const got = { n: m.state.fruit.bunches, spent: m.rec.spent, hunger: m.state.hunger, bond: m.rec.heard };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit1');
+      const again = { n: m.state.fruit.bunches, spent: m.rec.spent, panel: m.api.panelKind };
+      m.key('Digit2'); const helped = { n: m.state.fruit.helps, spent: m.rec.spent };
+      m.ct.cd = 0; m.beside(); m.ct.interact(); m.key('Digit3');
+      ok('fruit: bunch once a day priced, help stack the fruit, cart talk, held digit safe, bond+XP (run 167)',
+        held === 0 && got.n === 1 && got.spent === 50 && got.hunger > 40 && got.bond >= 1 &&
+        again.n === 1 && again.spent === 50 && again.panel === 'fruit' &&
+        helped.n === 1 && helped.spent === 50 && m.state.fruit.talks === 1 && m.rec.xp > 0,
+        `held ${held} got ${JSON.stringify(got)} again ${JSON.stringify(again)} talks ${m.state.fruit.talks}`); }
+    { const broke = mk({ cash: 5 }); broke.beside(); broke.ct.interact(); broke.key('Digit1');
+      const off = mk({ rewardsOff: true }); off.beside(); off.ct.interact(); off.key('Digit3');
+      const s = frMod.sanitizeFruit({ bunches: -2, helps: 1e9, lastBunch: 'x' });
+      ok('fruit: broke refused uncharged+unmarked, rewards-paused ends visit; sanitize (run 167)',
+        broke.state.fruit.bunches === 0 && broke.rec.spent === 0 && broke.api.panelKind === 'fruit' &&
+        off.state.fruit.talks === 0 && off.api.panelKind === null &&
+        s.bunches === 0 && s.helps === 99999 && s.lastBunch === '',
+        `broke ${broke.state.fruit.bunches}/${broke.rec.spent}`); }
+    { const early = mk({ hour: 8 }); early.beside();
+      const late = mk({ hour: 18.5 }); late.beside();
+      const zed = mk({ zombie: true }); zed.beside();
+      const swim = mk({ swimming: true }); swim.beside();
+      const closer = mk({ caneD: 1 }); closer.beside(3);
+      const farther = mk({ caneD: 4.4 }); farther.beside(3);
+      const spent = mk({ fruit: { bunches: 3, helps: 1, talks: 1, lastBunch: '2026-12-28', lastHelp: '2026-12-28', lastTalk: '2026-12-28' } });
+      spent.beside();
+      const eve = mk(); eve.beside(); eve.ct.update(0.1, 'play');
+      const solidsEve = eve.rec.liveSolids.size;
+      eve.setHour(18.5); eve.ct.update(0.1, 'play');
+      const desk = eve.rec.scene.getObjectByName('fruit-cart');
+      ok('fruit: nine till six only, gone in outbreak/swim, closer cane wins F, spent yields, fixtures solid after hours (run 167)',
+        early.ct.nearest() === null && late.ct.nearest() === null && zed.ct.nearest() === null && swim.ct.nearest() === null &&
+        closer.ct.nearest() === null && !!farther.ct.nearest() &&
+        spent.ct.nearest() === null && !!desk && solidsEve === 7 && eve.rec.liveSolids.size === 5,
+        `early ${!!early.ct.nearest()} closer ${!!closer.ct.nearest()} solids ${solidsEve}->${eve.rec.liveSolids.size}`); }
+    { const m = mk({ hour: 17.9 }); m.beside(); m.ct.interact(); m.setHour(18.1); m.ct.update(0.1, 'play');
+      const closedLate = m.api.panelKind === null && m.state.fruit.talks === 0;
+      const greet = mk(); greet.player.pos.x = greet.ct.at.x + 14; greet.player.pos.z = greet.ct.at.z;
+      greet.player.pos.y = greet.ct.at.y; greet.ct.update(0.1, 'play'); greet.ct.update(0.1, 'play');
+      const roof = mk(); roof.player.pos.x = roof.ct.at.x + 5; roof.player.pos.z = roof.ct.at.z;
+      roof.player.pos.y = roof.ct.at.y + 12; roof.ct.update(0.1, 'play');
+      roof.player.pos.x = roof.ct.at.x + 14; roof.player.pos.y = roof.ct.at.y; roof.ct.update(0.1, 'play');
+      const future = mk({ fruit: { bunches: 1, helps: 1, talks: 1, lastBunch: '2026-12-29', lastHelp: '2026-12-29', lastTalk: '2026-12-29' } });
+      future.beside();
+      const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
+      const yields = outbid({ fruit: { nearest: () => ({ d: 1 }) } }, 'cane', 3);
+      const apart = stallsSoFar({ fruit: { at: { x: 5, z: 6 } } });
+      const spentBusy = mk({ fruit: { bunches: 1, helps: 1, talks: 1, lastBunch: '2026-12-28', lastHelp: '2026-12-28', lastTalk: '2026-12-28' } });
+      spentBusy.api.adda.active = true;
+      const diary = spentBusy.ct.diaryHtml();
+      ok('fruit: panel closes at six; greets once, roof pass safe; future clamp; CLAIMS+STALLS; spent diary outranks busy (run 167)',
+        closedLate &&
+        greet.rec.say.filter(s2 => /yusuf|fruit|banana|cart/i.test(s2)).length === 1 &&
+        roof.rec.say.filter(s2 => /yusuf|fruit|banana|cart/i.test(s2)).length === 1 &&
+        future.ct.nearest() === null && future.state.fruit.bunches === 1 &&
+        claimants.includes('fruit') && yields && apart.some(a => a.x === 5 && a.z === 6) &&
+        /yusuf|fruit/i.test(diary) && !/spoken for/i.test(diary),
+        `late ${closedLate} greet ${greet.rec.say.length} roof ${roof.rec.say.length} claims ${claimants.includes('fruit')} yields ${yields} diary ${diary.slice(-120)}`); }
+    { const mid = mk({ hour: 17.9 }); mid.beside(); mid.ct.interact();
+      mid.setDay('2026-12-29'); mid.setHour(12); mid.key('Digit3');
+      const zed = mk(); zed.beside(); zed.ct.interact(); zed.api.zombie.active = true;
+      zed.ct.update(0.1, 'play'); zed.key('Digit1');
+      const part = mk(); part.beside(); part.ct.interact(); part.key('Digit4'); part.key('Digit9');
+      const straySafe = part.api.panelKind === 'fruit' && part.state.fruit.bunches === 0;
+      part.key('Digit1'); part.ct.cd = 0; part.beside();
+      const prompt = part.ct.promptText();
+      const swap = mk(); swap.beside(); swap.ct.interact();
+      swap.state.fruit = { bunches: 7, helps: 0, talks: 0, lastBunch: '', lastHelp: '', lastTalk: '' };
+      swap.ct.update(0.1, 'play'); swap.key('Digit3');
+      const full = mk({ hunger: 100 }); full.beside(); full.ct.interact(); full.key('Digit1');
+      const fullRefused = full.state.fruit.bunches === 0 && full.rec.spent === 0 && full.api.panelKind === 'fruit';
+      ok('fruit: midnight/outbreak behind panel lands nothing; stray digits safe; partial prompt honest; load-slot closes; full hunger refuses bunch (run 167)',
+        mid.state.fruit.talks === 0 && mid.api.panelKind === null &&
+        zed.state.fruit.bunches === 0 && zed.rec.spent === 0 && zed.api.panelKind === null &&
+        straySafe && /stack|help|polish/i.test(prompt) && /talk/i.test(prompt) && !/a bunch/i.test(prompt) &&
+        swap.api.panelKind === null && swap.state.fruit.talks === 0 && fullRefused,
+        `mid ${mid.state.fruit.talks} zed ${zed.state.fruit.bunches} stray ${straySafe} prompt ${prompt} swap ${swap.api.panelKind} full ${fullRefused}`); }
+    { // Run 168 hunt: daytime neighbours both ways (cane till
+      // four, coconut from ten, mehndi from eleven, pigeons till
+      // ten, flower till noon, chess from three); nine/six sharp;
+      // adda closes panel.
+      const closerEach = ['cane', 'coconut', 'mehndi', 'pigeons', 'flower', 'chess'].every(k => {
+        const c = mk({ [k + 'D']: 1 }); c.beside(3); return c.ct.nearest() === null; });
+      const farther = mk({ caneD: 4.4, coconutD: 4.5, mehndiD: 4.6, pigeonsD: 4.7, flowerD: 4.8, chessD: 4.9 });
+      farther.beside(3);
+      const before = mk({ hour: 8.99 }); before.beside();
+      const sharp = mk({ hour: 9 }); sharp.beside();
+      const six = mk({ hour: 18 }); six.beside();
+      const small = mk({ hour: 0.5 });
+      const adda = mk(); adda.beside(); adda.ct.interact();
+      adda.api.adda.active = true; adda.ct.update(0.1, 'play'); adda.key('Digit1');
+      ok('fruit: cane/coconut/mehndi/pigeons/flower/chess neighbours both ways, nine and six sharp, adda closes panel (run 168)',
+        closerEach && !!farther.ct.nearest() &&
+        before.ct.nearest() === null && /nine this morning/.test(before.ct.diaryHtml()) &&
+        !!sharp.ct.nearest() && six.ct.nearest() === null &&
+        /nine tomorrow morning/.test(six.ct.diaryHtml()) &&
+        /nine this morning/.test(small.ct.diaryHtml()) &&
+        adda.api.panelKind === null && adda.state.fruit.bunches === 0 && adda.rec.spent === 0,
+        `closerEach ${closerEach} farther ${!!farther.ct.nearest()} sharp ${!!sharp.ct.nearest()} adda ${adda.api.panelKind}`); }
+    { // Greeting: silent before nine, busy lane at nine defers
+      // unmarked and lands once; full hunger gets no bunch pitch.
+      const g = mk({ hour: 8.5 });
+      g.player.pos.x = g.ct.at.x + 14; g.player.pos.z = g.ct.at.z; g.player.pos.y = g.ct.at.y;
+      g.ct.update(0.1, 'play');
+      const earlySilent = g.rec.say.length === 0;
+      g.setHour(9); g.api.__greetAt = Date.now(); g.ct.update(0.1, 'play');
+      const deferred = g.rec.say.length === 0;
+      g.api.__greetAt = 0; g.ct.update(0.1, 'play'); g.ct.update(0.1, 'play');
+      const full = mk({ hunger: 100 });
+      full.player.pos.x = full.ct.at.x + 14; full.player.pos.z = full.ct.at.z; full.player.pos.y = full.ct.at.y;
+      full.ct.update(0.1, 'play');
+      ok('fruit: greeting silent before nine, busy lane defers unmarked, full hunger unpitched (run 168)',
+        earlySilent && deferred &&
+        g.rec.say.filter(s2 => /yusuf|fruit|banana|cart/i.test(s2)).length === 1 &&
+        full.rec.say.length === 1 && !/stacking bananas/.test(full.rec.say[0]),
+        `early ${earlySilent} deferred ${deferred} greet ${g.rec.say.length} full ${full.rec.say[0]}`); }
+    { // Diary partials: full hunger never promises a bunch;
+      // spent-in-effect names only acts done; no-corner honest.
+      const full = mk({ hunger: 100 });
+      const spentFx = mk({ hunger: 100, comfort: 100, energy: 100,
+        fruit: { bunches: 0, helps: 0, talks: 1, lastBunch: '', lastHelp: '', lastTalk: '2026-12-28' } });
+      spentFx.beside();
+      const none = mk({ noPlace: true });
+      none.ct.update(0.1, 'play');
+      ok('fruit: diary partials honest, spent-in-effect yields F, no-corner diary (run 168)',
+        !/a bunch of bananas/.test(full.ct.diaryHtml()) && /help stack the fruit/.test(full.ct.diaryHtml()) &&
+        spentFx.ct.nearest() === null && /Nothing left/.test(spentFx.ct.diaryHtml()) &&
+        /talk heard/.test(spentFx.ct.diaryHtml()) && !/bunch taken|fruit stacked/.test(spentFx.ct.diaryHtml()) &&
+        none.ct.at === null && none.ct.nearest() === null &&
+        !/at the cart now|wheels the cart in at nine/.test(none.ct.diaryHtml()),
+        `full ${full.ct.diaryHtml().slice(-110)} none ${none.ct.diaryHtml().slice(-90)}`); }
+    { // Solids spawn-wait with the player in the cart footprint.
+      const m = mk(); m.player.pos.x = m.ct.at.x; m.player.pos.z = m.ct.at.z; m.player.pos.y = m.ct.at.y;
+      m.ct.update(0.1, 'play');
+      const waited = m.rec.liveSolids.size;
+      m.beside(6); m.ct.update(0.1, 'play');
+      const landed = m.rec.liveSolids.size;
+      m.setHour(18.5); m.ct.update(0.1, 'play');
+      ok('fruit: solids spawn-wait in footprint, land on step-out, fixtures stay (run 168)',
+        waited === 2 && landed === 7 && m.rec.liveSolids.size === 5,
+        `waited ${waited} landed ${landed} fixtures ${m.rec.liveSolids.size}`); }
+    { // Walk-away closes and lands nothing; stat caps hold —
+      // the bunch lifts hunger/comfort/energy, help lifts two.
+      const m = mk(); m.beside(); m.ct.interact(); m.beside(10); m.ct.update(0.1, 'play');
+      const closed = m.api.panelKind === null; m.key('Digit1');
+      const cap = mk({ hunger: 96, comfort: 96, energy: 98 }); cap.beside(); cap.ct.interact(); cap.key('Digit1');
+      const cap2 = mk({ comfort: 98, energy: 98 }); cap2.beside(); cap2.ct.interact(); cap2.key('Digit2');
+      const cap3 = mk({ comfort: 96 }); cap3.beside(); cap3.ct.interact(); cap3.key('Digit3');
+      ok('fruit: walk-away closes panel, digit lands nothing, caps hold (run 168)',
+        closed && m.state.fruit.bunches === 0 && m.rec.spent === 0 &&
+        cap.state.hunger === 100 && cap.state.comfort === 100 && cap.state.energy === 100 && cap.rec.spent === 50 &&
+        cap2.state.comfort === 100 && cap2.state.energy === 100 &&
+        cap3.state.comfort === 100 && cap3.state.fruit.talks === 1,
+        `closed ${closed} cap ${cap.state.hunger}/${cap.state.comfort}/${cap.state.energy} cap2 ${cap2.state.comfort}/${cap2.state.energy} cap3 ${cap3.state.comfort}`); }
+    { // Cash drains / stats fill behind the open panel: refusals
+      // uncharged+unmarked, panel stays, talk still lands.
+      const m = mk(); m.beside(); m.ct.interact(); m.state.cash = 5; m.key('Digit1');
+      const brokeBehind = m.state.fruit.bunches === 0 && m.rec.spent === 0 && m.api.panelKind === 'fruit';
+      m.key('Digit3');
+      const f = mk(); f.beside(); f.ct.interact();
+      f.state.hunger = 100; f.state.comfort = 100; f.state.energy = 100;
+      f.key('Digit1'); f.key('Digit2');
+      const fullBehind = f.state.fruit.bunches === 0 && f.state.fruit.helps === 0 &&
+        f.rec.spent === 0 && f.api.panelKind === 'fruit';
+      f.key('Digit3');
+      ok('fruit: cash/stats move behind panel refused uncharged, talk lands (run 168)',
+        brokeBehind && m.state.fruit.talks === 1 && fullBehind && f.state.fruit.talks === 1,
+        `broke ${brokeBehind} talks ${m.state.fruit.talks} full ${fullBehind} ftalks ${f.state.fruit.talks}`); }
+  }
+}
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

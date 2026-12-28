@@ -572,6 +572,10 @@ async function boot() {
     if (dsHit && (!museHit || dsHit.d < museHit.d)) { gameplay.dosa.interact(); return; }
     const cnHit = gameplay.cane?.nearest();
     if (cnHit && (!museHit || cnHit.d < museHit.d)) { gameplay.cane.interact(); return; }
+    const bhHit = gameplay.bhutta?.nearest();
+    if (bhHit && (!museHit || bhHit.d < museHit.d)) { gameplay.bhutta.interact(); return; }
+    const frHit = gameplay.fruit?.nearest();
+    if (frHit && (!museHit || frHit.d < museHit.d)) { gameplay.fruit.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -615,6 +619,8 @@ async function boot() {
     if (gameplay.poet?.nearest()) { gameplay.poet.interact(); return; } // Anthony's Typewriter Poems, four till nine
     if (gameplay.dosa?.nearest()) { gameplay.dosa.interact(); return; } // Manjula's Dosa Tawa, seven till eleven
     if (gameplay.cane?.nearest()) { gameplay.cane.interact(); return; } // Girish's Sugarcane Press, eight till four
+    if (gameplay.bhutta?.nearest()) { gameplay.bhutta.interact(); return; } // Devappa's Bhutta, four till nine
+    if (gameplay.fruit?.nearest()) { gameplay.fruit.interact(); return; } // Yusuf's Fruit Cart, nine till six
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -742,6 +748,10 @@ async function boot() {
     if (dsHitP && (!museHitP || dsHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.dosa.promptText()}`;
     const cnHitP = gameplay.cane?.nearest();
     if (cnHitP && (!museHitP || cnHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.cane.promptText()}`;
+    const bhHitP = gameplay.bhutta?.nearest();
+    if (bhHitP && (!museHitP || bhHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.bhutta.promptText()}`;
+    const frHitP = gameplay.fruit?.nearest();
+    if (frHitP && (!museHitP || frHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.fruit.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -792,6 +802,8 @@ async function boot() {
     if (gameplay.poet?.nearest()) return `<kbd>F</kbd>${gameplay.poet.promptText()}`;
     if (gameplay.dosa?.nearest()) return `<kbd>F</kbd>${gameplay.dosa.promptText()}`;
     if (gameplay.cane?.nearest()) return `<kbd>F</kbd>${gameplay.cane.promptText()}`;
+    if (gameplay.bhutta?.nearest()) return `<kbd>F</kbd>${gameplay.bhutta.promptText()}`;
+    if (gameplay.fruit?.nearest()) return `<kbd>F</kbd>${gameplay.fruit.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -900,6 +912,10 @@ async function boot() {
     if (dsHitL && (!museHitL || dsHitL.d < museHitL.d)) return 'Dosa Tawa';
     const cnHitL = gameplay.cane?.nearest();
     if (cnHitL && (!museHitL || cnHitL.d < museHitL.d)) return 'Sugarcane Press';
+    const bhHitL = gameplay.bhutta?.nearest();
+    if (bhHitL && (!museHitL || bhHitL.d < museHitL.d)) return 'Bhutta Brazier';
+    const frHitL = gameplay.fruit?.nearest();
+    if (frHitL && (!museHitL || frHitL.d < museHitL.d)) return 'Fruit Cart';
     if (xrHitL && (!museHitL || xrHitL.d < museHitL.d)) return 'Xerox Counter';
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
@@ -947,6 +963,8 @@ async function boot() {
     if (gameplay.poet?.nearest()) return 'Typewriter Poems';
     if (gameplay.dosa?.nearest()) return 'Dosa Tawa';
     if (gameplay.cane?.nearest()) return 'Sugarcane Press';
+    if (gameplay.bhutta?.nearest()) return 'Bhutta Brazier';
+    if (gameplay.fruit?.nearest()) return 'Fruit Cart';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

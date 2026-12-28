@@ -894,6 +894,8 @@ export function createMuse(deps) {
     hearPoet: () => M().met ? reward('typewriter-poems', 43200, 2, 0, "sat at Anthony's desk and told him what today was about, and carried eight typed lines away folded") : false,
     hearDosa: () => M().met ? reward('dosa-tawa', 43200, 2, 0, "ate a dosa at Manjula's tawa in the steam and the lamplight, crisp at the edges, and the night was fed properly") : false,
     hearCane: () => M().met ? reward('sugarcane-press', 43200, 2, 0, "drank a glass at Girish's press in the morning shade, ginger and lemon, and the day tasted possible around them both") : false,
+    hearBhutta: () => M().met ? reward('bhutta-brazier', 43200, 2, 0, "ate a cob at Devappa's brazier at dusk, lemon and chilli salt, smoke in their clothes, and the walk home tasted of something") : false,
+    hearFruit: () => M().met ? reward('fruit-cart', 43200, 2, 0, "took a bunch at Yusuf's cart in the shade and shared it banana by banana, and the day started properly around them both") : false,
     hearFireflies: () => M().met ? reward('firefly-wish', 43200, 2, 0, 'let a jar of fireflies go with a wish, and she watched it rise') : false,
     get invite() { return invite; },
     digit(kind, n) {

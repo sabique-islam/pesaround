@@ -67,6 +67,8 @@ import { createMehndi, sanitizeMehndi } from './mehndi.js';
 import { createPoet, sanitizePoet } from './poet.js';
 import { createDosa, sanitizeDosa } from './dosa.js';
 import { createCane, sanitizeCane } from './cane.js';
+import { createBhutta, sanitizeBhutta } from './bhutta.js';
+import { createFruit, sanitizeFruit } from './fruit.js';
 
 // The student-sandbox layer: wallet, needs, shops, friends, missions, phone and cheats.
 // GTA V is the bar for how systems feel; the identity stays Pesaround (monochrome mono UI,
@@ -137,6 +139,8 @@ function freshState() {
     poet: { poems: 0, helps: 0, talks: 0, lastPoem: '', lastHelp: '', lastTalk: '' },
     dosa: { dosas: 0, helps: 0, talks: 0, lastDosa: '', lastHelp: '', lastTalk: '' },
     cane: { glasses: 0, helps: 0, talks: 0, lastGlass: '', lastHelp: '', lastTalk: '' },
+    bhutta: { cobs: 0, helps: 0, talks: 0, lastCob: '', lastHelp: '', lastTalk: '' },
+    fruit: { bunches: 0, helps: 0, talks: 0, lastBunch: '', lastHelp: '', lastTalk: '' },
   };
 }
 function cleanState(raw) {
@@ -332,6 +336,8 @@ function cleanState(raw) {
   s.poet = sanitizePoet(s.poet);
   s.dosa = sanitizeDosa(s.dosa);
   s.cane = sanitizeCane(s.cane);
+  s.bhutta = sanitizeBhutta(s.bhutta);
+  s.fruit = sanitizeFruit(s.fruit);
   if (!s.dateCd || typeof s.dateCd !== 'object') s.dateCd = {};
   for (const k of Object.keys(s.dateCd)) {
     const until = +s.dateCd[k];
@@ -769,6 +775,8 @@ export function createGameplay(ctx) {
   api.register('poet', createPoet(deps));
   api.register('dosa', createDosa(deps));
   api.register('cane', createCane(deps));
+  api.register('bhutta', createBhutta(deps));
+  api.register('fruit', createFruit(deps));
   api.register('phone', createPhone(deps));
   refreshHud(true);
   return api;

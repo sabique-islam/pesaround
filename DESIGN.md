@@ -1412,6 +1412,70 @@ Not chosen yet. The game is a static build in `dist/`, so any static host works.
   stay after four, figures retire; future clamp; load-slot
   panel close. He does not sell juice; he sells the part of
   the day where it tastes possible again.
+- Devappa's Bhutta (run 165, god mandate): at four the light
+  goes amber and Devappa lights his coals where the evening
+  walkers pass, four till nine: Digit1 a roasted cob ₹30
+  (hunger+comfort+energy; full hunger refused
+  uncharged+unmarked, spent-in-effect yields F from birth),
+  Digit2 help fan the coals and husk the cobs
+  (energy+comfort), Digit3 coal talk (ten rotate by day) —
+  once each a day, the second never tastes like the first;
+  broke refused uncharged+unmarked panel stays; spent yields
+  F; CLAIMS stall + spot STALLS from birth (closer pani puri
+  cart wins F, brazier outbids farther); Muse bond via
+  hearBhutta gated on the cob; buzz deed "Smoke And Lemon";
+  phone today+help; height-gated greeting on the lane
+  (honest at full hunger / after today's cob); spent diary
+  outranks busy and names only acts done; diary/prompt name
+  only what's left; panel past nine/across
+  midnight/outbreak/rewards-paused lands nothing; labelled
+  digits only, held digit safe; brazier+sign+crate fixtures
+  stay after nine, figures retire; future clamp; load-slot
+  panel close. Run 166 hunted its seams clean: dusk neighbours
+  (puri/kulfi/poet/dosa/cat/balloon) closer/farther both ways,
+  four and nine sharp with honest this/tomorrow-evening diary
+  (small hours say this evening), adda closes the panel
+  uncharged, greeting silent before four, busy lane defers
+  unmarked and lands once, full hunger unpitched, diary
+  partials and spent-in-effect name only acts done, no-corner
+  honest, solids spawn-wait in the brazier footprint (2 figures
+  land, 7 on step-out, 5 fixtures after nine), walk-away lands
+  nothing, hunger/comfort/energy caps hold, cash/stats moving
+  behind the panel refuse uncharged while talk lands. Six
+  permanent probes. He does not sell corn; he sells the walk home
+  tasting of something.
+- Yusuf's Fruit Cart (run 167, god mandate): at nine he wheels
+  the cart into the shade and stacks the day in pyramids —
+  bananas first, then oranges, guavas when the season is kind,
+  nine till six: Digit1 a bunch of bananas ₹50
+  (hunger+comfort+energy; full hunger refused
+  uncharged+unmarked, spent-in-effect yields F from birth),
+  Digit2 help stack and polish the fruit (energy+comfort),
+  Digit3 cart talk (ten rotate by day) — once each a day,
+  fruit is for sharing; broke refused uncharged+unmarked panel
+  stays; spent yields F; CLAIMS stall + spot STALLS from birth
+  (closer sugarcane press wins F, cart outbids farther); Muse
+  bond via hearFruit gated on the bunch; buzz deed "Shared
+  Fruit"; phone today+help; height-gated greeting on the lane
+  (honest at full hunger / after today's bunch); spent diary
+  outranks busy and names only acts done; diary/prompt name
+  only what's left; panel past six/across
+  midnight/outbreak/rewards-paused lands nothing; labelled
+  digits only, held digit safe; cart+sign+crate fixtures stay
+  after six, figures retire; future clamp; load-slot panel
+  close. He does not sell fruit; he sells the day starting
+  properly.
+- Fruit interplay hunt (run 168): clean, no code changed.
+  Daytime neighbours both ways (cane/coconut/mehndi/pigeons/
+  flower/chess), nine and six sharp with honest this/tomorrow-
+  morning diary (small hours say this morning), adda closes the
+  panel uncharged, greeting silent before nine, busy lane defers
+  unmarked and lands once, full hunger unpitched, diary partials
+  and spent-in-effect name only acts done, no-corner honest,
+  solids spawn-wait in the cart footprint (2 figures land, 7 on
+  step-out, 5 fixtures after six), walk-away lands nothing,
+  hunger/comfort/energy caps hold, cash/stats moving behind the
+  panel refuse uncharged while talk lands. Six permanent probes.
 - Garden pass 5 (run 157, Samwise principle): Muse's notebook only
   claims the act that happened. 19 stalls called hearX on every act,
   so a talk-only visit wrote "carried a balloon" / "printed the
