@@ -317,6 +317,15 @@ const RULES = [
     was: 'const figure = (x, z, colour, face, skin) => {',
   },
   {
+    id: 'finish-first-copy',
+    in: /^src\/(?!interplay\.js)/,
+    // Missions, the outbreak and cricket each listed what has to finish first. None of them knew the race, so a mission could
+    // start in the middle of one and write over it, and the outbreak told a racer to abandon a mission there wasn't.
+    bad: /api\.\w+\?\.(?:active|studying|exam)\)? (?:\{ say\(|\? )['`](?:Finish|Reel|Survive) /g,
+    fix: "const blocked = blockedBy(api, 'missions can wait', ...what may go on) from src/interplay.js says it for every activity in OWNERS",
+    was: "if (api.kite?.active) { say('Reel the kite in first — E walks off'); return false; }",
+  },
+  {
     id: 'f-key-by-hand',
     in: /^src\/main\.js$/,
     // Everything F can do was written out three times here: for the key, the prompt and the touch button. The lists drifted:

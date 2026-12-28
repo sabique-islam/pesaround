@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
-import { busyWorld, isOnFoot } from './interplay.js';
+import { blockedBy, busyWorld, isOnFoot } from './interplay.js';
 
 // Playable cricket at the campus ground (Ivy's god-mode licence, run 24): a
 // two-over chase at the real pitch the props already draw — stumps, creases,
@@ -81,16 +81,8 @@ export function createCricket(deps) {
 
   function start() {
     if (phase !== 'idle' || !isOnFoot(player)) return false;
-    if (api.missions?.active) { say(`Finish or abandon “${api.missions.active.def.title}” first (phone, P)`); return false; }
-    if (api.zombie?.active) { say('Survive the outbreak first — the chase can wait'); return false; }
-    if (api.lunch?.active) { say('Finish lunch first — the chase can wait'); return false; }
-    if (api.academics?.studying || api.academics?.exam) { say('Finish studying first — the chase can wait'); return false; }
-    if (api.seminar?.active) { say('Finish the guest talk first — the chase can wait'); return false; }
-    if (api.dating?.active) { say('Finish the coffee date first — the chase can wait'); return false; }
-    if (api.hoops?.active) { say('Finish the hoops round first — the chase can wait'); return false; }
-    if (api.badminton?.active) { say('Finish the badminton match first — the chase can wait'); return false; }
-    if (api.tabletennis?.active) { say('Finish the table tennis match first — the chase can wait'); return false; }
-    if (api.carrom?.active) { say('Finish the carrom board first — the chase can wait'); return false; }
+    const blocked = blockedBy(api, 'the chase can wait', 'cricket', 'adda');
+    if (blocked) { say(blocked); return false; }
     api.setMarker(null); // the next-mission beacon is not part of the match
     runs = 0; wkts = 0; balls = 0; last = '';
     pickFielders();

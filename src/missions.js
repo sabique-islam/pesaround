@@ -1,5 +1,5 @@
 import { hint } from './touch.js';
-import { busyWorld } from './interplay.js';
+import { blockedBy, busyWorld } from './interplay.js';
 import { esc, randomFrom } from './util.js';
 
 // Mission framework + story chain. Markers in the world and on the minimap, objective HUD,
@@ -163,17 +163,8 @@ export function createMissions(deps) {
     const def = all.find(m => m.id === id) ?? nextStory();
     if (!def) { say(`Story complete — side activities in your phone ${hint('P', '· Phone')}`); return false; }
     if (active) { say(`Finish or abandon “${active.def.title}” first (phone, P)`); return false; }
-    if (api.cricket?.active) { say('Finish the innings first — E walks off'); return false; }
-    if (api.hoops?.active) { say('Finish the hoops round first — E walks off'); return false; }
-    if (api.badminton?.active) { say('Finish the badminton match first — E walks off'); return false; }
-    if (api.tabletennis?.active) { say('Finish the table tennis match first — E walks off'); return false; }
-    if (api.carrom?.active) { say('Finish the carrom board first — E walks off'); return false; }
-    if (api.kite?.active) { say('Reel the kite in first — E walks off'); return false; }
-    if (api.zombie?.active) { say('Survive the outbreak first — ZOMBIEPES ends it'); return false; }
-    if (api.lunch?.active) { say('Finish lunch first — missions can wait'); return false; }
-    if (api.academics?.studying || api.academics?.exam) { say('Finish studying first — missions can wait'); return false; }
-    if (api.seminar?.active) { say('Finish the guest talk first — missions can wait'); return false; }
-    if (api.dating?.active) { say('Finish the coffee date first — missions can wait'); return false; }
+    const busyWith = blockedBy(api, 'missions can wait', 'missions', 'adda', 'washroom');
+    if (busyWith) { say(busyWith); return false; }
     // Story chain is in order and pays once: the phone lists every mission, so
     // without this gate a finished (or locked) story mission could be re-run
     // from the phone for its reward again and again.

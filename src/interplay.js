@@ -1,16 +1,36 @@
 // Which activity owns the player's moment. Everything that claims F, opens a panel or stages a scene yields to it.
 // A new activity goes in this table and every feature respects it; a feature that means to run during one names it.
+// Each says when it is running, what to finish before anything else can start, and the way out if there is a quick one.
 const active = a => a.active;
 export const OWNERS = {
-  missions: active, zombie: active, lunch: active, dating: active, cricket: active, hoops: active, badminton: active,
-  tabletennis: active, carrom: active, seminar: active, academics: a => a.studying || a.exam, adda: active,
-  washroom: active, kite: active, race: active,
+  missions: [active, a => `Finish or abandon “${a.active.def.title}”`, 'phone, P'],
+  zombie: [active, 'Survive the outbreak', 'ZOMBIEPES ends it'],
+  lunch: [active, 'Finish lunch'],
+  dating: [active, 'Finish the coffee date'],
+  cricket: [active, 'Finish the innings', 'E walks off'],
+  hoops: [active, 'Finish the hoops round', 'E walks off'],
+  badminton: [active, 'Finish the badminton match', 'E walks off'],
+  tabletennis: [active, 'Finish the table tennis match', 'E walks off'],
+  carrom: [active, 'Finish the carrom board', 'E walks off'],
+  seminar: [active, 'Finish the guest talk'],
+  academics: [a => a.studying || a.exam, 'Finish studying'],
+  adda: [active, 'Finish the evening adda', 'E steps out'],
+  washroom: [active, 'Finish freshening up'],
+  kite: [active, 'Reel the kite in', 'E walks off'],
+  race: [active, 'Finish the race', 'get out to leave it'],
 };
 const ENTRIES = Object.entries(OWNERS);
 
 /** True while any activity other than `except` is running. */
-export const busyWorld = (api, ...except) =>
-  ENTRIES.some(([key, on]) => api[key] && !except.includes(key) && on(api[key]));
+export const busyWorld = (api, ...except) => running(api, except) !== undefined;
+const running = (api, except) => ENTRIES.find(([key, [on]]) => api[key] && !except.includes(key) && on(api[key]));
+
+/** Why something can't start now: "Finish the innings first — E walks off", or null if nothing but `except` is running.
+ * `wait` is said when there is no quick way out: "missions can wait". */
+export function blockedBy(api, wait, ...except) {
+  const [key, [, ask, out]] = running(api, except) ?? [null, []];
+  return key && `${typeof ask === 'function' ? ask(api[key]) : ask} first — ${out ?? wait}`;
+}
 
 /** Today's weather on campus is the monsoon drizzle. */
 export const isDrizzling = api => api.life?.today?.()?.weather === 'drizzle';

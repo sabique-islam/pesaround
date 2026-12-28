@@ -20,7 +20,7 @@ import * as ghostMod from '../src/ghost.js';
 import { createStory } from '../src/story.js';
 import { createLake } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
-import { CLAIMS, HANGOUTS, OWNERS, busyWorld, outbid } from '../src/interplay.js';
+import { CLAIMS, HANGOUTS, OWNERS, blockedBy, busyWorld, outbid } from '../src/interplay.js';
 import { fkey } from '../src/fkey.js';
 import { CIRCUIT } from '../src/race-circuit.js';
 import { placePoint, stallsSoFar } from '../src/world/spot.js';
@@ -4569,6 +4569,10 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       const ignored = keys.filter(k => !busyWorld({ [k]: on }) || busyWorld({ [k]: on }, k) || busyWorld({ [k]: {} }));
       ok('interplay: every activity owns the moment, and yields when named or idle', keys.length > 0 && !ignored.length && !busyWorld({}),
         `ignored ${ignored.join(',')}`);
+      const doing = { active: { def: { title: 'Notes Run' } }, studying: true };
+      const unsaid = keys.filter(k => !/^\w.* first — \w/.test(blockedBy({ [k]: doing }, 'this can wait') ?? '') || blockedBy({ [k]: doing }, '', k));
+      ok('interplay: every activity can say what to finish first', !unsaid.length && blockedBy({}, 'this can wait') === null &&
+        blockedBy({ missions: doing }, '') === 'Finish or abandon “Notes Run” first — phone, P', `silent ${unsaid.join(',')}`);
       const unlisted = fs.readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.js') &&
         /\bget active\(\)/.test(src(f)) && !(f.slice(0, -3) in OWNERS));
       ok('interplay: every module with an active state is in the OWNERS table', !unlisted.length,
@@ -4614,6 +4618,12 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         const free = !!race.nearest(); mission.active = { id: 'm' }; race.update(0.1, 'play');
         ok('race: the start line offers a race, but not over a mission or anything else that is running',
           free && race.nearest() === null && !said.length, `free ${free} said ${said.join(' / ')}`);
+        { const said = [], { createMissions } = await import('../src/missions.js'), { createZombie } = await import('../src/zombie.js');
+          const racing = { race: { active: true }, cheats: new Set(), refreshHud() {}, setMarker() {}, setObjective() {}, landmark: () => null };
+          const deps = { api: racing, state: { missionsDone: [] }, player: { pos: { x: 0, y: 0, z: 0 } }, say: t => said.push(t), scene: { add() {} } };
+          const begun = [createMissions, createZombie].map(make => { try { return make(deps).start(); } catch (e) { return e.message; } });
+          ok('race: no mission or outbreak starts in the middle of one', begun.every(b => b === false) && said.length === 2 &&
+            said.every(t => t.startsWith('Finish the race first')), `started ${begun} said ${said.join(' / ')}`); }
         const world = id => JSON.parse(fs.readFileSync(new URL(`../public/data/${id}/world.json`, import.meta.url), 'utf8'));
         const offRoad = CIRCUIT.points.filter(([px, pz]) => roadClearance(world(CIRCUIT.campus), px, pz).clearance > 0);
         ok('race: every checkpoint is on a road of the campus the circuit names', !offRoad.length && CIRCUIT.campus !== undefined,
