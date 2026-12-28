@@ -73,12 +73,48 @@ if (params.has('t') && Number.isFinite(parseFloat(params.get('t')))) { settings.
 const localHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
 
 // ---------- renderer ----------
-const canvas = document.getElementById('gl');
+let canvas = document.getElementById('gl');
 // Logarithmic depth: no z-fighting anywhere from 10 cm to 5 km (roof parapets, floor tiles, far terraces).
 // FXAA in the post chain replaces MSAA. Software GL pays for every sample of the facade shader.
 // Logarithmic depth disables early-z on every shader, so walls hidden behind other walls still run the
 // facade fragment shader. The camera near/far and polygon offset hold the coplanar surfaces.
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') || params.has('step'), logarithmicDepthBuffer: params.has('log') });
+//
+// iPad Safari can hand back a context that is born lost (GPU memory pressure after reloads):
+// getShaderPrecisionFormat returns null and Three throws inside its constructor, which used to
+// dead-end on "Could not start". Probe precision ourselves and walk a fallback ladder —
+// fresh canvas element each rung, cheaper attributes — before giving up.
+function makeRenderer() {
+  const base = { antialias: false, alpha: false, stencil: false, depth: true, preserveDrawingBuffer: params.has('shot') || params.has('step') };
+  const ladder = [
+    { ...base, powerPreference: 'high-performance' },
+    { ...base, powerPreference: 'default' },
+    { ...base, powerPreference: 'low-power' },
+  ];
+  let lastErr = null;
+  for (const attrs of ladder) {
+    try {
+      const gl = canvas.getContext('webgl2', attrs);
+      if (!gl || gl.isContextLost() || !gl.getShaderPrecisionFormat(gl.VERTEX_SHADER, gl.HIGH_FLOAT)) throw new Error('WebGL context unavailable');
+      return new THREE.WebGLRenderer({ canvas, context: gl, ...attrs, logarithmicDepthBuffer: params.has('log') });
+    } catch (e) {
+      lastErr = e;
+      const fresh = canvas.cloneNode(false);
+      canvas.replaceWith(fresh);
+      canvas = fresh;
+    }
+  }
+  throw new Error('WebGL could not start on this device. Close other tabs and reload. (' + (lastErr?.message ?? lastErr) + ')');
+}
+const renderer = makeRenderer();
+// A context lost mid-play (iPad GPU pressure) used to freeze on the last frame forever.
+// Reload once to recover; if it dies again within a minute, say so instead of looping.
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  const last = +(sessionStorage.getItem('pesec:gl-lost') || 0);
+  if (Date.now() - last < 60000) { window.__fail?.('The graphics context was lost twice. Close other tabs, then reload.'); return; }
+  sessionStorage.setItem('pesec:gl-lost', String(Date.now()));
+  location.reload();
+});
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.07;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();

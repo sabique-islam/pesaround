@@ -126,7 +126,7 @@
     addEventListener('error', e => { if (e.message) window.__fail(e.message); });
     addEventListener('unhandledrejection', e => window.__fail(e.reason?.message ?? e.reason));
     setTimeout(() => { if (!document.documentElement.classList.contains('handheld') && !up() && !note.textContent) say('Still building the campus.'); }, 12000);
-    try { if (!document.createElement('canvas').getContext('webgl2')) say('This browser has no WebGL 2, which the game needs.'); } catch {}
+    // No throwaway WebGL probe here: it leaks a context, and iPad Safari's budget is small.
   })();
 </script>
 <script type="module" src="/src/boot.js"></script>
