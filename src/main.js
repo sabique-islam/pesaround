@@ -32,7 +32,7 @@ import { PAL } from './palette.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
 import { createLife } from './world/life.js';
 import { createGameplay } from './gameplay.js';
-import { rideAction } from './interplay.js';
+import { nearestHangout, rideAction } from './interplay.js';
 import { readMachine } from './machine.js';
 import { makeAdaptive, stepAdaptive } from './adaptive.js';
 import { loadPack } from './pack.js';
@@ -538,79 +538,8 @@ async function boot() {
     // the corner is unreachable while she follows you to it).
     const museHit = gameplay.muse?.nearest(), cornerHit = gameplay.muse?.cornerNearest();
     if (cornerHit && (!museHit || cornerHit.d <= museHit.d)) { gameplay.muse.openCorner(); return; }
-    // Muse following you must not claim F at the postbox forever:
-    // closer wins, like her corner (run 93).
-    const postHit = gameplay.post?.nearest();
-    if (postHit && (!museHit || postHit.d < museHit.d)) { gameplay.post.interact(); return; }
-    const kiteHit = gameplay.kite?.nearest();
-    if (kiteHit && (!museHit || kiteHit.d < museHit.d)) { gameplay.kite.interact(); return; }
-    const ffHit = gameplay.fireflies?.nearest();
-    if (ffHit && (!museHit || ffHit.d < museHit.d)) { gameplay.fireflies.interact(); return; }
-    const pkHit = gameplay.parakeets?.nearest();
-    if (pkHit && (!museHit || pkHit.d < museHit.d)) { gameplay.parakeets.interact(); return; }
-    const rgHit = gameplay.rangoli?.nearest();
-    if (rgHit && (!museHit || rgHit.d < museHit.d)) { gameplay.rangoli.interact(); return; }
-    const shHit = gameplay.shelf?.nearest();
-    if (shHit && (!museHit || shHit.d < museHit.d)) { gameplay.shelf.interact(); return; }
-    const lfHit = gameplay.lost?.nearest();
-    if (lfHit && (!museHit || lfHit.d < museHit.d)) { gameplay.lost.interact(); return; }
-    const gdHit = gameplay.garden?.nearest();
-    if (gdHit && (!museHit || gdHit.d < museHit.d)) { gameplay.garden.interact(); return; }
-    const stHit = gameplay.stars?.nearest(), sbHit = gameplay.shaping?.nearest();
-    if (stHit && (!sbHit || stHit.d <= sbHit.d) && (!museHit || stHit.d < museHit.d)) { gameplay.stars.interact(); return; }
-    if (sbHit && (!museHit || sbHit.d < museHit.d)) { gameplay.shaping.interact(); return; }
-    const bnHit = gameplay.bench?.nearest();
-    if (bnHit && (!museHit || bnHit.d < museHit.d)) { gameplay.bench.interact(); return; }
-    const pcHit = gameplay.peacock?.nearest();
-    if (pcHit && (!museHit || pcHit.d < museHit.d)) { gameplay.peacock.interact(); return; }
-    const tlHit = gameplay.tale?.nearest();
-    if (tlHit && (!museHit || tlHit.d < museHit.d)) { gameplay.tale.interact(); return; }
-    const mgHit = gameplay.maggi?.nearest();
-    if (mgHit && (!museHit || mgHit.d < museHit.d)) { gameplay.maggi.interact(); return; }
-    const xrHit = gameplay.xerox?.nearest();
-    if (xrHit && (!museHit || xrHit.d < museHit.d)) { gameplay.xerox.interact(); return; }
-    const bbHit = gameplay.barber?.nearest();
-    if (bbHit && (!museHit || bbHit.d < museHit.d)) { gameplay.barber.interact(); return; }
-    const tl2Hit = gameplay.tailor?.nearest();
-    if (tl2Hit && (!museHit || tl2Hit.d < museHit.d)) { gameplay.tailor.interact(); return; }
-    const cbHit = gameplay.cobbler?.nearest();
-    if (cbHit && (!museHit || cbHit.d < museHit.d)) { gameplay.cobbler.interact(); return; }
-    const ppHit = gameplay.puncture?.nearest();
-    if (ppHit && (!museHit || ppHit.d < museHit.d)) { gameplay.puncture.interact(); return; }
-    const wmHit = gameplay.watchman?.nearest();
-    if (wmHit && (!museHit || wmHit.d < museHit.d)) { gameplay.watchman.interact(); return; }
-    const paHit = gameplay.parrot?.nearest();
-    if (paHit && (!museHit || paHit.d < museHit.d)) { gameplay.parrot.interact(); return; }
-    const flHit = gameplay.flower?.nearest();
-    if (flHit && (!museHit || flHit.d < museHit.d)) { gameplay.flower.interact(); return; }
-    const puHit = gameplay.puri?.nearest();
-    if (puHit && (!museHit || puHit.d < museHit.d)) { gameplay.puri.interact(); return; }
-    const npHit = gameplay.paper?.nearest();
-    if (npHit && (!museHit || npHit.d < museHit.d)) { gameplay.paper.interact(); return; }
-    const chHit = gameplay.chess?.nearest();
-    if (chHit && (!museHit || chHit.d < museHit.d)) { gameplay.chess.interact(); return; }
-    const coHit = gameplay.coconut?.nearest();
-    if (coHit && (!museHit || coHit.d < museHit.d)) { gameplay.coconut.interact(); return; }
-    const ctHit = gameplay.cat?.nearest();
-    if (ctHit && (!museHit || ctHit.d < museHit.d)) { gameplay.cat.interact(); return; }
-    const blHit = gameplay.balloon?.nearest();
-    if (blHit && (!museHit || blHit.d < museHit.d)) { gameplay.balloon.interact(); return; }
-    const pgHit = gameplay.pigeons?.nearest();
-    if (pgHit && (!museHit || pgHit.d < museHit.d)) { gameplay.pigeons.interact(); return; }
-    const kfHit = gameplay.kulfi?.nearest();
-    if (kfHit && (!museHit || kfHit.d < museHit.d)) { gameplay.kulfi.interact(); return; }
-    const mhHit = gameplay.mehndi?.nearest();
-    if (mhHit && (!museHit || mhHit.d < museHit.d)) { gameplay.mehndi.interact(); return; }
-    const ptHit = gameplay.poet?.nearest();
-    if (ptHit && (!museHit || ptHit.d < museHit.d)) { gameplay.poet.interact(); return; }
-    const dsHit = gameplay.dosa?.nearest();
-    if (dsHit && (!museHit || dsHit.d < museHit.d)) { gameplay.dosa.interact(); return; }
-    const cnHit = gameplay.cane?.nearest();
-    if (cnHit && (!museHit || cnHit.d < museHit.d)) { gameplay.cane.interact(); return; }
-    const bhHit = gameplay.bhutta?.nearest();
-    if (bhHit && (!museHit || bhHit.d < museHit.d)) { gameplay.bhutta.interact(); return; }
-    const frHit = gameplay.fruit?.nearest();
-    if (frHit && (!museHit || frHit.d < museHit.d)) { gameplay.fruit.interact(); return; }
+    const hangout = nearestHangout(gameplay);
+    if (hangout) { hangout.it.interact(); return; }
     if (museHit) { gameplay.muse.open(); return; }
     if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
     if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
@@ -619,43 +548,6 @@ async function boot() {
     if (gameplay.grove?.nearest()) { gameplay.grove.interact(); return; } // a plot at arm's length beats a shop radius
     if (gameplay.wall?.nearest()) { gameplay.wall.interact(); return; } // the chalk wall, at arm's length
     if (gameplay.radio?.nearest()) { gameplay.radio.interact(); return; } // the radio booth, at arm's length
-    if (gameplay.post?.nearest()) { gameplay.post.interact(); return; } // the postbox, at arm's length
-    if (gameplay.kite?.nearest()) { gameplay.kite.interact(); return; } // the kite crate, at arm's length
-    if (gameplay.fireflies?.nearest()) { gameplay.fireflies.interact(); return; } // the grove lights, after dusk
-    if (gameplay.parakeets?.nearest()) { gameplay.parakeets.interact(); return; } // the green hours, dawn and dusk
-    if (gameplay.rangoli?.nearest()) { gameplay.rangoli.interact(); return; } // the dawn threshold circle
-    if (gameplay.shelf?.nearest()) { gameplay.shelf.interact(); return; } // the book-swap shelf
-    if (gameplay.lost?.nearest()) { gameplay.lost.interact(); return; } // the lost & found box / its owner
-    if (gameplay.garden?.nearest()) { gameplay.garden.interact(); return; } // the mess garden beds
-    const stFb = gameplay.stars?.nearest(), sbFb = gameplay.shaping?.nearest();
-    if (stFb && (!sbFb || stFb.d <= sbFb.d)) { gameplay.stars.interact(); return; } // the star club telescope
-    if (sbFb) { gameplay.shaping.interact(); return; } // the shaping book lectern
-    if (gameplay.bench?.nearest()) { gameplay.bench.interact(); return; } // the listening bench
-    if (gameplay.peacock?.nearest()) { gameplay.peacock.interact(); return; } // Mayura, blue hours
-    if (gameplay.tale?.nearest()) { gameplay.tale.interact(); return; } // the Story Hour, dusk
-    if (gameplay.maggi?.nearest()) { gameplay.maggi.interact(); return; } // the Maggi Point, small hours
-    if (gameplay.xerox?.nearest()) { gameplay.xerox.interact(); return; } // the Xerox Counter, office hours
-    if (gameplay.barber?.nearest()) { gameplay.barber.interact(); return; } // the Barber under the Tree, nine till nine
-    if (gameplay.tailor?.nearest()) { gameplay.tailor.interact(); return; } // Masterji's Tailoring Table, ten till eight
-    if (gameplay.cobbler?.nearest()) { gameplay.cobbler.interact(); return; } // the Cobbler by the Gate, eight till seven
-    if (gameplay.puncture?.nearest()) { gameplay.puncture.interact(); return; } // Puncture Point, seven till nine
-    if (gameplay.watchman?.nearest()) { gameplay.watchman.interact(); return; } // The Night Watchman, six till six
-    if (gameplay.parrot?.nearest()) { gameplay.parrot.interact(); return; } // The Parrot Astrologer, nine till seven
-    if (gameplay.flower?.nearest()) { gameplay.flower.interact(); return; } // The Flower Akka, six till noon
-    if (gameplay.puri?.nearest()) { gameplay.puri.interact(); return; } // The Pani Puri Cart, four till half nine
-    if (gameplay.paper?.nearest()) { gameplay.paper.interact(); return; } // The Morning Paper, five till nine
-    if (gameplay.chess?.nearest()) { gameplay.chess.interact(); return; } // The Chess Corner, three till seven
-    if (gameplay.coconut?.nearest()) { gameplay.coconut.interact(); return; } // The Tender Coconut Cart, ten till six
-    if (gameplay.cat?.nearest()) { gameplay.cat.interact(); return; } // Pattu, the Hostel-Wall Cat, four till nine
-    if (gameplay.balloon?.nearest()) { gameplay.balloon.interact(); return; } // Rani and the Balloon Bunch, three till eight
-    if (gameplay.pigeons?.nearest()) { gameplay.pigeons.interact(); return; } // Shankar and the Pigeons, six till ten
-    if (gameplay.kulfi?.nearest()) { gameplay.kulfi.interact(); return; } // Irfan's Kulfi Cart, four till ten
-    if (gameplay.mehndi?.nearest()) { gameplay.mehndi.interact(); return; } // Farida's Mehndi Corner, eleven till seven
-    if (gameplay.poet?.nearest()) { gameplay.poet.interact(); return; } // Anthony's Typewriter Poems, four till nine
-    if (gameplay.dosa?.nearest()) { gameplay.dosa.interact(); return; } // Manjula's Dosa Tawa, seven till eleven
-    if (gameplay.cane?.nearest()) { gameplay.cane.interact(); return; } // Girish's Sugarcane Press, eight till four
-    if (gameplay.bhutta?.nearest()) { gameplay.bhutta.interact(); return; } // Devappa's Bhutta, four till nine
-    if (gameplay.fruit?.nearest()) { gameplay.fruit.interact(); return; } // Yusuf's Fruit Cart, nine till six
     const shop = gameplay.shops.nearest();
     if (shop) { gameplay.shops.open(shop.shop); return; }
     const giver = gameplay.missions.nearestGiver();
@@ -713,77 +605,8 @@ async function boot() {
     if (animal) return `<kbd>F</kbd>${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name} — ${animal.a.kind === 'cat' ? 'campus cat' : 'campus dog'}, ${animal.a.placeName}`;
     const museHitP = gameplay.muse?.nearest(), cornerHitP = gameplay.muse?.cornerNearest();
     if (cornerHitP && (!museHitP || cornerHitP.d <= museHitP.d)) return `<kbd>F</kbd>Muse's corner — her notes, her things`;
-    const postHitP = gameplay.post?.nearest();
-    if (postHitP && (!museHitP || postHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.post.promptText()}`;
-    const kiteHitP = gameplay.kite?.nearest();
-    if (kiteHitP && (!museHitP || kiteHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.kite.promptText()}`;
-    const ffHitP = gameplay.fireflies?.nearest();
-    if (ffHitP && (!museHitP || ffHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.fireflies.promptText()}`;
-    const pkHitP = gameplay.parakeets?.nearest();
-    if (pkHitP && (!museHitP || pkHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.parakeets.promptText()}`;
-    const rgHitP = gameplay.rangoli?.nearest();
-    if (rgHitP && (!museHitP || rgHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.rangoli.promptText()}`;
-    const shHitP = gameplay.shelf?.nearest();
-    if (shHitP && (!museHitP || shHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.shelf.promptText()}`;
-    const lfHitP = gameplay.lost?.nearest();
-    if (lfHitP && (!museHitP || lfHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.lost.promptText()}`;
-    const gdHitP = gameplay.garden?.nearest();
-    if (gdHitP && (!museHitP || gdHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.garden.promptText()}`;
-    const stHitP = gameplay.stars?.nearest(), sbHitP = gameplay.shaping?.nearest();
-    if (stHitP && (!sbHitP || stHitP.d <= sbHitP.d) && (!museHitP || stHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.stars.promptText()}`;
-    if (sbHitP && (!museHitP || sbHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.shaping.promptText()}`;
-    const bnHitP = gameplay.bench?.nearest();
-    if (bnHitP && (!museHitP || bnHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.bench.promptText()}`;
-    const pcHitP = gameplay.peacock?.nearest();
-    if (pcHitP && (!museHitP || pcHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.peacock.promptText()}`;
-    const tlHitP = gameplay.tale?.nearest();
-    if (tlHitP && (!museHitP || tlHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.tale.promptText()}`;
-    const mgHitP = gameplay.maggi?.nearest();
-    if (mgHitP && (!museHitP || mgHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.maggi.promptText()}`;
-    const xrHitP = gameplay.xerox?.nearest();
-    if (xrHitP && (!museHitP || xrHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.xerox.promptText()}`;
-    const bbHitP = gameplay.barber?.nearest();
-    if (bbHitP && (!museHitP || bbHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.barber.promptText()}`;
-    const tl2HitP = gameplay.tailor?.nearest();
-    if (tl2HitP && (!museHitP || tl2HitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.tailor.promptText()}`;
-    const cbHitP = gameplay.cobbler?.nearest();
-    if (cbHitP && (!museHitP || cbHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.cobbler.promptText()}`;
-    const ppHitP = gameplay.puncture?.nearest();
-    if (ppHitP && (!museHitP || ppHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.puncture.promptText()}`;
-    const wmHitP = gameplay.watchman?.nearest();
-    if (wmHitP && (!museHitP || wmHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.watchman.promptText()}`;
-    const paHitP = gameplay.parrot?.nearest();
-    if (paHitP && (!museHitP || paHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.parrot.promptText()}`;
-    const flHitP = gameplay.flower?.nearest();
-    if (flHitP && (!museHitP || flHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.flower.promptText()}`;
-    const puHitP = gameplay.puri?.nearest();
-    if (puHitP && (!museHitP || puHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.puri.promptText()}`;
-    const npHitP = gameplay.paper?.nearest();
-    if (npHitP && (!museHitP || npHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.paper.promptText()}`;
-    const chHitP = gameplay.chess?.nearest();
-    if (chHitP && (!museHitP || chHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.chess.promptText()}`;
-    const coHitP = gameplay.coconut?.nearest();
-    if (coHitP && (!museHitP || coHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.coconut.promptText()}`;
-    const ctHitP = gameplay.cat?.nearest();
-    if (ctHitP && (!museHitP || ctHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.cat.promptText()}`;
-    const blHitP = gameplay.balloon?.nearest();
-    if (blHitP && (!museHitP || blHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.balloon.promptText()}`;
-    const pgHitP = gameplay.pigeons?.nearest();
-    if (pgHitP && (!museHitP || pgHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.pigeons.promptText()}`;
-    const kfHitP = gameplay.kulfi?.nearest();
-    if (kfHitP && (!museHitP || kfHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.kulfi.promptText()}`;
-    const mhHitP = gameplay.mehndi?.nearest();
-    if (mhHitP && (!museHitP || mhHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.mehndi.promptText()}`;
-    const ptHitP = gameplay.poet?.nearest();
-    if (ptHitP && (!museHitP || ptHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.poet.promptText()}`;
-    const dsHitP = gameplay.dosa?.nearest();
-    if (dsHitP && (!museHitP || dsHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.dosa.promptText()}`;
-    const cnHitP = gameplay.cane?.nearest();
-    if (cnHitP && (!museHitP || cnHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.cane.promptText()}`;
-    const bhHitP = gameplay.bhutta?.nearest();
-    if (bhHitP && (!museHitP || bhHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.bhutta.promptText()}`;
-    const frHitP = gameplay.fruit?.nearest();
-    if (frHitP && (!museHitP || frHitP.d < museHitP.d)) return `<kbd>F</kbd>${gameplay.fruit.promptText()}`;
+    const hangout = nearestHangout(gameplay);
+    if (hangout) return `<kbd>F</kbd>${hangout.it.promptText()}`;
     if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
     const streetHit = gameplay.street?.nearest();
     if (streetHit) return streetHit.kind === 'cow'
@@ -799,43 +622,6 @@ async function boot() {
     if (groveHit) return `<kbd>F</kbd>${gameplay.grove.promptFor(groveHit.t)}`;
     if (gameplay.wall?.nearest()) return '<kbd>F</kbd>The Chalk Wall — read, chalk your line';
     if (gameplay.radio?.nearest()) return '<kbd>F</kbd>Campus Radio — request a song, dedicate it';
-    if (gameplay.post?.nearest()) return `<kbd>F</kbd>${gameplay.post.promptText()}`;
-    if (gameplay.kite?.nearest()) return `<kbd>F</kbd>${gameplay.kite.promptText()}`;
-    if (gameplay.fireflies?.nearest()) return `<kbd>F</kbd>${gameplay.fireflies.promptText()}`;
-    if (gameplay.parakeets?.nearest()) return `<kbd>F</kbd>${gameplay.parakeets.promptText()}`;
-    if (gameplay.rangoli?.nearest()) return `<kbd>F</kbd>${gameplay.rangoli.promptText()}`;
-    if (gameplay.shelf?.nearest()) return `<kbd>F</kbd>${gameplay.shelf.promptText()}`;
-    if (gameplay.lost?.nearest()) return `<kbd>F</kbd>${gameplay.lost.promptText()}`;
-    if (gameplay.garden?.nearest()) return `<kbd>F</kbd>${gameplay.garden.promptText()}`;
-    const stFbP = gameplay.stars?.nearest(), sbFbP = gameplay.shaping?.nearest();
-    if (stFbP && (!sbFbP || stFbP.d <= sbFbP.d)) return `<kbd>F</kbd>${gameplay.stars.promptText()}`;
-    if (sbFbP) return `<kbd>F</kbd>${gameplay.shaping.promptText()}`;
-    if (gameplay.bench?.nearest()) return `<kbd>F</kbd>${gameplay.bench.promptText()}`;
-    if (gameplay.peacock?.nearest()) return `<kbd>F</kbd>${gameplay.peacock.promptText()}`;
-    if (gameplay.tale?.nearest()) return `<kbd>F</kbd>${gameplay.tale.promptText()}`;
-    if (gameplay.maggi?.nearest()) return `<kbd>F</kbd>${gameplay.maggi.promptText()}`;
-    if (gameplay.xerox?.nearest()) return `<kbd>F</kbd>${gameplay.xerox.promptText()}`;
-    if (gameplay.barber?.nearest()) return `<kbd>F</kbd>${gameplay.barber.promptText()}`;
-    if (gameplay.tailor?.nearest()) return `<kbd>F</kbd>${gameplay.tailor.promptText()}`;
-    if (gameplay.cobbler?.nearest()) return `<kbd>F</kbd>${gameplay.cobbler.promptText()}`;
-    if (gameplay.puncture?.nearest()) return `<kbd>F</kbd>${gameplay.puncture.promptText()}`;
-    if (gameplay.watchman?.nearest()) return `<kbd>F</kbd>${gameplay.watchman.promptText()}`;
-    if (gameplay.parrot?.nearest()) return `<kbd>F</kbd>${gameplay.parrot.promptText()}`;
-    if (gameplay.flower?.nearest()) return `<kbd>F</kbd>${gameplay.flower.promptText()}`;
-    if (gameplay.puri?.nearest()) return `<kbd>F</kbd>${gameplay.puri.promptText()}`;
-    if (gameplay.paper?.nearest()) return `<kbd>F</kbd>${gameplay.paper.promptText()}`;
-    if (gameplay.chess?.nearest()) return `<kbd>F</kbd>${gameplay.chess.promptText()}`;
-    if (gameplay.coconut?.nearest()) return `<kbd>F</kbd>${gameplay.coconut.promptText()}`;
-    if (gameplay.cat?.nearest()) return `<kbd>F</kbd>${gameplay.cat.promptText()}`;
-    if (gameplay.balloon?.nearest()) return `<kbd>F</kbd>${gameplay.balloon.promptText()}`;
-    if (gameplay.pigeons?.nearest()) return `<kbd>F</kbd>${gameplay.pigeons.promptText()}`;
-    if (gameplay.kulfi?.nearest()) return `<kbd>F</kbd>${gameplay.kulfi.promptText()}`;
-    if (gameplay.mehndi?.nearest()) return `<kbd>F</kbd>${gameplay.mehndi.promptText()}`;
-    if (gameplay.poet?.nearest()) return `<kbd>F</kbd>${gameplay.poet.promptText()}`;
-    if (gameplay.dosa?.nearest()) return `<kbd>F</kbd>${gameplay.dosa.promptText()}`;
-    if (gameplay.cane?.nearest()) return `<kbd>F</kbd>${gameplay.cane.promptText()}`;
-    if (gameplay.bhutta?.nearest()) return `<kbd>F</kbd>${gameplay.bhutta.promptText()}`;
-    if (gameplay.fruit?.nearest()) return `<kbd>F</kbd>${gameplay.fruit.promptText()}`;
     const shop = gameplay.shops.nearest();
     if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
     const giver = gameplay.missions.nearestGiver();
@@ -877,78 +663,8 @@ async function boot() {
     if (animal) return `${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name}`;
     const museHitL = gameplay.muse?.nearest(), cornerHitL = gameplay.muse?.cornerNearest();
     if (cornerHitL && (!museHitL || cornerHitL.d <= museHitL.d)) return "Muse's corner";
-    const postHitL = gameplay.post?.nearest();
-    if (postHitL && (!museHitL || postHitL.d < museHitL.d))
-      return gameplay.post.replyReady() ? 'Read her reply' : 'Postbox';
-    const kiteHitL = gameplay.kite?.nearest();
-    if (kiteHitL && (!museHitL || kiteHitL.d < museHitL.d)) return kiteHitL.night || kiteHitL.drizzle ? 'Kite crate' : 'Fly the kite';
-    const ffHitL = gameplay.fireflies?.nearest();
-    if (ffHitL && (!museHitL || ffHitL.d < museHitL.d)) return ffHitL.jar > 0 ? 'Let them go' : 'Catch a firefly';
-    const pkHitL = gameplay.parakeets?.nearest();
-    if (pkHitL && (!museHitL || pkHitL.d < museHitL.d)) return 'Parakeets · Mithu';
-    const rgHitL = gameplay.rangoli?.nearest();
-    if (rgHitL && (!museHitL || rgHitL.d < museHitL.d)) return 'Rangoli Circle';
-    const shHitL = gameplay.shelf?.nearest();
-    if (shHitL && (!museHitL || shHitL.d < museHitL.d)) return 'Book-Swap Shelf';
-    const lfHitL = gameplay.lost?.nearest();
-    if (lfHitL && (!museHitL || lfHitL.d < museHitL.d)) return lfHitL.kind === 'owner' ? 'Return the lost thing' : 'Lost & Found';
-    const gdHitL = gameplay.garden?.nearest();
-    if (gdHitL && (!museHitL || gdHitL.d < museHitL.d)) return 'Mess Garden';
-    const stHitL = gameplay.stars?.nearest(), sbHitL = gameplay.shaping?.nearest();
-    if (stHitL && (!sbHitL || stHitL.d <= sbHitL.d) && (!museHitL || stHitL.d < museHitL.d)) return 'Star Club';
-    if (sbHitL && (!museHitL || sbHitL.d < museHitL.d)) return 'Shaping Book';
-    const bnHitL = gameplay.bench?.nearest();
-    if (bnHitL && (!museHitL || bnHitL.d < museHitL.d)) return 'Listening Bench';
-    const pcHitL = gameplay.peacock?.nearest();
-    if (pcHitL && (!museHitL || pcHitL.d < museHitL.d)) return 'Mayura';
-    const tlHitL = gameplay.tale?.nearest();
-    if (tlHitL && (!museHitL || tlHitL.d < museHitL.d)) return 'Story Hour';
-    const mgHitL = gameplay.maggi?.nearest();
-    if (mgHitL && (!museHitL || mgHitL.d < museHitL.d)) return 'Maggi Point';
-    const xrHitL = gameplay.xerox?.nearest();
-    const bbHitL = gameplay.barber?.nearest();
-    if (bbHitL && (!museHitL || bbHitL.d < museHitL.d)) return 'Barber';
-    const tl2HitL = gameplay.tailor?.nearest();
-    if (tl2HitL && (!museHitL || tl2HitL.d < museHitL.d)) return 'Tailor';
-    const cbHitL = gameplay.cobbler?.nearest();
-    if (cbHitL && (!museHitL || cbHitL.d < museHitL.d)) return 'Cobbler';
-    const ppHitL = gameplay.puncture?.nearest();
-    if (ppHitL && (!museHitL || ppHitL.d < museHitL.d)) return 'Puncture Point';
-    const wmHitL = gameplay.watchman?.nearest();
-    if (wmHitL && (!museHitL || wmHitL.d < museHitL.d)) return 'Night Watchman';
-    const paHitL = gameplay.parrot?.nearest();
-    if (paHitL && (!museHitL || paHitL.d < museHitL.d)) return 'Parrot Astrologer';
-    const flHitL = gameplay.flower?.nearest();
-    if (flHitL && (!museHitL || flHitL.d < museHitL.d)) return 'Flower Akka';
-    const puHitL = gameplay.puri?.nearest();
-    if (puHitL && (!museHitL || puHitL.d < museHitL.d)) return 'Pani Puri Cart';
-    const npHitL = gameplay.paper?.nearest();
-    if (npHitL && (!museHitL || npHitL.d < museHitL.d)) return 'Morning Paper';
-    const chHitL = gameplay.chess?.nearest();
-    if (chHitL && (!museHitL || chHitL.d < museHitL.d)) return 'Chess Corner';
-    const coHitL = gameplay.coconut?.nearest();
-    if (coHitL && (!museHitL || coHitL.d < museHitL.d)) return 'Tender Coconut Cart';
-    const ctHitL = gameplay.cat?.nearest();
-    if (ctHitL && (!museHitL || ctHitL.d < museHitL.d)) return 'Pattu the Cat';
-    const blHitL = gameplay.balloon?.nearest();
-    if (blHitL && (!museHitL || blHitL.d < museHitL.d)) return 'Balloon Bunch';
-    const pgHitL = gameplay.pigeons?.nearest();
-    if (pgHitL && (!museHitL || pgHitL.d < museHitL.d)) return 'The Pigeons';
-    const kfHitL = gameplay.kulfi?.nearest();
-    if (kfHitL && (!museHitL || kfHitL.d < museHitL.d)) return 'Kulfi Cart';
-    const mhHitL = gameplay.mehndi?.nearest();
-    if (mhHitL && (!museHitL || mhHitL.d < museHitL.d)) return 'Mehndi Corner';
-    const ptHitL = gameplay.poet?.nearest();
-    if (ptHitL && (!museHitL || ptHitL.d < museHitL.d)) return 'Typewriter Poems';
-    const dsHitL = gameplay.dosa?.nearest();
-    if (dsHitL && (!museHitL || dsHitL.d < museHitL.d)) return 'Dosa Tawa';
-    const cnHitL = gameplay.cane?.nearest();
-    if (cnHitL && (!museHitL || cnHitL.d < museHitL.d)) return 'Sugarcane Press';
-    const bhHitL = gameplay.bhutta?.nearest();
-    if (bhHitL && (!museHitL || bhHitL.d < museHitL.d)) return 'Bhutta Brazier';
-    const frHitL = gameplay.fruit?.nearest();
-    if (frHitL && (!museHitL || frHitL.d < museHitL.d)) return 'Fruit Cart';
-    if (xrHitL && (!museHitL || xrHitL.d < museHitL.d)) return 'Xerox Counter';
+    const hangout = nearestHangout(gameplay);
+    if (hangout) return hangout.label;
     if (museHitL) return 'Talk · Muse';
     const streetLabel = gameplay.street?.nearest();
     if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
@@ -960,43 +676,6 @@ async function boot() {
     if (groveLabel) return groveLabel.t.planted ? `Water ${groveLabel.t.name}` : `Plant ${groveLabel.t.name}`;
     if (gameplay.wall?.nearest()) return 'Chalk Wall';
     if (gameplay.radio?.nearest()) return 'Campus Radio';
-    if (gameplay.post?.nearest()) return gameplay.post.replyReady() ? 'Read her reply' : 'Postbox';
-    if (gameplay.kite?.nearest()) { const kh = gameplay.kite.nearest(); return kh.night || kh.drizzle ? 'Kite crate' : 'Fly the kite'; }
-    if (gameplay.fireflies?.nearest()) return gameplay.fireflies.jar > 0 ? 'Let them go' : 'Catch a firefly';
-    if (gameplay.parakeets?.nearest()) return 'Parakeets · Mithu';
-    if (gameplay.rangoli?.nearest()) return 'Rangoli Circle';
-    if (gameplay.shelf?.nearest()) return 'Book-Swap Shelf';
-    if (gameplay.lost?.nearest()) return gameplay.lost.nearest().kind === 'owner' ? 'Return the lost thing' : 'Lost & Found';
-    if (gameplay.garden?.nearest()) return 'Mess Garden';
-    const stFbL = gameplay.stars?.nearest(), sbFbL = gameplay.shaping?.nearest();
-    if (stFbL && (!sbFbL || stFbL.d <= sbFbL.d)) return 'Star Club';
-    if (sbFbL) return 'Shaping Book';
-    if (gameplay.bench?.nearest()) return 'Listening Bench';
-    if (gameplay.peacock?.nearest()) return 'Mayura';
-    if (gameplay.tale?.nearest()) return 'Story Hour';
-    if (gameplay.maggi?.nearest()) return 'Maggi Point';
-    if (gameplay.xerox?.nearest()) return 'Xerox Counter';
-    if (gameplay.barber?.nearest()) return 'Barber';
-    if (gameplay.tailor?.nearest()) return 'Tailor';
-    if (gameplay.cobbler?.nearest()) return 'Cobbler';
-    if (gameplay.puncture?.nearest()) return 'Puncture Point';
-    if (gameplay.watchman?.nearest()) return 'Night Watchman';
-    if (gameplay.parrot?.nearest()) return 'Parrot Astrologer';
-    if (gameplay.flower?.nearest()) return 'Flower Akka';
-    if (gameplay.puri?.nearest()) return 'Pani Puri Cart';
-    if (gameplay.paper?.nearest()) return 'Morning Paper';
-    if (gameplay.chess?.nearest()) return 'Chess Corner';
-    if (gameplay.coconut?.nearest()) return 'Tender Coconut Cart';
-    if (gameplay.cat?.nearest()) return 'Pattu the Cat';
-    if (gameplay.balloon?.nearest()) return 'Balloon Bunch';
-    if (gameplay.pigeons?.nearest()) return 'The Pigeons';
-    if (gameplay.kulfi?.nearest()) return 'Kulfi Cart';
-    if (gameplay.mehndi?.nearest()) return 'Mehndi Corner';
-    if (gameplay.poet?.nearest()) return 'Typewriter Poems';
-    if (gameplay.dosa?.nearest()) return 'Dosa Tawa';
-    if (gameplay.cane?.nearest()) return 'Sugarcane Press';
-    if (gameplay.bhutta?.nearest()) return 'Bhutta Brazier';
-    if (gameplay.fruit?.nearest()) return 'Fruit Cart';
     const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
     const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
     if (gameplay.cricket?.nearest()) return 'Cricket';

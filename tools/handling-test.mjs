@@ -20,7 +20,7 @@ import * as ghostMod from '../src/ghost.js';
 import { createStory } from '../src/story.js';
 import { createLake } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
-import { CLAIMS, OWNERS, busyWorld, outbid, rideAction } from '../src/interplay.js';
+import { CLAIMS, HANGOUTS, OWNERS, busyWorld, outbid, rideAction } from '../src/interplay.js';
 import { CIRCUIT } from '../src/race-circuit.js';
 import { placePoint, stallsSoFar } from '../src/world/spot.js';
 import fs from 'node:fs';
@@ -4599,6 +4599,11 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         const offRoad = CIRCUIT.points.filter(([px, pz]) => roadClearance(world(CIRCUIT.campus), px, pz).clearance > 0);
         ok('race: every checkpoint is on a road of the campus the circuit names', !offRoad.length && CIRCUIT.campus !== undefined,
           `set campus in src/race-circuit.js: ${offRoad.map(p => p[2]).join(', ')}`); }
+      const files = Object.fromEntries([...src('gameplay.js').matchAll(/import \{ (create\w+)[^}]*\} from '\.\/([\w-]+\.js)'/g)].map(m => [m[1], m[2]]));
+      const unserved = [...src('gameplay.js').matchAll(/api\.register\('(\w+)', (create\w+)/g)].filter(([, key, make]) =>
+        files[make] && /\bpromptText\b/.test(src(files[make])) && !(key in HANGOUTS)).map(m => m[1]);
+      ok('interplay: every hangout with a prompt is in the HANGOUTS table', !unserved.length && Object.keys(files).length > 40,
+        `F never reaches it, add to HANGOUTS in src/interplay.js: ${unserved.join(',')}`);
       const one = d => ({ nearest: () => ({ d, dist: d }), nearestStudent: () => ({ dist: d }), nearestGiver: () => ({ dist: d }) });
       const deaf = claimants.filter(k => !outbid({ [k]: one(1) }, 'me', 2) || outbid({ [k]: one(3) }, 'me', 2) || outbid({ [k]: one(1) }, k, 2));
       const pair = {}; for (const [k, d] of [['bench', 2], ['tale', 1]]) pair[k] = { nearest: () => outbid(pair, k, d) ? null : { d } };
@@ -6264,10 +6269,12 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       !!m.sh.at && Math.hypot(m.sh.at.x - 20, m.sh.at.z - 16) > 0.5,
       `at ${m.sh.at && `${m.sh.at.x},${m.sh.at.z}`}`); }
 
-  { const src = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-    const closer = (src.match(/stHit\w*\.d <= sbHit\w*\.d|sbHit\w*\.d < stHit\w*\.d/g) ?? []).length;
+  { const { nearestHangout } = await import('../src/interplay.js');
+    const stand = (stars, shaping, muse) => nearestHangout({ stars: { nearest: () => ({ d: stars }) }, shaping: { nearest: () => ({ d: shaping }) },
+      muse: { nearest: () => muse && { d: muse } } })?.label;
+    const got = [stand(1, 2), stand(2, 1), stand(1, 1), stand(3, 2, 2.5), stand(3, 2, 1)];
     ok('shaping: closer of Star Club and book wins F, prompt and label (run 111)',
-      closer >= 3, `closer-wins sites ${closer}`); }
+      got.join() === 'Star Club,Shaping Book,Star Club,Shaping Book,', `got ${got.join()}`); }
 }
 
 // Run 112: the Listening Bench — one named student a day, a small

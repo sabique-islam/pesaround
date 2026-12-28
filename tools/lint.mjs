@@ -4,6 +4,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HANGOUTS } from '../src/interplay.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -66,6 +67,10 @@ function* unusedExports(text) {
   }
   for (const m of text.matchAll(/^export (?:async )?(?:const|let|function\*?|class) ([\w$]+)/gm))
     if ((wordFiles.get(m[1]) ?? 0) < 2) yield m;
+}
+
+function* hangoutByHand(text) {
+  for (const m of text.matchAll(/\bgameplay\.(\w+)\??\.nearest\(\)(?!\?\.kind)/g)) if (m[1] in HANGOUTS) yield m;
 }
 
 const RULES = [
@@ -318,6 +323,15 @@ const RULES = [
       if (gameplay.race?.nearest()) { gameplay.race.startRace(); return; }
     }
   }`,
+  },
+  {
+    id: 'hangout-by-hand',
+    in: /^src\/main\.js$/,
+    // Each of 36 hangouts was written out six times here: twice each for F, the prompt and the touch button.
+    // The touch button's list had the Xerox Counter in another place than F did, so it could name the wrong stall.
+    bad: hangoutByHand,
+    fix: 'nearestHangout(gameplay) already serves this one: its row is in HANGOUTS in src/interplay.js',
+    was: "if (gameplay.bhutta?.nearest()) return 'Bhutta Brazier';",
   },
   {
     id: 'unused-import',

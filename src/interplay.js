@@ -30,15 +30,72 @@ export const isDrizzling = api => api.life?.today?.()?.weather === 'drizzle';
 /** Walking or standing on their own two feet: not riding, flying, sitting or swimming. */
 export const isOnFoot = player => !player.vehicle && !player.flying && !player.seat && !player.swimming;
 
+// Every hangout the player can press F at: the group others yield to it by (see CLAIMS), and what the touch button says.
+// A new one goes here once, and F, the prompt, the touch button and outbid all know it. When two tie, the upper one wins.
+export const HANGOUTS = {
+  post: ['other', (hit, it) => it.replyReady() ? 'Read her reply' : 'Postbox'],
+  kite: ['other', hit => hit.night || hit.drizzle ? 'Kite crate' : 'Fly the kite'],
+  fireflies: ['hobby', hit => hit.jar > 0 ? 'Let them go' : 'Catch a firefly'],
+  parakeets: ['hobby', 'Parakeets · Mithu'],
+  rangoli: ['other', 'Rangoli Circle'],
+  shelf: ['other', 'Book-Swap Shelf'],
+  lost: ['other', hit => hit.kind === 'owner' ? 'Return the lost thing' : 'Lost & Found'],
+  garden: ['other', 'Mess Garden'],
+  stars: ['hobby', 'Star Club'],
+  shaping: ['hobby', 'Shaping Book'],
+  bench: ['hobby', 'Listening Bench'],
+  peacock: ['hobby', 'Mayura'],
+  tale: ['stall', 'Story Hour'],
+  maggi: ['stall', 'Maggi Point'],
+  xerox: ['stall', 'Xerox Counter'],
+  barber: ['stall', 'Barber'],
+  tailor: ['stall', 'Tailor'],
+  cobbler: ['stall', 'Cobbler'],
+  puncture: ['stall', 'Puncture Point'],
+  watchman: ['stall', 'Night Watchman'],
+  parrot: ['stall', 'Parrot Astrologer'],
+  flower: ['stall', 'Flower Akka'],
+  puri: ['stall', 'Pani Puri Cart'],
+  paper: ['stall', 'Morning Paper'],
+  chess: ['stall', 'Chess Corner'],
+  coconut: ['stall', 'Tender Coconut Cart'],
+  cat: ['stall', 'Pattu the Cat'],
+  balloon: ['stall', 'Balloon Bunch'],
+  pigeons: ['stall', 'The Pigeons'],
+  kulfi: ['stall', 'Kulfi Cart'],
+  mehndi: ['stall', 'Mehndi Corner'],
+  poet: ['stall', 'Typewriter Poems'],
+  dosa: ['stall', 'Dosa Tawa'],
+  cane: ['stall', 'Sugarcane Press'],
+  bhutta: ['stall', 'Bhutta Brazier'],
+  fruit: ['stall', 'Fruit Cart'],
+};
+
+/** The hangout F opens right now, as { it, hit, label }, or null. Muse at your side keeps F from anything further off than she is. */
+export function nearestHangout(api) {
+  const muse = api.muse?.nearest();
+  const near = key => {
+    const hit = api[key]?.nearest();
+    return hit && (!muse || hit.d < muse.d) ? hit : null;
+  };
+  for (const [key, [, label]] of Object.entries(HANGOUTS)) {
+    const hit = near(key);
+    if (!hit || (key === 'stars' && near('shaping')?.d < hit.d)) continue; // the telescope and the book share a corner: closer wins
+    return { it: api[key], hit, label: typeof label === 'string' ? label : label(hit, api[key]) };
+  }
+  return null;
+}
+
 // Who can claim F, and how far off they stand. The nearest one gets it.
-// A new claimant goes in one of these groups, and everyone who yields to that group yields to it.
+// A new claimant that isn't a hangout goes in one of these groups, and everyone who yields to that group yields to it.
 const at = (...a) => x => x.nearest?.(...a)?.d, shop = x => x.nearest?.()?.dist;
+const hangouts = group => Object.fromEntries(Object.entries(HANGOUTS).filter(([, h]) => h[0] === group).map(([key]) => [key, at()]));
 export const CLAIMS = {
-  stall: { barber: at(), tailor: at(), xerox: at(), maggi: at(), cobbler: at(), puncture: at(), watchman: at(), parrot: at(), flower: at(), puri: at(), paper: at(), chess: at(), coconut: at(), cat: at(), balloon: at(), pigeons: at(), kulfi: at(), mehndi: at(), poet: at(), dosa: at(), cane: at(), bhutta: at(), fruit: at(), tale: at() },
+  stall: hangouts('stall'),
   resident: { critters: at(), street: at(), animals: at(), social: x => x.nearestStudent?.()?.dist, adda: at(),
     grove: at(), wall: at(), radio: at(), lake: at('watcher') },
-  hobby: { peacock: at(), bench: at(), shaping: at(), stars: at(), fireflies: at(), parakeets: at() },
-  other: { ghost: at(), shelf: at(), lost: at(), garden: at(), rangoli: at(), kite: at(), post: at(), shops: shop,
+  hobby: hangouts('hobby'),
+  other: { ...hangouts('other'), ghost: at(), shops: shop,
     cricket: shop, hoops: shop, badminton: shop, tabletennis: shop, carrom: shop, missions: x => x.nearestGiver?.()?.dist },
 };
 let asking = false;
