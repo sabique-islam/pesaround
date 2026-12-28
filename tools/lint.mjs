@@ -73,6 +73,12 @@ function* hangoutByHand(text) {
   for (const m of text.matchAll(/\bgameplay\.(\w+)\??\.nearest\(\)(?!\?\.kind)/g)) if (m[1] in HANGOUTS) yield m;
 }
 
+function* testNobodyRuns(text, file) {
+  if (/from 'playwright'/.test(text)) return; // needs a browser: run by hand
+  const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  if (!scripts['test:handling'].includes(file)) yield { index: 0 };
+}
+
 const RULES = [
   {
     id: 'seat-then-wait',
@@ -342,6 +348,14 @@ const RULES = [
     was: "if (gameplay.bhutta?.nearest()) return 'Bhutta Brazier';",
   },
   {
+    id: 'test-nobody-runs',
+    in: /^tools\/[\w-]+-test\.mjs$/,
+    // The race and accuracy tests came with the Hosur Road Loop, but neither npm run nor CI ever started them.
+    bad: testNobodyRuns,
+    fix: 'nothing runs this test: add it to test:handling in package.json, which CI runs on every push',
+    was: "import { CIRCUIT } from '../src/race-circuit.js';",
+  },
+  {
     id: 'unused-import',
     in: /./,
     bad: unusedImports,
@@ -364,7 +378,7 @@ const files = ['src', 'tools', '.'].flatMap(dir =>
     .map(e => relative(root, join(e.parentPath, e.name)).replaceAll('\\', '/')))
   .filter(f => f !== 'tools/lint.mjs');
 
-const find = (rule, text) => [...(typeof rule.bad === 'function' ? rule.bad(text) : text.matchAll(rule.bad))];
+const find = (rule, text, file) => [...(typeof rule.bad === 'function' ? rule.bad(text, file) : text.matchAll(rule.bad))];
 const fails = [];
 for (const r of RULES) {
   if (!find(r, r.was).length) fails.push(`tools/lint.mjs: ${r.id} no longer catches the mistake it was written for`);
@@ -373,7 +387,7 @@ for (const file of files) {
   const rules = RULES.filter(r => r.in.test(file));
   if (!rules.length) continue;
   const text = readFileSync(join(root, file), 'utf8');
-  for (const r of rules) for (const m of find(r, text)) {
+  for (const r of rules) for (const m of find(r, text, file)) {
     fails.push(`${file}:${text.slice(0, m.index).split('\n').length}: ${r.id}: ${r.fix}`);
   }
 }

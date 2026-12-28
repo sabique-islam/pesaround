@@ -15,7 +15,7 @@
     "check:tablet": "node tools/tablet-check.mjs",
     "lint": "node tools/lint.mjs",
     "pretest:handling": "npm run lint",
-    "test:handling": "node tools/handling-test.mjs && node tools/campus-test.mjs"
+    "test:handling": "node tools/handling-test.mjs && node tools/campus-test.mjs && node tools/race-test.mjs && node tools/accuracy-test.mjs"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
