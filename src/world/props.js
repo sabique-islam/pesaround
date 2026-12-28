@@ -7,6 +7,7 @@ import { basketballLines } from './ground.js';
 import { detailMaterial } from '../surface.js';
 import { ENV } from '../env.js';
 import { pushOffRoad, roadClearance } from './placement.js';
+import { FOB_PATH, FOB_STAIRS } from './fob.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 let PHYS = null; // collision collector for the current build
@@ -546,52 +547,59 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     solid(false); cyl(batch, x, y + 8.0, z, 0.12, 0.18, '#e8c33a', 8); solid(true);
     flag = [x, y + 7.95, z, rot]; };
   // Foot overbridge: deck, stairs both ends, railings, piers clear of the carriageway.
-  const footOverbridge = (x0, z0, rot, span0 = 34) => {
-    // Piers and stair feet must land on verges, not in the trunk carriageway
-    // (west pier was -2.24 m inside Hosur Road under a blanket allow record).
-    // Search span/centre along the bridge axis until every ground footprint clears.
-    let x = x0, z = z0, span = span0;
-    const groundClear = (cx, cz, sp) => {
-      const f0 = frame(cx, cz, rot);
-      for (const sgn of [-1, 1]) for (const u of [sgn * (sp / 2 - 1.2), sgn * (sp / 2 + 5.5), sgn * (sp / 2 + 11)])
-        for (const v of [-1.3, 0, 1.3]) {
-          const [px, pz] = f0.at(u, v);
-          if (roadClearance(world, px, pz).clearance < 0.35) return false;
-        }
-      return true;
+  // Beratena Agrahara foot overbridge on its real OSM polyline (fob.js,
+  // run 176): ~151 m of deck turning from the west side of Hosur Road
+  // across the carriageways to the HP pump side, stairs at the two mapped
+  // flights. Piers land only where the footprint clears the carriageway.
+  const footOverbridge = () => {
+    const H = 5.6;
+    const seg = (a, b, y, h, d, col, isSolid = false) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+      solid(isSolid);
+      box(batch, (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, L + 0.4, h, d, col, Math.atan2(-dz, dx));
+      solid(true);
+      return L;
     };
-    if (!groundClear(x, z, span)) {
-      outer: for (let sp = span0; sp <= span0 + 64; sp += 2)
-        for (let shift = -24; shift <= 24; shift += 2) {
-          const f0 = frame(x0, z0, rot), [cx, cz] = f0.at(shift, 0);
-          if (groundClear(cx, cz, sp)) { x = cx; z = cz; span = sp; break outer; }
+    for (let i = 1; i < FOB_PATH.length; i++) {
+      const a = FOB_PATH[i - 1], b = FOB_PATH[i];
+      const gy = heightAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      seg(a, b, gy + H - 0.25, 0.5, 3.2, '#b8b2a6', true); // deck
+      seg(a, b, gy + H + 0.02, 0.08, 2.8, '#8f897d');
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+      const nx = dz / L, nz = -dx / L;
+      for (const sgn of [-1, 1]) {
+        const o = sgn * 1.55;
+        seg([a[0] + nx * o, a[1] + nz * o], [b[0] + nx * o, b[1] + nz * o], gy + H + 1.05, 0.08, 0.08, '#5a6068');
+        seg([a[0] + nx * o, a[1] + nz * o], [b[0] + nx * o, b[1] + nz * o], gy + H + 0.55, 0.05, 0.05, '#5a6068');
+        for (let d = 1; d < L; d += 2.2) {
+          const px = a[0] + dx * d / L + nx * o, pz = a[1] + dz * d / L + nz * o;
+          solid(false); box(batch, px, gy + H, pz, 0.06, 1.1, 0.06, '#79828c'); solid(true);
         }
-    }
-    const f = frame(x, z, rot), H = 5.6;
-    solid(true);
-    f.box(0, 0, H - 0.25, span, 0.5, 3.2, '#b8b2a6', true); // deck
-    f.box(0, 0, H + 0.02, span, 0.08, 2.8, '#8f897d');
-    for (const sgn of [-1, 1]) {
-      f.box(0, sgn * 1.55, H + 1.05, span, 0.08, 0.08, '#5a6068'); // handrail
-      f.box(0, sgn * 1.55, H + 0.55, span, 0.05, 0.05, '#5a6068');
-      for (let u = -span / 2 + 1; u < span / 2; u += 2.2) f.box(u, sgn * 1.55, H, 0.06, 1.1, 0.06, '#79828c');
-      f.box(sgn * (span / 2 - 1.2), 0, 0, 1.1, H - 0.4, 2.6, '#c4bdb1', true); // end pier
-      // Stair down beyond the pier, switchback-free straight flight.
-      const steps = 18, run = 11;
-      for (let i = 0; i < steps; i++) {
-        const u = sgn * (span / 2 + (i / steps) * run), y = H - (H / steps) * (i + 0.5);
-        f.box(u, 0, y - 0.18, run / steps + 0.08, 0.36, 2.6, '#a8a29a', true);
       }
-      for (const dz of [-1.35, 1.35])
-        f.box(sgn * (span / 2 + run / 2), dz, H / 2 + 0.9, run + 1, 0.07, 0.07, '#5a6068');
+      // Piers every ~18 m, only on verges that clear the carriageway.
+      for (let d = 9; d < L; d += 18) {
+        const px = a[0] + dx * d / L, pz = a[1] + dz * d / L;
+        if (roadClearance(world, px, pz).clearance < 0.35) continue;
+        const py = heightAt(px, pz);
+        solid(true); box(batch, px, py, pz, 1.1, H - 0.4, 2.6, '#c4bdb1', Math.atan2(-dz, dx)); solid(true);
+        record('foot-overbridge-pier', px, pz, Math.atan2(-dz, dx), 0.55, 1.3);
+      }
+      record('foot-overbridge-deck', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2,
+        Math.atan2(-dz, dx), L / 2, 1.7, 'deck spans the carriageway overhead');
     }
-    solid(true);
-    record('foot-overbridge-deck', x, z, rot, span / 2, 1.7, 'deck spans the carriageway overhead');
-    for (const sgn of [-1, 1]) {
-      const [px, pz] = f.at(sgn * (span / 2 - 1.2), 0);
-      record('foot-overbridge-pier', px, pz, rot, 0.55, 1.3);
-      const [sx, sz] = f.at(sgn * (span / 2 + 5.5), 0);
-      record('foot-overbridge-stairs', sx, sz, rot, 5.5, 1.3);
+    // Mapped stair flights down from the deck (east + north, fob.js).
+    for (const [, top, foot] of FOB_STAIRS) {
+      const dx = foot[0] - top[0], dz = foot[1] - top[1], L = Math.hypot(dx, dz);
+      const gy = heightAt(foot[0], foot[1]), steps = 18;
+      for (let i = 0; i < steps; i++) {
+        const t = (i + 0.5) / steps;
+        const px = top[0] + dx * t, pz = top[1] + dz * t;
+        solid(true);
+        box(batch, px, gy + H * (1 - t) - 0.18, pz, L / steps + 0.08, 0.36, 2.6, '#a8a29a', Math.atan2(-dz, dx));
+        solid(true);
+      }
+      record('foot-overbridge-stairs', (top[0] + foot[0]) / 2, (top[1] + foot[1]) / 2,
+        Math.atan2(-dz, dx), L / 2, 1.3);
     }
   };
   // Main entrance dressing: arch + bilingual board over the gate, security cabin
@@ -898,9 +906,15 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     notice(34, -64, Math.PI); notice(-71, 6, -Math.PI / 2); addBench(-74, -10, Math.PI / 2);
     // Bus bay shelter on the north drive + one at the campus entrance, gate leaves swung open.
     entrance();
-    // Only verified in-bounds FOB: Beratena Agrahara metro pedestrian overbridge
-    // pin (-598,-163). No FOB at the PES gate or EC station in sources — none built.
-    footOverbridge(-598, -163, 0.66, 40);
+    // Beratena Agrahara foot overbridge on its real OSM polyline (fob.js).
+    // No FOB at the PES gate in sources — none built there. (Electronic City
+    // station's B-entrance footway bridge is built in metro.js, run 172.)
+    footOverbridge();
+    // Beratena Agrahara bus stops (OSM stop nodes 13046007563 west side,
+    // 13046007558 east side by the HP pump): shelters on the real spots,
+    // clear-searched onto the verge, long axis along Hosur Road.
+    shelter(-689, -218, -0.91);
+    shelter(-572, -182, -0.91);
     // Roshni Pan and Tea Stall, Konappana Agrahara signal (-22,672): the real EC
     // sutta spot — pan/tea stall outside campus where students stand and smoke.
     {

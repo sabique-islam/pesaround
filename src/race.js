@@ -1,0 +1,258 @@
+// College-mate circuit racing on the Hosur Road Loop (run 175): the
+// circuit itself is real roads only (src/race-circuit.js, run 174 —
+// HP Avenue break to the Beratena station-end turnaround and back, no
+// invented median gaps). Three AI mates spawn on real live vehicles and
+// drive them through Garage.drive with steering/throttle inputs, so
+// they obey the same handling, collision and median barrier as the
+// player. Progress for everyone is arc-length along the loop; the
+// player's is projected from their real position in a window around
+// their last progress, so the opposite carriageway (~19 m away across
+// the barrier) can never steal the projection or fake a lap.
+import { CIRCUIT, circuitLengths, circuitPointAt } from './race-circuit.js';
+import { hint } from './touch.js';
+import { clamp, esc } from './util.js';
+
+const { seg, total: LAP } = circuitLengths();
+const CUM = [0];
+for (const s of seg) CUM.push(CUM[CUM.length - 1] + s);
+
+export const RACERS = [
+  { name: 'Arjun', model: 'duke', top: 27.5, lane: -2.6, skill: 1.0 },
+  { name: 'Meera', model: 'mt15', top: 26.0, lane: 2.6, skill: 0.97 },
+  { name: 'Kiran', model: 'hatch', top: 24.5, lane: 0.4, skill: 0.94 },
+];
+export const REWARDS = [1500, 900, 500, 300]; // by finishing position
+
+/** Corner speed at each circuit point from its heading change (m/s). */
+export const CORNER = CIRCUIT.points.map((p, i) => {
+  const a = CIRCUIT.points[(i + CIRCUIT.points.length - 1) % CIRCUIT.points.length];
+  const b = CIRCUIT.points[(i + 1) % CIRCUIT.points.length];
+  const h1 = Math.atan2(p[0] - a[0], p[1] - a[1]);
+  const h2 = Math.atan2(b[0] - p[0], b[1] - p[1]);
+  const turn = Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1)));
+  return clamp(30 - turn * 22, 6.5, 30); // turnaround ~6.5, sweepers ~30
+});
+
+/** Speed an AI mate may carry at arc-length s: its top speed, braked
+ *  down for every corner within braking reach ahead. */
+export function targetSpeed(s, top) {
+  let v = top;
+  for (let i = 0; i < CIRCUIT.points.length; i++) {
+    let d = CUM[i] - (((s % LAP) + LAP) % LAP);
+    if (d < -LAP / 2) d += LAP;
+    if (d < -4 || d > 220) continue;
+    const allow = Math.sqrt(CORNER[i] ** 2 + 2 * 2.2 * Math.max(0, d));
+    if (allow < v) v = allow;
+  }
+  return v;
+}
+
+/** Project (x,z) onto the loop near arc-length nearS (unwrapped, so the
+ *  result can cross lap boundaries). Returns { s, dist } or null when
+ *  nothing on the loop is within reach of the window. */
+export function projectS(x, z, nearS = null) {
+  let best = null;
+  for (let i = 0; i < CIRCUIT.points.length; i++) {
+    const p = CIRCUIT.points[i], q = CIRCUIT.points[(i + 1) % CIRCUIT.points.length];
+    const dx = q[0] - p[0], dz = q[1] - p[1];
+    const t = clamp(((x - p[0]) * dx + (z - p[1]) * dz) / (seg[i] * seg[i] || 1), 0, 1);
+    const dist = Math.hypot(x - (p[0] + dx * t), z - (p[1] + dz * t));
+    let s = CUM[i] + seg[i] * t;
+    if (nearS != null) {
+      while (s - nearS > LAP / 2) s -= LAP;
+      while (s - nearS < -LAP / 2) s += LAP;
+      if (Math.abs(s - nearS) > 160) continue; // window: no carriageway theft
+    }
+    if (!best || dist < best.dist) best = { s, dist };
+  }
+  return best;
+}
+
+export const formatTime = sec => {
+  if (!Number.isFinite(sec) || sec <= 0) return '—';
+  const m = Math.floor(sec / 60), s = sec - m * 60;
+  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
+};
+
+export function sanitizeRace(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const num = (v, max) => (Number.isFinite(+v) ? clamp(+v, 0, max) : 0);
+  return {
+    races: Math.floor(num(r.races, 9999)), wins: Math.floor(num(r.wins, 9999)),
+    bestLap: num(r.bestLap, 3600), bestTotal: num(r.bestTotal, 7200),
+  };
+}
+
+export function createRace(deps) {
+  const { api, state, player, garage, sound, banner, say, dialogue } = deps;
+  state.race = sanitizeRace(state.race);
+  const start = CIRCUIT.points[0];
+  let phase = 'idle'; // idle | countdown | racing
+  let countT = 0, raceT = 0, lapStart = 0, offT = 0, hudT = 0;
+  let mates = []; // { def, v, s, finished }
+  let me = null; // { s, lap, bestLap }
+
+  const distToStart = () => {
+    const v = player.vehicle;
+    return v ? Math.hypot(v.x - start[0], v.z - start[1]) : Infinity;
+  };
+  /** Stopped in a vehicle at the HP Avenue break: F starts the race. */
+  function nearest() {
+    if (phase !== 'idle' || !player.vehicle || player.vehicle.fly) return null;
+    const d = distToStart();
+    return d < 55 && Math.abs(player.vehicle.v ?? 0) < 3 ? { d } : null;
+  }
+
+  function cleanup(parkMates = true) {
+    for (const m of mates) if (parkMates && m.v && !m.v.ridden) garage.park(m.v);
+    mates = []; me = null; phase = 'idle';
+    api.setMarker(null);
+    api.setObjective('');
+  }
+
+  function startRace() {
+    if (!nearest()) return false;
+    mates = [];
+    RACERS.forEach((def, i) => {
+      // Staggered grid behind the line, each in their lane offset.
+      const s0 = -14 - i * 9;
+      const at = circuitPointAt(s0);
+      const px = at.x + Math.cos(at.heading) * def.lane;
+      const pz = at.z - Math.sin(at.heading) * def.lane;
+      const v = garage.spawn(def.model, px, pz, at.heading);
+      if (v) { v.fuel = 1; mates.push({ def, v, s: s0, finished: 0 }); }
+    });
+    if (!mates.length) { say('Your mates could not get their rides out — try again'); return false; }
+    const proj = projectS(player.vehicle.x, player.vehicle.z, 0);
+    me = { s: proj ? Math.min(proj.s, 0) : 0, lap: 1, bestLap: 0 };
+    phase = 'countdown'; countT = 3.2; raceT = 0; offT = 0;
+    dialogue('Arjun', `${CIRCUIT.laps} laps of the Hosur Road Loop — HP break to Beratena and back. No cutting the median, it is concrete.`, 4);
+    sound?.blip?.('cheatOn');
+    return true;
+  }
+
+  function driveMate(m, dt) {
+    const v = m.v;
+    if (!v || v.ridden) return;
+    const proj = projectS(v.x, v.z, m.s);
+    if (proj && proj.dist < 45) m.s = Math.max(m.s - 2, proj.s);
+    // Mild rubber-banding keeps the pack honest without teleporting:
+    // a mate far behind the player finds a little more pace, and vice versa.
+    const gap = me ? me.s - m.s : 0;
+    const top = m.def.top * m.def.skill * clamp(1 + gap / 4000, 0.93, 1.08);
+    const want = targetSpeed(m.s, top);
+    const look = 9 + Math.abs(v.v ?? 0) * 0.85;
+    const at = circuitPointAt(m.s + look);
+    const tx = at.x + Math.cos(at.heading) * m.def.lane;
+    const tz = at.z - Math.sin(at.heading) * m.def.lane;
+    const wantH = Math.atan2(tx - v.x, tz - v.z);
+    const dh = Math.atan2(Math.sin(wantH - v.heading), Math.cos(wantH - v.heading));
+    const speed = v.v ?? 0;
+    garage.drive(v, dt, {
+      thr: speed < want - 0.4 ? 1 : 0,
+      brk: speed > want + 1.2 ? clamp((speed - want) / 8, 0.25, 1) : 0,
+      steer: clamp(dh * 1.9, -1, 1),
+    });
+    if (!m.finished && m.s >= CIRCUIT.laps * LAP) m.finished = raceT;
+  }
+
+  function position() {
+    if (!me) return 1;
+    return 1 + mates.filter(m => m.s > me.s).length;
+  }
+
+  function finish() {
+    const pos = position();
+    const reward = REWARDS[pos - 1] ?? 300;
+    state.race.races++;
+    if (pos === 1) state.race.wins++;
+    if (me.bestLap && (!state.race.bestLap || me.bestLap < state.race.bestLap)) state.race.bestLap = me.bestLap;
+    if (!state.race.bestTotal || raceT < state.race.bestTotal) state.race.bestTotal = raceT;
+    deps.save?.(true);
+    banner('HOSUR ROAD LOOP', pos === 1 ? 'You win!' : `Finished P${pos} of ${mates.length + 1}`,
+      `${formatTime(raceT)} · best lap ${formatTime(me.bestLap)}`);
+    api.earn(reward, 'Hosur Road Loop');
+    api.gainXp(pos === 1 ? 60 : 30, 'Hosur Road Loop');
+    sound?.sting?.('level');
+    cleanup();
+  }
+
+  function update(dt, mode) {
+    if (phase === 'idle') {
+      // Standing invitation at the start line, only while stopped there.
+      if (mode === 'play' && nearest()) {
+        api.setObjective(`<b>${CIRCUIT.name}</b> · ${CIRCUIT.laps} laps vs Arjun, Meera &amp; Kiran — ${hint('F', '· Start race')}`);
+        hudT = 0.5;
+      } else if (hudT > 0 && (hudT -= dt) <= 0) api.setObjective('');
+      return;
+    }
+    if (mode !== 'play') return;
+    if (phase === 'countdown') {
+      countT -= dt;
+      const n = Math.ceil(countT);
+      api.setObjective(`<b>${CIRCUIT.name}</b> · ${countT > 0.2 ? n : 'GO!'}`);
+      for (const m of mates) garage.drive(m.v, dt, { brk: 1 });
+      if (countT <= 0) { phase = 'racing'; raceT = 0; lapStart = 0; sound?.blip?.('cash'); }
+      return;
+    }
+    raceT += dt;
+    for (const m of mates) driveMate(m, dt);
+    // Leaving the vehicle abandons the race after a grace period.
+    if (!player.vehicle) {
+      offT += dt;
+      api.setObjective(`<b>${CIRCUIT.name}</b> · get back in a vehicle — race abandoned in ${Math.max(0, Math.ceil(15 - offT))}s`);
+      if (offT > 15) { say('Race abandoned — your mates finish without you'); cleanup(); }
+      return;
+    }
+    offT = 0;
+    const proj = projectS(player.vehicle.x, player.vehicle.z, me.s);
+    if (proj && proj.dist < 60) {
+      const prevLap = Math.floor(Math.max(0, me.s) / LAP);
+      me.s = proj.s;
+      const lap = Math.floor(Math.max(0, me.s) / LAP);
+      if (lap > prevLap && lap < CIRCUIT.laps) {
+        const lapTime = raceT - lapStart;
+        lapStart = raceT;
+        if (!me.bestLap || lapTime < me.bestLap) me.bestLap = lapTime;
+        banner(CIRCUIT.name.toUpperCase(), `Lap ${lap + 1} of ${CIRCUIT.laps}`, `last ${formatTime(lapTime)} · P${position()}`);
+        sound?.blip?.('cash');
+      }
+    }
+    if (me.s >= CIRCUIT.laps * LAP) {
+      const lapTime = raceT - lapStart;
+      if (!me.bestLap || lapTime < me.bestLap) me.bestLap = lapTime;
+      finish();
+      return;
+    }
+    // Next checkpoint marker + HUD, refreshed a few times a second.
+    hudT -= dt;
+    if (hudT <= 0) {
+      hudT = 0.2;
+      const lap = clamp(Math.floor(Math.max(0, me.s) / LAP) + 1, 1, CIRCUIT.laps);
+      const within = ((me.s % LAP) + LAP) % LAP;
+      const nextIdx = CUM.findIndex(c => c > within + 1);
+      const idx = nextIdx === -1 ? 0 : nextIdx;
+      const cp = CIRCUIT.points[idx];
+      api.setMarker(cp[0], cp[1], cp[2]);
+      const cpDist = Math.round(Math.hypot(cp[0] - player.vehicle.x, cp[1] - player.vehicle.z));
+      const leader = mates.reduce((a, m) => (m.s > (a?.s ?? -Infinity) ? m : a), null);
+      const gapTxt = position() === 1 ? 'leading' : `${Math.max(0, Math.round((leader?.s ?? 0) - me.s))} m behind ${esc(leader?.def.name ?? '')}`;
+      api.setObjective(`<b>${CIRCUIT.name}</b> · P${position()}/${mates.length + 1} · lap ${lap}/${CIRCUIT.laps} · ${formatTime(raceT)} · best ${formatTime(me.bestLap)}<br>next: ${esc(cp[2])} · ${cpDist} m · ${gapTxt}`);
+    }
+  }
+
+  function diaryHtml() {
+    const r = state.race;
+    const line = r.races
+      ? `${r.races} race${r.races === 1 ? '' : 's'}, ${r.wins} win${r.wins === 1 ? '' : 's'} · best lap ${formatTime(r.bestLap)} · best total ${formatTime(r.bestTotal)}`
+      : 'Not raced yet — Arjun, Meera and Kiran are waiting at the HP Avenue break';
+    return `<div class="gp-row"><span><b>Hosur Road Loop</b><br><small>${CIRCUIT.laps} laps · HP Avenue break ↔ Beratena turnaround, real roads only</small></span><span>${line}<br><small>Stop in a vehicle at the HP Avenue break, ${hint('F', '· Start race')}</small></span></div>`;
+  }
+
+  return {
+    nearest, startRace, update, diaryHtml,
+    get active() { return phase !== 'idle'; },
+    get phase() { return phase; },
+    cancel: () => cleanup(),
+  };
+}

@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PAL } from '../palette.js';
 import { detailMaterial } from '../surface.js';
 import { readKit } from './town.js';
+import { medianSegments } from './median.js';
 
 // Roads as real surfaces instead of paint on the ground texture: asphalt with grain, dust toward the edges and
 // lane markings that stop short of junctions; the main roads get kerbs painted in Bangalore's black and yellow
@@ -217,8 +218,55 @@ function roadMaterial(noise) {
   return m;
 }
 
+/**
+ * Hosur Road median concrete barrier (run 174): continuous between the
+ * trunk carriageways, gaps only at the real Hewlett Packard Avenue break
+ * and the Beratena station-end turnaround (see median.js for the
+ * satellite/OSM evidence). Merged boxes, one collision prism per ~12 m,
+ * so neither the player nor a racing mate can cut across the median
+ * anywhere else.
+ */
+function buildMedian(world, heightAt, phys) {
+  const { runs } = medianSegments(world);
+  if (!runs.length) return null;
+  const p = [], n = [], c = [];
+  const concrete = new THREE.Color('#9a968e'), top = new THREE.Color('#b0aca2');
+  const quad = (a, b, cc, d, nx, ny, nz, col) => {
+    for (const v of [a, b, cc, a, cc, d]) { p.push(...v); n.push(nx, ny, nz); c.push(col.r, col.g, col.b); }
+  };
+  for (const run of runs) {
+    for (let i = 1; i < run.length; i++) {
+      const a = run[i - 1], b = run[i];
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+      const px = -dz / l * 0.35, pz = dx / l * 0.35;   // half-width 0.35 m
+      const ya = heightAt(a.x, a.z), yb = heightAt(b.x, b.z);
+      const A = [a.x + px, ya - 0.15, a.z + pz], B = [b.x + px, yb - 0.15, b.z + pz];
+      const C = [b.x - px, yb - 0.15, b.z - pz], D = [a.x - px, ya - 0.15, a.z - pz];
+      const A2 = [A[0], ya + 0.95, A[2]], B2 = [B[0], yb + 0.95, B[2]];
+      const C2 = [C[0], yb + 0.95, C[2]], D2 = [D[0], ya + 0.95, D[2]];
+      quad(A, B, B2, A2, px / 0.35, 0, pz / 0.35, concrete);
+      quad(C, D, D2, C2, -px / 0.35, 0, -pz / 0.35, concrete);
+      quad(A2, B2, C2, D2, 0, 1, 0, top);
+      if (phys && i % 2 === 1) {
+        const q = run[Math.min(i + 1, run.length - 1)];
+        const gy = Math.min(ya, yb, heightAt(q.x, q.z));
+        phys.push([[[a.x + px, a.z + pz], [q.x + px, q.z + pz], [q.x - px, q.z - pz], [a.x - px, a.z - pz]], gy - 0.2, gy + 0.95]);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, detailMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }),
+    { key: 'median', mode: 'concrete', grain: 0.15, scale: 0.7, bump: 0.5, env: 0.06 }));
+  mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = 'hosurMedian';
+  return mesh;
+}
+
 /** Road surfaces, kerbs and footpaths as one group; street parts are added when their kit arrives. */
-export function buildRoads(world, heightAt, noise) {
+export function buildRoads(world, heightAt, noise, phys) {
   const group = new THREE.Group(); group.name = 'roads';
   const all = world.roads.filter(r => r.pts.length > 1 && !/motorway/.test(r.kind));
   const cars = all.filter(r => !/footway|path|steps|cycleway/.test(r.kind) && !r.unpaved && r.kind !== 'track');
@@ -338,6 +386,8 @@ export function buildRoads(world, heightAt, noise) {
       }
     }
   });
+  const median = buildMedian(world, heightAt, phys);
+  if (median) group.add(median);
   const mat = roadMaterial(noise);
   for (const [o, name] of [[surf, 'roadSurface'], [raised, 'kerbs']]) {
     if (!o.p.length) continue;

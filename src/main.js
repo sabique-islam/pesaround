@@ -242,7 +242,7 @@ async function boot() {
   // Signboards are drawn into canvases: make sure the mono font is ready first (or give up after 3 s).
   await Promise.race([document.fonts?.load("800 40px 'JetBrains Mono'"), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
   const props = buildProps(world, facade, heightAt, physFor('props')); scene.add(props);
-  scene.add(buildRoads(world, heightAt, noise));
+  scene.add(buildRoads(world, heightAt, noise, physFor('roads')));
   const cover = buildCover(world, heightAt); scene.add(cover);
   scene.add(buildDecks(world, heightAt, physFor('decks')));
   metro = buildMetro(world, heightAt, physFor('metro')); scene.add(metro.group);
@@ -510,6 +510,7 @@ async function boot() {
   function interactGameplay() {
     if (mode !== 'play' || player.flying) return;
     if (player.vehicle) {
+      if (gameplay.race?.nearest()) { gameplay.race.startRace(); return; }
       const st = gameplay.fuel?.nearest();
       if (st && Math.abs(player.vehicle.v) >= 3) { ui.say?.(`Stop beside a dispenser at ${st.name}, then press F to refuel`); return; }
       if (st) gameplay.fuel.open();
@@ -674,6 +675,7 @@ async function boot() {
   function gameplayPrompt() {
     if (mode !== 'play' || player.flying) return '';
     if (player.vehicle) {
+      if (gameplay.race?.nearest()) { gameplay.race.startRace(); return; }
       const st = gameplay.fuel?.nearest();
       if (!st) return '';
       if (gameplay.fuel.filling) return `Fuelling at ${st.name}…`;

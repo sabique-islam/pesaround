@@ -15,9 +15,16 @@ import { roadClearance } from './placement.js';
 const YELLOW = '#f2c230', YELLOW_D = '#d9a91f', CONC = '#b8b2a6', CONC_D = '#8f897d',
   STEEL = '#5a6068', DARK = '#232a31', GLASS = '#46586a', FLOOR = '#a8a296', TACTILE = '#e8c832';
 
+// Box dimensions and entrances measured from the OSM station polygons
+// (building=train_station) in local station coords, run 172: Electronic City
+// way 1240080114 is 137.1 x 27.2 m, Beratena Agrahara way 1240080113 is
+// 140.5 x 27.5 m. Both have entrance A mid-west face and B at the SE end;
+// only Electronic City's A carries a name in OSM (A: Doddathoguru).
+// Station codes are the real BMRCL codes from OSM ref:BMRCL (run 176:
+// Beratena Agrahara HOSR, Hosa Road BSRD, Konappana Agrahara ECTN).
 const STATION_INFO = {
-  'Beratena Agrahara Metro': { name: 'Beratena Agrahara', kn: 'ಬೆರಟೇನ ಅಗ್ರಹಾರ', code: 'BEAG' },
-  'Electronic City Metro': { name: 'Electronic City', kn: 'ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ', code: 'ELCT' },
+  'Beratena Agrahara Metro': { name: 'Beratena Agrahara', kn: 'ಬೆರಟೇನ ಅಗ್ರಹಾರ', code: 'HOSR', len: 140.5, halfW: 13.75, entryA: 'A', entryB: 'B' },
+  'Electronic City Metro': { name: 'Electronic City', kn: 'ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ', code: 'ETCT', len: 137.1, halfW: 13.6, entryA: 'A · Doddathoguru', entryB: 'B', fob: [[68.5, 2], [76.7, 2.2], [96.9, -6.4], [108, 0]], fobLift: [111.5, 0.2], fobFoot: [118.5, 0.6] },
 };
 // Real neighbouring stations just outside the baked bounds, at their real coordinates
 // (origin 12.86161, 77.66454; x = dlon*108530, z = -dlat*110700). Hosa Road is
@@ -28,8 +35,8 @@ const STATION_INFO = {
 // the pixel-perfect standard). Infosys Foundation uniquely has half-height
 // platform screen doors and a skywalk into the Infosys campus.
 const EXT_STATIONS = [
-  { name: 'Hosa Road', kn: 'ಹೊಸ ರಸ್ತೆ', code: 'HSRD', x: -1309, z: -1015 },
-  { name: 'Infosys Foundation Konappana Agrahara', kn: 'ಇನ್ಫೋಸಿಸ್ ಫೌಂಡೇಷನ್ ಕೋನಪ್ಪನ ಅಗ್ರಹಾರ', code: 'IFKA', x: 714, z: 1674, psd: true, skywalk: true },
+  { name: 'Hosa Road', kn: 'ಹೊಸ ರಸ್ತೆ', code: 'BSRD', x: -1309, z: -1015, len: 140, halfW: 13.7, entryA: 'A', entryB: 'B' },
+  { name: 'Infosys Foundation Konappana Agrahara', kn: 'ಇನ್ಫೋಸಿಸ್ ಫೌಂಡೇಷನ್ ಕೋನಪ್ಪನ ಅಗ್ರಹಾರ', code: 'ECTN', x: 714, z: 1674, psd: true, skywalk: true, len: 142, halfW: 13.7, entryA: 'A', entryB: 'B' },
 ];
 const LINE = ['Rashtreeya Vidyalaya Road', 'Ragigudda', 'Jayadeva Hospital', 'BTM Layout',
   'Central Silk Board', 'Bommanahalli', 'Hongasandra', 'Kudlu Gate', 'Singasandra',
@@ -522,7 +529,7 @@ export function buildMetro(world, heightAt, phys) {
     const g = new THREE.Group();
     g.position.set(st.cx, st.baseY, st.cz); g.rotation.y = st.rotY;
     const b = new Batch(), lit = new Batch(), bounce = new Batch(), glaze = new Batch();
-    const PLAT = 16.05, CONC = 8.05, LEN = 140;
+    const PLAT = 16.05, CONC = 8.05, LEN = st.info.len ?? 140, HW = st.info.halfW ?? 13.7;
     // Ground elements must land on verges/medians, never in a carriageway:
     // Beratena south columns/lift/stairs sat in Hosur Road trunk. Search
     // outward across the station axis until the footprint clears every road.
@@ -539,30 +546,30 @@ export function buildMetro(world, heightAt, phys) {
     };
     // Side platforms: structure, floor, yellow safety line, tactile strip, edge coping.
     for (const sgn of [-1, 1]) {
-      const zc = sgn * 5.95;
-      b.box(LEN, 1.9, 4.5, 0, PLAT - 0.95, zc, CONC);
+      const zc = sgn * (3.7 + HW - 0.2) / 2, pw = HW - 3.9; // platform edge 3.7 to the OSM box face
+      b.box(LEN, 1.9, pw, 0, PLAT - 0.95, zc, CONC);
       bounce.box(LEN, 1.9, 0.08, 0, PLAT - 0.95, sgn * 3.66, '#cfc8b8'); // track-side face, bounce-lit
-      bounce.box(LEN, 0.14, 4.5, 0, PLAT + 0.02, zc, FLOOR);
+      bounce.box(LEN, 0.14, pw, 0, PLAT + 0.02, zc, FLOOR);
       b.box(LEN, 0.16, 0.32, 0, PLAT + 0.03, sgn * 3.95, '#4a4a48');
       b.box(LEN, 0.17, 0.14, 0, PLAT + 0.035, sgn * 4.35, YELLOW);
       b.box(LEN, 0.17, 0.4, 0, PLAT + 0.035, sgn * 4.75, TACTILE);
       b.box(26, 0.18, 1.1, -52, PLAT + 0.04, sgn * 5.1, '#d98aa6'); // women's coach waiting zone
       // Outer wall with glazing band and yellow accent fins.
-      bounce.box(LEN, 2.6, 0.3, 0, PLAT + 1.3, sgn * 8.25, '#e8e2d4');
-      glaze.box(LEN, 1.5, 0.24, 0, PLAT + 3.3, sgn * 8.25, GLASS);
-      for (let x = -66; x <= 66; x += 12) b.box(0.5, 5.4, 0.5, x, PLAT + 2.7, sgn * 8.25, YELLOW_D);
-      solid(st, -LEN / 2, LEN / 2, Math.min(sgn * 3.7, sgn * 8.2), Math.max(sgn * 3.7, sgn * 8.2), st.baseY + PLAT - 1.9, st.baseY + PLAT + 0.09);
-      solid(st, -LEN / 2, LEN / 2, sgn * 8.05, sgn * 8.45, st.baseY + PLAT, st.baseY + PLAT + 4.2);
+      bounce.box(LEN, 2.6, 0.3, 0, PLAT + 1.3, sgn * (HW - 0.15), '#e8e2d4');
+      glaze.box(LEN, 1.5, 0.24, 0, PLAT + 3.3, sgn * (HW - 0.15), GLASS);
+      for (let x = -66; x <= 66; x += 12) b.box(0.5, 5.4, 0.5, x, PLAT + 2.7, sgn * (HW - 0.15), YELLOW_D);
+      solid(st, -LEN / 2, LEN / 2, Math.min(sgn * 3.7, sgn * (HW - 0.2)), Math.max(sgn * 3.7, sgn * (HW - 0.2)), st.baseY + PLAT - 1.9, st.baseY + PLAT + 0.09);
+      solid(st, -LEN / 2, LEN / 2, sgn * (HW - 0.35), sgn * (HW + 0.05), st.baseY + PLAT, st.baseY + PLAT + 4.2);
       // Benches, bins, lamps, CCTV along the platform.
       for (let x = -54; x <= 54; x += 18) {
-        b.box(2.6, 0.09, 0.55, x, PLAT + 0.48, sgn * 7.5, '#aeb4ba');
-        b.box(2.6, 0.5, 0.08, x, PLAT + 0.82, sgn * 7.78, '#9aa0a4');
-        for (const dx of [-1.1, 1.1]) b.box(0.09, 0.48, 0.5, x + dx, PLAT + 0.24, sgn * 7.5, STEEL);
-        b.cyl(0.26, 0.22, 0.72, x + 4, PLAT + 0.36, sgn * 7.6, '#3f6b4f', 9);
-        b.box(0.22, 0.16, 0.34, x + 7, PLAT + 4.35, sgn * 7.9, '#e8e8e8'); // CCTV
+        b.box(2.6, 0.09, 0.55, x, PLAT + 0.48, sgn * (HW - 1.9), '#aeb4ba');
+        b.box(2.6, 0.5, 0.08, x, PLAT + 0.82, sgn * (HW - 1.62), '#9aa0a4');
+        for (const dx of [-1.1, 1.1]) b.box(0.09, 0.48, 0.5, x + dx, PLAT + 0.24, sgn * (HW - 1.9), STEEL);
+        b.cyl(0.26, 0.22, 0.72, x + 4, PLAT + 0.36, sgn * (HW - 1.8), '#3f6b4f', 9);
+        b.box(0.22, 0.16, 0.34, x + 7, PLAT + 4.35, sgn * (HW - 1.5), '#e8e8e8'); // CCTV
       }
       // Linear LEDs flush under the canopy arc over each platform.
-      for (let x = -60; x <= 60; x += 15) lit.box(7, 0.09, 0.42, x, PLAT + 6.45, sgn * 6.2, '#fff8e6');
+      for (let x = -60; x <= 60; x += 15) lit.box(7, 0.09, 0.42, x, PLAT + 6.45, sgn * (HW + 3.7) / 2, '#fff8e6');
     }
     if (st.psd) {
       // Infosys Foundation only: half-height platform screen doors, gaps at the
@@ -709,13 +716,13 @@ export function buildMetro(world, heightAt, phys) {
       }
     }
     // Concourse: floor over the road, fare gates, ticket machines, agent cabin, security arch.
-    b.box(96, 0.5, 17.5, 0, CONC - 0.25, 0, CONC);
-    bounce.box(96, 0.12, 17.5, 0, CONC + 0.03, 0, FLOOR);
-    solid(st, -48, 48, -8.75, 8.75, st.baseY + CONC - 0.5, st.baseY + CONC + 0.09);
+    b.box(96, 0.5, 2 * (HW - 0.4), 0, CONC - 0.25, 0, CONC);
+    bounce.box(96, 0.12, 2 * (HW - 0.4), 0, CONC + 0.03, 0, FLOOR);
+    solid(st, -48, 48, -(HW - 0.4), HW - 0.4, st.baseY + CONC - 0.5, st.baseY + CONC + 0.09);
     for (const sgn of [-1, 1]) {
-      bounce.box(96, 3.4, 0.3, 0, CONC + 1.7, sgn * 8.7, '#ddd8cc');
-      glaze.box(96, 1.6, 0.24, 0, CONC + 4.2, sgn * 8.7, GLASS);
-      solid(st, -48, 48, sgn * 8.5, sgn * 8.9, st.baseY + CONC, st.baseY + CONC + 3.4);
+      bounce.box(96, 3.4, 0.3, 0, CONC + 1.7, sgn * (HW - 0.55), '#ddd8cc');
+      glaze.box(96, 1.6, 0.24, 0, CONC + 4.2, sgn * (HW - 0.55), GLASS);
+      solid(st, -48, 48, sgn * (HW - 0.75), sgn * (HW - 0.35), st.baseY + CONC, st.baseY + CONC + 3.4);
     }
     for (let i = 0; i < 7; i++) { // AFC flap gates
       const z = -4.5 + i * 1.5;
@@ -725,19 +732,19 @@ export function buildMetro(world, heightAt, phys) {
       solid(st, -0.85, 0.85, z - 0.16, z + 0.16, st.baseY + CONC, st.baseY + CONC + 1.05);
     }
     for (let i = 0; i < 4; i++) { // ticket / card machines
-      b.box(0.7, 1.5, 0.5, -14 + i * 1.6, CONC + 0.75, -7.9, '#39424c');
-      b.box(0.5, 0.42, 0.06, -14 + i * 1.6, CONC + 1.08, -7.62, '#9fc4d8');
+      b.box(0.7, 1.5, 0.5, -14 + i * 1.6, CONC + 0.75, -(HW - 1.4), '#39424c');
+      b.box(0.5, 0.42, 0.06, -14 + i * 1.6, CONC + 1.08, -(HW - 1.12), '#9fc4d8');
     }
-    b.box(4.2, 2.7, 2.6, 10, CONC + 1.35, 7.0, '#e4ded0');        // station agent cabin
-    b.box(4.24, 0.9, 2.64, 10, CONC + 1.95, 7.0, GLASS);
-    solid(st, 7.9, 12.1, 5.7, 8.3, st.baseY + CONC, st.baseY + CONC + 2.7);
+    b.box(4.2, 2.7, 2.6, 10, CONC + 1.35, HW - 2.2, '#e4ded0');        // station agent cabin
+    b.box(4.24, 0.9, 2.64, 10, CONC + 1.95, HW - 2.2, GLASS);
+    solid(st, 7.9, 12.1, HW - 3.5, HW - 0.9, st.baseY + CONC, st.baseY + CONC + 2.7);
     b.box(0.5, 2.3, 0.5, -6, CONC + 1.15, -1.1, STEEL);           // security arch + X-ray belt
     b.box(0.5, 2.3, 0.5, -6, CONC + 1.15, 1.1, STEEL);
     b.box(0.5, 0.4, 2.7, -6, CONC + 2.45, 0, STEEL);
     b.box(2.6, 0.85, 0.9, -6, CONC + 0.43, 2.6, '#39424c');
     // Columns: concourse to platform, platform to canopy.
     for (let x = -63; x <= 63; x += 14) for (const sgn of [-1, 1]) {
-      b.cyl(0.3, 0.34, 5.6, x, PLAT + 2.8, sgn * 7.9, '#79828c', 8);
+      b.cyl(0.3, 0.34, 5.6, x, PLAT + 2.8, sgn * (HW - 0.9), '#79828c', 8);
       let gx = null;
       for (const dx of [0, 3.5, -3.5, 7, -7]) if (footClear(x + dx, sgn * 7.6, 0.48, 0.48)) { gx = x + dx; break; }
       if (gx === null) continue; // no median/verge here: concourse cantilevers, no column in traffic
@@ -760,43 +767,101 @@ export function buildMetro(world, heightAt, phys) {
       // Escalator beside the west bank: inclined band with balustrades.
       b.box(14.5, 0.5, 1.1, -23.5, (CONC + PLAT) / 2, sgn * 4.6, '#6a7078', 0, Math.atan2(PLAT - CONC, 13));
       for (const dz of [-0.62, 0.62]) b.box(14.5, 0.95, 0.08, -23.5, (CONC + PLAT) / 2 + 0.55, sgn * 4.6 + dz, GLASS, 0, Math.atan2(PLAT - CONC, 13));
-      // Lift shaft, glazed, street to platform — on the footpath, not in the trunk road.
-      const liftZ = clearZ(sgn, 10.6, 1.45, 1.45);
+    }
+    // Lift shaft at entrance A (west face), glazed, street to platform — on
+    // the footpath, not in a carriageway.
+    {
+      const liftZ = clearZ(1, HW + 1.7, 1.45, 1.45, -9);
       if (liftZ !== null) {
-        b.box(2.6, PLAT + 2.6, 2.6, 0, (PLAT + 2.6) / 2, liftZ, GLASS);
-        b.box(2.9, 0.5, 2.9, 0, PLAT + 2.85, liftZ, YELLOW_D);
-        b.box(2.2, 2.4, 2.2, 0, CONC + 1.2, liftZ, '#39424c');
-        solid(st, -1.4, 1.4, liftZ - 1.4, liftZ + 1.4, st.baseY, st.baseY + PLAT + 2.6);
+        b.box(2.6, PLAT + 2.6, 2.6, -9, (PLAT + 2.6) / 2, liftZ, GLASS);
+        b.box(2.9, 0.5, 2.9, -9, PLAT + 2.85, liftZ, YELLOW_D);
+        b.box(2.2, 2.4, 2.2, -9, CONC + 1.2, liftZ, '#39424c');
+        solid(st, -10.4, -7.6, liftZ - 1.4, liftZ + 1.4, st.baseY, st.baseY + PLAT + 2.6);
       }
     }
-    // Street entrances: stair towers at both ends, both sides, with entry totems.
-    for (const ex of [-42, 42]) for (const sgn of [-1, 1]) {
-      const zc = clearZ(sgn, 11.5, 8.5, 1.8, ex);
-      if (zc === null) continue;
-      b.box(16, 0.4, 3.4, ex, CONC - 0.2, zc, CONC);
-      const steps = 24, run = 15;
+    // Street entrances where OSM puts them (run 172): A mid-west face, twin
+    // stair flights descending NW and SE along the face (EC steps ways
+    // 1422247349/1422247348, feet at local x -44.7/+45.4, z ~10); B at the
+    // SE end of the box. The old four symmetric towers at x=+-42 both sides
+    // were invented. Totems carry the real entrance names.
+    const entryTotem = (x, z, label, ry = 0) => {
+      b.cyl(0.16, 0.16, 5.2, x, 2.6, z, STEEL, 8);
+      b.box(1.5, 1.5, 0.18, x, 5.6, z, YELLOW);
+      const board = plane(smallBoard([`ENTRY ${label}`, st.info.name], '#17283f'), 4.6, 1.6, x + Math.sin(ry) * 0.12, 3.6, z + Math.cos(ry) * 0.12, ry);
+      g.add(board);
+      solid(st, x - 0.25, x + 0.25, z - 0.25, z + 0.25, st.baseY, st.baseY + 5.2);
+    };
+    for (const dir of [-1, 1]) { // A flights: ground at |x|=45 up to concourse at centre
+      const steps = 30, run = 42, zc = HW - 1.9;
       for (let i = 0; i < steps; i++) {
-        const x = ex - 7 + (i / steps) * run, y = (CONC / steps) * (i + 0.5);
+        const x = dir * (45 - (i / steps) * run), y = (CONC / steps) * (i + 0.5);
         b.box(run / steps + 0.06, 0.34, 2.6, x, y, zc, '#a8a29a');
-        solid(st, x - 0.32, x + 0.32, zc - 1.3, zc + 1.3, st.baseY + y - 0.55, st.baseY + y + 0.17);
+        solid(st, x - 0.72, x + 0.72, zc - 1.3, zc + 1.3, st.baseY + y - 0.55, st.baseY + y + 0.17);
       }
-      b.box(3.2, 3.4, 3.6, ex + 8.6, CONC + 1.7, zc, '#ddd8cc');
-      b.box(3.6, 0.35, 4.0, ex + 8.6, CONC + 3.55, zc, YELLOW);
-      b.cyl(0.16, 0.16, 5.2, ex - 9.5, 2.6, zc + sgn * 2.2, STEEL, 8);
-      b.box(1.5, 1.5, 0.18, ex - 9.5, 5.6, zc + sgn * 2.2, YELLOW);
+      b.box(run, 0.09, 0.09, dir * 24, CONC / 2 + 1.0, zc + 1.35, '#c8ccd0', 0, -dir * Math.atan2(CONC, run));
+    }
+    if (footClear(0, HW + 1.9, 0.4, 0.4)) entryTotem(0, HW + 1.9, st.info.entryA);
+    if (st.info.fob) {
+      // Electronic City B exits east over Hosur Road on the footway bridge
+      // (OSM ways 1422247351 + 1419994036, steps 1419994035, B lift at the
+      // east landing) — a ground flight at the SE end would land in
+      // Doddathogur Main Road (clearance -2.8 m, measured run 172).
+      const pts = st.info.fob;
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, z0] = pts[i - 1], [x1, z1] = pts[i];
+        const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz), ry = Math.atan2(-dz, dx);
+        const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+        b.box(len + 0.4, 0.4, 3.2, mx, CONC - 0.2, mz, CONC, ry);
+        bounce.box(len + 0.4, 0.1, 3.2, mx, CONC + 0.02, mz, FLOOR, ry);
+        for (const sgn of [-1, 1]) {
+          const px = -dz / len * sgn * 1.55, pz = dx / len * sgn * 1.55;
+          b.box(len + 0.4, 1.05, 0.12, mx + px, CONC + 0.55, mz + pz, STEEL, ry);
+          b.box(len + 0.4, 0.09, 0.16, mx + px, CONC + 1.1, mz + pz, '#c8ccd0', ry);
+        }
+        solid(st, Math.min(x0, x1) - 1.6, Math.max(x0, x1) + 1.6, Math.min(z0, z1) - 1.6, Math.max(z0, z1) + 1.6,
+          st.baseY + CONC - 0.4, st.baseY + CONC + 0.07);
+        for (const t of [0.3, 0.7]) { // piers only where the footprint clears every carriageway
+          const px = x0 + dx * t, pz = z0 + dz * t;
+          if (!footClear(px, pz, 0.55, 0.55)) continue;
+          b.cyl(0.42, 0.5, CONC - 0.4, px, (CONC - 0.4) / 2, pz, CONC, 9);
+          solid(st, px - 0.5, px + 0.5, pz - 0.5, pz + 0.5, st.baseY, st.baseY + CONC - 0.4);
+        }
+      }
+      const [lx, lz] = st.info.fobLift, [fx, fz] = st.info.fobFoot;
+      glaze.box(2.6, CONC + 2.6, 2.6, lx, (CONC + 2.6) / 2, lz, GLASS); // B lift at the east landing
+      b.box(2.9, 0.5, 2.9, lx, CONC + 2.85, lz, YELLOW_D);
+      solid(st, lx - 1.4, lx + 1.4, lz - 1.4, lz + 1.4, st.baseY, st.baseY + CONC + 2.6);
+      const steps = 26, run = fx - (lx - 3.5);
+      for (let i = 0; i < steps; i++) { // stairs down east of the landing
+        const x = lx - 3.5 + (i / steps) * run, y = CONC - (CONC / steps) * (i + 0.5);
+        b.box(run / steps + 0.06, 0.34, 2.6, x, y, fz, '#a8a29a');
+        solid(st, x - 0.3, x + 0.3, fz - 1.3, fz + 1.3, st.baseY + y - 0.55, st.baseY + y + 0.17);
+      }
+      if (footClear(fx + 2, fz + 3.2, 0.4, 0.4)) entryTotem(fx + 2, fz + 3.2, st.info.entryB, Math.PI / 2);
+    } else { // B flight: concourse at the SE end down to street beyond the box
+      const steps = 26, run = 17, x0 = LEN / 2 - 1;
+      if (footClear(x0 + run / 2, 1.5, run / 2, 1.8)) {
+        for (let i = 0; i < steps; i++) {
+          const x = x0 + (i / steps) * run, y = CONC - (CONC / steps) * (i + 0.5);
+          b.box(run / steps + 0.06, 0.34, 3.2, x, y, 1.5, '#a8a29a');
+          solid(st, x - 0.35, x + 0.35, -0.1, 3.1, st.baseY + y - 0.55, st.baseY + y + 0.17);
+        }
+        for (const dz of [-0.2, 3.2]) b.box(run, 0.09, 0.09, x0 + run / 2, CONC / 2 + 1.0, dz, '#c8ccd0', 0, Math.atan2(CONC, run));
+        if (footClear(x0 + run + 2.5, 1.5, 0.4, 0.4)) entryTotem(x0 + run + 2.5, 1.5, st.info.entryB, Math.PI / 2);
+      }
     }
     // Yellow barrel canopy: a shallow arc sheet across the station, solar strips on top.
-    const arcY = z => PLAT + 4.9 + 2.7 * Math.pow(Math.max(0, 1 - (z / 9.6) ** 2), 0.65);
+    const arcY = z => PLAT + 4.9 + 2.7 * Math.pow(Math.max(0, 1 - (z / (HW + 0.3)) ** 2), 0.65);
     for (const [dy, hex] of [[0, YELLOW], [-0.14, '#f4eedd']]) {
       const pos = [], nor = [], SEG = 18;
       for (let i = 0; i < SEG; i++) {
-        const z0 = -9.6 + (19.2 * i) / SEG, z1 = -9.6 + (19.2 * (i + 1)) / SEG;
+        const z0 = -(HW + 0.3) + (2 * (HW + 0.3) * i) / SEG, z1 = -(HW + 0.3) + (2 * (HW + 0.3) * (i + 1)) / SEG;
         const y0 = arcY(z0) + dy, y1 = arcY(z1) + dy, L = (LEN + 6) / 2;
         const quad = [[-L, y0, z0], [L, y0, z0], [L, y1, z1], [-L, y0, z0], [L, y1, z1], [-L, y1, z1]];
         if (dy === 0) quad.reverse(); // outer sheet faces up, cream underside faces the platform
         // Underside normals tilt toward the platform centre so the arc edges pick up sky-side
         // hemisphere light instead of flat ground-colour brown.
-        const zm = (z0 + z1) / 2, tilt = dy < 0 ? -Math.sign(zm) * 0.4 * Math.abs(zm) / 9.6 : 0;
+        const zm = (z0 + z1) / 2, tilt = dy < 0 ? -Math.sign(zm) * 0.4 * Math.abs(zm) / (HW + 0.3) : 0;
         const nl = Math.hypot(1, tilt);
         for (const p of quad) { pos.push(...p); nor.push(0, (dy < 0 ? -1 : 1) / nl, tilt / nl); }
       }
@@ -806,10 +871,10 @@ export function buildMetro(world, heightAt, phys) {
       (dy < 0 ? lit : b).add(g, hex);
     }
     for (let x = -60; x <= 60; x += 15) b.box(11, 0.1, 4.6, x, PLAT + 7.82, 0, '#26344a'); // rooftop solar
-    for (const sgn of [-1, 1]) b.box(LEN + 6, 0.85, 0.24, 0, PLAT + 4.95, sgn * 9.15, YELLOW_D); // fascia
+    for (const sgn of [-1, 1]) b.box(LEN + 6, 0.85, 0.24, 0, PLAT + 4.95, sgn * (HW - 0.45), YELLOW_D); // fascia
     for (const ex of [-1, 1]) { // end gables, glazed
-      glaze.box(0.3, 6.4, 16.5, ex * (LEN / 2 - 0.5), PLAT + 3.2, 0, GLASS);
-      b.box(0.36, 0.7, 17.5, ex * (LEN / 2 - 0.5), PLAT + 5.9, 0, YELLOW_D);
+      glaze.box(0.3, 6.4, 2 * HW - 1, ex * (LEN / 2 - 0.5), PLAT + 3.2, 0, GLASS);
+      b.box(0.36, 0.7, 2 * HW, ex * (LEN / 2 - 0.5), PLAT + 5.9, 0, YELLOW_D);
     }
     g.add(b.mesh(mat));
     g.add(lit.mesh(ceilMat, false)); // ceiling sheet + LEDs: emissive, casts nothing
@@ -819,8 +884,8 @@ export function buildMetro(world, heightAt, phys) {
     // Signage: name boards on both faces, platform boards, route maps, exits, PID shells.
     const nameTex = stationBoard(st.info);
     for (const sgn of [-1, 1]) {
-      g.add(plane(nameTex, 26, 3.4, 0, PLAT + 3.1, sgn * 9.32, sgn > 0 ? 0 : Math.PI));
-      g.add(plane(nameTex, 18, 2.4, 0, CONC + 3.2, sgn * 8.92, sgn > 0 ? 0 : Math.PI));
+      g.add(plane(nameTex, 26, 3.4, 0, PLAT + 3.1, sgn * (HW + 0.05), sgn > 0 ? 0 : Math.PI));
+      g.add(plane(nameTex, 18, 2.4, 0, CONC + 3.2, sgn * (HW - 0.35), sgn > 0 ? 0 : Math.PI));
     }
     const dests = [
       { n: 1, dest: 'towards Rashtreeya Vidyalaya Road', kn: 'ರಾಷ್ಟ್ರೀಯ ವಿದ್ಯಾಲಯ ರಸ್ತೆ ಕಡೆಗೆ' },
@@ -832,17 +897,15 @@ export function buildMetro(world, heightAt, phys) {
       const tex = platformBoard(d.n, d.dest, d.kn);
       for (const x of [-36, 0, 36]) {
         g.add(plane(tex, 9.5, 1.5, x, PLAT + 3.6, sgn * 6.0, Math.PI / 2));
-        g.add(plane(tex, 9.5, 1.5, x, PLAT + 3.6, sgn * 6.0, -Math.PI / 2));
+        g.add(plane(tex, 9.5, 1.5, x, PLAT + 3.6, sgn * 8.5, -Math.PI / 2));
       }
-      const map = plane(routeMapTex(st.info.name), 7.5, 2.45, -18, PLAT + 2.1, sgn * 8.02, sgn > 0 ? Math.PI : 0);
+      const map = plane(routeMapTex(st.info.name), 7.5, 2.45, -18, PLAT + 2.1, sgn * (HW - 0.5), sgn > 0 ? Math.PI : 0);
       g.add(map);
-      const exit = plane(smallBoard(['EXIT · ನಿರ್ಗಮನ'], '#1d6b3c'), 3.4, 1.05, 30, PLAT + 3.4, sgn * 6.0, Math.PI / 2);
+      const exit = plane(smallBoard(['EXIT · ನಿರ್ಗಮನ'], '#1d6b3c'), 3.4, 1.05, 30, PLAT + 3.4, sgn * 8.5, Math.PI / 2);
       g.add(exit);
       const pid = plane(smallBoard([`Next train · ${d.n === 1 ? 'RV Road' : 'Bommasandra'}`, 'ಮುಂದಿನ ರೈಲು · every ~7 min peak'], '#10161c', '#ffd94d'),
-        5.6, 1.5, 12, PLAT + 3.7, sgn * 5.2, Math.PI / 2);
+        5.6, 1.5, 12, PLAT + 3.7, sgn * 7.0, Math.PI / 2);
       g.add(pid);
-      const entry = plane(smallBoard(['ENTRY · ಪ್ರವೇಶ', st.info.name], '#17283f'), 4.6, 1.6, -42, CONC + 2.2, sgn * 13.4, sgn > 0 ? 0 : Math.PI);
-      g.add(entry);
     }
     group.add(g);
     st.group = g;
