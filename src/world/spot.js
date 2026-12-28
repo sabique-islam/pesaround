@@ -7,7 +7,7 @@ export const ring = (r, n = 12, x = 0, z = 0) => Array.from({ length: n }, (_, k
   return [x + Math.sin(a) * r, z + Math.cos(a) * r];
 });
 
-const APART = 9; // metres; any closer and two stalls compete for the same F prompt
+export const APART = 9; // metres; any closer and two stalls compete for the same F prompt
 /** Where the stalls, props and hangouts built so far stand, for `apart`: derived
  * from the api itself — whoever says where they stand, with `at` (one place) or
  * `stands` (several), is spaced from. The hand-kept 43-name list this replaces
@@ -46,11 +46,11 @@ export function placePoint(world, name) {
  * @param {number} [o.body] radius around the centre that touches nothing solid, up to `tall`
  * @param {number[][]} [o.feet] [dx, dz] points the thing itself covers: each one level, open and off the road
  * @param {({ x: number, z: number } | undefined)[]} [o.apart] places to keep APART metres from
- * @param {number} [o.reach] how far to look; wide enough to get past a full lawn (24 m left two stalls off Ring Road)
+ * @param {number} [o.reach] how far to look; past a full lawn there is always room, so far more than any stall needs (24 m, then 48 m, left stalls off Ring Road)
  * @returns {{ x: number, z: number, y: number } | null}
  */
 export function clearSpot({ world, spatial }, cx, cz, {
-  road = 1.6, body = 0.8, feet = [], apart = [], from = 0, reach = 48, step = 2.4, points = 10, spin = 0.7, tall = 1.8,
+  road = 1.6, body = 0.8, feet = [], apart = [], from = 0, reach = 120, step = 2.4, points = 10, spin = 0.7, tall = 1.8,
 } = {}) {
   const near = apart.filter(Boolean);
   for (let r = from; r <= reach; r += step) {
