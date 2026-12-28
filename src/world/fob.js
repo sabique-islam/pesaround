@@ -12,6 +12,18 @@ export const FOB_PATH = [
   [-645.29, -127.04],
   [-588.13, -171.58],
 ];
+// Electronic City B footway bridge (run 177): station-local coords
+// (x along station axis, z across). Deck polyline from OSM bridge ways
+// 1422247351 + 1419994036; east landing world (-40,653), B lift/entrance
+// node 13048471371 (-40.2,652.7), steps way 1419994035 down to foot
+// world (-36,659). Run 172 had lift/foot ~3.4 m SE of real, foot on the
+// tertiary_link centreline.
+export const EC_FOB = {
+  deck: [[68.5, 2], [76.7, 2.2], [96.9, -6.4], [108.9, -2.1]],
+  lift: [108.9, -2.4],
+  foot: [116.1, -1.3],
+};
+
 // [label, deck end, ground foot] for each mapped stair flight.
 export const FOB_STAIRS = [
   ['east', [-588.13, -171.58], [-576.48, -180.68]],

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { detailMaterial } from '../surface.js';
 import { partGeometry } from '../character.js';
 import { roadClearance } from './placement.js';
+import { EC_FOB } from './fob.js';
+import { groundFlight, spanToGround } from './station-ground.js';
 
 // Namma Metro Yellow Line, built properly: the two elevated stations the baked world already
 // reserves slabs for (Beratena Agrahara and Electronic City, either side of PES EC on Hosur Road),
@@ -24,7 +26,7 @@ const YELLOW = '#f2c230', YELLOW_D = '#d9a91f', CONC = '#b8b2a6', CONC_D = '#8f8
 // Beratena Agrahara HOSR, Hosa Road BSRD, Konappana Agrahara ECTN).
 const STATION_INFO = {
   'Beratena Agrahara Metro': { name: 'Beratena Agrahara', kn: 'ಬೆರಟೇನ ಅಗ್ರಹಾರ', code: 'HOSR', len: 140.5, halfW: 13.75, entryA: 'A', entryB: 'B' },
-  'Electronic City Metro': { name: 'Electronic City', kn: 'ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ', code: 'ETCT', len: 137.1, halfW: 13.6, entryA: 'A · Doddathoguru', entryB: 'B', fob: [[68.5, 2], [76.7, 2.2], [96.9, -6.4], [108, 0]], fobLift: [111.5, 0.2], fobFoot: [118.5, 0.6] },
+  'Electronic City Metro': { name: 'Electronic City', kn: 'ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ', code: 'ETCT', len: 137.1, halfW: 13.6, entryA: 'A · Doddathoguru', entryB: 'B', fob: EC_FOB.deck, fobLift: EC_FOB.lift, fobFoot: EC_FOB.foot },
 };
 // Real neighbouring stations just outside the baked bounds, at their real coordinates
 // (origin 12.86161, 77.66454; x = dlon*108530, z = -dlat*110700). Hosa Road is
@@ -544,6 +546,10 @@ export function buildMetro(world, heightAt, phys) {
       for (let z = zAbs; z <= zAbs + 16; z += 1) if (footClear(x, sgn * z, hw, hd)) return sgn * z;
       return null;
     };
+    // Local ground in station coords (run 178): entrance feet sit metres
+    // off the centre datum (EC A: -7.3/+4.3 m), so ground parts span from
+    // here, never from baseY. See station-ground.js.
+    const groundLocal = (x, z) => { const [wx, wz] = st.toWorld(x, z); return heightAt(wx, wz) - st.baseY; };
     // Side platforms: structure, floor, yellow safety line, tactile strip, edge coping.
     for (const sgn of [-1, 1]) {
       const zc = sgn * (3.7 + HW - 0.2) / 2, pw = HW - 3.9; // platform edge 3.7 to the OSM box face
@@ -748,8 +754,9 @@ export function buildMetro(world, heightAt, phys) {
       let gx = null;
       for (const dx of [0, 3.5, -3.5, 7, -7]) if (footClear(x + dx, sgn * 7.6, 0.48, 0.48)) { gx = x + dx; break; }
       if (gx === null) continue; // no median/verge here: concourse cantilevers, no column in traffic
-      b.cyl(0.42, 0.48, CONC, gx, CONC / 2, sgn * 7.6, CONC, 10);
-      solid(st, gx - 0.45, gx + 0.45, sgn * 7.6 - 0.45, sgn * 7.6 + 0.45, st.baseY, st.baseY + CONC);
+      const col = spanToGround(groundLocal(gx, sgn * 7.6), CONC);
+      b.cyl(0.42, 0.48, col.height, gx, col.centre, sgn * 7.6, CONC, 10);
+      solid(st, gx - 0.45, gx + 0.45, sgn * 7.6 - 0.45, sgn * 7.6 + 0.45, st.baseY + col.base, st.baseY + CONC);
     }
     // Stairs + escalators concourse <-> each platform (two banks), lift shafts at centre.
     const stairs = (x0, zc, y0, y1, dir) => {
@@ -773,10 +780,11 @@ export function buildMetro(world, heightAt, phys) {
     {
       const liftZ = clearZ(1, HW + 1.7, 1.45, 1.45, -9);
       if (liftZ !== null) {
-        b.box(2.6, PLAT + 2.6, 2.6, -9, (PLAT + 2.6) / 2, liftZ, GLASS);
+        const shaft = spanToGround(groundLocal(-9, liftZ), PLAT + 2.6);
+        b.box(2.6, shaft.height, 2.6, -9, shaft.centre, liftZ, GLASS);
         b.box(2.9, 0.5, 2.9, -9, PLAT + 2.85, liftZ, YELLOW_D);
         b.box(2.2, 2.4, 2.2, -9, CONC + 1.2, liftZ, '#39424c');
-        solid(st, -10.4, -7.6, liftZ - 1.4, liftZ + 1.4, st.baseY, st.baseY + PLAT + 2.6);
+        solid(st, -10.4, -7.6, liftZ - 1.4, liftZ + 1.4, st.baseY + shaft.base, st.baseY + PLAT + 2.6);
       }
     }
     // Street entrances where OSM puts them (run 172): A mid-west face, twin
@@ -785,20 +793,22 @@ export function buildMetro(world, heightAt, phys) {
     // SE end of the box. The old four symmetric towers at x=+-42 both sides
     // were invented. Totems carry the real entrance names.
     const entryTotem = (x, z, label, ry = 0) => {
-      b.cyl(0.16, 0.16, 5.2, x, 2.6, z, STEEL, 8);
-      b.box(1.5, 1.5, 0.18, x, 5.6, z, YELLOW);
-      const board = plane(smallBoard([`ENTRY ${label}`, st.info.name], '#17283f'), 4.6, 1.6, x + Math.sin(ry) * 0.12, 3.6, z + Math.cos(ry) * 0.12, ry);
+      const gy = groundLocal(x, z);
+      b.cyl(0.16, 0.16, 5.5, x, gy + 2.45, z, STEEL, 8);
+      b.box(1.5, 1.5, 0.18, x, gy + 5.6, z, YELLOW);
+      const board = plane(smallBoard([`ENTRY ${label}`, st.info.name], '#17283f'), 4.6, 1.6, x + Math.sin(ry) * 0.12, gy + 3.6, z + Math.cos(ry) * 0.12, ry);
       g.add(board);
-      solid(st, x - 0.25, x + 0.25, z - 0.25, z + 0.25, st.baseY, st.baseY + 5.2);
+      solid(st, x - 0.25, x + 0.25, z - 0.25, z + 0.25, st.baseY + gy - 0.3, st.baseY + gy + 5.2);
     };
-    for (const dir of [-1, 1]) { // A flights: ground at |x|=45 up to concourse at centre
-      const steps = 30, run = 42, zc = HW - 1.9;
+    for (const dir of [-1, 1]) { // A flights: local ground at |x|=45 up to concourse at centre
+      const run = 42, zc = HW - 1.9, gy = groundLocal(dir * 45, zc);
+      const { steps } = groundFlight(gy, CONC);
       for (let i = 0; i < steps; i++) {
-        const x = dir * (45 - (i / steps) * run), y = (CONC / steps) * (i + 0.5);
+        const x = dir * (45 - (i / steps) * run), y = gy + (CONC - gy) * ((i + 0.5) / steps);
         b.box(run / steps + 0.06, 0.34, 2.6, x, y, zc, '#a8a29a');
         solid(st, x - 0.72, x + 0.72, zc - 1.3, zc + 1.3, st.baseY + y - 0.55, st.baseY + y + 0.17);
       }
-      b.box(run, 0.09, 0.09, dir * 24, CONC / 2 + 1.0, zc + 1.35, '#c8ccd0', 0, -dir * Math.atan2(CONC, run));
+      b.box(run, 0.09, 0.09, dir * 24, (gy + CONC) / 2 + 1.0, zc + 1.35, '#c8ccd0', 0, -dir * Math.atan2(CONC - gy, run));
     }
     if (footClear(0, HW + 1.9, 0.4, 0.4)) entryTotem(0, HW + 1.9, st.info.entryA);
     if (st.info.fob) {
@@ -823,30 +833,40 @@ export function buildMetro(world, heightAt, phys) {
         for (const t of [0.3, 0.7]) { // piers only where the footprint clears every carriageway
           const px = x0 + dx * t, pz = z0 + dz * t;
           if (!footClear(px, pz, 0.55, 0.55)) continue;
-          b.cyl(0.42, 0.5, CONC - 0.4, px, (CONC - 0.4) / 2, pz, CONC, 9);
-          solid(st, px - 0.5, px + 0.5, pz - 0.5, pz + 0.5, st.baseY, st.baseY + CONC - 0.4);
+          const pier = spanToGround(groundLocal(px, pz), CONC - 0.4);
+          b.cyl(0.42, 0.5, pier.height, px, pier.centre, pz, CONC, 9);
+          solid(st, px - 0.5, px + 0.5, pz - 0.5, pz + 0.5, st.baseY + pier.base, st.baseY + CONC - 0.4);
         }
       }
       const [lx, lz] = st.info.fobLift, [fx, fz] = st.info.fobFoot;
-      glaze.box(2.6, CONC + 2.6, 2.6, lx, (CONC + 2.6) / 2, lz, GLASS); // B lift at the east landing
+      const [tx, tz] = pts[pts.length - 1]; // deck end / stair top (OSM steps 1419994035)
+      // Terrain at the landing sits ~1.3 m below the station-centre datum:
+      // lift shaft and stairs must reach local ground, not float at baseY
+      // (run 177; the floating foot also put low steps in the link buffer).
+      const landingGround = groundLocal(fx, fz);
+      const liftH = CONC + 2.6 - landingGround;
+      glaze.box(2.6, liftH, 2.6, lx, landingGround + liftH / 2, lz, GLASS); // B lift at the east landing
       b.box(2.9, 0.5, 2.9, lx, CONC + 2.85, lz, YELLOW_D);
-      solid(st, lx - 1.4, lx + 1.4, lz - 1.4, lz + 1.4, st.baseY, st.baseY + CONC + 2.6);
-      const steps = 26, run = fx - (lx - 3.5);
-      for (let i = 0; i < steps; i++) { // stairs down east of the landing
-        const x = lx - 3.5 + (i / steps) * run, y = CONC - (CONC / steps) * (i + 0.5);
-        b.box(run / steps + 0.06, 0.34, 2.6, x, y, fz, '#a8a29a');
-        solid(st, x - 0.3, x + 0.3, fz - 1.3, fz + 1.3, st.baseY + y - 0.55, st.baseY + y + 0.17);
+      solid(st, lx - 1.4, lx + 1.4, lz - 1.4, lz + 1.4, st.baseY + landingGround, st.baseY + CONC + 2.6);
+      const steps = 30, drop = CONC - landingGround, runLen = Math.hypot(fx - tx, fz - tz);
+      const ry = Math.atan2(-(fz - tz), fx - tx);
+      for (let i = 0; i < steps; i++) { // stairs along the mapped flight to the real foot
+        const t = (i + 0.5) / steps, x = tx + (fx - tx) * t, z = tz + (fz - tz) * t;
+        const y = CONC - (drop / steps) * (i + 0.5);
+        b.box(runLen / steps + 0.06, 0.34, 2.6, x, y, z, '#a8a29a', ry);
+        solid(st, x - 0.35, x + 0.35, z - 1.3, z + 1.3, st.baseY + y - 0.55, st.baseY + y + 0.17);
       }
-      if (footClear(fx + 2, fz + 3.2, 0.4, 0.4)) entryTotem(fx + 2, fz + 3.2, st.info.entryB, Math.PI / 2);
-    } else { // B flight: concourse at the SE end down to street beyond the box
-      const steps = 26, run = 17, x0 = LEN / 2 - 1;
+      if (footClear(fx + 1.4, fz - 3.2, 0.4, 0.4)) entryTotem(fx + 1.4, fz - 3.2, st.info.entryB, Math.PI / 2);
+    } else { // B flight: concourse at the SE end down to local street beyond the box
+      const run = 17, x0 = LEN / 2 - 1, gy = groundLocal(x0 + run, 1.5);
+      const { steps } = groundFlight(gy, CONC, 26);
       if (footClear(x0 + run / 2, 1.5, run / 2, 1.8)) {
         for (let i = 0; i < steps; i++) {
-          const x = x0 + (i / steps) * run, y = CONC - (CONC / steps) * (i + 0.5);
+          const x = x0 + (i / steps) * run, y = CONC - (CONC - gy) * ((i + 0.5) / steps);
           b.box(run / steps + 0.06, 0.34, 3.2, x, y, 1.5, '#a8a29a');
           solid(st, x - 0.35, x + 0.35, -0.1, 3.1, st.baseY + y - 0.55, st.baseY + y + 0.17);
         }
-        for (const dz of [-0.2, 3.2]) b.box(run, 0.09, 0.09, x0 + run / 2, CONC / 2 + 1.0, dz, '#c8ccd0', 0, Math.atan2(CONC, run));
+        for (const dz of [-0.2, 3.2]) b.box(run, 0.09, 0.09, x0 + run / 2, (gy + CONC) / 2 + 1.0, dz, '#c8ccd0', 0, Math.atan2(CONC - gy, run));
         if (footClear(x0 + run + 2.5, 1.5, 0.4, 0.4)) entryTotem(x0 + run + 2.5, 1.5, st.info.entryB, Math.PI / 2);
       }
     }

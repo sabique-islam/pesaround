@@ -146,7 +146,7 @@ if (sur) {
     if (inCampus(centroid(s.pts))) return;
     const pts = orient(s.pts), height = s.levels * LEVEL + 1.2;
     buildings.push({
-      id: s.id, pts, levels: s.levels, h: r1(height), base: r2(minUnder(pts) - 0.3), style: s.style ?? 'plain',
+      id: s.id, name: s.name, pts, levels: s.levels, h: r1(height), base: r2(minUnder(pts) - 0.3), style: s.style ?? 'plain',
       wall: s.wall ?? PALETTE[hash(i * 7919 + 13) % PALETTE.length], roof: s.roof ?? '#a9a49c', solar: false, parapet: height > 6, campus: false,
     });
   });

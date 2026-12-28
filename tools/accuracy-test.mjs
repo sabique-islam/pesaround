@@ -6,8 +6,9 @@
 // bake/campus data, or re-measure against a newer source and update the
 // constant with its source and date. Never silence a check to make it pass.
 import { readFileSync } from 'node:fs';
-import { medianSegments } from '../src/world/median.js';
-import { CIRCUIT, circuitLengths } from '../src/race-circuit.js';
+import { medianSegments, medianAprons } from '../src/world/median.js';
+import { CIRCUIT, circuitLengths, circuitPointAt } from '../src/race-circuit.js';
+import { RACERS } from '../src/race.js';
 
 const world = JSON.parse(readFileSync(new URL('../public/data/ec/world.json', import.meta.url)));
 const campus = JSON.parse(readFileSync(new URL('../data/ec/campus.json', import.meta.url)));
@@ -99,7 +100,7 @@ const clearance = (x, z) => {
 };
 for (const [x, z, label] of CIRCUIT.points)
   near(`circuit checkpoint on carriageway: ${label}`, clearance(x, z) <= 1.5 ? 1 : 0, 1, 0);
-near('Hosur Loop lap length (m)', circuitLengths().total, 2540, 150);
+near('Hosur Loop lap length (m)', circuitLengths().total, 2340, 60);
 let medianCrossings = 0;
 const pts = CIRCUIT.points;
 for (let i = 0; i < pts.length; i++) {
@@ -113,6 +114,29 @@ for (let i = 0; i < pts.length; i++) {
   }
 }
 near('circuit crosses median only at real gaps', medianCrossings, 0, 0);
+// Run 179: checkpoints on a carriageway is not enough — the line between
+// them is what AI mates steer along. Sample the centreline and every
+// racer's lane offset every 2 m; outside the two median-gap crossings
+// (30 m around a gap centre) every sample must sit on a carriageway.
+// Pre-fix this failed: the invented (-600,-120) checkpoint put Arjun's
+// lane off-road for ~270 m, and the Beratena overshoot diagonal ran
+// ~42 m off-road across the median strip.
+{
+  const total = circuitLengths().total;
+  for (const lane of [0, ...RACERS.map(r => r.lane)]) {
+    let off = 0, worst = -Infinity;
+    for (let d = 0; d < total; d += 2) {
+      const at = circuitPointAt(d);
+      const x = at.x + Math.cos(at.heading) * lane, z = at.z - Math.sin(at.heading) * lane;
+      if (median.gaps.some(([gx, gz]) => Math.hypot(gx - x, gz - z) < 30)) continue;
+      const c = clearance(x, z);
+      if (c > 0) off++;
+      worst = Math.max(worst, c);
+    }
+    near(`circuit lane ${lane} off-carriageway samples`, off, 0, 0);
+    console.log(`     lane ${lane} worst clearance ${worst.toFixed(2)} m`);
+  }
+}
 
 // Beratena Agrahara surroundings (run 176, OSM north tile fetched run 171):
 // BMRCL station codes from OSM ref:BMRCL / code tags — Beratena Agrahara
@@ -145,11 +169,122 @@ near('Beratena FOB mapped stair flights', FOB_STAIRS.length, 2, 0);
 for (const [label, , foot] of FOB_STAIRS)
   near(`FOB stair foot clear of carriageway: ${label}`, clearance(foot[0], foot[1]) > 0 ? 1 : 0, 1, 0);
 
-// Known unresolved conflict (run 173): DESIGN.md says Pixel Park is nine
-// storeys; campus.json builds 13 and OSM way 345016906 has no level tag.
-// Warn until a real source (photo count / Ivy) settles it — do not guess.
+// Electronic City B footway bridge east landing (run 177, OSM mid tile
+// run 171): bridge ways 1422247351 + 1419994036 end at world (-40,653);
+// B lift/entrance node 13048471371 (-40.2,652.7); steps way 1419994035
+// (-40,653) -> foot (-36,659), 7.2 m. In station-local coords (centre
+// slab midpoint, axis along slab): deck end/lift ~(108.9,-2.1/-2.4),
+// foot (116.1,-1.3). The run-172 build put lift (111.5,0.2) and foot
+// (118.5,0.6): foot 3.4 m past the real one, on the tertiary_link
+// centreline (clearance -2.9 m), 4 audit violations.
+const { EC_FOB } = await import('../src/world/fob.js');
+near('EC FOB deck end local x', EC_FOB.deck.at(-1)[0], 108.9, 0.6);
+near('EC FOB deck end local z', EC_FOB.deck.at(-1)[1], -2.1, 0.6);
+near('EC FOB B lift local x', EC_FOB.lift[0], 108.9, 0.6);
+near('EC FOB B lift local z', EC_FOB.lift[1], -2.4, 0.6);
+near('EC FOB stair foot local x', EC_FOB.foot[0], 116.1, 0.6);
+near('EC FOB stair foot local z', EC_FOB.foot[1], -1.3, 0.6);
+near('EC FOB stair run (m)', Math.hypot(EC_FOB.foot[0] - EC_FOB.deck.at(-1)[0],
+  EC_FOB.foot[1] - EC_FOB.deck.at(-1)[1]), 7.2, 0.8);
+near('EC FOB stair foot world clearance > -0.3', clearance(-36, 659) > -0.3 ? 1 : 0, 1, 0);
+
+
+// Station ground datum (run 178): terrain at the entrance feet is NOT the
+// station-centre datum. Measured from baked terrain vs baseY: Electronic
+// City A feet -7.33 m (NW) / +4.29 m (SE), Beratena Agrahara A feet
+// -1.98/-2.58 m and B foot -2.78 m, Konappana A NW -1.31 m. Flights built
+// from baseY floated up to 7.3 m or buried 4.3 m. Every ground flight must
+// start at its local ground and keep each rise walkable (player step
+// 0.45 m), and every column/lift/totem span must reach local ground.
+const { groundFlight, spanToGround } = await import('../src/world/station-ground.js');
+for (const [label, gy] of [['EC A NW', -7.33], ['EC A SE', 4.29],
+  ['Beratena A NW', -1.98], ['Beratena A SE', -2.58], ['Beratena B', -2.78],
+  ['Konappana A NW', -1.31], ['flat', 0]]) {
+  const f = groundFlight(gy, 8.05);
+  near(`station flight rise walkable: ${label}`, f.rise <= 0.28 ? 1 : 0, 1, 0);
+  near(`station flight foot at local ground: ${label}`, gy + f.rise * f.steps, 8.05, 0.01);
+  const span = spanToGround(gy, 8.05);
+  near(`station span reaches local ground: ${label}`, span.centre - span.height / 2, gy - 0.3, 0.01); // sunk 0.3 m footing
+}
+const metroGround = (metroSrc.match(/groundLocal\(/g) ?? []).length;
+near('metro ground parts use local ground (columns/lift/totem/flights/piers)', metroGround >= 6 ? 1 : 0, 1, 0);
+
+// Median-gap aprons (run 180): the two real crossings are paved in real
+// life, but in game the strip between the trunk carriageway edges was
+// grass — Beratena gap centre clearance +3.43 m to BOTH carriageways
+// (6.9 m unpaved strip, no connector road baked there), HP Avenue strip
+// ~11.5 m with the 7.6 m connector covering only the middle. Every
+// racing-lane sample inside a gap must now sit on carriageway or apron.
+{
+  const aprons = medianAprons(world);
+  const apronNear = (x, z) => aprons.some(a => Math.hypot(a.x - x, a.z - z) < 45);
+  near('apron at HP Avenue break', apronNear(-25, 618) ? 1 : 0, 1, 0);
+  near('apron at Beratena turnaround', apronNear(-723, -285) ? 1 : 0, 1, 0);
+  near('apron count (merged, HP + Beratena)', aprons.length, 2, 0);
+  for (const a of aprons)
+    near(`apron spans median strip at (${a.x.toFixed(0)},${a.z.toFixed(0)}) across>=6m`,
+      a.across >= 6 ? 1 : 0, 1, 0);
+  const onApron = (x, z) => aprons.some(a => {
+    const dx = x - a.x, dz = z - a.z;
+    return Math.abs(dx * a.tx + dz * a.tz) <= a.along / 2
+      && Math.abs(-dx * a.tz + dz * a.tx) <= a.across / 2;
+  });
+  const total = circuitLengths().total;
+  for (const lane of [0, ...RACERS.map(r => r.lane)]) {
+    let grass = 0;
+    for (let d = 0; d < total; d += 2) {
+      const at = circuitPointAt(d);
+      const x = at.x + Math.cos(at.heading) * lane, z = at.z - Math.sin(at.heading) * lane;
+      if (!median.gaps.some(([gx, gz]) => Math.hypot(gx - x, gz - z) < 30)) continue;
+      if (clearance(x, z) > 0 && !onApron(x, z)) grass++;
+    }
+    near(`circuit lane ${lane} gap-crossing samples on grass`, grass, 0, 0);
+  }
+}
+
+// Hosur corridor named landmarks (run 181, deferred from run 176): OSM
+// named nodes/ways whose baked buildings were unnamed and unlabelled.
+// Each must exist as a rank-2 place (map label + banner) whose centroid
+// sits within 30 m of the OSM node, on a building carrying the same name.
+// Coordinates are the OSM node positions projected to local metres
+// (run-171 tiles; run 176's sheet coords for GHPS/Canply/SBI were in the
+// wrong frame — GHPS node 6347228492 is at (-929,-641), Canply Plywood
+// node 9858691355 at (-270,222), SBI node 12876472294 at (-1025,-751),
+// outside the baked bounds, so SBI is not named).
+for (const [name, nx, nz] of [
+  ['Hero', -638, -260], ['International Business School', -555, -155],
+  ['Jubilan Motors Audi Showroom', -779, -445], ['Volvo Service Center', -509, -102],
+  ['Navneeth Motors BMW Showroom', -473, -55], ['Income Tax CPC', -707, -142],
+  ['White Feather Wedding Hall', -394, 297], ['Maruti Suzuki', -492, 113],
+  ['GHPS Beratena Agrahara', -929, -641],
+]) {
+  const place = world.places.find(p => p.name === name && p.rank === 2);
+  const cx = place ? place.pts.reduce((a, q) => a + q[0], 0) / place.pts.length : 1e9;
+  const cz = place ? place.pts.reduce((a, q) => a + q[1], 0) / place.pts.length : 1e9;
+  near(`place ${name} centroid within 30m of OSM node`,
+    place && Math.hypot(cx - nx, cz - nz) <= 30 ? 1 : 0, 1, 0);
+  near(`building named ${name}`,
+    world.buildings.some(b => b.name === name) ? 1 : 0, 1, 0);
+}
+
+// Pixel Park storeys (run 183, resolving run 173's conflict): facade photo
+// shows 11 window rows above the ground-floor canopy, the Pixel Park B
+// directory sign runs GF, I-X (cropped), and occupant addresses put people
+// on the 11th floor of both blocks (PES-IUP "Pixel Park B 11th floor").
+// GF + I-XI = 12 levels. DESIGN's nine and the built 13 were both wrong;
+// OSM way 345016906 has no level tag. Exterior, interior storeys, baked
+// height (plinth 0.45 + 12 x 3.5 m LEVEL + 0.3 + 1.1 parapet = 43.9,
+// expandBuilding campus branch) and lift stops must all agree at 12.
 const pixel = campus.buildings.find(b => b.id === 'pixel-park');
-if (pixel.levels !== 9) console.log(`WARN Pixel Park levels: built ${pixel.levels}, DESIGN says 9, OSM silent — unresolved`);
+near('Pixel Park levels (GF + I-XI)', pixel.levels, 12, 0);
+const pixelIn = campus.interiors.find(i => i.building === 'pixel-park');
+near('Pixel Park interior storeys', pixelIn.storeys, 12, 0);
+near('Pixel Park floorUses count', pixelIn.floorUses.length, 12, 0);
+const pixelBaked = world.buildings.find(b => b.id === 'pixel-park');
+near('Pixel Park baked levels', pixelBaked.levels, 12, 0);
+near('Pixel Park baked height', pixelBaked.h, 43.9, 0.05);
+const pixelLift = world.interior.lifts.find(l => l.id === 'pixel-park');
+near('Pixel Park lift stops', pixelLift.ys.length, 12, 0);
 
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

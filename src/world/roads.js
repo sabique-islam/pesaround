@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PAL } from '../palette.js';
 import { detailMaterial } from '../surface.js';
 import { readKit } from './town.js';
-import { medianSegments } from './median.js';
+import { medianSegments, medianAprons } from './median.js';
 
 // Roads as real surfaces instead of paint on the ground texture: asphalt with grain, dust toward the edges and
 // lane markings that stop short of junctions; the main roads get kerbs painted in Bangalore's black and yellow
@@ -386,6 +386,26 @@ export function buildRoads(world, heightAt, noise, phys) {
       }
     }
   });
+  // Paved aprons at the two real median gaps (run 180): asphalt across the
+  // strip between carriageway edges, subdivided to follow the terrain and
+  // lifted just under the carriageway/connector ribbons it overlaps.
+  for (const a of medianAprons(world)) {
+    const col = new THREE.Color(PAL.asphalt), hw = a.across / 2;
+    const na = Math.max(1, Math.ceil(a.along / 2)), nc = Math.max(1, Math.ceil(a.across / 2));
+    const rows = [];
+    for (let i = 0; i <= na; i++) {
+      const u = -a.along / 2 + a.along * i / na, row = [];
+      for (let j = 0; j <= nc; j++) {
+        const v = -hw + a.across * j / nc;
+        const x = a.x + a.tx * u - a.tz * v, z = a.z + a.tz * u + a.tx * v;
+        row.push(surf.vert(x, heightAt(x, z) + 0.045, z, col, v, u, 0, KIND.minor, hw));
+      }
+      rows.push(row);
+    }
+    for (let i = 1; i < rows.length; i++)
+      for (let j = 0; j < nc; j++)
+        surf.quad(rows[i - 1][j], rows[i - 1][j + 1], rows[i][j + 1], rows[i][j], [0, 1, 0]);
+  }
   const median = buildMedian(world, heightAt, phys);
   if (median) group.add(median);
   const mat = roadMaterial(noise);

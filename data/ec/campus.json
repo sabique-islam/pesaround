@@ -32,7 +32,15 @@
     "1349913945": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
     "1349913946": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
     "1349913947": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
-    "1349913948": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." }
+    "1349913948": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
+    "1422247338": { "name": "Hero", "_note": "OSM node 12876472296 Hero motorcycle showroom falls inside this footprint (run 181)." },
+    "347413558": { "name": "International Business School", "_note": "OSM node 266739260 International Business School at its north edge (run 181)." },
+    "1327760572": { "name": "Jubilan Motors Audi Showroom", "_note": "OSM node 266739259 at footprint centre (run 181)." },
+    "347413252": { "name": "Volvo Service Center", "_note": "OSM node 266739262 inside this footprint (run 181)." },
+    "1349913925": { "name": "Income Tax CPC", "_note": "OSM way 236976145 Income Tax CPC; this is its baked footprint (run 181)." },
+    "1240101180": { "name": "White Feather Wedding Hall", "_note": "OSM way 1349913928 White Feather Wedding Hall; this is its baked footprint (run 181)." },
+    "1349913927": { "name": "Maruti Suzuki", "_note": "OSM node 12706349456 inside this footprint (run 181)." },
+    "1559229385": { "name": "GHPS Beratena Agrahara", "_note": "OSM node 6347228492 GHPS Beratena Agrahara just west of this footprint at the map's NW edge (run 181)." }
   },
 
   "frames": {
@@ -56,7 +64,8 @@
     { "id": "main-arc", "name": "PES Main Block", "group": "main", "frame": "main", "levels": 4, "style": "pes", "pad": "core", "plinth": 1.5,
       "_note": "The academic block entrance is elevated: the lobby floor sits 1.5 m over the forecourt and a broad flight of stairs climbs to the front door (Ivy, 2026-12-22). There is no circular garden/plaza structure in front of it.",
       "arc": { "c": [33, -4], "r0": 16, "r1": 37, "a0": -92, "a1": 0, "seg": 28 } },
-    { "id": "pixel-park", "name": "Pixel Park", "levels": 13, "style": "pixel", "solar": true, "pad": "core",
+    { "id": "pixel-park", "name": "Pixel Park", "levels": 12,
+      "_note": "GF + I-XI = 12 levels: 11 window rows over the GF canopy in facade photos, directory sign GF/I-X cropped, 11th-floor occupant addresses both blocks (run 183). DESIGN nine and built 13 were both wrong.", "style": "pixel", "solar": true, "pad": "core",
       "strips": [{ "edge": 1, "at": 0.5, "w": 6.4 }],
       "pts": [[33.02, -128.75], [16.17, -69.89], [44.7, -65.81], [53.13, -125.11]] },
     { "id": "hostel-w1w", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 13, "style": "pes", "solar": false, "pts": [[102.1, -304.1], [114.3, -306.5], [119.9, -297.1], [109.8, -295.0]] },
@@ -116,8 +125,8 @@
       "floorUses": ["lobby", "study", "study", "study"],
       "sign": { "text": "MAIN BLOCK", "sub": "LIFT · STAIRS" },
       "doors": [[59.2, -30.2, 4.2], [44.3, -15.3, 3.2], [32.4, -34, 2.4]] },
-    { "building": "pixel-park", "layout": "hall", "use": "foodcourt", "storeys": 13, "well": [36, -108],
-      "floorUses": ["foodcourt", "class", "lab", "class", "lab", "class", "lab", "class", "lab", "class", "lab", "office", "office"],
+    { "building": "pixel-park", "layout": "hall", "use": "foodcourt", "storeys": 12, "well": [36, -108],
+      "floorUses": ["foodcourt", "class", "lab", "class", "lab", "class", "lab", "class", "lab", "class", "lab", "office"],
       "sign": { "text": "PIXEL CANTEEN", "sub": "NORTH DOOR", "door": 3 },
       "doors": [[30.4, -67.9, 3.2], [24.6, -99.3, 2.4], [48.9, -95.5, 2.4], [43.1, -126.9, 3.6]] },
     { "building": "pixel-west", "layout": "corridor", "room": 12, "storeys": 2, "well": [14, -120],
@@ -323,7 +332,16 @@
     { "name": "Hindustan Petroleum", "rank": 2, "pts": [[-636, -223], [-601, -223], [-605, -180]] },
     { "name": "Indian Oil", "rank": 2, "pts": [[-129, 710], [-129, 660], [-80, 660], [-80, 710]] },
     { "name": "Adithya Garden", "rank": 2, "pts": [[-550, -347], [-515, -347], [-515, -312], [-550, -312]] },
-    { "name": "SV Lake View", "rank": 2, "pts": [[-591, -398], [-509, -398], [-509, -273], [-591, -273]] }
+    { "name": "SV Lake View", "rank": 2, "pts": [[-591, -398], [-509, -398], [-509, -273], [-591, -273]] },
+    { "name": "Hero", "rank": 2, "pts": [[-645.91, -264.29], [-601.38, -264.29], [-601.38, -249.6], [-645.91, -249.6]] },
+    { "name": "International Business School", "rank": 2, "pts": [[-578.77, -165.69], [-547.65, -191.32], [-533.47, -174.1], [-564.6, -148.48]] },
+    { "name": "Jubilan Motors Audi Showroom", "rank": 2, "pts": [[-796.26, -456.49], [-762.56, -456.78], [-762.38, -435.08], [-796.07, -434.78]] },
+    { "name": "Volvo Service Center", "rank": 2, "pts": [[-539.3, -112.94], [-519.84, -128.95], [-518.53, -127.36], [-500.62, -142.11], [-485.24, -123.43], [-504.33, -107.71], [-488.8, -88.86], [-507.07, -73.8]] },
+    { "name": "Navneeth Motors BMW Showroom", "rank": 2, "pts": [[-463.56, -97.72], [-443.64, -95.98], [-450.44, -18.28], [-470.36, -20.02]] },
+    { "name": "Income Tax CPC", "rank": 2, "pts": [[-737.68, -144.95], [-690.96, -179.74], [-664.42, -144.09], [-711.14, -109.32]] },
+    { "name": "White Feather Wedding Hall", "rank": 2, "pts": [[-392.44, 271.6], [-364.65, 280.91], [-385.58, 343.41], [-413.39, 334.09]] },
+    { "name": "Maruti Suzuki", "rank": 2, "pts": [[-519.21, 104.66], [-490.59, 82.16], [-459.59, 121.61], [-488.21, 144.1]] },
+    { "name": "GHPS Beratena Agrahara", "rank": 2, "pts": [[-920.19, -663.66], [-910.28, -663.73], [-910, -620.22], [-919.9, -620.15]] }
   ],
 
   "spawn": { "x": 44.5, "z": -65.5, "yaw": -1.35 },

@@ -75,6 +75,35 @@ export const formatTime = sec => {
   return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 };
 
+/** Race position: a mate who already finished stays ahead even if they
+ *  crash after the line and the player passes their arc-length. */
+export function racePosition(meS, mates, raceT) {
+  return 1 + mates.filter(m => (m.finished && m.finished < raceT) || (!m.finished && m.s > meS)).length;
+}
+
+/** Stuck-mate recovery state machine (run 182): mates drive real
+ *  vehicles through real traffic and the concrete median, so one can
+ *  wedge nose-first and sit at full throttle forever, never finishing.
+ *  Wedged (wanting pace, barely moving) for 2.5 s -> reverse out for
+ *  1.4 s (car reverse gear / bike paddle, both on the brk input);
+ *  wedged again soon after -> reset onto the racing line. A fallen
+ *  bike cannot reverse itself upright, so it resets directly. Brief
+ *  stops decay twice as fast as they build, so traffic queues and
+ *  repeated nudges never accumulate into a trigger. Mutates the mate's
+ *  recovery fields; returns 'drive' | 'reverse' | 'reset'. */
+export function mateRecovery(m, dt, speed, want, down = false) {
+  m.stuckT = m.stuckT ?? 0; m.revT = m.revT ?? 0; m.revCool = m.revCool ?? 0;
+  if (m.revCool > 0) m.revCool = Math.max(0, m.revCool - dt);
+  if (m.revT > 0) { m.revT -= dt; return 'reverse'; }
+  const wedged = want >= 6 && Math.abs(speed) < 0.8;
+  m.stuckT = wedged ? m.stuckT + dt : Math.max(0, m.stuckT - dt * 2);
+  if (m.stuckT < 2.5) return 'drive';
+  m.stuckT = 0;
+  if (down || m.revCool > 0) { m.revCool = 0; return 'reset'; }
+  m.revT = 1.4; m.revCool = 14;
+  return 'reverse';
+}
+
 export function sanitizeRace(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const num = (v, max) => (Number.isFinite(+v) ? clamp(+v, 0, max) : 0);
@@ -92,6 +121,7 @@ export function createRace(deps) {
   let countT = 0, raceT = 0, lapStart = 0, offT = 0, hudT = 0;
   let mates = []; // { def, v, s, finished }
   let me = null; // { s, lap, bestLap }
+  let startPos = null; // player vehicle pos at countdown start (false-start guard)
 
   const distToStart = () => {
     const v = player.vehicle;
@@ -124,6 +154,7 @@ export function createRace(deps) {
       if (v) { v.fuel = 1; mates.push({ def, v, s: s0, finished: 0 }); }
     });
     if (!mates.length) { say('Your mates could not get their rides out — try again'); return false; }
+    startPos = { x: player.vehicle.x, z: player.vehicle.z };
     const proj = projectS(player.vehicle.x, player.vehicle.z, 0);
     me = { s: proj ? Math.min(proj.s, 0) : 0, lap: 1, bestLap: 0 };
     phase = 'countdown'; countT = 3.2; raceT = 0; offT = 0;
@@ -149,6 +180,28 @@ export function createRace(deps) {
     const wantH = Math.atan2(tx - v.x, tz - v.z);
     const dh = Math.atan2(Math.sin(wantH - v.heading), Math.cos(wantH - v.heading));
     const speed = v.v ?? 0;
+    const act = m.finished ? 'drive' : mateRecovery(m, dt, speed, want, !!v.down);
+    if (act === 'reset') {
+      // Last resort: back on the racing line a few metres behind the
+      // wedge point, upright and stopped — never ahead of progress.
+      const at2 = circuitPointAt(m.s - 6);
+      v.x = at2.x + Math.cos(at2.heading) * m.def.lane;
+      v.z = at2.z - Math.sin(at2.heading) * m.def.lane;
+      v.heading = at2.heading;
+      const gy = garage.spatial?.groundAt?.(v.x, v.z);
+      if (Number.isFinite(gy)) v.y = gy;
+      v.v = 0; v.vx = 0; v.vz = 0; v.vy = 0; v.w = 0;
+      v.down = false; v.roll = 0; v.lean = 0; v.gear = 1;
+      v.sync?.();
+      return;
+    }
+    if (act === 'reverse') {
+      // brk is reverse gear in a car and the paddle-reverse on a bike;
+      // steering flips in reverse, so steer against the heading error
+      // to swing the nose back toward the line.
+      garage.drive(v, dt, { brk: 0.85, steer: clamp(-dh * 1.9, -1, 1) });
+      return;
+    }
     garage.drive(v, dt, {
       thr: speed < want - 0.4 ? 1 : 0,
       brk: speed > want + 1.2 ? clamp((speed - want) / 8, 0.25, 1) : 0,
@@ -159,7 +212,7 @@ export function createRace(deps) {
 
   function position() {
     if (!me) return 1;
-    return 1 + mates.filter(m => m.s > me.s).length;
+    return racePosition(me.s, mates, raceT);
   }
 
   function finish() {
@@ -189,10 +242,20 @@ export function createRace(deps) {
     }
     if (mode !== 'play') return;
     if (phase === 'countdown') {
+      for (const m of mates) garage.drive(m.v, dt, { brk: 1 });
+      // False start: mates are braked on the grid, so driving off during
+      // the countdown would be a free head start. Hold the countdown
+      // until the player is stopped back at the line.
+      const pv = player.vehicle;
+      const moved = pv && startPos ? Math.hypot(pv.x - startPos.x, pv.z - startPos.z) : Infinity;
+      if (!pv || moved > 6 || Math.abs(pv.v ?? 0) > 4) {
+        countT = 3.2;
+        api.setObjective(`<b>${CIRCUIT.name}</b> · false start — stop at the line`);
+        return;
+      }
       countT -= dt;
       const n = Math.ceil(countT);
       api.setObjective(`<b>${CIRCUIT.name}</b> · ${countT > 0.2 ? n : 'GO!'}`);
-      for (const m of mates) garage.drive(m.v, dt, { brk: 1 });
       if (countT <= 0) { phase = 'racing'; raceT = 0; lapStart = 0; sound?.blip?.('cash'); }
       return;
     }

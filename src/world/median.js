@@ -39,15 +39,10 @@ function distToSeg(x, z, s) {
   return { d: Math.hypot(x - cx, z - cz), cx, cz };
 }
 
-/**
- * Median barrier segments for Hosur Road: [{a:[x,z], b:[x,z]}] runs of
- * consecutive samples, plus the gap centres where real connectors cross.
- * Pure (no three.js) so tools/accuracy-test.mjs can probe it in node.
- */
-export function medianSegments(world) {
+function medianSamples(world) {
   const roads = world.roads ?? [];
   const trunk = segmentsOf(roads, r => r.kind === 'trunk' && r.name === 'Hosur Road' && r.oneway);
-  if (!trunk.length) return { runs: [], gaps: [], length: 0 };
+  if (!trunk.length) return [];
   const connectors = segmentsOf(roads, r =>
     !/footway|path|steps|cycleway/.test(r.kind) && !(r.kind === 'trunk' && r.name === 'Hosur Road'));
   // Sample the south-east-bound carriageway only (dz > 0): one centreline,
@@ -58,20 +53,32 @@ export function medianSegments(world) {
     if (s.dz <= 0) continue;
     for (let d = 0; d <= s.l; d += STEP) {
       const x = s.a[0] + s.dx * d, z = s.a[1] + s.dz * d;
-      let best = null;
+      let best = null, bestSeg = null;
       for (const o of trunk) {
         if (o.dx * s.dx + o.dz * s.dz > -0.7) continue;
         const n = distToSeg(x, z, o);
-        if (!best || n.d < best.d) best = n;
+        if (!best || n.d < best.d) { best = n; bestSeg = o; }
       }
       if (!best || best.d > MAX_SEP || best.d < 6) { samples.push(null); continue; }
       const mx = (x + best.cx) / 2, mz = (z + best.cz) / 2;
       const crossed = connectors.some(c => distToSeg(mx, mz, c).d < CROSS)
         || GAP_EXCEPTIONS.some(g => Math.hypot(mx - g.x, mz - g.z) < g.r);
-      samples.push({ x: mx, z: mz, gap: crossed });
+      // strip: unpaved width between the two carriageway edges at this sample
+      samples.push({ x: mx, z: mz, gap: crossed, tx: s.dx, tz: s.dz,
+        strip: best.d - (s.w + bestSeg.w) / 2 });
     }
     samples.push(null); // carriageway segment boundary: do not bridge it blindly
   }
+  return samples;
+}
+
+/**
+ * Median barrier segments for Hosur Road: runs of consecutive samples,
+ * plus the gap centres where real connectors cross. Pure (no three.js)
+ * so tools/accuracy-test.mjs can probe it in node.
+ */
+export function medianSegments(world) {
+  const samples = medianSamples(world);
   const runs = [], gaps = [];
   let run = null, length = 0;
   for (let i = 0; i < samples.length; i++) {
@@ -84,4 +91,41 @@ export function medianSegments(world) {
     } else run = null;
   }
   return { runs: runs.filter(r => r.length > 1), gaps, length };
+}
+
+/**
+ * Paved aprons across the median strip at each real gap (run 180): in
+ * real life both crossings are asphalt junction mouths, but the baked
+ * connector ribbons cover only part of the strip (HP Avenue) or none of
+ * it (Beratena turnaround, 6.9 m of grass between carriageway edges).
+ * One merged rectangle per crossing: along-road length covers the whole
+ * gap span plus a sample step to each barrier end, across width covers
+ * the strip plus 1 m overlap under each carriageway edge. Rectangles
+ * whose centres lie within 30 m merge (the HP junction samples as three
+ * close gap starts). Pure, like medianSegments.
+ */
+export function medianAprons(world) {
+  const spans = [];
+  let span = null;
+  for (const p of medianSamples(world)) {
+    if (p?.gap) { if (!span) { span = []; spans.push(span); } span.push(p); }
+    else span = null;
+  }
+  const rects = spans.map(span => {
+    const mid = span[Math.floor(span.length / 2)];
+    const along = span.reduce((m, p) =>
+      Math.max(m, Math.abs((p.x - mid.x) * mid.tx + (p.z - mid.z) * mid.tz)), 0) * 2 + STEP * 2;
+    const across = Math.max(...span.map(p => p.strip)) + 2;
+    return { x: mid.x, z: mid.z, tx: mid.tx, tz: mid.tz, along, across };
+  });
+  const merged = [];
+  for (const r of rects) {
+    const m = merged.find(o => Math.hypot(o.x - r.x, o.z - r.z) < 30);
+    if (!m) { merged.push({ ...r }); continue; }
+    // extend m along its axis to cover r's centre, keep the wider strip
+    const d = Math.abs((r.x - m.x) * m.tx + (r.z - m.z) * m.tz);
+    m.along = Math.max(m.along, d * 2 + r.along);
+    m.across = Math.max(m.across, r.across);
+  }
+  return merged;
 }
