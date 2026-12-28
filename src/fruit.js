@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Yusuf's Fruit Cart (run 167, god mandate) — at nine he
@@ -61,7 +61,7 @@ export function createFruit(deps) {
   const at = spot ? { ...spot, name: "Yusuf's Fruit Cart" } : null;
 
   let group = null; const figures = [];
-  const solidSpecs = []; let solidHandles = []; let fixtureHandles = null;
+  const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'fruit-cart';
     const mat = c => new THREE.MeshLambertMaterial({ color: c });
@@ -274,17 +274,7 @@ export function createFruit(deps) {
       // fixtures of the corner and stay.
       group.visible = d < 180;
       for (const f of figures) f.visible = awake;
-      if (!fixtureHandles && solidsClearOfPlayer(at, solidSpecs.filter(sp => sp[4]), player))
-        fixtureHandles = solidSpecs.filter(sp => sp[4])
-          .map(([sx, sz, r, top]) =>
-            spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs.filter(sp => !sp[4]), player))
-        solidHandles = solidSpecs.filter(sp => !sp[4]).map(([sx, sz, r, top]) =>
-          spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      else if (!awake && solidHandles.length) {
-        solidHandles.forEach(h => spatial.removeSolid?.(h));
-        solidHandles = [];
-      }
+      solids.tick(awake);
       swayT += dt;
       if (group.visible && awake) {
         // Yusuf leans over the pyramids; the customer holds very still.

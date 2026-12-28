@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 
 // Pattu, the Hostel-Wall Cat (run 146, god mandate) — every hostel
@@ -63,7 +63,7 @@ export function createCat(deps) {
   const at = spot ? { ...spot, name: 'Pattu, the Hostel-Wall Cat' } : null;
 
   let group = null; const figures = [];
-  const solidSpecs = []; let solidHandles = []; let fixtureHandles = null;
+  const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   let tail = null;
   if (at) {
     group = new THREE.Group(); group.name = 'cat-wall';
@@ -276,17 +276,7 @@ export function createCat(deps) {
       // court hours.
       group.visible = d < 180;
       for (const f of figures) f.visible = awake;
-      if (!fixtureHandles && solidsClearOfPlayer(at, solidSpecs.filter(sp => sp[4]), player))
-        fixtureHandles = solidSpecs.filter(sp => sp[4])
-          .map(([sx, sz, r, top]) =>
-            spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs.filter(sp => !sp[4]), player))
-        solidHandles = solidSpecs.filter(sp => !sp[4]).map(([sx, sz, r, top]) =>
-          spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      else if (!awake && solidHandles.length) {
-        solidHandles.forEach(h => spatial.removeSolid?.(h));
-        solidHandles = [];
-      }
+      solids.tick(awake);
       swayT += dt;
       if (group.visible) {
         for (const f of figures)

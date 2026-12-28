@@ -8,13 +8,13 @@ export const ring = (r, n = 12, x = 0, z = 0) => Array.from({ length: n }, (_, k
 });
 
 const APART = 9; // metres; any closer and two stalls compete for the same F prompt
-const STALLS = ['fruit', 'bhutta', 'cane', 'dosa', 'poet', 'mehndi', 'kulfi', 'pigeons', 'balloon', 'cat', 'coconut', 'chess', 'paper', 'puri', 'flower', 'parrot', 'watchman', 'puncture', 'cobbler', 'tailor', 'barber', 'xerox', 'maggi', 'shaping', 'stars', 'bench', 'peacock', 'tale', 'shelf', 'garden',
-  'fireflies', 'lost', 'rangoli', 'post', 'kite', 'parakeets', 'wall', 'radio', 'ghost', 'grove', 'adda', 'street', 'lake'];
-/** Where the stalls, props and hangouts built so far stand, for `apart`. Each says so with `at` (one place) or `stands` (several). */
-export const stallsSoFar = (api, ...except) => STALLS.filter(k => api[k] && !except.includes(k)).flatMap(k => {
-  if (!('at' in api[k]) && !('stands' in api[k])) console.error(`${k} does not say where it stands: give it an at or a stands`);
-  return api[k].stands ?? [api[k].at];
-});
+/** Where the stalls, props and hangouts built so far stand, for `apart`: derived
+ * from the api itself — whoever says where they stand, with `at` (one place) or
+ * `stands` (several), is spaced from. The hand-kept 43-name list this replaces
+ * (garden pass 7, run 169) meant a forgotten resident got no apart spacing. */
+export const stallsSoFar = (api, ...except) => Object.entries(api)
+  .filter(([k, v]) => v && typeof v === 'object' && !except.includes(k) && ('at' in v || 'stands' in v))
+  .flatMap(([, v]) => v.stands ?? [v.at]);
 
 /** Centroid of a named place in the baked world, or null. Names come from world data only.
  *  Cached per world+name: missions.blips() asks every frame for the minimap

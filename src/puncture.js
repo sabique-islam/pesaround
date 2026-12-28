@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
@@ -93,7 +93,7 @@ export function createPuncture(deps) {
   const at = spot ? { ...spot, name: 'Puncture Point' } : null;
 
   let group = null; const figures = []; let spanner = null;
-  const solidSpecs = []; let solidHandles = []; let fixtureHandles = null;
+  const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'puncture-stall';
     // The bench, tyre stack, pump and sign — fixtures of the parking edge.
@@ -337,16 +337,7 @@ export function createPuncture(deps) {
       group.visible = d < 180;
       for (const f of figures) f.visible = awake;
       if (spanner) spanner.visible = awake;
-      if (!fixtureHandles) fixtureHandles = solidSpecs.filter(sp => sp[4])
-        .map(([sx, sz, r, top]) =>
-          spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs.filter(sp => !sp[4]), player))
-        solidHandles = solidSpecs.filter(sp => !sp[4]).map(([sx, sz, r, top]) =>
-          spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      else if (!awake && solidHandles.length) {
-        solidHandles.forEach(h => spatial.removeSolid?.(h));
-        solidHandles = [];
-      }
+      solids.tick(awake);
       swayT += dt;
       if (group.visible) {
         for (const f of figures)

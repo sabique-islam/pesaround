@@ -25,6 +25,29 @@ export const CLAIMS = {
 };
 let asking = false;
 
+/** A stall's solids, once for every stall: fixture specs (sp[4] —
+ * cart, sign, table) land once the footprint is clear of the player
+ * and stay at all hours; figure specs land while awake, wait for a
+ * clear footprint instead of shoving, and retire when shut. 24
+ * copies of this lifecycle drifted (barber/tailor fixtures landed
+ * with no clear check at all) before garden pass 7, run 169. */
+export function stallSolids(at, specs, spatial, player) {
+  let fixtures = null, figures = [];
+  const land = list => list.map(([sx, sz, r, top]) =>
+    spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
+  return { tick(awake) {
+    if (!at) return;
+    if (!fixtures && solidsClearOfPlayer(at, specs.filter(sp => sp[4]), player))
+      fixtures = land(specs.filter(sp => sp[4]));
+    if (awake && !figures.length && solidsClearOfPlayer(at, specs.filter(sp => !sp[4]), player))
+      figures = land(specs.filter(sp => !sp[4]));
+    else if (!awake && figures.length) {
+      figures.forEach(h => spatial.removeSolid?.(h));
+      figures = [];
+    }
+  } };
+}
+
 /** One first-sighting greeting at a time: the toast shows one line for
  * 1.4 s, so greetings that fire together (dawn, spawn, several stalls in
  * earshot) queue on this lane instead of stomping each other and being

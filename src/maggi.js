@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
@@ -70,7 +70,7 @@ export function createMaggi(deps) {
   const at = spot ? { ...spot, name: 'The 2 a.m. Maggi Point' } : null;
 
   let group = null; const owls = []; let bulb = null; let steam = null;
-  const solidSpecs = []; let solidHandles = [];
+  const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'maggi-point';
     // The cart: counter, awning on four poles, burner and kettle.
@@ -281,13 +281,7 @@ export function createMaggi(deps) {
       const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
       const awake = openHours() && !api.zombie?.active;
       group.visible = d < 180 && awake;
-      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs, player))
-        solidHandles = solidSpecs.map(([sx, sz, r, top]) =>
-          spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      else if (!awake && solidHandles.length) {
-        solidHandles.forEach(h => spatial.removeSolid?.(h));
-        solidHandles = [];
-      }
+      solids.tick(awake);
       swayT += dt;
       if (group.visible) {
         for (const owl of owls)

@@ -4607,8 +4607,10 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       const spots = stallsSoFar({ grove: { stands: [{ x: 0, z: 0 }, { x: 20, z: 0 }] }, barber: { at: { x: 5, z: 5 } },
         kite: { at: { x: 9, z: 9 } }, lake: {} }, 'kite').filter(Boolean);
       console.error = keepErr;
-      ok('stalls: a hangout with several places counts at each one, and one that gives none is reported',
-        spots.length === 3 && spots.some(p => p.x === 20) && !spots.some(p => p.x === 9) && said.length === 1 && /^lake /.test(said[0]),
+      // Amended run 169: stallsSoFar derives from at/stands, so a
+      // module giving neither simply is not a place — no list, no error.
+      ok('stalls: a hangout with several places counts at each one, and one that gives none is not a place (amended run 169)',
+        spots.length === 3 && spots.some(p => p.x === 20) && !spots.some(p => p.x === 9) && said.length === 0,
         `spots ${JSON.stringify(spots)} said ${said.join(' / ')}`);
       ok('kite interplay: flight holds campus news and the player (run 95)',
         src('buzz.js').includes('kite?.active') && /moveGate[^;]*kite/.test(src('main.js')),
@@ -11740,6 +11742,58 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         brokeBehind && m.state.fruit.talks === 1 && fullBehind && f.state.fruit.talks === 1,
         `broke ${brokeBehind} talks ${m.state.fruit.talks} full ${fullBehind} ftalks ${f.state.fruit.talks}`); }
   }
+}
+
+// Run 169, garden pass 7 probes: hand-kept registries that a new
+// resident must remember to join — the phone today diary chain
+// (45 entries), the STALLS apart list (43 names), and the stall
+// solids lifecycle copied in 24 modules.
+{
+  { // A registered module's diary reaches the phone today tab
+    // with no hand-kept chain entry; the calendar still leads.
+    const ph = await import('../src/phone.js');
+    let html = '';
+    const api = { inr: n => 'Rs' + n, cheats: new Set(), missions: { STORY: [] },
+      life: { todayHtml: () => '<p>CALENDAR</p>' },
+      modules: [{ diaryHtml: () => '<p>NEWSTALL</p>' }, { addaHtml: () => '<p>ADDA</p>' },
+        { update() {} }] };
+    const phone = ph.createPhone({ api, state: { cash: 500, level: 1, missionsDone: [],
+      inventory: {}, friends: {} }, save() {}, say() {}, banner() {},
+      openPanel: (k, h) => { html = h; }, closePanel() {}, player: { mods: {} },
+      sound: { blip() {} } });
+    phone.open('today');
+    ok('garden: phone today diary derives from registered modules (run 169)',
+      html.includes('CALENDAR') && html.includes('NEWSTALL') && html.includes('ADDA') &&
+      html.indexOf('CALENDAR') < html.indexOf('NEWSTALL'),
+      `new ${html.includes('NEWSTALL')} adda ${html.includes('ADDA')}`); }
+  { // Apart spacing derives from who says where they stand: a
+    // stall nobody added to a list still keeps neighbours 9 m off.
+    const apart = stallsSoFar({ newstall: { at: { x: 1, z: 2 } },
+      other: { stands: [{ x: 3, z: 4 }] }, muse: { corner: { x: 9, z: 9 } },
+      zombie: { active: false } });
+    const excepted = stallsSoFar({ newstall: { at: { x: 1, z: 2 } },
+      other: { stands: [{ x: 3, z: 4 }] } }, 'other');
+    ok('garden: stallsSoFar derives from at/stands, except honoured (run 169)',
+      apart.length === 2 && apart.some(p => p.x === 1 && p.z === 2) &&
+      excepted.length === 1 && excepted[0].x === 1,
+      `apart ${JSON.stringify(apart)} excepted ${JSON.stringify(excepted)}`); }
+  { // One solids lifecycle: fixtures land once and stay, figure
+    // solids wait for a clear footprint, land awake, retire shut.
+    const ip = await import('../src/interplay.js');
+    const live = new Set(); let next = 0;
+    const spatial = { addSolid: () => { const h = ++next; live.add(h); return h; },
+      removeSolid: h => live.delete(h) };
+    const at = { x: 0, y: 0, z: 0 };
+    const player = { pos: { x: 0, y: 0, z: 0 } };
+    const solids = ip.stallSolids?.(at, [[0, 0, 1, 2, 1], [0.5, 0, 1, 2]], spatial, player);
+    solids?.tick(true);
+    const waited = live.size;
+    player.pos.x = 30; solids?.tick(true);
+    const landed = live.size;
+    solids?.tick(false);
+    ok('garden: stallSolids spawn-wait, fixtures stay, figures retire (run 169)',
+      waited === 0 && landed === 2 && live.size === 1,
+      `waited ${waited} landed ${landed} after ${live.size}`); }
 }
 
 console.log(out.join('\\n'));

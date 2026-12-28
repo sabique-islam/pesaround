@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { LOOKS } from './character.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // Masterji's Tailoring Table (run 124, god mandate) — by the plaza,
@@ -75,7 +75,7 @@ export function createTailor(deps) {
   const at = spot ? { ...spot, name: "Masterji's Tailoring Table" } : null;
 
   let group = null; const figures = []; let needle = null; const hanging = [];
-  const solidSpecs = []; let solidHandles = []; let tableHandle = null; // fixture handles, always live
+  const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'tailor-table';
     // The table itself: top, legs, treadle machine, cloth bolts.
@@ -317,16 +317,7 @@ export function createTailor(deps) {
       if (needle) needle.visible = awake;
       // Fixtures (table, cloth bolts, shirt-line poles) stay solid at
       // night; only the people's solids keep hours (run 125).
-      if (!tableHandle) tableHandle = solidSpecs.filter(sp => sp[4])
-        .map(([sx, sz, r, top]) =>
-          spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs.filter(sp => !sp[4]), player))
-        solidHandles = solidSpecs.filter(sp => !sp[4]).map(([sx, sz, r, top]) =>
-          spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      else if (!awake && solidHandles.length) {
-        solidHandles.forEach(h => spatial.removeSolid?.(h));
-        solidHandles = [];
-      }
+      solids.tick(awake);
       swayT += dt;
       if (group.visible) {
         for (const f of figures)

@@ -1521,6 +1521,24 @@ Not chosen yet. The game is a static build in `dist/`, so any static host works.
   energy/hunger/comfort caps hold, cash/stats moving behind the
   panel refuse uncharged while talk lands. Six permanent probes.
 
+- Garden pass 7 (run 169, Samwise principle): registries derive
+  from registration. The phone today tab was a hand-kept chain of
+  45 diary entries — a resident forgotten there silently never
+  appeared; it now maps api.modules in registration order (the
+  calendar still leads; Muse's notebook now sits before the story
+  diary, the one order change). stallsSoFar kept a 43-name STALLS
+  list; it now derives from api entries that say where they stand
+  (at/stands), so a new resident is spaced from by existing, and
+  the apart-list rule's fix text no longer points at the list.
+  The stall solids lifecycle was copied in 24 modules and had
+  drifted: barber's trunk and tailor's table landed with no
+  clear-of-player check. stallSolids in interplay.js owns it —
+  fixtures (sp[4]) land once the footprint is clear and stay,
+  figures wait, land awake, retire shut; barber/tailor fixtures
+  gaining the spawn-wait is the named behaviour change. Rules
+  `phone-diary-chain`, `stalls-list-copy` and
+  `solids-lifecycle-copy` fail any new copy (24 rules).
+
 ## Sources
 
 | Source | Used for | Shipped? |

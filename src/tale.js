@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
@@ -68,7 +68,7 @@ export function createTale(deps) {
   const at = spot ? { ...spot, name: 'The Story Hour' } : null;
 
   let group = null; const sitters = []; const lanterns = [];
-  const solidSpecs = []; let solidHandles = [];
+  const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'story-hour';
     const mat = new THREE.Mesh(new THREE.CircleGeometry(2.7, 24),
@@ -295,13 +295,7 @@ export function createTale(deps) {
       group.visible = d < 180 && awake;
       // Solids follow the visible circle (run 117): no invisible
       // lantern posts by day, no walking through seated students.
-      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs, player))
-        solidHandles = solidSpecs.map(([sx, sz, r, top]) =>
-          spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      else if (!awake && solidHandles.length) {
-        solidHandles.forEach(h => spatial.removeSolid?.(h));
-        solidHandles = [];
-      }
+      solids.tick(awake);
       swayT += dt;
       if (group.visible) {
         for (const sitter of sitters)

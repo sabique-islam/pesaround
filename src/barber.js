@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, solidsClearOfPlayer, panelDigits, refuser, timelineSwap } from './interplay.js';
+import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
@@ -71,14 +71,14 @@ export function createBarber(deps) {
   const at = spot ? { ...spot, name: 'The Barber under the Tree' } : null;
 
   let group = null; const figures = []; let pole = null; let scissors = null;
-  const solidSpecs = []; let solidHandles = []; let trunkHandle = null;
+  const solidSpecs = []; const solids = stallSolids(at, solidSpecs, spatial, player);
   if (at) {
     group = new THREE.Group(); group.name = 'barber-tree';
     // The tree itself: trunk, canopy, mirror nailed to the bark.
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 3.4, 9),
       new THREE.MeshLambertMaterial({ color: '#5a4632' }));
     trunk.position.set(0, 1.7, -1.6); trunk.castShadow = true; group.add(trunk);
-    solidSpecs.push([0, -1.6, 0.55, 3.4]);
+    solidSpecs.push([0, -1.6, 0.55, 3.4, true]); // the trunk: a fixture, solid at all hours
     for (const [cx, cy, cz, r] of [[0, 4.1, -1.6, 2.2], [-1.5, 3.6, -1.2, 1.5], [1.5, 3.7, -1.9, 1.6]]) {
       const canopy = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8),
         new THREE.MeshLambertMaterial({ color: '#3f6e35' }));
@@ -301,15 +301,7 @@ export function createBarber(deps) {
       group.visible = d < 180;
       for (const f of figures) f.visible = awake;
       if (scissors) scissors.visible = awake;
-      if (!trunkHandle) { const [sx, sz, r, top] = solidSpecs[0];
-        trunkHandle = spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top); }
-      if (awake && !solidHandles.length && solidsClearOfPlayer(at, solidSpecs.slice(1), player))
-        solidHandles = solidSpecs.slice(1).map(([sx, sz, r, top]) =>
-          spatial.addSolid?.([at.x + sx, at.z + sz, r], at.y - 0.2, at.y + top));
-      else if (!awake && solidHandles.length) {
-        solidHandles.forEach(h => spatial.removeSolid?.(h));
-        solidHandles = [];
-      }
+      solids.tick(awake);
       swayT += dt;
       if (group.visible) {
         for (const f of figures)

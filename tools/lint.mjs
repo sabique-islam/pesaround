@@ -241,8 +241,38 @@ const RULES = [
     // no at at all, so those entries were always undefined
     // (garden pass 6, run 163).
     bad: /api\.\w+\?\.at,/g,
-    fix: "apart is [...stallsSoFar(api), api.muse?.corner]; a new stall goes in STALLS in src/world/spot.js, not in every neighbour's list",
+    fix: "apart is [...stallsSoFar(api), api.muse?.corner]; a new stall says where it stands with at/stands and stallsSoFar derives the rest",
     was: 'const apart = [...stallsSoFar(api), api.cane?.at, api.dosa?.at, api.poet?.at,',
+  },
+  {
+    id: 'phone-diary-chain',
+    in: /^src\//,
+    // 45 hand-kept entries in the phone today chain: a resident
+    // whose diary was forgotten there silently never appeared
+    // (garden pass 7, run 169).
+    bad: /(?:\(api\.\w+\?\.(?:diaryHtml|addaHtml)\?\.\(\) \?\? ''\) \+ ){3,}/g,
+    fix: "the phone today tab derives from api.modules: give the module a diaryHtml and register it, no chain entry",
+    was: "(api.story?.diaryHtml?.() ?? '') + (api.muse?.diaryHtml?.() ?? '') + (api.lake?.diaryHtml?.() ?? '') + ",
+  },
+  {
+    id: 'stalls-list-copy',
+    in: /^src\//,
+    // The 43-name STALLS list in spot.js: a resident forgotten
+    // there got no apart spacing from any neighbour (garden
+    // pass 7, run 169).
+    bad: /const STALLS = \[/g,
+    fix: "stallsSoFar derives from api entries with at/stands: say where the thing stands, keep no list",
+    was: "const STALLS = ['fruit', 'bhutta', 'cane',",
+  },
+  {
+    id: 'solids-lifecycle-copy',
+    in: /^src\/(?!interplay\.js)/,
+    // 24 copies of the stall solids lifecycle; barber/tailor
+    // fixtures landed with no clear-of-player check (garden
+    // pass 7, run 169).
+    bad: /\b(?:solidHandles|fixtureHandles)\b/g,
+    fix: "const solids = stallSolids(at, solidSpecs, spatial, player) from src/interplay.js; solids.tick(awake) in update, sp[4] marks fixtures",
+    was: "const solidSpecs = []; let solidHandles = []; let fixtureHandles = null;",
   },
   {
     id: 'unused-import',
