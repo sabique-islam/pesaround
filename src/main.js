@@ -32,7 +32,7 @@ import { PAL } from './palette.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
 import { createLife } from './world/life.js';
 import { createGameplay } from './gameplay.js';
-import { nearestHangout, rideAction } from './interplay.js';
+import { fkey } from './fkey.js';
 import { readMachine } from './machine.js';
 import { makeAdaptive, stepAdaptive } from './adaptive.js';
 import { loadPack } from './pack.js';
@@ -508,185 +508,15 @@ async function boot() {
     ui.say?.(at.name);
   }
   // F: the sandbox interact (shop / mission giver / student). E stays ride/sit/lift.
+  // What it does, what the prompt says and what the touch button says all come from fkey().
+  const onF = () => mode === 'play' ? fkey({ api: gameplay, player, metro, say: t => ui.say?.(t) }) : null;
   function interactGameplay() {
-    if (mode !== 'play' || player.flying) return;
-    if (player.vehicle) {
-      rideAction(gameplay, player.vehicle, t => ui.say?.(t))?.act();
-      return;
-    }
-    if (gameplay.panelOpen) { gameplay.closePanel(); return; }
-    if (gameplay.cricket?.active) { gameplay.cricket.swing(); return; }
-    if (gameplay.hoops?.active) { gameplay.hoops.press(); return; }
-    if (gameplay.badminton?.active) { gameplay.badminton.swing(); return; }
-    if (gameplay.tabletennis?.active) { gameplay.tabletennis.swing(); return; }
-    if (gameplay.carrom?.active) { gameplay.carrom.press(); return; }
-    if (gameplay.seminar?.active) { gameplay.seminar.note(); return; }
-    if (gameplay.adda?.active) { gameplay.adda.press(); return; }
-    if (gameplay.kite?.active) { gameplay.kite.tug(); return; }
-    if (gameplay.academics?.studying) { gameplay.academics.refocus(); return; }
-    if (player.seat) { if (gameplay.seminar?.near()) gameplay.seminar.open(); else gameplay.academics?.open(); return; }
-    if (gameplay.washroom?.active || gameplay.washroom?.nearest()) { gameplay.washroom.use(); return; }
-    if (metro?.interact(player)) return;
-    if (gameplay.ghost?.nearest() && gameplay.ghost.interact()) return; // fall through if she will not talk (run 81) // Nila: within 3.6 m at night, you came slowly for her — she outranks the library cat
-    // A lost thing's owner waiting for the hand-back outranks a dog
-    // at your feet (run 104: Biscuit claimed F at the Mini Canteen
-    // owner spot and the return never opened).
-    if (gameplay.lost?.nearest()?.kind === 'owner') { gameplay.lost.interact(); return; }
-    if (gameplay.animals?.nearest()) { gameplay.animals.interact(); return; } // at your feet beats a 9-18 m shop/giver radius
-    // Muse is a person, not a generic student menu — but standing on her
-    // mat with her 3 m off, F means the corner; closer wins (run 74, else
-    // the corner is unreachable while she follows you to it).
-    const museHit = gameplay.muse?.nearest(), cornerHit = gameplay.muse?.cornerNearest();
-    if (cornerHit && (!museHit || cornerHit.d <= museHit.d)) { gameplay.muse.openCorner(); return; }
-    const hangout = nearestHangout(gameplay);
-    if (hangout) { hangout.it.interact(); return; }
-    if (museHit) { gameplay.muse.open(); return; }
-    if (gameplay.street?.nearest()) { gameplay.street.interact(); return; } // chai stall counter / the cow, at arm's length
-    if (gameplay.lake?.nearest('watcher')) { gameplay.lake.interact(); return; } // birdwatcher, a person at arm's length
-    if (gameplay.adda?.nearest()) { gameplay.adda.join(); return; } // the song circle, at arm's length
-    if (gameplay.critters?.nearest()) { gameplay.critters.interact(); return; } // squirrel/crow at your feet beats a 9-18 m shop radius
-    if (gameplay.grove?.nearest()) { gameplay.grove.interact(); return; } // a plot at arm's length beats a shop radius
-    if (gameplay.wall?.nearest()) { gameplay.wall.interact(); return; } // the chalk wall, at arm's length
-    if (gameplay.radio?.nearest()) { gameplay.radio.interact(); return; } // the radio booth, at arm's length
-    const shop = gameplay.shops.nearest();
-    if (shop) { gameplay.shops.open(shop.shop); return; }
-    const giver = gameplay.missions.nearestGiver();
-    if (giver) { gameplay.missions.start(giver.def.id); return; }
-    if (gameplay.cricket?.nearest()) { gameplay.cricket.start(); return; }
-    if (gameplay.hoops?.nearest()) { gameplay.hoops.start(); return; }
-    if (gameplay.badminton?.nearest()) { gameplay.badminton.start(); return; }
-    if (gameplay.tabletennis?.nearest()) { gameplay.tabletennis.start(); return; }
-    if (gameplay.carrom?.nearest()) { gameplay.carrom.start(); return; }
-    const student = gameplay.social.nearestStudent();
-    if (student) { gameplay.social.openTalk(student.p); return; }
-    if (gameplay.lake?.nearest('shore')) { gameplay.lake.interact(); return; } // ambient shore yields to people/shops/givers
-    ui.say?.(touchMode() ? 'Nothing here — Interact near a canteen, student or mission marker; sit down to study' : 'Nothing here — F near a canteen, student or mission marker; sit down (E) to study');
+    const it = onF();
+    if (it?.act) it.act();
+    else if (mode === 'play' && !player.flying && !player.vehicle)
+      ui.say?.(touchMode() ? 'Nothing here — Interact near a canteen, student or mission marker; sit down to study' : 'Nothing here — F near a canteen, student or mission marker; sit down (E) to study');
   }
-  function gameplayPrompt() {
-    if (mode !== 'play' || player.flying) return '';
-    if (player.vehicle) {
-      return rideAction(gameplay, player.vehicle)?.prompt ?? '';
-    }
-    if (gameplay.panelOpen) return '<kbd>Esc</kbd>Close';
-    if (gameplay.cricket?.active) return gameplay.cricket.phase === 'delivery'
-      ? (touchMode() ? 'Swing · stick side/loft/block' : '<kbd>Space</kbd>Swing · A/D side · W loft · S block')
-      : '<kbd>E</kbd>Walk off';
-    if (gameplay.hoops?.active) return gameplay.hoops.phase === 'charging'
-      ? (touchMode() ? 'Tap again to shoot' : '<kbd>F</kbd>Shoot — release on the power')
-      : gameplay.hoops.phase === 'ready' ? (gameplay.hoops.wait > 0 ? 'Settle at the spot…' : touchMode() ? 'Tap to charge the shot' : '<kbd>F</kbd>Charge the shot')
-      : '<kbd>E</kbd>Walk off';
-    if (gameplay.badminton?.active) return gameplay.badminton.phase === 'serve'
-      ? (gameplay.badminton.wait > 0 ? 'Get ready…' : gameplay.badminton.score.server === 'player' ? (touchMode() ? 'Tap to serve' : '<kbd>F</kbd>Serve — A/D picks the corner') : 'Get ready…')
-      : gameplay.badminton.phase === 'rally' ? (touchMode() ? 'Tap to hit · stick aims' : '<kbd>F</kbd>Hit · A/D aim · W clear · S drop · Shift smash')
-      : gameplay.badminton.phase === 'done' ? 'Match over' : 'Point — resetting…';
-    if (gameplay.tabletennis?.active) return gameplay.tabletennis.phase === 'serve'
-      ? (gameplay.tabletennis.wait > 0 ? 'Get ready…' : gameplay.tabletennis.score.server === 'player' ? (touchMode() ? 'Tap to serve' : '<kbd>F</kbd>Serve — A/D picks the corner') : 'Get ready…')
-      : gameplay.tabletennis.phase === 'rally' ? (touchMode() ? 'Tap to hit after the bounce · stick aims' : '<kbd>F</kbd>Hit after the bounce · A/D aim · W drive · S chop · Shift smash')
-      : gameplay.tabletennis.phase === 'done' ? 'Match over' : 'Point — resetting…';
-    if (gameplay.carrom?.active) return gameplay.carrom.score.turn !== 'player' ? 'Their shot…'
-      : gameplay.carrom.phase === 'charging' ? (touchMode() ? 'Tap again to flick' : '<kbd>F</kbd>Flick — release on the power')
-      : gameplay.carrom.phase === 'aim' ? (touchMode() ? 'Stick aims/slides · tap to charge' : '<kbd>A/D</kbd>Aim · <kbd>W/S</kbd>Slide striker · <kbd>F</kbd>Charge')
-      : gameplay.carrom.phase === 'done' ? 'Board over' : 'Coins rolling…';
-    if (gameplay.seminar?.active) return gameplay.seminar.state?.noteWindow ? '<kbd>F</kbd>Write that down!' : 'Guest talk — listen for the point';
-    if (gameplay.adda?.active) return gameplay.adda.song
-      ? (touchMode() ? `Clap on the beat · ${gameplay.adda.judgement || 'listen for the guitar'}` : `<kbd>F</kbd>Clap on the beat · ${gameplay.adda.judgement || 'listen for the guitar'} · <kbd>E</kbd>step out`)
-      : 'Evening adda — next song soon';
-    if (gameplay.kite?.active) return touchMode() ? 'Interact tugs · stick banks/reels' : '<kbd>F</kbd>Tug · <kbd>A/D</kbd>bank · <kbd>W/S</kbd>reel · <kbd>E</kbd>reel in';
-    if (gameplay.academics?.studying) return '<kbd>F</kbd>Refocus when distracted';
-    if (player.seat) return gameplay.seminar?.near() ? '<kbd>F</kbd>Guest talk in the sem hall' : '<kbd>F</kbd>Study / sit an exam';
-    if (gameplay.washroom?.active) return 'Short break — freshening up…';
-    if (gameplay.washroom?.nearest()) return '<kbd>F</kbd>Washroom — short break, freshen up';
-    const mp = metro?.prompt(player); if (mp) return mp;
-    if (gameplay.ghost?.nearest()) return `<kbd>F</kbd>Nila — the night librarian, speak softly`;
-    if (gameplay.lost?.nearest()?.kind === 'owner') return `<kbd>F</kbd>${gameplay.lost.promptText()}`;
-    const fetchHit = gameplay.animals?.fetchOffer();
-    if (fetchHit) return `<kbd>F</kbd>Throw the stick for ${fetchHit.a.name}`;
-    const animal = gameplay.animals?.nearest();
-    if (animal) return `<kbd>F</kbd>${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name} — ${animal.a.kind === 'cat' ? 'campus cat' : 'campus dog'}, ${animal.a.placeName}`;
-    const museHitP = gameplay.muse?.nearest(), cornerHitP = gameplay.muse?.cornerNearest();
-    if (cornerHitP && (!museHitP || cornerHitP.d <= museHitP.d)) return `<kbd>F</kbd>Muse's corner — her notes, her things`;
-    const hangout = nearestHangout(gameplay);
-    if (hangout) return `<kbd>F</kbd>${hangout.it.promptText()}`;
-    if (museHitP) return `<kbd>F</kbd>Muse — ${gameplay.muse.whereabouts()}, ${gameplay.muse.mood()}`;
-    const streetHit = gameplay.street?.nearest();
-    if (streetHit) return streetHit.kind === 'cow'
-      ? `<kbd>F</kbd>Greet ${gameplay.street.cow.name} — the road is hers`
-      : `<kbd>F</kbd>${gameplay.street.stall.name} — kadak chai, bun nippat`;
-    if (gameplay.lake?.nearest('watcher'))
-      return `<kbd>F</kbd>${gameplay.lake.watcher.name} — the lake's birds`;
-    const addaHit = gameplay.adda?.nearest();
-    if (addaHit) return `<kbd>F</kbd>Join the evening adda${addaHit.title ? ` — “${addaHit.title}”` : ''}`;
-    const critHit = gameplay.critters?.nearest();
-    if (critHit) return `<kbd>F</kbd>${gameplay.critters.foodInBag() ? 'Feed' : 'Watch quietly —'} ${critHit.c.name} the ${critHit.c.kind}, ${critHit.c.placeName}`;
-    const groveHit = gameplay.grove?.nearest();
-    if (groveHit) return `<kbd>F</kbd>${gameplay.grove.promptFor(groveHit.t)}`;
-    if (gameplay.wall?.nearest()) return '<kbd>F</kbd>The Chalk Wall — read, chalk your line';
-    if (gameplay.radio?.nearest()) return '<kbd>F</kbd>Campus Radio — request a song, dedicate it';
-    const shop = gameplay.shops.nearest();
-    if (shop) return `<kbd>F</kbd>${shop.shop.name} — food & drinks`;
-    const giver = gameplay.missions.nearestGiver();
-    if (giver) return `<kbd>F</kbd>Start mission: ${giver.def.title}`;
-    if (gameplay.cricket?.nearest()) return '<kbd>F</kbd>Play cricket — chase 36 off 12';
-    if (gameplay.hoops?.nearest()) return '<kbd>F</kbd>Play hoops — ten shots, free throw to half-court';
-    if (gameplay.badminton?.nearest()) return '<kbd>F</kbd>Play badminton — singles, first to 11';
-    if (gameplay.tabletennis?.nearest()) return '<kbd>F</kbd>Play table tennis — singles, first to 11';
-    if (gameplay.carrom?.nearest()) return '<kbd>F</kbd>Play carrom — you are white, queen is 3 with a cover';
-    if (gameplay.seminar?.atVenue()) return '<kbd>E</kbd>Sit — guest talk in the sem hall';
-    const student = gameplay.social.nearestStudent();
-    if (student) return `<kbd>F</kbd>Talk to ${student.p.name}`;
-    if (gameplay.lake?.nearest('shore')) return `<kbd>F</kbd>Watch the shore birds — quietly, now`;
-    return '';
-  }
-  function gameplayInteractLabel() {
-    if (mode !== 'play' || player.flying || gameplay.panelOpen) return '';
-    if (player.vehicle) return rideAction(gameplay, player.vehicle)?.label ?? '';
-    if (gameplay.cricket?.active) return 'Swing';
-    if (gameplay.hoops?.active) return gameplay.hoops.phase === 'charging' ? 'Shoot'
-      : gameplay.hoops.phase === 'ready' && gameplay.hoops.wait <= 0 ? 'Charge' : '';
-    if (gameplay.badminton?.active) return gameplay.badminton.phase === 'rally' ? 'Hit' : gameplay.badminton.phase === 'serve' && gameplay.badminton.wait <= 0 && gameplay.badminton.score.server === 'player' ? 'Serve' : '';
-    if (gameplay.tabletennis?.active) return gameplay.tabletennis.phase === 'rally' ? 'Hit' : gameplay.tabletennis.phase === 'serve' && gameplay.tabletennis.wait <= 0 && gameplay.tabletennis.score.server === 'player' ? 'Serve' : '';
-    if (gameplay.carrom?.active) return gameplay.carrom.score.turn !== 'player' ? ''
-      : gameplay.carrom.phase === 'charging' ? 'Flick' : gameplay.carrom.phase === 'aim' ? 'Charge' : '';
-    if (gameplay.seminar?.active) return 'Note';
-    if (gameplay.adda?.active) return 'Clap';
-    if (gameplay.kite?.active) return 'Tug';
-    if (gameplay.academics?.studying) return 'Refocus';
-    if (player.seat) return gameplay.seminar?.near() ? 'Seminar' : 'Study';
-    if (gameplay.washroom?.active) return 'Cut break short';
-    if (gameplay.washroom?.nearest()) return 'Washroom break';
-    if (metro?.prompt(player)) return metro.riding ? 'Alight' : 'Board metro';
-    if (gameplay.ghost?.nearest()) return 'Nila — speak softly';
-    if (gameplay.lost?.nearest()?.kind === 'owner') return 'Return the lost thing';
-    const fetchLabel = gameplay.animals?.fetchOffer();
-    if (fetchLabel) return `Throw stick · ${fetchLabel.a.name}`;
-    const animal = gameplay.animals?.nearest();
-    if (animal) return `${gameplay.animals.foodInBag() ? 'Feed' : 'Pet'} ${animal.a.name}`;
-    const museHitL = gameplay.muse?.nearest(), cornerHitL = gameplay.muse?.cornerNearest();
-    if (cornerHitL && (!museHitL || cornerHitL.d <= museHitL.d)) return "Muse's corner";
-    const hangout = nearestHangout(gameplay);
-    if (hangout) return hangout.label;
-    if (museHitL) return 'Talk · Muse';
-    const streetLabel = gameplay.street?.nearest();
-    if (streetLabel) return streetLabel.kind === 'cow' ? `Greet ${gameplay.street.cow.name}` : 'Chai stall';
-    if (gameplay.lake?.nearest('watcher')) return 'Birdwatcher';
-    if (gameplay.adda?.nearest()) return 'Join adda';
-    const critLabel = gameplay.critters?.nearest();
-    if (critLabel) return `${gameplay.critters.foodInBag() ? 'Feed' : 'Watch'} ${critLabel.c.name}`;
-    const groveLabel = gameplay.grove?.nearest();
-    if (groveLabel) return groveLabel.t.planted ? `Water ${groveLabel.t.name}` : `Plant ${groveLabel.t.name}`;
-    if (gameplay.wall?.nearest()) return 'Chalk Wall';
-    if (gameplay.radio?.nearest()) return 'Campus Radio';
-    const shop = gameplay.shops.nearest(); if (shop) return shop.shop.name;
-    const giver = gameplay.missions.nearestGiver(); if (giver) return 'Mission';
-    if (gameplay.cricket?.nearest()) return 'Cricket';
-    if (gameplay.hoops?.nearest()) return 'Hoops';
-    if (gameplay.badminton?.nearest()) return 'Badminton';
-    if (gameplay.tabletennis?.nearest()) return 'Table tennis';
-    if (gameplay.carrom?.nearest()) return 'Carrom';
-    const student = gameplay.social.nearestStudent(); if (student) return `Talk · ${student.p.name.split(' ')[0]}`;
-    if (gameplay.lake?.nearest('shore')) return 'Watch birds';
-    return '';
-  }
+  const gameplayPrompt = () => onF()?.prompt ?? '', gameplayInteractLabel = () => onF()?.label ?? '';
   const seatTaken = (x, z, y) => crowd?.occupied(x, z, y) ?? false;
 
   // Ride / get off with E (or the on-screen button).

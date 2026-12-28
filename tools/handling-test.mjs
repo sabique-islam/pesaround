@@ -20,7 +20,8 @@ import * as ghostMod from '../src/ghost.js';
 import { createStory } from '../src/story.js';
 import { createLake } from '../src/lake.js';
 import { roadClearance } from '../src/world/placement.js';
-import { CLAIMS, HANGOUTS, OWNERS, busyWorld, outbid, rideAction } from '../src/interplay.js';
+import { CLAIMS, HANGOUTS, OWNERS, busyWorld, outbid } from '../src/interplay.js';
+import { fkey } from '../src/fkey.js';
 import { CIRCUIT } from '../src/race-circuit.js';
 import { placePoint, stallsSoFar } from '../src/world/spot.js';
 import fs from 'node:fs';
@@ -4573,21 +4574,39 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       ok('interplay: every module with an active state is in the OWNERS table', !unlisted.length,
         `add to OWNERS in src/interplay.js: ${unlisted.join(',')}`);
       const claimants = Object.values(CLAIMS).flatMap(g => Object.keys(g));
-      const first = ['washroom', 'muse', 'fuel']; // main.js serves these before anyone else is asked
-      const uncounted = [...new Set([...src('main.js').matchAll(/\bgameplay\.(\w+)\??\.nearest\w*/g)].map(m => m[1]))]
+      const first = ['washroom', 'muse', 'race', 'fuel']; // fkey.js serves these before anyone else is asked
+      const uncounted = [...new Set([...src('fkey.js').matchAll(/\b(\w+)\??\.nearest\w*\(/g)].map(m => m[1]))]
         .filter(k => !claimants.includes(k) && !first.includes(k));
       ok('interplay: everyone who can claim F is in the CLAIMS table', claimants.length > 20 && !uncounted.length,
         `add to CLAIMS in src/interplay.js: ${uncounted.join(',')}`);
-      { let started = 0, opened = 0; const told = [];
-        const race = { nearest: () => ({ d: 9 }), startRace: () => started++ }, fuel = { nearest: () => ({ name: 'HP' }), open: () => opened++ };
-        const offer = rideAction({ race, fuel }, { v: 0 }), stopped = rideAction({ fuel }, { v: 0 });
-        const rolling = rideAction({ fuel }, { v: 9 }, t => told.push(t)), filling = rideAction({ fuel: { ...fuel, filling: true } }, { v: 0 });
-        const asked = started + opened + told.length;
-        offer.act(); stopped.act(); rolling.act();
-        ok('interplay: from a vehicle, the prompt and the touch button only offer the race and the pump, F does them',
-          asked === 0 && started === 1 && opened === 1 && told.length === 1 && rideAction({}, { v: 0 }) === null &&
-          [offer, stopped].every(a => a.label && a.prompt.includes('<kbd>F</kbd>')) && [rolling, filling].every(a => !a.label && a.prompt),
-          `asking did ${asked} things, F started ${started} races and opened ${opened} pumps`); }
+      { let did = [];
+        const act = name => () => { did.push(name); return true; }, none = () => null, spot = { d: 1, dist: 1 };
+        const quiet = { shops: { nearest: none }, missions: { nearestGiver: none }, social: { nearestStudent: none } };
+        const press = (api, player = {}) => { did = [];
+          const it = fkey({ api: { ...quiet, ...api }, player, metro: null, say: act('say') }), asked = did.length;
+          it?.act?.(); return { ...it, asked, did: did.join() }; };
+        const f = '<kbd>F</kbd>', game = key => ({ [key]: { nearest: () => spot, start: act(key) } });
+        const offers = [
+          ['race', { race: { nearest: () => spot, startRace: act('race') } }, { vehicle: { v: 0 } }],
+          ['pump', { fuel: { nearest: () => ({ name: 'HP' }), open: act('pump') } }, { vehicle: { v: 0 } }],
+          ['shop', { shops: { nearest: () => ({ shop: { name: 'Canteen' } }), open: act('shop') } }],
+          ['mission', { missions: { nearestGiver: () => ({ def: { id: 1, title: 'M' } }), start: act('mission') } }],
+          ['student', { social: { nearestStudent: () => ({ p: { name: 'Asha' } }), openTalk: act('student') } }],
+          ...['cricket', 'hoops', 'badminton', 'tabletennis', 'carrom'].map(k => [k, game(k)]),
+          ['wall', { wall: { nearest: () => spot, interact: act('wall') } }],
+          ['stall', { bhutta: { nearest: () => spot, promptText: () => 'Bhutta', interact: act('stall') } }],
+          ['study', { academics: { open: act('study') } }, { seat: {} }],
+        ].map(([name, api, player]) => ({ name, ...press(api, player) }));
+        const wrong = offers.filter(o => o.asked || o.did !== o.name || !o.label || !o.prompt?.includes(f));
+        ok('fkey: the prompt and the touch button only offer, and F does what they say', !wrong.length,
+          wrong.map(o => `${o.name}: asking did ${o.asked}, F did ${o.did}, button ${o.label}`).join(' / '));
+        const pump = { nearest: () => ({ name: 'HP' }), open: act('pump') }, shop = { nearest: () => ({ shop: { name: 'Canteen' } }), open: act('shop') };
+        const rolling = press({ fuel: pump }, { vehicle: { v: 9 } }), filling = press({ fuel: { ...pump, filling: true } }, { vehicle: { v: 0 } });
+        const playing = press({ shops: shop, kite: { active: true, tug: act('tug') } }), flying = press({ shops: shop }, { flying: true });
+        const hall = press({ seminar: { atVenue: () => true } });
+        ok('fkey: a running game keeps F, a moving car only hears to stop, and nothing answers in the air',
+          playing.did === 'tug' && rolling.did === 'say' && !rolling.label && !filling.label && filling.prompt && !flying.prompt && !flying.did &&
+          hall.prompt.includes('guest talk') && !hall.did, `F did ${[playing, rolling, flying, hall].map(o => o.did)}`); }
       { const { createRace } = await import('../src/race.js');
         const [x, z] = CIRCUIT.points[0], said = [], mission = { active: null };
         const api = { missions: mission, setObjective: t => said.push(t), setMarker() {} };

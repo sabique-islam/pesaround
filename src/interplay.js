@@ -12,18 +12,6 @@ const ENTRIES = Object.entries(OWNERS);
 export const busyWorld = (api, ...except) =>
   ENTRIES.some(([key, on]) => api[key] && !except.includes(key) && on(api[key]));
 
-/** What F does while riding or driving, as { prompt, label, act }, or null. Asking changes nothing: only act() does. */
-export function rideAction(api, vehicle, say) {
-  if (api.race?.nearest()) return { prompt: '<kbd>F</kbd>Race the Hosur Road Loop', label: 'Start race', act: () => api.race.startRace() };
-  const pump = api.fuel?.nearest();
-  if (!pump) return null;
-  const stopped = Math.abs(vehicle.v) < 3;
-  const act = stopped ? () => api.fuel.open() : () => say?.(`Stop beside a dispenser at ${pump.name}, then press F to refuel`);
-  if (api.fuel.filling) return { prompt: `Fuelling at ${pump.name}…`, label: '', act };
-  return stopped ? { prompt: `<kbd>F</kbd>Refuel at ${pump.name}`, label: 'Refuel', act }
-    : { prompt: `Stop at ${pump.name} to refuel`, label: '', act };
-}
-
 /** Today's weather on campus is the monsoon drizzle. */
 export const isDrizzling = api => api.life?.today?.()?.weather === 'drizzle';
 

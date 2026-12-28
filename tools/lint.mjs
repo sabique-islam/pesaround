@@ -53,11 +53,6 @@ function* spentDiaryClaimsUndone(text) {
   for (const m of text.matchAll(/(?:spentAll\(\) \?|spent:) '[^']* — [^']*, [^']*, [^']*\.'/g)) yield m;
 }
 
-function* promptThatActs(text) {
-  for (const fn of text.matchAll(/function (?:gameplayPrompt|gameplayInteractLabel)\(\) \{[\s\S]*?\n  \}/g))
-    for (const m of fn[0].matchAll(/(?<=[{};]\s*)gameplay\??\.[\w.?]+\([^;]*\);|\breturn;/g)) yield { ...m, index: fn.index + m.index };
-}
-
 let wordFiles; // word -> how many files hold it
 function* unusedExports(text) {
   if (!wordFiles) {
@@ -67,10 +62,6 @@ function* unusedExports(text) {
   }
   for (const m of text.matchAll(/^export (?:async )?(?:const|let|function\*?|class) ([\w$]+)/gm))
     if ((wordFiles.get(m[1]) ?? 0) < 2) yield m;
-}
-
-function* hangoutByHand(text) {
-  for (const m of text.matchAll(/\bgameplay\.(\w+)\??\.nearest\(\)(?!\?\.kind)/g)) if (m[1] in HANGOUTS) yield m;
 }
 
 function* testNobodyRuns(text, file) {
@@ -318,19 +309,6 @@ const RULES = [
     was: "const solidSpecs = []; let solidHandles = []; let fixtureHandles = null;",
   },
   {
-    id: 'prompt-acts',
-    in: /^src\/main\.js$/,
-    // The line that starts the race was pasted from the F key into the prompt, which is asked every frame:
-    // stopping near the start line began a race nobody had asked for.
-    bad: promptThatActs,
-    fix: 'a prompt only says what F would do: return its text here, and do the thing in interactGameplay or rideAction',
-    was: `function gameplayPrompt() {
-    if (player.vehicle) {
-      if (gameplay.race?.nearest()) { gameplay.race.startRace(); return; }
-    }
-  }`,
-  },
-  {
     id: 'stall-parts-copy',
     in: /^src\/(?!stallkit\.js)/,
     // 22 stalls each carried their own copy of the same person, and 17 of the same box.
@@ -339,13 +317,13 @@ const RULES = [
     was: 'const figure = (x, z, colour, face, skin) => {',
   },
   {
-    id: 'hangout-by-hand',
+    id: 'f-key-by-hand',
     in: /^src\/main\.js$/,
-    // Each of 36 hangouts was written out six times here: twice each for F, the prompt and the touch button.
-    // The touch button's list had the Xerox Counter in another place than F did, so it could name the wrong stall.
-    bad: hangoutByHand,
-    fix: 'nearestHangout(gameplay) already serves this one: its row is in HANGOUTS in src/interplay.js',
-    was: "if (gameplay.bhutta?.nearest()) return 'Bhutta Brazier';",
+    // Everything F can do was written out three times here: for the key, the prompt and the touch button. The lists drifted:
+    // the touch button could name the wrong stall, and the prompt began the Hosur Road race by itself.
+    bad: /\bgameplay\??\.\w+\??\.nearest\w*\(/g,
+    fix: 'give it one row in src/fkey.js (a hangout: in HANGOUTS in src/interplay.js), and F, the prompt and the touch button all have it',
+    was: 'if (gameplay.race?.nearest()) { gameplay.race.startRace(); return; }',
   },
   {
     id: 'test-nobody-runs',

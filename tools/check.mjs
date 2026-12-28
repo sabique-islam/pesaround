@@ -6017,25 +6017,27 @@ const metro = await page.evaluate(() => {
   const [wx, wz] = hosa.toWorld(0, -5.6);
   // Platform side must match the train's track side; try both.
   pes.teleport(wx, wz, hosa.platY + 0.6); pes.sim(0.2);
-  let boarded = M.interact(P);
+  const press = () => { M.action(P)?.act(); return !!M.riding; }; // F, then: is the player on the train?
+  let boarded = press();
   if (!boarded) {
     const [ax, az] = hosa.toWorld(0, 5.6);
     pes.teleport(ax, az, hosa.platY + 0.6); pes.sim(0.2);
-    boarded = M.interact(P);
+    boarded = press();
   }
   // Fast-forward the same train to the Infosys approach, then ride in for real.
   t.state = 'run'; t.dwell = 0; t.doorOpen = 0; t.nextStop = t.stops.length - 1;
   t.s = t.stops[t.nextStop].s - 130; t.v = 14;
+  const early = press() && M.action(P).label; // between stations F keeps you on board, and the touch button is off
   for (let i = 0; i < 45 && !(t.state === 'dwell' && t.doorOpen > 0.6); i++) pes.sim(1);
   const arrived = t.state === 'dwell';
-  const alighted = M.interact(P);
-  return { names, stops0, stops1, boarded, arrived, alighted,
+  const alighted = !press();
+  return { names, stops0, stops1, boarded, early, arrived, alighted,
     psd: !!infosys.psd, skywalk: !!infosys.skywalk,
     distToInfosys: Math.round(Math.hypot(P.pos.x - infosys.cx, P.pos.z - infosys.cz)),
     trackKm: +(M.trains[0].tr.len / 1000).toFixed(2), door: +t.doorOpen.toFixed(2), state: t.state, riding: !!M.riding, ts: Math.round(t.s), tv: +t.v.toFixed(2), stopS: Math.round(t.stops[t.nextStop]?.s ?? -1), nextStop: t.nextStop };
 });
 check(metro.names.join('|') === 'Hosa Road|Beratena Agrahara|Electronic City|Infosys Foundation Konappana Agrahara' &&
-  metro.stops0.length === 4 && metro.stops1.length === 4 && metro.boarded && metro.arrived && metro.alighted &&
+  metro.stops0.length === 4 && metro.stops1.length === 4 && metro.boarded && metro.early === '' && metro.arrived && metro.alighted &&
   metro.psd && metro.skywalk && metro.distToInfosys < 80 && !metro.riding,
   `Yellow Line built Hosa Road -> Infosys Foundation (${metro.names.length} of 16 stations, ${metro.trackKm} km track, PSD+skywalk at Infosys, boarded ${metro.boarded} arrived ${metro.arrived} alighted ${metro.alighted} door ${metro.door} state ${metro.state} riding ${metro.riding} s ${metro.ts}/${metro.stopS} v ${metro.tv} next ${metro.nextStop}, ${metro.distToInfosys} m from station centre)`);
 

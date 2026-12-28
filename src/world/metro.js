@@ -234,7 +234,7 @@ export function buildMetro(world, heightAt, phys) {
     const board = plane(smallBoard(['NAMMA METRO · ORANGE LINE', 'ನಮ್ಮ ಮೆಟ್ರೋ · ಕಿತ್ತಳೆ ಮಾರ್ಗ']), 9, 2.2, hx + 13.5, hy + 1.45, hz + 0.09);
     group.add(board);
     phys?.push([[[hx - 2.4, hz - 0.3], [hx + 29.4, hz - 0.3], [hx + 29.4, hz + 0.3], [hx - 2.4, hz + 0.3]], hy, hy + 2.6]);
-    return { group, stations: [], update() {}, prompt: () => '', interact: () => false, riding: null, setHooks() {} };
+    return { group, stations: [], update() {}, action: () => null, riding: null, setHooks() {} };
   }
 
   // Extend both tracks beyond the baked decks to the real neighbouring stations
@@ -1130,38 +1130,26 @@ export function buildMetro(world, heightAt, phys) {
     group, stations, trains,
     get riding() { return riding; },
     setHooks(h) { Object.assign(hooks, h); },
-    prompt(player) {
+    /** What F does on the platform or in the car, as { prompt, label, act }, or null. Between stations it does nothing at all. */
+    action(player) {
       if (riding) {
-        const t = riding.train;
-        return t.state === 'dwell' && t.doorOpen > 0.6
-          ? `<kbd>F</kbd>Alight at ${t.stops[t.nextStop]?.st.info.name ?? ''}`
-          : 'Yellow Line · riding';
+        const { train: t } = riding, st = t.stops[t.nextStop]?.st;
+        if (t.state !== 'dwell' || !(t.doorOpen > 0.6) || !st) return { prompt: 'Yellow Line · riding', label: '', act() {} };
+        return { prompt: `<kbd>F</kbd>Alight at ${st.info.name}`, label: 'Alight', act() {
+          const p = atS(t.tr, t.s - TRAIN_LEN / 2);
+          const [, tz] = st.toLocal(p.x, p.z);
+          const [wx, wz] = st.toWorld(0, Math.sign(tz) * 5.6);
+          riding = null;
+          player.place(wx, wz, player.yaw, st.platY + 0.6);
+          hooks.say?.(`${st.info.name} · ${st.info.kn}`);
+        } };
       }
       const near = nearTrain(player);
-      if (near) return `<kbd>F</kbd>Board the metro at ${near.st.info.name}`;
-      return '';
-    },
-    interact(player) {
-      if (riding) {
-        const t = riding.train;
-        if (t.state !== 'dwell' || t.doorOpen < 0.6) return false;
-        const stop = t.stops[t.nextStop];
-        if (!stop) return false;
-        const st = stop.st;
-        const p = atS(t.tr, t.s - TRAIN_LEN / 2);
-        const [, tz] = st.toLocal(p.x, p.z);
-        const [wx, wz] = st.toWorld(0, Math.sign(tz) * 5.6);
-        riding = null;
-        player.place(wx, wz, player.yaw, st.platY + 0.6);
-        hooks.say?.(`${st.info.name} · ${st.info.kn}`);
-        return true;
-      }
-      const near = nearTrain(player);
-      if (!near) return false;
-      riding = { train: near.train, along: 0.5 };
-      hooks.say?.(`Boarded at ${near.st.info.name} — doors closing`);
-      hooks.chime?.('doors');
-      return true;
+      return near && { prompt: `<kbd>F</kbd>Board the metro at ${near.st.info.name}`, label: 'Board metro', act() {
+        riding = { train: near.train, along: 0.5 };
+        hooks.say?.(`Boarded at ${near.st.info.name} — doors closing`);
+        hooks.chime?.('doors');
+      } };
     },
     update(dt, player) {
       time += dt;
