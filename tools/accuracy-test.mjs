@@ -13,6 +13,7 @@ import { ENTRANCE } from '../src/world/entrance.js';
 import { hasPavements } from '../src/world/roads.js';
 import { AMPHITHEATRE } from '../src/world/amphitheatre.js';
 import { insideOutline, toPiece } from '../src/world/outline.js';
+import { centroid } from './geo.mjs';
 
 const world = JSON.parse(readFileSync(new URL('../public/data/ec/world.json', import.meta.url)));
 const campus = JSON.parse(readFileSync(new URL('../data/ec/campus.json', import.meta.url)));
@@ -21,6 +22,18 @@ const near = (name, got, want, tol) => {
   const ok = Math.abs(got - want) <= tol;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${got.toFixed(1)} vs real ${want} (±${tol})`);
   ok ? pass++ : fail++;
+};
+/** Each named place shows on the map within `within` metres of its OSM spot, and its building carries the name. With a
+ *  building id in the row, that very building must carry it and hold the spot. */
+const namedPlaces = (w, campusName, within, rows) => {
+  for (const [name, nx, nz, id] of rows) {
+    const place = w.places.find(p => p.name === name && p.rank === 2), [cx, cz] = place ? centroid(place.pts) : [];
+    near(`${campusName} place ${name} centroid within ${within}m of its OSM spot`,
+      place && Math.hypot(cx - nx, cz - nz) <= within ? 1 : 0, 1, 0);
+    const b = w.buildings.find(b => id ? b.id === id : b.name === name);
+    near(`${campusName} building ${id ?? ''} named ${name}`, b?.name === name ? 1 : 0, 1, 0);
+    if (id) near(`${campusName} OSM spot for ${name} inside its building`, b && insideOutline(nx, nz, b.pts) ? 1 : 0, 1, 0);
+  }
 };
 const bbox = pts => {
   const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
@@ -270,21 +283,13 @@ near('metro ground parts use local ground (columns/lift/totem/flights/piers)', m
 // wrong frame — GHPS node 6347228492 is at (-929,-641), Canply Plywood
 // node 9858691355 at (-270,222), SBI node 12876472294 at (-1025,-751),
 // outside the baked bounds, so SBI is not named).
-for (const [name, nx, nz] of [
+namedPlaces(world, 'EC', 30, [
   ['Hero', -638, -260], ['International Business School', -555, -155],
   ['Jubilan Motors Audi Showroom', -779, -445], ['Volvo Service Center', -509, -102],
   ['Navneeth Motors BMW Showroom', -473, -55], ['Income Tax CPC', -707, -142],
   ['White Feather Wedding Hall', -394, 297], ['Maruti Suzuki', -492, 113],
   ['GHPS Beratena Agrahara', -929, -641],
-]) {
-  const place = world.places.find(p => p.name === name && p.rank === 2);
-  const cx = place ? place.pts.reduce((a, q) => a + q[0], 0) / place.pts.length : 1e9;
-  const cz = place ? place.pts.reduce((a, q) => a + q[1], 0) / place.pts.length : 1e9;
-  near(`place ${name} centroid within 30m of OSM node`,
-    place && Math.hypot(cx - nx, cz - nz) <= 30 ? 1 : 0, 1, 0);
-  near(`building named ${name}`,
-    world.buildings.some(b => b.name === name) ? 1 : 0, 1, 0);
-}
+]);
 
 // Pixel Park storeys (run 183, resolving run 173's conflict): facade photo
 // shows 11 window rows above the ground-floor canopy, the Pixel Park B
@@ -336,8 +341,7 @@ near('Pixel Park lift stops', pixelLift.ys.length, 12, 0);
   const authored = (campus.parkingAreas ?? []).find(a => a.name === 'Electronic City Metro Parking');
   near('EC Metro Parking authored in campus.json', authored ? 1 : 0, 1, 0);
   if (lot) {
-    const cx = lot.pts.reduce((t, p) => t + p[0], 0) / lot.pts.length;
-    const cz = lot.pts.reduce((t, p) => t + p[1], 0) / lot.pts.length;
+    const [cx, cz] = centroid(lot.pts);
     near('EC Metro Parking centroid to OSM node (m)', Math.hypot(cx + 105.6, cz - 563.2), 0, 12);
     near('OSM parking node inside lot', insideOutline(-105.6, 563.2, lot.pts) ? 1 : 0, 1, 0);
     near('trees standing in EC Metro Parking', world.trees.filter(t => insideOutline(t[0], t[1], lot.pts)).length, 0, 0);
@@ -355,20 +359,11 @@ near('Pixel Park lift stops', pixelLift.ys.length, 12, 0);
 // OSM named nodes falling inside baked but unnamed buildings south/east of
 // Electronic City station. Each must be a rank-2 place on that footprint
 // and the building must carry the name (campus.json osm override).
-for (const [name, nx, nz, bid] of [
+namedPlaces(world, 'EC', 30, [
   ['Kauvery Hospital', -149.7, 726.0, 'osm1422502693'],
   ['Suchi Sagar Electronic City', 50.0, 641.7, 'osm347415087'],
   ['RR bar', 25.4, 598.1, 'osm347413772'],
-]) {
-  const place = world.places.find(p => p.name === name && p.rank === 2);
-  const cx = place ? place.pts.reduce((a, q) => a + q[0], 0) / place.pts.length : 1e9;
-  const cz = place ? place.pts.reduce((a, q) => a + q[1], 0) / place.pts.length : 1e9;
-  near(`place ${name} centroid within 30m of OSM node`,
-    place && Math.hypot(cx - nx, cz - nz) <= 30 ? 1 : 0, 1, 0);
-  const b = world.buildings.find(b => b.id === bid);
-  near(`building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
-  near(`OSM node for ${name} inside its building`, b && insideOutline(nx, nz, b.pts) ? 1 : 0, 1, 0);
-}
+]);
 
 // EC entry corridor (run 187, Ivy: entry/pavements/boundaries/roads near
 // academic block + cricket wrong). OSM gate pair + Esri z19 transects:
@@ -415,21 +410,12 @@ for (const [name, nx, nz, bid] of [
 // nodes/ways within 500 m of the station falling inside baked but unnamed
 // buildings. Each must be a rank-2 place on that footprint and the
 // building must carry the name (campus.json osm override).
-for (const [name, nx, nz, bid] of [
+namedPlaces(world, 'EC', 35, [
   ['Reliance Digital', -847.0, -348.1, 'osm122376171'],
   ['Trelleborg', -889.0, -616.5, 'osm1240101164'],
   ['Act Secondary HPS , Beratena Agrahara', -684.3, -514.8, 'osm1349913886'],
   ['Purva Gainz', -770.6, -524.6, 'osm1240101167'],
-]) {
-  const place = world.places.find(p => p.name === name && p.rank === 2);
-  const cx = place ? place.pts.reduce((a, q) => a + q[0], 0) / place.pts.length : 1e9;
-  const cz = place ? place.pts.reduce((a, q) => a + q[1], 0) / place.pts.length : 1e9;
-  near(`place ${name} centroid within 35m of OSM point`,
-    place && Math.hypot(cx - nx, cz - nz) <= 35 ? 1 : 0, 1, 0);
-  const b = world.buildings.find(b => b.id === bid);
-  near(`building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
-  near(`OSM point for ${name} inside its building`, b && insideOutline(nx, nz, b.pts) ? 1 : 0, 1, 0);
-}
+]);
 
 // PESU EC inside road connectivity (run 194): OSM service way 520321687
 // runs (4,-60) -> (14,-90) -> (27,-126) -> (73,-209) west/south of Pixel
@@ -481,22 +467,13 @@ for (const [name, nx, nz, bid] of [
 // baked but unnamed RR buildings, plus the Shri Vidhyanagara BMTC bus
 // station amenity polygon (way 420181759) around its shelter building.
 // Each must be a rank-2 place on that footprint, building named too.
-for (const [name, nx, nz, bid] of [
+namedPlaces(rr, 'RR', 35, [
   ['MedPlus', 591.6, 549.9, 'osm347217719'],
   ['Union Bank of India', 625.9, 165.2, 'osm346818399'],
   ['Sharada Shri Public School', -19.4, 573.6, 'osm351306766'],
   ['Indira Canteen', 42.4, -186.4, 'osm1265721091'],
   ['Shri Vidhyanagara BMTC Bus station', 553, 68, 'osm1217326882'],
-]) {
-  const place = rr.places.find(p => p.name === name && p.rank === 2);
-  const cx = place ? place.pts.reduce((a, q) => a + q[0], 0) / place.pts.length : 1e9;
-  const cz = place ? place.pts.reduce((a, q) => a + q[1], 0) / place.pts.length : 1e9;
-  near(`RR place ${name} centroid within 35m of OSM point`,
-    place && Math.hypot(cx - nx, cz - nz) <= 35 ? 1 : 0, 1, 0);
-  const b = rr.buildings.find(b => b.id === bid);
-  near(`RR building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
-  near(`OSM point for ${name} inside its RR building`, b && insideOutline(nx, nz, b.pts) ? 1 : 0, 1, 0);
-}
+]);
 
 // Hosur Road corridor named places (run 198): OSM named nodes falling
 // inside baked but unnamed buildings on the corridor stretches outside
