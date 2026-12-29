@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
+import { busyWorld, greetingLane, isDrizzling, isOnFoot, movedOn, museBeside, offerAt, panelDigits, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, eveningOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
@@ -93,11 +93,9 @@ export function createFireflies(deps) {
   const ff = { at, get jar() { return jar; }, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !night() || isDrizzling(api) || busy() ||
-        !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    return outbid(api, 'fireflies', d, 'stall') ? null : { d, jar };
+    if (cd > 0 || !night() || isDrizzling(api) || busy()) return null;
+    const offer = offerAt(api, 'fireflies', player, at, { r: 4.5, yieldTo: ['stall'] });
+    return offer && { ...offer, jar };
   }
 
   function open() {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, diaryNow, isOnFoot, movedOn, outbid, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
+import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { changeNeeds, clamp, dayKeyOf, eveningOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
@@ -148,11 +148,8 @@ export function createMaggi(deps) {
   const mg = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !openHours() || busy() || spentAll() ||
-        !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    if (!(d < 4.8 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    return outbid(api, 'maggi', d) ? null : { d, kind: 'maggi' };
+    if (cd > 0 || !openHours() || busy() || spentAll()) return null;
+    return offerAt(api, 'maggi', player, at);
   }
 
   function open() {

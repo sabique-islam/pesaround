@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
-import { busyWorld, outbid, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
+import { busyWorld, isDrizzling, isOnFoot, offerAt, timelineSwap } from './interplay.js';
 import { changeNeeds, clamp, dayKeyOf, metresTo, savedDay } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
@@ -120,10 +120,9 @@ export function createKite(deps) {
 
   function nearest() {
     syncTimeline();
-    if (!at || phase !== 'idle' || cd > 0 || !isOnFoot(player) || api.panelOpen || busyWorld(api, 'kite')) return null;
-    const d = metresTo(player, at);
-    if (!(d < 3.8 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
-    return outbid(api, 'kite', d, 'stall') ? null : { d, night: night(), drizzle: isDrizzling(api) };
+    if (phase !== 'idle' || cd > 0 || api.panelOpen || busyWorld(api, 'kite')) return null;
+    const offer = offerAt(api, 'kite', player, at, { r: 3.8, dy: 2.4, yieldTo: ['stall'] });
+    return offer && { ...offer, night: night(), drizzle: isDrizzling(api) };
   }
 
   function objective() {

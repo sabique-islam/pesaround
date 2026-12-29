@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, greetingLane, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, metresTo, ofTheDay, randomFrom, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
@@ -155,11 +155,9 @@ export function createShelf(deps) {
   const sh = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (spent()) return null; // spent day yields F entirely (run 99 rule)
-    if (!at || cd > 0 || !awake() || busy() ||
-        !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    return d < 3.6 && Math.abs(at.y - player.pos.y) < 3 ? { d } : null;
+    // A spent day yields F entirely (run 99 rule).
+    if (spent() || cd > 0 || !awake() || busy()) return null;
+    return offerAt(api, 'shelf', player, at, { r: 3.6, yieldTo: ['stall'] });
   }
 
   function open() {

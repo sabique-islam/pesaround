@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, greetingLane, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, dayNumber, holdDays, metresTo, ofTheDay, savedCount, savedDay } from './util.js';
 
 // The bed row, 3.3 m either side with its sign and can.
@@ -176,10 +176,8 @@ export function createGarden(deps) {
   const gd = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !awake() || busy() || spent() ||
-        !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    return d < 4.2 && Math.abs(at.y - player.pos.y) < 3 ? { d, kind: 'garden' } : null;
+    if (cd > 0 || !awake() || busy() || spent()) return null;
+    return offerAt(api, 'garden', player, at, { r: 4.2, yieldTo: ['stall'] });
   }
 
   const bedLines = (s, t) => s.beds.map((b, i) => b

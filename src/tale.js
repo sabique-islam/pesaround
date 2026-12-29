@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, diaryNow, isDrizzling, isOnFoot, movedOn, outbid, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
+import { busyWorld, diaryNow, isDrizzling, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
@@ -136,11 +136,8 @@ export function createTale(deps) {
   const tl = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !openHours() || isDrizzling(api) || busy() || spentAll() ||
-        !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    if (!(d < 4.8 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    return outbid(api, 'tale', d, 'stall', 'resident', 'hobby') ? null : { d, kind: 'tale' };
+    if (cd > 0 || !openHours() || isDrizzling(api) || busy() || spentAll()) return null;
+    return offerAt(api, 'tale', player, at, { yieldTo: ['stall', 'resident', 'hobby'] });
   }
 
   function open() {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, greetingLane, inReach, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { dayKeyOf, holdDays, metresTo, ofTheDay, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
@@ -192,20 +192,11 @@ export function createLost(deps) {
   const lf = { at, ownerAt, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !awake() || busy() ||
-        !isOnFoot(player)) return null;
-    const oa = ownerAt();
-    let hit = null;
-    if (oa) {
-      const d = metresTo(player, oa);
-      if (d < 3.6 && Math.abs(oa.y - player.pos.y) < 3) hit = { d, kind: 'owner' };
-    }
-    if (!hit) {
-      if (spent()) return null; // spent day yields F entirely (run 99 rule)
-      const d = metresTo(player, at);
-      if (d < 3.6 && Math.abs(at.y - player.pos.y) < 3) hit = { d, kind: 'box' };
-    }
-    return hit && outbid(api, 'lost', hit.d, 'stall') ? null : hit;
+    if (!at || cd > 0 || !awake() || busy()) return null;
+    const reach = { r: 3.6, yieldTo: ['stall'] }, owner = ownerAt();
+    if (owner && inReach(player, owner, reach)) return offerAt(api, 'lost', player, owner, { ...reach, kind: 'owner' });
+    // A spent day yields F entirely (run 99 rule).
+    return spent() ? null : offerAt(api, 'lost', player, at, { ...reach, kind: 'box' });
   }
 
   function open(kind) {

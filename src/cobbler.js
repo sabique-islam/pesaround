@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, diaryNow, isOnFoot, movedOn, outbid, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
+import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { changeNeeds, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 import { stallKit } from './stallkit.js';
 
@@ -144,11 +144,8 @@ export function createCobbler(deps) {
   const cb = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !openHours() || busy() || spentAll() ||
-        !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    if (!(d < 4.8 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    return outbid(api, 'cobbler', d) ? null : { d, kind: 'cobbler' };
+    if (cd > 0 || !openHours() || busy() || spentAll()) return null;
+    return offerAt(api, 'cobbler', player, at);
   }
 
   function open() {

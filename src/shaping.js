@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, greetingLane, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, metresTo, savedDay } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
@@ -178,11 +178,8 @@ export function createShaping(deps) {
   const sc = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !openHours() || busy() || spent() ||
-        !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    return outbid(api, 'shaping', d, 'stall') ? null : { d, kind: 'shaping' };
+    if (cd > 0 || !openHours() || busy() || spent()) return null;
+    return offerAt(api, 'shaping', player, at, { r: 4.2, yieldTo: ['stall'] });
   }
 
   function open() {

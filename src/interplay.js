@@ -178,6 +178,18 @@ export function outbid(api, self, d, ...groups) {
   } finally { asking = false; }
 }
 
+/** Within `r` metres of a spot, on the same floor. */
+export const inReach = (player, spot, { r = 4.8, dy = 3 } = {}) =>
+  metresTo(player, spot) < r && Math.abs(spot.y - player.pos.y) < dy;
+
+/** What F would do at `spot`, for a hangout's nearest(): { d, kind } to someone on foot within reach, or null.
+ * It is null too when a closer claim wins the key: one in the groups named in `yieldTo`, or anyone if none are named. */
+export function offerAt(api, self, player, spot, { yieldTo = [], kind = self, ...reach } = {}) {
+  if (!spot || !isOnFoot(player) || !inReach(player, spot, reach)) return null;
+  const d = metresTo(player, spot);
+  return outbid(api, self, d, ...yieldTo) ? null : { d, kind };
+}
+
 /** Muse, once you have met her, within 14 m on the same floor: near enough to join in. */
 export function museBeside(api, state, player) {
   const m = api.muse?.person?.();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
+import { busyWorld, greetingLane, isDrizzling, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
@@ -121,12 +121,9 @@ export function createPeacock(deps) {
     get startled() { return startleT > 0; } };
 
   function nearest() {
-    if (!at || cd > 0 || !phase() || isDrizzling(api) || busy() || spentAll() ||
-        startleT > 0 || !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
+    if (cd > 0 || !phase() || isDrizzling(api) || busy() || spentAll() || startleT > 0) return null;
     // Arm's-length residents closer than Mayura win F (run 113 rule).
-    return outbid(api, 'peacock', d, 'stall', 'resident') ? null : { d, kind: 'peacock' };
+    return offerAt(api, 'peacock', player, at, { r: 4.5, yieldTo: ['stall', 'resident'] });
   }
 
   function open() {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
+import { busyWorld, greetingLane, isDrizzling, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
@@ -99,11 +99,9 @@ export function createParakeets(deps) {
   function nearest() {
     const s = S(), t = todayKey();
     if (s.lastFeed === t && s.lastWatch === t) return null; // spent: yield F (run 99)
-    if (!at || cd > 0 || !phase() || isDrizzling(api) || busy() ||
-        !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    return outbid(api, 'parakeets', d, 'stall') ? null : { d, phase: phase() };
+    if (cd > 0 || !phase() || isDrizzling(api) || busy()) return null;
+    const offer = offerAt(api, 'parakeets', player, at, { r: 4.5, yieldTo: ['stall'] });
+    return offer && { ...offer, phase: phase() };
   }
 
   function open() {

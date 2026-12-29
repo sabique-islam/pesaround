@@ -115,7 +115,7 @@ const RULES = [
     in: /^src\/(?!interplay\.js)/,
     // 17 hand-kept lists of who wins F: the barber (run 123) reached 5 of the 11 neighbours, Maggi and Xerox none.
     bad: /\bapi\.\w+\?\.nearest\w*\?\.\([^)]*\)\?\.d(?:ist)?\b/g,
-    fix: "call outbid(api, 'me', d, 'stall') from src/interplay.js; a new claimant of F goes in its CLAIMS table",
+    fix: "offer F with offerAt(api, 'me', player, at) from src/interplay.js; a new claimant of F goes in its CLAIMS table",
     was: 'const td = api.tale?.nearest?.()?.d; // closer Story Hour wins F (run 117)',
   },
   {
@@ -421,6 +421,14 @@ const RULES = [
     bad: /\bif \(d <= 8 && [^;\n]*player[^;\n]*\bseen\w* = /g,
     fix: 'a stall calls to a passer-by with passerBy(api, player, at, todayKey).hail(d, spentAll) from src/interplay.js',
     was: 'if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = todayKey();',
+  },
+  {
+    id: 'offer-by-hand',
+    in: /^src\/(?!interplay\.js)/,
+    // 36 hangouts wrote out reach, floor and who is closer; the garden and the book shelf forgot to ask who is closer.
+    bad: /\boutbid\(|\breturn d < [\d.]+ && Math\.abs\(at\.y - player\.pos\.y\) < 3 \? \{ d\b/g,
+    fix: "a hangout offers F with offerAt(api, 'me', player, at, { r, yieldTo: ['stall'] }) from src/interplay.js",
+    was: "return outbid(api, 'stars', d, 'stall') ? null : { d, kind: 'stars' };",
   },
   {
     id: 'race-by-hand',

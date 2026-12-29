@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, greetingLane, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { clamp, dayKeyOf, holdDays, metresTo, ofTheDay, savedDay } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
@@ -212,15 +212,12 @@ export function createBench(deps) {
   const bn = { at, todayConfidence, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !openHours() || busy() || spent() ||
-        !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
+    if (cd > 0 || !openHours() || busy() || spent()) return null;
     // Arm's-length residents closer than the bench win F (run 113):
     // a squirrel at your feet, the cow, a dog, a student beside you
     // must not lose the key to a bench 4 m off. Prompt/label call
     // nearest() too, so they inherit the yield.
-    return outbid(api, 'bench', d, 'stall', 'resident') ? null : { d, kind: 'bench' };
+    return offerAt(api, 'bench', player, at, { r: 4.2, yieldTo: ['stall', 'resident'] });
   }
 
   function open() {

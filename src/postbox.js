@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
-import { busyWorld, movedOn, outbid, panelDigits, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, isOnFoot, movedOn, offerAt, panelDigits, timelineSwap } from './interplay.js';
 import { dayKeyOf, esc, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
@@ -98,10 +98,9 @@ export function createPostbox(deps) {
   const post = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !isOnFoot(player) || busy()) return null;
-    const d = metresTo(player, at);
-    if (!(d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
-    return outbid(api, 'post', d, 'stall') ? null : { d, reply: replyReady() };
+    if (cd > 0 || busy()) return null;
+    const offer = offerAt(api, 'post', player, at, { r: 3.6, dy: 2.4, yieldTo: ['stall'] });
+    return offer && { ...offer, reply: replyReady() };
   }
 
   function open() {

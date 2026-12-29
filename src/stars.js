@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
-import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
+import { busyWorld, greetingLane, isDrizzling, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
 import { changeNeeds, clamp, dayKeyOf, dayNumber, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
@@ -144,11 +144,8 @@ export function createStars(deps) {
   const sc = { at, get cd() { return cd; }, set cd(v) { cd = v; } };
 
   function nearest() {
-    if (!at || cd > 0 || !night() || isDrizzling(api) || busy() || spent() ||
-        !isOnFoot(player)) return null;
-    const d = metresTo(player, at);
-    if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
-    return outbid(api, 'stars', d, 'stall') ? null : { d, kind: 'stars' };
+    if (cd > 0 || !night() || isDrizzling(api) || busy() || spent()) return null;
+    return offerAt(api, 'stars', player, at, { r: 4.2, yieldTo: ['stall'] });
   }
 
   function open() {
