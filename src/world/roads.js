@@ -18,6 +18,8 @@ const MAJOR = /^(trunk|primary|secondary|tertiary)(_link)?$/;
 const SIDE = /^(residential|service|unclassified|living_street)$/;
 const PAVER = new THREE.Color('#a8a198');
 const KERB_W = 0.2, KERB_H = 0.12, PATH_W = 1.8;
+/** Kerb + paver footpath both sides: main roads and campus drives (satellite: pavements line the EC entry pair, cricket ring and academic roads). */
+export const hasPavements = r => MAJOR.test(r.kind) || !!r.campus;
 
 function resample(pts) {
   const out = [];
@@ -343,15 +345,15 @@ export function buildRoads(world, heightAt, noise, phys) {
       if (prev) for (let k = 0; k < cols; k++) surf.quad(prev[k], prev[k + 1], row[k + 1], row[k], [0, 1, 0]);
       prev = row;
     }
-    if (foot || r.campus) return;
+    if (foot) return;
     // Kerbs and footpaths along the main roads, broken where another road joins and where a building stands.
-    if (kind === KIND.major) for (const side of [-1, 1]) {
+    if (hasPavements(r)) for (const side of [-1, 1]) {
       let last = null;
       for (const p of S) {
         const rx = p.tz * side, rz = -p.tx * side;
         const at = d => [p.x + rx * d, p.z + rz * d];
         const [kx, kz] = at(hw + KERB_W / 2), [fx, fz] = at(hw + KERB_W + PATH_W * 0.6);
-        const ok = near(kx, kz, ri) > 0.3 && !wall(fx, fz);
+        const ok = near(kx, kz, ri) > 0.3 && near(fx, fz, ri) > 0.3 && !wall(fx, fz);
         if (!ok) { last = null; continue; }
         const y = d => { const [x, z] = at(d); return heightAt(x, z) + lift; };
         const v = (d, h, k) => { const [x, z] = at(d); return raised.vert(x, y(d) + h, z, k === KIND.footpath ? PAVER : col, side * d, p.s, 1, k, hw); };
@@ -377,7 +379,7 @@ export function buildRoads(world, heightAt, noise, phys) {
         parts.push(['manholeFrame', x, heightAt(x, z) + lift, z, p.tz, -p.tx, p.tx, p.tz, 1], ['manholeLid', x, heightAt(x, z) + lift, z, p.tz, -p.tx, p.tx, p.tz, 1]);
       }
     }
-    if (SIDE.test(r.kind) && r.w >= 3.5 && S[S.length - 1].s > 40) {
+    if (!r.campus && SIDE.test(r.kind) && r.w >= 3.5 && S[S.length - 1].s > 40) {
       for (const end of [0, 1]) {
         const tip = end ? S[S.length - 1] : S[0];
         if (near(tip.x, tip.z, ri) > 1.5) continue;        // a dead end: nobody puts a breaker there

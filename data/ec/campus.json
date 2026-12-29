@@ -1,366 +1,4637 @@
 {
   "_about": "Hand-authored campus knowledge layered over OpenStreetMap by tools/bake.mjs. Local metres (+x east, +z south) from tools/config.mjs ORIGIN. Footprints traced from Esri World Imagery (tools/mosaic.mjs --grid); massing, terraces, plaza, pool, amphitheatre and parking read from Google Earth 3D and Google Maps (tools/earth-refs.mjs, tools/gsat.mjs). Names follow OSM and Google Maps listings.",
-
   "title": "PES University, EC Campus",
-  "aprons": [[[-92, -60], [62, -60], [62, 50], [-92, 50]]],
+  "aprons": [
+    [
+      [
+        -92,
+        -60
+      ],
+      [
+        62,
+        -60
+      ],
+      [
+        62,
+        50
+      ],
+      [
+        -92,
+        50
+      ]
+    ]
+  ],
   "parkingAreas": [
-    { "name": "Electronic City Metro Parking", "_note": "OSM node 13070296267 (BMRCL motorcycle parking, capacity 980, surface) at (-105.6, 563.2) under the station box; no OSM polygon and imagery cannot see under the box, so the 78x12 m strip parallel to the station axis containing the node is authored (run 185).", "pts": [[-122.5, 534.3], [-72.4, 594.1], [-81.6, 601.8], [-131.7, 542]] }
+    {
+      "name": "Electronic City Metro Parking",
+      "_note": "OSM node 13070296267 (BMRCL motorcycle parking, capacity 980, surface) at (-105.6, 563.2) under the station box; no OSM polygon and imagery cannot see under the box, so the 78x12 m strip parallel to the station axis containing the node is authored (run 185).",
+      "pts": [
+        [
+          -122.5,
+          534.3
+        ],
+        [
+          -72.4,
+          594.1
+        ],
+        [
+          -81.6,
+          601.8
+        ],
+        [
+          -131.7,
+          542
+        ]
+      ]
+    }
   ],
-
   "grade": [
-    { "name": "core", "pts": [[-105, -155], [115, -155], [115, 68], [-105, 68]], "feather": 25 },
-    { "name": "north", "pts": [[60, -320], [320, -320], [320, -40], [60, -40]], "feather": 25 },
-    { "name": "cricketArea", "circle": [-20, 140, 90], "feather": 20 },
-    { "name": "cricket", "_note": "Playing field sits about a metre below its surroundings, with a short bank up to the boundary wall (Google satellite z19 field outline, Dec 2026).", "circle": [-19.6, 138, 63], "feather": 7, "offset": -1.0 }
+    {
+      "name": "core",
+      "pts": [
+        [
+          -105,
+          -155
+        ],
+        [
+          115,
+          -155
+        ],
+        [
+          115,
+          68
+        ],
+        [
+          -105,
+          68
+        ]
+      ],
+      "feather": 25
+    },
+    {
+      "name": "north",
+      "pts": [
+        [
+          60,
+          -320
+        ],
+        [
+          320,
+          -320
+        ],
+        [
+          320,
+          -40
+        ],
+        [
+          60,
+          -40
+        ]
+      ],
+      "feather": 25
+    },
+    {
+      "name": "cricketArea",
+      "circle": [
+        -20,
+        140,
+        90
+      ],
+      "feather": 20
+    },
+    {
+      "name": "cricket",
+      "_note": "Playing field sits about a metre below its surroundings, with a short bank up to the boundary wall (Google satellite z19 field outline, Dec 2026).",
+      "circle": [
+        -19.6,
+        138,
+        63
+      ],
+      "feather": 7,
+      "offset": -1.0
+    }
   ],
-
-  "remove": [315319359, 520321682, 345017070, 345017071, 345017150, 345015227, 345016906, 1456460837, 1240080113, 1240080114],
-
+  "remove": [
+    315319359,
+    520321682,
+    345017070,
+    345017071,
+    345017150,
+    345015227,
+    345016906,
+    1456460837,
+    1240080113,
+    1240080114
+  ],
   "osm": {
-    "1349913932": { "name": "MRD Student Center", "levels": 5, "height": 19.5, "style": "mrd", "wall": "#3d3f43", "solar": true, "campus": true, "pad": "north" },
-    "1267842328": { "name": "PES University Hospital", "levels": 3, "height": 13.5, "style": "kims", "roofColor": "#bcb4a6", "campus": true, "pad": "north",
+    "1349913932": {
+      "name": "MRD Student Center",
+      "levels": 5,
+      "height": 19.5,
+      "style": "mrd",
+      "wall": "#3d3f43",
+      "solar": true,
+      "campus": true,
+      "pad": "north"
+    },
+    "1267842328": {
+      "name": "PES University Hospital",
+      "levels": 3,
+      "height": 13.5,
+      "style": "kims",
+      "roofColor": "#bcb4a6",
+      "campus": true,
+      "pad": "north",
       "_note": "Low podium under the hospital towers: flat concrete roof with skylight wells (Google satellite z19, Dec 2026); brick facade from KIMS place photos.",
-      "pts": [[284.63, -155.44], [254.07, -57.92], [94.8, -107.84], [125.37, -205.35]] },
-    "315319360": { "name": "Boys Hostel", "levels": 4, "height": 15.6, "style": "pes", "solar": true, "campus": true, "pad": "north", "_note": "Hub of the fanned hostel; the five terraced wings are authored as hostel-* buildings (Google satellite z20, Dec 2026).", "pts": [[86.5, -281.6], [97.4, -290.3], [106.1, -288.1], [126.5, -283.0], [123.6, -275.0], [117.8, -265.6], [114.1, -259.7], [101.7, -264.8], [94.5, -271.4], [86.5, -277.2]] },
-    "1456460838": { "name": "Food Truck", "levels": 1, "style": "kiosk", "campus": true },
-    "520322075": { "name": "Security", "levels": 1, "style": "kiosk", "campus": true, "pad": "core" },
-    "1349913894": { "name": "NEXA", "levels": 2, "style": "plain", "wall": "#e6e0d4",
-      "_note": "Surakshaa Car Care NEXA, SR 201/2 Beratena Agrahara, Hosur Main Road. Google pin 12.865085, 77.657608 falls on this footprint (way 1349913894). Two storeys from the low white roof on Esri z19, not an OSM level tag." },
-    "1349913895": { "name": "Adithya Garden", "levels": 4, "style": "plain",
-      "_note": "Adithya Garden listing coordinate 12.86459, 77.659469 (behind the Audi showroom, Lavakusha Nagar). Four floors from the Housing.com listing, April 2026." },
-    "1349913896": { "name": "SV Lake View", "levels": 4, "style": "plain",
-      "_note": "Northern tower inside OSM landuse 1559229390 SV Lake View. Four floors from the SV Lakeview Housing.com listing." },
-    "1349913897": { "name": "SV Lake View", "levels": 4, "style": "plain",
-      "_note": "Western tower inside OSM landuse 1559229390 SV Lake View. Four floors from the same listing." },
-    "1349913945": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
-    "1349913946": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
-    "1349913947": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
-    "1349913948": { "levels": 2, "style": "plain", "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag." },
-    "1422247338": { "name": "Hero", "_note": "OSM node 12876472296 Hero motorcycle showroom falls inside this footprint (run 181)." },
-    "347413558": { "name": "International Business School", "_note": "OSM node 266739260 International Business School at its north edge (run 181)." },
-    "1327760572": { "name": "Jubilan Motors Audi Showroom", "_note": "OSM node 266739259 at footprint centre (run 181)." },
-    "347413252": { "name": "Volvo Service Center", "_note": "OSM node 266739262 inside this footprint (run 181)." },
-    "1349913925": { "name": "Income Tax CPC", "_note": "OSM way 236976145 Income Tax CPC; this is its baked footprint (run 181)." },
-    "1240101180": { "name": "White Feather Wedding Hall", "_note": "OSM way 1349913928 White Feather Wedding Hall; this is its baked footprint (run 181)." },
-    "1349913927": { "name": "Maruti Suzuki", "_note": "OSM node 12706349456 inside this footprint (run 181)." },
-    "1559229385": { "name": "GHPS Beratena Agrahara", "_note": "OSM node 6347228492 GHPS Beratena Agrahara just west of this footprint at the map's NW edge (run 181)." },
-    "1422502693": { "name": "Kauvery Hospital", "_note": "OSM node 13955109101 Kauvery hospital on Hewlett Packard Avenue falls inside this footprint (run 186)." },
-    "347415087": { "name": "Suchi Sagar Electronic City", "_note": "OSM node 4446055702 Suchi Sagar Electronic City restaurant falls inside this footprint (run 186)." },
-    "347413772": { "name": "RR bar", "_note": "OSM node 4270227693 RR bar on Hosur Road falls inside this footprint (run 186)." }
+      "pts": [
+        [
+          284.63,
+          -155.44
+        ],
+        [
+          254.07,
+          -57.92
+        ],
+        [
+          94.8,
+          -107.84
+        ],
+        [
+          125.37,
+          -205.35
+        ]
+      ]
+    },
+    "315319360": {
+      "name": "Boys Hostel",
+      "levels": 4,
+      "height": 15.6,
+      "style": "pes",
+      "solar": true,
+      "campus": true,
+      "pad": "north",
+      "_note": "Hub of the fanned hostel; the five terraced wings are authored as hostel-* buildings (Google satellite z20, Dec 2026).",
+      "pts": [
+        [
+          86.5,
+          -281.6
+        ],
+        [
+          97.4,
+          -290.3
+        ],
+        [
+          106.1,
+          -288.1
+        ],
+        [
+          126.5,
+          -283.0
+        ],
+        [
+          123.6,
+          -275.0
+        ],
+        [
+          117.8,
+          -265.6
+        ],
+        [
+          114.1,
+          -259.7
+        ],
+        [
+          101.7,
+          -264.8
+        ],
+        [
+          94.5,
+          -271.4
+        ],
+        [
+          86.5,
+          -277.2
+        ]
+      ]
+    },
+    "1456460838": {
+      "name": "Food Truck",
+      "levels": 1,
+      "style": "kiosk",
+      "campus": true
+    },
+    "520322075": {
+      "name": "Security",
+      "levels": 1,
+      "style": "kiosk",
+      "campus": true,
+      "pad": "core"
+    },
+    "1349913894": {
+      "name": "NEXA",
+      "levels": 2,
+      "style": "plain",
+      "wall": "#e6e0d4",
+      "_note": "Surakshaa Car Care NEXA, SR 201/2 Beratena Agrahara, Hosur Main Road. Google pin 12.865085, 77.657608 falls on this footprint (way 1349913894). Two storeys from the low white roof on Esri z19, not an OSM level tag."
+    },
+    "1349913895": {
+      "name": "Adithya Garden",
+      "levels": 4,
+      "style": "plain",
+      "_note": "Adithya Garden listing coordinate 12.86459, 77.659469 (behind the Audi showroom, Lavakusha Nagar). Four floors from the Housing.com listing, April 2026."
+    },
+    "1349913896": {
+      "name": "SV Lake View",
+      "levels": 4,
+      "style": "plain",
+      "_note": "Northern tower inside OSM landuse 1559229390 SV Lake View. Four floors from the SV Lakeview Housing.com listing."
+    },
+    "1349913897": {
+      "name": "SV Lake View",
+      "levels": 4,
+      "style": "plain",
+      "_note": "Western tower inside OSM landuse 1559229390 SV Lake View. Four floors from the same listing."
+    },
+    "1349913945": {
+      "levels": 2,
+      "style": "plain",
+      "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag."
+    },
+    "1349913946": {
+      "levels": 2,
+      "style": "plain",
+      "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag."
+    },
+    "1349913947": {
+      "levels": 2,
+      "style": "plain",
+      "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag."
+    },
+    "1349913948": {
+      "levels": 2,
+      "style": "plain",
+      "_note": "Lavakusha lane row. Low roofs on Esri z19; OSM has no level tag."
+    },
+    "1422247338": {
+      "name": "Hero",
+      "_note": "OSM node 12876472296 Hero motorcycle showroom falls inside this footprint (run 181)."
+    },
+    "347413558": {
+      "name": "International Business School",
+      "_note": "OSM node 266739260 International Business School at its north edge (run 181)."
+    },
+    "1327760572": {
+      "name": "Jubilan Motors Audi Showroom",
+      "_note": "OSM node 266739259 at footprint centre (run 181)."
+    },
+    "347413252": {
+      "name": "Volvo Service Center",
+      "_note": "OSM node 266739262 inside this footprint (run 181)."
+    },
+    "122376171": {
+      "name": "Reliance Digital",
+      "_note": "OSM node 12706349455 Reliance Digital electronics store falls inside this footprint (run 192)."
+    },
+    "1240101164": {
+      "name": "Trelleborg",
+      "_note": "OSM node 9858691346 Trelleborg falls inside this footprint (run 192)."
+    },
+    "1349913886": {
+      "name": "Act Secondary HPS , Beratena Agrahara",
+      "_note": "OSM way 1559229389 Act Secondary HPS school plot contains this footprint (run 192)."
+    },
+    "1240101167": {
+      "name": "Purva Gainz",
+      "_note": "OSM way 1559229388 Purva Gainz commercial plot contains this footprint (run 192)."
+    },
+    "1349913925": {
+      "name": "Income Tax CPC",
+      "_note": "OSM way 236976145 Income Tax CPC; this is its baked footprint (run 181)."
+    },
+    "1240101180": {
+      "name": "White Feather Wedding Hall",
+      "_note": "OSM way 1349913928 White Feather Wedding Hall; this is its baked footprint (run 181)."
+    },
+    "1349913927": {
+      "name": "Maruti Suzuki",
+      "_note": "OSM node 12706349456 inside this footprint (run 181)."
+    },
+    "1559229385": {
+      "name": "GHPS Beratena Agrahara",
+      "_note": "OSM node 6347228492 GHPS Beratena Agrahara just west of this footprint at the map's NW edge (run 181)."
+    },
+    "1422502693": {
+      "name": "Kauvery Hospital",
+      "_note": "OSM node 13955109101 Kauvery hospital on Hewlett Packard Avenue falls inside this footprint (run 186)."
+    },
+    "347415087": {
+      "name": "Suchi Sagar Electronic City",
+      "_note": "OSM node 4446055702 Suchi Sagar Electronic City restaurant falls inside this footprint (run 186)."
+    },
+    "347413772": {
+      "name": "RR bar",
+      "_note": "OSM node 4270227693 RR bar on Hosur Road falls inside this footprint (run 186)."
+    }
   },
-
   "frames": {
-    "main": { "origin": [-25, 0], "rot": 8, "note": "Main block grid, turned 8 degrees clockwise from north. u runs along the wings (east-ish), v across them (south-ish). Footprints are wall bases: the satellite views lean west, so roofs were traced and moved east by about 0.58 m per metre of height." }
+    "main": {
+      "origin": [
+        -25,
+        0
+      ],
+      "rot": 8,
+      "note": "Main block grid, turned 8 degrees clockwise from north. u runs along the wings (east-ish), v across them (south-ish). Footprints are wall bases: the satellite views lean west, so roofs were traced and moved east by about 0.58 m per metre of height."
+    }
   },
-
   "buildings": [
-    { "id": "main-west", "name": "PES Main Block", "group": "main", "frame": "main", "levels": 7, "style": "pes", "solar": true, "pad": "core",
-      "pts": [[-38, -39], [-23, -39], [-23, 45], [-38, 45]] },
-    { "id": "main-annex", "name": "PES Main Block", "group": "main", "frame": "main", "levels": 2, "style": "pes", "pad": "core",
+    {
+      "id": "main-west",
+      "name": "PES Main Block",
+      "group": "main",
+      "frame": "main",
+      "levels": 7,
+      "style": "pes",
+      "solar": true,
+      "pad": "core",
+      "pts": [
+        [
+          -38,
+          -39
+        ],
+        [
+          -23,
+          -39
+        ],
+        [
+          -23,
+          45
+        ],
+        [
+          -38,
+          45
+        ]
+      ]
+    },
+    {
+      "id": "main-annex",
+      "name": "PES Main Block",
+      "group": "main",
+      "frame": "main",
+      "levels": 2,
+      "style": "pes",
+      "pad": "core",
       "_note": "The low west wing runs on south past the bank to the road (Google satellite z19, Dec 2026).",
-      "pts": [[-57, -18], [-38, -18], [-38, 41], [-54, 41]] },
-    { "id": "main-north", "name": "PES Main Block", "group": "main", "frame": "main", "levels": 7, "style": "pes", "solar": true, "pad": "core",
-      "pts": [[-23, -40], [32, -40], [32, -24], [-23, -24]] },
-    { "id": "main-mid", "name": "PES Main Block", "group": "main", "frame": "main", "levels": 7, "style": "pes", "solar": true, "pad": "core",
-      "pts": [[-4, -24], [10, -24], [10, 12], [-4, 12]] },
-    { "id": "main-south", "name": "PES Main Block", "group": "main", "frame": "main", "levels": 7, "style": "pes", "solar": true, "pad": "core",
-      "pts": [[-9, 12], [47, 12], [47, 40], [-9, 40]] },
-    { "id": "main-east", "name": "PES Main Block", "group": "main", "frame": "main", "levels": 7, "style": "pes", "solar": true, "pad": "core",
-      "pts": [[47, -3], [62, -3], [62, 40], [47, 40]] },
-    { "id": "main-arc", "name": "PES Main Block", "group": "main", "frame": "main", "levels": 4, "style": "pes", "pad": "core", "plinth": 1.5,
+      "pts": [
+        [
+          -57,
+          -18
+        ],
+        [
+          -38,
+          -18
+        ],
+        [
+          -38,
+          41
+        ],
+        [
+          -54,
+          41
+        ]
+      ]
+    },
+    {
+      "id": "main-north",
+      "name": "PES Main Block",
+      "group": "main",
+      "frame": "main",
+      "levels": 7,
+      "style": "pes",
+      "solar": true,
+      "pad": "core",
+      "pts": [
+        [
+          -23,
+          -40
+        ],
+        [
+          32,
+          -40
+        ],
+        [
+          32,
+          -24
+        ],
+        [
+          -23,
+          -24
+        ]
+      ]
+    },
+    {
+      "id": "main-mid",
+      "name": "PES Main Block",
+      "group": "main",
+      "frame": "main",
+      "levels": 7,
+      "style": "pes",
+      "solar": true,
+      "pad": "core",
+      "pts": [
+        [
+          -4,
+          -24
+        ],
+        [
+          10,
+          -24
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          -4,
+          12
+        ]
+      ]
+    },
+    {
+      "id": "main-south",
+      "name": "PES Main Block",
+      "group": "main",
+      "frame": "main",
+      "levels": 7,
+      "style": "pes",
+      "solar": true,
+      "pad": "core",
+      "pts": [
+        [
+          -9,
+          12
+        ],
+        [
+          47,
+          12
+        ],
+        [
+          47,
+          40
+        ],
+        [
+          -9,
+          40
+        ]
+      ]
+    },
+    {
+      "id": "main-east",
+      "name": "PES Main Block",
+      "group": "main",
+      "frame": "main",
+      "levels": 7,
+      "style": "pes",
+      "solar": true,
+      "pad": "core",
+      "pts": [
+        [
+          47,
+          -3
+        ],
+        [
+          62,
+          -3
+        ],
+        [
+          62,
+          40
+        ],
+        [
+          47,
+          40
+        ]
+      ]
+    },
+    {
+      "id": "main-arc",
+      "name": "PES Main Block",
+      "group": "main",
+      "frame": "main",
+      "levels": 4,
+      "style": "pes",
+      "pad": "core",
+      "plinth": 1.5,
       "_note": "The academic block entrance is elevated: the lobby floor sits 1.5 m over the forecourt and a broad flight of stairs climbs to the front door (Ivy, 2026-12-22). There is no circular garden/plaza structure in front of it.",
-      "arc": { "c": [33, -4], "r0": 16, "r1": 37, "a0": -92, "a1": 0, "seg": 28 } },
-    { "id": "pixel-park", "name": "Pixel Park", "levels": 12,
-      "_note": "GF + I-XI = 12 levels: 11 window rows over the GF canopy in facade photos, directory sign GF/I-X cropped, 11th-floor occupant addresses both blocks (run 183). DESIGN nine and built 13 were both wrong.", "style": "pixel", "solar": true, "pad": "core",
-      "strips": [{ "edge": 1, "at": 0.5, "w": 6.4 }],
-      "pts": [[33.02, -128.75], [16.17, -69.89], [44.7, -65.81], [53.13, -125.11]] },
-    { "id": "hostel-w1w", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 13, "style": "pes", "solar": false, "pts": [[102.1, -304.1], [114.3, -306.5], [119.9, -297.1], [109.8, -295.0]] },
-    { "id": "hostel-w1e", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 11, "style": "pes", "solar": true, "pts": [[114.3, -306.5], [126.5, -308.9], [130.1, -299.1], [119.9, -297.1]] },
-    { "id": "hostel-w2w", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 12, "style": "pes", "solar": false, "pts": [[109.8, -294.7], [128.0, -294.9], [126.6, -287.6], [106.1, -288.1]] },
-    { "id": "hostel-w2e", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 10, "style": "pes", "solar": true, "pts": [[128.0, -294.9], [146.2, -295.0], [147.2, -287.0], [126.6, -287.6]] },
-    { "id": "hostel-w3w", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 11, "style": "pes", "solar": false, "pts": [[126.5, -283.0], [136.7, -284.6], [132.3, -277.8], [123.6, -275.8]] },
-    { "id": "hostel-w3e", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 9, "style": "pes", "solar": true, "pts": [[136.7, -284.6], [146.9, -286.3], [141.1, -279.8], [132.3, -277.8]] },
-    { "id": "hostel-w4w", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 10, "style": "pes", "solar": false, "pts": [[123.6, -275.0], [131.6, -277.2], [126.2, -268.0], [117.8, -265.6]] },
-    { "id": "hostel-w4e", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 8, "style": "pes", "solar": true, "pts": [[131.6, -277.2], [139.6, -279.4], [134.5, -270.3], [126.2, -268.0]] },
-    { "id": "hostel-w5w", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 9, "style": "pes", "solar": false, "pts": [[116.3, -264.8], [124.7, -266.6], [122.5, -261.9], [114.1, -259.7]] },
-    { "id": "hostel-w5e", "name": "Boys Hostel", "group": "hostel", "roofColor": "#b98a70", "levels": 7, "style": "pes", "solar": true, "pts": [[124.7, -266.6], [133.0, -268.5], [130.9, -264.1], [122.5, -261.9]] },
-    { "id": "pixel-annex", "name": "Pixel Park Food Court", "levels": 1, "style": "glass", "pad": "core", "roof": "hip", "peaks": [3, 2],
-      "pts": [[36.84, -142.09], [33.12, -129.09], [53.18, -125.46], [55.04, -138.56]] },
-    { "id": "pixel-west", "name": "Pixel Park", "levels": 2, "style": "glass", "pad": "core",
-      "pts": [[33.02, -128.75], [16.17, -69.89], [3.33, -71.93], [20.18, -130.79]] },
-    { "id": "kims", "name": "KIMS Hospitals", "levels": 12, "style": "kims", "roofColor": "#c3bdb2", "pad": "north",
+      "arc": {
+        "c": [
+          33,
+          -4
+        ],
+        "r0": 16,
+        "r1": 37,
+        "a0": -92,
+        "a1": 0,
+        "seg": 28
+      }
+    },
+    {
+      "id": "pixel-park",
+      "name": "Pixel Park",
+      "levels": 12,
+      "_note": "GF + I-XI = 12 levels: 11 window rows over the GF canopy in facade photos, directory sign GF/I-X cropped, 11th-floor occupant addresses both blocks (run 183). DESIGN nine and built 13 were both wrong.",
+      "style": "pixel",
+      "solar": true,
+      "pad": "core",
+      "strips": [
+        {
+          "edge": 1,
+          "at": 0.5,
+          "w": 6.4
+        }
+      ],
+      "pts": [
+        [
+          33.02,
+          -128.75
+        ],
+        [
+          16.17,
+          -69.89
+        ],
+        [
+          44.7,
+          -65.81
+        ],
+        [
+          53.13,
+          -125.11
+        ]
+      ]
+    },
+    {
+      "id": "hostel-w1w",
+      "name": "Boys Hostel",
+      "group": "hostel",
+      "roofColor": "#b98a70",
+      "levels": 13,
+      "style": "pes",
+      "solar": false,
+      "pts": [
+        [
+          102.1,
+          -304.1
+        ],
+        [
+          114.3,
+          -306.5
+        ],
+        [
+          119.9,
+          -297.1
+        ],
+        [
+          109.8,
+          -295.0
+        ]
+      ]
+    },
+    {
+      "id": "hostel-w1e",
+      "name": "Boys Hostel",
+      "group": "hostel",
+      "roofColor": "#b98a70",
+      "levels": 11,
+      "style": "pes",
+      "solar": true,
+      "pts": [
+        [
+          114.3,
+          -306.5
+        ],
+        [
+          126.5,
+          -308.9
+        ],
+        [
+          130.1,
+          -299.1
+        ],
+        [
+          119.9,
+          -297.1
+        ]
+      ]
+    },
+    {
+      "id": "hostel-w2w",
+      "name": "Boys Hostel",
+      "group": "hostel",
+      "roofColor": "#b98a70",
+      "levels": 12,
+      "style": "pes",
+      "solar": false,
+      "pts": [
+        [
+          109.8,
+          -294.7
+        ],
+        [
+          128.0,
+          -294.9
+        ],
+        [
+          126.6,
+          -287.6
+        ],
+        [
+          106.1,
+          -288.1
+        ]
+      ]
+    },
+    {
+      "id": "hostel-w2e",
+      "name": "Boys Hostel",
+      "group": "hostel",
+      "roofColor": "#b98a70",
+      "levels": 10,
+      "style": "pes",
+      "solar": true,
+      "pts": [
+        [
+          128.0,
+          -294.9
+        ],
+        [
+          146.2,
+          -295.0
+        ],
+        [
+          147.2,
+          -287.0
+        ],
+        [
+          126.6,
+          -287.6
+        ]
+      ]
+    },
+    {
+      "id": "hostel-w3w",
+      "name": "Boys Hostel",
+      "group": "hostel",
+      "roofColor": "#b98a70",
+      "levels": 11,
+      "style": "pes",
+      "solar": false,
+      "pts": [
+        [
+          126.5,
+          -283.0
+        ],
+        [
+          136.7,
+          -284.6
+        ],
+        [
+          132.3,
+          -277.8
+        ],
+        [
+          123.6,
+          -275.8
+        ]
+      ]
+    },
+    {
+      "id": "hostel-w3e",
+      "name": "Boys Hostel",
+      "group": "hostel",
+      "roofColor": "#b98a70",
+      "levels": 9,
+      "style": "pes",
+      "solar": true,
+      "pts": [
+        [
+          136.7,
+          -284.6
+        ],
+        [
+          146.9,
+          -286.3
+        ],
+        [
+          141.1,
+          -279.8
+        ],
+        [
+          132.3,
+          -277.8
+        ]
+      ]
+    },
+    {
+      "id": "hostel-w4w",
+      "name": "Boys Hostel",
+      "group": "hostel",
+      "roofColor": "#b98a70",
+      "levels": 10,
+      "style": "pes",
+      "solar": false,
+      "pts": [
+        [
+          123.6,
+          -275.0
+        ],
+        [
+          131.6,
+          -277.2
+        ],
+        [
+          126.2,
+          -268.0
+        ],
+        [
+          117.8,
+          -265.6
+        ]
+      ]
+    },
+    {
+      "id": "hostel-w4e",
+      "name": "Boys Hostel",
+      "group": "hostel",
+      "roofColor": "#b98a70",
+      "levels": 8,
+      "style": "pes",
+      "solar": true,
+      "pts": [
+        [
+          131.6,
+          -277.2
+        ],
+        [
+          139.6,
+          -279.4
+        ],
+        [
+          134.5,
+          -270.3
+        ],
+        [
+          126.2,
+          -268.0
+        ]
+      ]
+    },
+    {
+      "id": "hostel-w5w",
+      "name": "Boys Hostel",
+      "group": "hostel",
+      "roofColor": "#b98a70",
+      "levels": 9,
+      "style": "pes",
+      "solar": false,
+      "pts": [
+        [
+          116.3,
+          -264.8
+        ],
+        [
+          124.7,
+          -266.6
+        ],
+        [
+          122.5,
+          -261.9
+        ],
+        [
+          114.1,
+          -259.7
+        ]
+      ]
+    },
+    {
+      "id": "hostel-w5e",
+      "name": "Boys Hostel",
+      "group": "hostel",
+      "roofColor": "#b98a70",
+      "levels": 7,
+      "style": "pes",
+      "solar": true,
+      "pts": [
+        [
+          124.7,
+          -266.6
+        ],
+        [
+          133.0,
+          -268.5
+        ],
+        [
+          130.9,
+          -264.1
+        ],
+        [
+          122.5,
+          -261.9
+        ]
+      ]
+    },
+    {
+      "id": "pixel-annex",
+      "name": "Pixel Park Food Court",
+      "levels": 1,
+      "style": "glass",
+      "pad": "core",
+      "roof": "hip",
+      "peaks": [
+        3,
+        2
+      ],
+      "pts": [
+        [
+          36.84,
+          -142.09
+        ],
+        [
+          33.12,
+          -129.09
+        ],
+        [
+          53.18,
+          -125.46
+        ],
+        [
+          55.04,
+          -138.56
+        ]
+      ]
+    },
+    {
+      "id": "pixel-west",
+      "name": "Pixel Park",
+      "levels": 2,
+      "style": "glass",
+      "pad": "core",
+      "pts": [
+        [
+          33.02,
+          -128.75
+        ],
+        [
+          16.17,
+          -69.89
+        ],
+        [
+          3.33,
+          -71.93
+        ],
+        [
+          20.18,
+          -130.79
+        ]
+      ]
+    },
+    {
+      "id": "kims",
+      "name": "KIMS Hospitals",
+      "levels": 12,
+      "style": "kims",
+      "roofColor": "#c3bdb2",
+      "pad": "north",
       "_note": "G+11 tower; its east face is the finned brick band seen in Google satellite z19 (Dec 2026). Facade from KIMS place photos.",
-      "pts": [[268.0, -155.0], [243.0, -52.0], [219.7, -57.7], [244.7, -160.7]] },
-    { "id": "hospital-wing", "name": "PES University Hospital", "levels": 7, "style": "kims", "roofColor": "#c3bdb2", "pad": "north",
+      "pts": [
+        [
+          268.0,
+          -155.0
+        ],
+        [
+          243.0,
+          -52.0
+        ],
+        [
+          219.7,
+          -57.7
+        ],
+        [
+          244.7,
+          -160.7
+        ]
+      ]
+    },
+    {
+      "id": "hospital-wing",
+      "name": "PES University Hospital",
+      "levels": 7,
+      "style": "kims",
+      "roofColor": "#c3bdb2",
+      "pad": "north",
       "_note": "Brick-ribbed wing in the middle of the podium (Google satellite z19, Dec 2026); height judged from its facade lean.",
-      "pts": [[186.0, -166.0], [200.0, -163.0], [190.0, -110.0], [176.0, -113.0]] },
-    { "id": "food-point", "name": "PES FOOD POINT", "levels": 1, "style": "kiosk",
+      "pts": [
+        [
+          186.0,
+          -166.0
+        ],
+        [
+          200.0,
+          -163.0
+        ],
+        [
+          190.0,
+          -110.0
+        ],
+        [
+          176.0,
+          -113.0
+        ]
+      ]
+    },
+    {
+      "id": "food-point",
+      "name": "PES FOOD POINT",
+      "levels": 1,
+      "style": "kiosk",
       "_note": "Small stall on the east verge of the ring road, against the trees, clear of the carriageway (Google satellite z21, Dec 2026). An earlier box was centred on the road and the bake cut the carriageway through it.",
-      "pts": [[59, 113.5], [66.5, 113.5], [66.5, 122], [59, 122]] }
+      "pts": [
+        [
+          59,
+          113.5
+        ],
+        [
+          66.5,
+          113.5
+        ],
+        [
+          66.5,
+          122
+        ],
+        [
+          59,
+          122
+        ]
+      ]
+    }
   ],
-
   "interiors": [
-    { "building": "main-north", "layout": "corridor", "axis": "x", "corridorAt": -32, "room": 6.5,
-      "uses": ["class", "class", "lab", "class", "staff", "class"],
-      "storeys": 7, "well": [-16, -36],
-      "floorUses": ["class", "class", "class", "lab", "foodcourt", "class", "class"],
-      "sign": { "text": "CANTEEN", "sub": "4TH FLOOR" },
-      "doors": [[4, -40, 2.6], [-23, -32, 2.4], [32, -32, 2.4], [-14, -24, 2.4], [20, -24, 2.4]] },
-    { "building": "main-south", "layout": "corridor", "axis": "x", "corridorAt": 26, "room": 9,
-      "uses": ["class", "seminar", "class", "lab", "class", "office"],
-      "storeys": 7, "well": [-1, 16],
-      "floorUses": ["class", "class", "lab", "class", "class", "foodcourt", "class"],
-      "sign": { "text": "CANTEEN", "sub": "5TH FLOOR" },
-      "doors": [[20, 40, 3.2], [-9, 26, 2.4], [47, 26, 2.4], [24, 12, 2.4], [38, 12, 2.4]] },
-    { "building": "main-mid", "layout": "corridor", "axis": "z", "corridorAt": 3, "room": 5.5,
-      "uses": ["lab", "lab", "class", "lab"],
-      "storeys": 7, "well": [0, -16],
-      "floorUses": ["lab", "lab", "class", "lab", "office", "lab", "class"],
-      "doors": [[3, -24, 2.4], [3, 12, 2.4], [-4, -5, 2.4], [10, -5, 2.4]] },
-    { "building": "main-east", "layout": "corridor", "axis": "z", "corridorAt": 54.5, "room": 6,
-      "uses": ["lab", "staff", "class", "lab"],
-      "storeys": 7, "well": [58, 6],
-      "floorUses": ["lab", "class", "class", "lab", "class", "class", "class"],
-      "sign": { "text": "ECE", "sub": "6TH FLOOR" },
-      "doors": [[62, 20, 2.6], [47, 6, 2.4], [54.5, -3, 2.4]] },
-    { "building": "main-west", "layout": "hall", "use": "shop", "storeys": 7, "well": [-34, -34],
-      "floorUses": ["shop", "library", "library", "library", "office", "office", "office"],
-      "sign": { "text": "BOOKSTORE", "sub": "PRINTS · GROUND" },
-      "doors": [[-38, 43, 2.8], [-23, -32, 2.4], [-23, 25, 2.4], [-23, -5, 2.4]] },
-    { "building": "main-arc", "layout": "hall", "use": "lobby", "storeys": 4, "well": [51.4, -22.4],
-      "floorUses": ["lobby", "study", "study", "study"],
-      "sign": { "text": "MAIN BLOCK", "sub": "LIFT · STAIRS" },
-      "doors": [[59.2, -30.2, 4.2], [44.3, -15.3, 3.2], [32.4, -34, 2.4]] },
-    { "building": "pixel-park", "layout": "hall", "use": "foodcourt", "storeys": 12, "well": [36, -108],
-      "floorUses": ["foodcourt", "class", "lab", "class", "lab", "class", "lab", "class", "lab", "class", "lab", "office"],
-      "sign": { "text": "PIXEL CANTEEN", "sub": "NORTH DOOR", "door": 3 },
-      "doors": [[30.4, -67.9, 3.2], [24.6, -99.3, 2.4], [48.9, -95.5, 2.4], [43.1, -126.9, 3.6]] },
-    { "building": "pixel-west", "layout": "corridor", "room": 12, "storeys": 2, "well": [14, -120],
-      "floorUses": ["class", "lab"], "sign": { "text": "PIXEL PARK", "sub": "WEST WING" },
-      "doors": [[9.8, -70.9, 2.6]] },
-    { "building": "pixel-annex", "layout": "hall", "use": "foodcourt",
-      "sign": { "text": "NURSING CANTEEN", "sub": "SHAWARMA · JUICE" },
-      "doors": [[43.2, -127.3, 2.6]] },
-    { "building": "food-point", "layout": "hall", "use": "foodcourt",
-      "sign": { "text": "PES FOOD POINT", "sub": "BY THE GROUND" },
-      "doors": [[59, 117.8, 2.2]] },
-    { "building": "osm1349913932", "layout": "hall", "use": "auditorium", "storeys": 5, "well": [200, -230],
-      "floorUses": ["auditorium", "badminton", "games", "mess", "gym"],
-      "sign": { "text": "MRD", "sub": "3 MESS · 4 GYM" },
-      "doors": [{ "dir": "s", "f": 0.5, "w": 3.6 }, { "dir": "w", "f": 0.5, "w": 2.4 }] },
-    { "building": "osm1267842328", "layout": "hall", "use": "lobby", "storeys": 3, "well": [160, -160], "room": 12, "depth": 10,
-      "floorUses": ["lobby", "ward", "ward", "ward"],
-      "sign": { "text": "PES HOSPITAL", "sub": "LIFT · STAIRS" },
-      "doors": [{ "dir": "s", "f": 0.35, "w": 3.2 }, { "dir": "w", "f": 0.5, "w": 2.6 }] },
-    { "building": "kims", "layout": "hall", "use": "ward", "storeys": 12, "well": [244, -106], "room": 7, "depth": 7,
-      "floorUses": ["lobby", "office"],
-      "sign": { "text": "KIMS", "sub": "G+11 · 350 BEDS" },
-      "doors": [[220.3, -57.2, 3.2]] },
-    { "building": "osm315319360", "layout": "hall", "use": "mess", "storeys": 4, "well": [104, -277], "room": 3.6, "depth": 6,
-      "floorUses": ["mess", "dorm", "dorm", "dorm"],
-      "sign": { "text": "VAKULA CANTEEN", "sub": "HOSTEL MESS" },
-      "doors": [{ "dir": "s", "f": 0.5, "w": 2.8 }] }
+    {
+      "building": "main-north",
+      "layout": "corridor",
+      "axis": "x",
+      "corridorAt": -32,
+      "room": 6.5,
+      "uses": [
+        "class",
+        "class",
+        "lab",
+        "class",
+        "staff",
+        "class"
+      ],
+      "storeys": 7,
+      "well": [
+        -16,
+        -36
+      ],
+      "floorUses": [
+        "class",
+        "class",
+        "class",
+        "lab",
+        "foodcourt",
+        "class",
+        "class"
+      ],
+      "sign": {
+        "text": "CANTEEN",
+        "sub": "4TH FLOOR"
+      },
+      "doors": [
+        [
+          4,
+          -40,
+          2.6
+        ],
+        [
+          -23,
+          -32,
+          2.4
+        ],
+        [
+          32,
+          -32,
+          2.4
+        ],
+        [
+          -14,
+          -24,
+          2.4
+        ],
+        [
+          20,
+          -24,
+          2.4
+        ]
+      ]
+    },
+    {
+      "building": "main-south",
+      "layout": "corridor",
+      "axis": "x",
+      "corridorAt": 26,
+      "room": 9,
+      "uses": [
+        "class",
+        "seminar",
+        "class",
+        "lab",
+        "class",
+        "office"
+      ],
+      "storeys": 7,
+      "well": [
+        -1,
+        16
+      ],
+      "floorUses": [
+        "class",
+        "class",
+        "lab",
+        "class",
+        "class",
+        "foodcourt",
+        "class"
+      ],
+      "sign": {
+        "text": "CANTEEN",
+        "sub": "5TH FLOOR"
+      },
+      "doors": [
+        [
+          20,
+          40,
+          3.2
+        ],
+        [
+          -9,
+          26,
+          2.4
+        ],
+        [
+          47,
+          26,
+          2.4
+        ],
+        [
+          24,
+          12,
+          2.4
+        ],
+        [
+          38,
+          12,
+          2.4
+        ]
+      ]
+    },
+    {
+      "building": "main-mid",
+      "layout": "corridor",
+      "axis": "z",
+      "corridorAt": 3,
+      "room": 5.5,
+      "uses": [
+        "lab",
+        "lab",
+        "class",
+        "lab"
+      ],
+      "storeys": 7,
+      "well": [
+        0,
+        -16
+      ],
+      "floorUses": [
+        "lab",
+        "lab",
+        "class",
+        "lab",
+        "office",
+        "lab",
+        "class"
+      ],
+      "doors": [
+        [
+          3,
+          -24,
+          2.4
+        ],
+        [
+          3,
+          12,
+          2.4
+        ],
+        [
+          -4,
+          -5,
+          2.4
+        ],
+        [
+          10,
+          -5,
+          2.4
+        ]
+      ]
+    },
+    {
+      "building": "main-east",
+      "layout": "corridor",
+      "axis": "z",
+      "corridorAt": 54.5,
+      "room": 6,
+      "uses": [
+        "lab",
+        "staff",
+        "class",
+        "lab"
+      ],
+      "storeys": 7,
+      "well": [
+        58,
+        6
+      ],
+      "floorUses": [
+        "lab",
+        "class",
+        "class",
+        "lab",
+        "class",
+        "class",
+        "class"
+      ],
+      "sign": {
+        "text": "ECE",
+        "sub": "6TH FLOOR"
+      },
+      "doors": [
+        [
+          62,
+          20,
+          2.6
+        ],
+        [
+          47,
+          6,
+          2.4
+        ],
+        [
+          54.5,
+          -3,
+          2.4
+        ]
+      ]
+    },
+    {
+      "building": "main-west",
+      "layout": "hall",
+      "use": "shop",
+      "storeys": 7,
+      "well": [
+        -34,
+        -34
+      ],
+      "floorUses": [
+        "shop",
+        "library",
+        "library",
+        "library",
+        "office",
+        "office",
+        "office"
+      ],
+      "sign": {
+        "text": "BOOKSTORE",
+        "sub": "PRINTS \u00b7 GROUND"
+      },
+      "doors": [
+        [
+          -38,
+          43,
+          2.8
+        ],
+        [
+          -23,
+          -32,
+          2.4
+        ],
+        [
+          -23,
+          25,
+          2.4
+        ],
+        [
+          -23,
+          -5,
+          2.4
+        ]
+      ]
+    },
+    {
+      "building": "main-arc",
+      "layout": "hall",
+      "use": "lobby",
+      "storeys": 4,
+      "well": [
+        51.4,
+        -22.4
+      ],
+      "floorUses": [
+        "lobby",
+        "study",
+        "study",
+        "study"
+      ],
+      "sign": {
+        "text": "MAIN BLOCK",
+        "sub": "LIFT \u00b7 STAIRS"
+      },
+      "doors": [
+        [
+          59.2,
+          -30.2,
+          4.2
+        ],
+        [
+          44.3,
+          -15.3,
+          3.2
+        ],
+        [
+          32.4,
+          -34,
+          2.4
+        ]
+      ]
+    },
+    {
+      "building": "pixel-park",
+      "layout": "hall",
+      "use": "foodcourt",
+      "storeys": 12,
+      "well": [
+        36,
+        -108
+      ],
+      "floorUses": [
+        "foodcourt",
+        "class",
+        "lab",
+        "class",
+        "lab",
+        "class",
+        "lab",
+        "class",
+        "lab",
+        "class",
+        "lab",
+        "office"
+      ],
+      "sign": {
+        "text": "PIXEL CANTEEN",
+        "sub": "NORTH DOOR",
+        "door": 3
+      },
+      "doors": [
+        [
+          30.4,
+          -67.9,
+          3.2
+        ],
+        [
+          24.6,
+          -99.3,
+          2.4
+        ],
+        [
+          48.9,
+          -95.5,
+          2.4
+        ],
+        [
+          43.1,
+          -126.9,
+          3.6
+        ]
+      ]
+    },
+    {
+      "building": "pixel-west",
+      "layout": "corridor",
+      "room": 12,
+      "storeys": 2,
+      "well": [
+        14,
+        -120
+      ],
+      "floorUses": [
+        "class",
+        "lab"
+      ],
+      "sign": {
+        "text": "PIXEL PARK",
+        "sub": "WEST WING"
+      },
+      "doors": [
+        [
+          9.8,
+          -70.9,
+          2.6
+        ]
+      ]
+    },
+    {
+      "building": "pixel-annex",
+      "layout": "hall",
+      "use": "foodcourt",
+      "sign": {
+        "text": "NURSING CANTEEN",
+        "sub": "SHAWARMA \u00b7 JUICE"
+      },
+      "doors": [
+        [
+          43.2,
+          -127.3,
+          2.6
+        ]
+      ]
+    },
+    {
+      "building": "food-point",
+      "layout": "hall",
+      "use": "foodcourt",
+      "sign": {
+        "text": "PES FOOD POINT",
+        "sub": "BY THE GROUND"
+      },
+      "doors": [
+        [
+          59,
+          117.8,
+          2.2
+        ]
+      ]
+    },
+    {
+      "building": "osm1349913932",
+      "layout": "hall",
+      "use": "auditorium",
+      "storeys": 5,
+      "well": [
+        200,
+        -230
+      ],
+      "floorUses": [
+        "auditorium",
+        "badminton",
+        "games",
+        "mess",
+        "gym"
+      ],
+      "sign": {
+        "text": "MRD",
+        "sub": "3 MESS \u00b7 4 GYM"
+      },
+      "doors": [
+        {
+          "dir": "s",
+          "f": 0.5,
+          "w": 3.6
+        },
+        {
+          "dir": "w",
+          "f": 0.5,
+          "w": 2.4
+        }
+      ]
+    },
+    {
+      "building": "osm1267842328",
+      "layout": "hall",
+      "use": "lobby",
+      "storeys": 3,
+      "well": [
+        160,
+        -160
+      ],
+      "room": 12,
+      "depth": 10,
+      "floorUses": [
+        "lobby",
+        "ward",
+        "ward",
+        "ward"
+      ],
+      "sign": {
+        "text": "PES HOSPITAL",
+        "sub": "LIFT \u00b7 STAIRS"
+      },
+      "doors": [
+        {
+          "dir": "s",
+          "f": 0.35,
+          "w": 3.2
+        },
+        {
+          "dir": "w",
+          "f": 0.5,
+          "w": 2.6
+        }
+      ]
+    },
+    {
+      "building": "kims",
+      "layout": "hall",
+      "use": "ward",
+      "storeys": 12,
+      "well": [
+        244,
+        -106
+      ],
+      "room": 7,
+      "depth": 7,
+      "floorUses": [
+        "lobby",
+        "office"
+      ],
+      "sign": {
+        "text": "KIMS",
+        "sub": "G+11 \u00b7 350 BEDS"
+      },
+      "doors": [
+        [
+          220.3,
+          -57.2,
+          3.2
+        ]
+      ]
+    },
+    {
+      "building": "osm315319360",
+      "layout": "hall",
+      "use": "mess",
+      "storeys": 4,
+      "well": [
+        104,
+        -277
+      ],
+      "room": 3.6,
+      "depth": 6,
+      "floorUses": [
+        "mess",
+        "dorm",
+        "dorm",
+        "dorm"
+      ],
+      "sign": {
+        "text": "VAKULA CANTEEN",
+        "sub": "HOSTEL MESS"
+      },
+      "doors": [
+        {
+          "dir": "s",
+          "f": 0.5,
+          "w": 2.8
+        }
+      ]
+    }
   ],
-
-  "amphitheatre": { "frame": "main", "c": [30, -4], "r0": 8, "r1": 16, "a0": 115, "a1": 245, "tiers": 6, "rise": 0.42 },
-  "stage": { "frame": "main", "pts": [[38, -12], [44, -12], [44, 4], [38, 4]], "h": 0.9 },
-
+  "amphitheatre": {
+    "frame": "main",
+    "c": [
+      30,
+      -4
+    ],
+    "r0": 8,
+    "r1": 16,
+    "a0": 115,
+    "a1": 245,
+    "tiers": 6,
+    "rise": 0.42
+  },
+  "stage": {
+    "frame": "main",
+    "pts": [
+      [
+        38,
+        -12
+      ],
+      [
+        44,
+        -12
+      ],
+      [
+        44,
+        4
+      ],
+      [
+        38,
+        4
+      ]
+    ],
+    "h": 0.9
+  },
   "paving": [
-    { "kind": "pave", "_note": "Staff car park north-east of the hospital, an open grey slab between the ring roads (Google satellite z18, Dec 2026).", "pts": [[320, -208], [405, -185], [395, -145], [312, -168]] },
-    { "kind": "spoil", "_note": "Beratana Agrahara lake is mostly reeds and scrub; these are its open ponds and the dumped earth to the NE, traced from Google satellite z19 (Dec 2026).", "pts": [[170.8, 102.0], [191.2, 84.5], [231.9, 67.0], [261.1, 78.7], [290.2, 90.3], [325.1, 104.9], [330.9, 142.7], [322.2, 168.9], [290.2, 177.7], [255.2, 171.8], [229.0, 163.1], [220.3, 142.7], [191.2, 134.0], [173.7, 122.3]] },
-    { "kind": "water", "pts": [[36.8, 233.0], [57.2, 222.8], [80.5, 227.2], [89.2, 238.8], [86.3, 256.3], [68.9, 267.9], [48.5, 276.7], [35.4, 267.9], [33.9, 250.5]] },
-    { "kind": "water", "pts": [[269.8, 119.4], [284.3, 115.1], [300.4, 120.9], [301.8, 134.0], [287.3, 139.8], [272.7, 136.9]] },
-    { "kind": "water", "pts": [[115.5, 211.2], [124.2, 208.2], [130.6, 214.1], [127.1, 220.8], [116.9, 219.9]] },
-    { "kind": "water", "pts": [[198.4, 211.2], [211.5, 208.2], [231.9, 212.6], [230.5, 222.8], [214.5, 224.8], [199.9, 221.3]] },
-    { "kind": "water", "pts": [[183.9, 168.9], [194.1, 167.5], [198.4, 174.8], [191.2, 179.1], [183.9, 177.1]] },
-    { "kind": "pave", "_note": "MRD forecourt: grey interlocking pavers (2025 photo)", "pts": [[130.64, -236.84], [220.4, -208.68], [216.81, -197.23], [127.05, -225.39]] },
-    { "kind": "plaza", "star": { "c": [40, -30], "r0": 7, "r1": 13, "n": 4, "rot": 45 } },
-    { "kind": "pave", "_note": "Main block entrance forecourt: flat paving where the invented circular stepped garden stood; the elevated stair flight lands here. Keep trees and props off the stair axis.", "pts": [[33.5, -26.7], [41.7, -15.3], [49.4, -20.9], [41.1, -32.2]] },
-    { "kind": "court", "frame": "main", "pts": [[-23, -24], [-4, -24], [-4, 12], [-9, 12], [-9, 45], [-23, 45]] },
-    { "kind": "court", "frame": "main", "pts": [[10, -24], [47, -24], [47, 12], [10, 12]] },
-    { "kind": "plaza", "_note": "Canteen floor under the white roof.", "pts": [[-1.6, -18.6], [7.9, -23.6], [20.2, -5.5], [11.8, 0.3]] },
-    { "kind": "pave", "_note": "East parking lane apron beside parking sheds: car noses on paving, not grass", "pts": [[93.5, 62], [101.5, 63], [118, -48], [109.5, -50.5]] },
-    { "kind": "pave", "_note": "West parking lane apron beside parking sheds", "pts": [[67, -52], [82, -50], [95, 62], [79, 64]] },
-    { "kind": "pave", "_note": "Paved verge and parking south of the main block, where OSM drew a second road (Google satellite z19, Dec 2026).", "pts": [[-56, 43.5], [34, 56.5], [42, 56.6], [50, 62], [51, 76], [38, 73], [-57, 61]] }
+    {
+      "kind": "pave",
+      "_note": "Staff car park north-east of the hospital, an open grey slab between the ring roads (Google satellite z18, Dec 2026).",
+      "pts": [
+        [
+          320,
+          -208
+        ],
+        [
+          405,
+          -185
+        ],
+        [
+          395,
+          -145
+        ],
+        [
+          312,
+          -168
+        ]
+      ]
+    },
+    {
+      "kind": "spoil",
+      "_note": "Beratana Agrahara lake is mostly reeds and scrub; these are its open ponds and the dumped earth to the NE, traced from Google satellite z19 (Dec 2026).",
+      "pts": [
+        [
+          170.8,
+          102.0
+        ],
+        [
+          191.2,
+          84.5
+        ],
+        [
+          231.9,
+          67.0
+        ],
+        [
+          261.1,
+          78.7
+        ],
+        [
+          290.2,
+          90.3
+        ],
+        [
+          325.1,
+          104.9
+        ],
+        [
+          330.9,
+          142.7
+        ],
+        [
+          322.2,
+          168.9
+        ],
+        [
+          290.2,
+          177.7
+        ],
+        [
+          255.2,
+          171.8
+        ],
+        [
+          229.0,
+          163.1
+        ],
+        [
+          220.3,
+          142.7
+        ],
+        [
+          191.2,
+          134.0
+        ],
+        [
+          173.7,
+          122.3
+        ]
+      ]
+    },
+    {
+      "kind": "water",
+      "pts": [
+        [
+          36.8,
+          233.0
+        ],
+        [
+          57.2,
+          222.8
+        ],
+        [
+          80.5,
+          227.2
+        ],
+        [
+          89.2,
+          238.8
+        ],
+        [
+          86.3,
+          256.3
+        ],
+        [
+          68.9,
+          267.9
+        ],
+        [
+          48.5,
+          276.7
+        ],
+        [
+          35.4,
+          267.9
+        ],
+        [
+          33.9,
+          250.5
+        ]
+      ]
+    },
+    {
+      "kind": "water",
+      "pts": [
+        [
+          269.8,
+          119.4
+        ],
+        [
+          284.3,
+          115.1
+        ],
+        [
+          300.4,
+          120.9
+        ],
+        [
+          301.8,
+          134.0
+        ],
+        [
+          287.3,
+          139.8
+        ],
+        [
+          272.7,
+          136.9
+        ]
+      ]
+    },
+    {
+      "kind": "water",
+      "pts": [
+        [
+          115.5,
+          211.2
+        ],
+        [
+          124.2,
+          208.2
+        ],
+        [
+          130.6,
+          214.1
+        ],
+        [
+          127.1,
+          220.8
+        ],
+        [
+          116.9,
+          219.9
+        ]
+      ]
+    },
+    {
+      "kind": "water",
+      "pts": [
+        [
+          198.4,
+          211.2
+        ],
+        [
+          211.5,
+          208.2
+        ],
+        [
+          231.9,
+          212.6
+        ],
+        [
+          230.5,
+          222.8
+        ],
+        [
+          214.5,
+          224.8
+        ],
+        [
+          199.9,
+          221.3
+        ]
+      ]
+    },
+    {
+      "kind": "water",
+      "pts": [
+        [
+          183.9,
+          168.9
+        ],
+        [
+          194.1,
+          167.5
+        ],
+        [
+          198.4,
+          174.8
+        ],
+        [
+          191.2,
+          179.1
+        ],
+        [
+          183.9,
+          177.1
+        ]
+      ]
+    },
+    {
+      "kind": "pave",
+      "_note": "MRD forecourt: grey interlocking pavers (2025 photo)",
+      "pts": [
+        [
+          130.64,
+          -236.84
+        ],
+        [
+          220.4,
+          -208.68
+        ],
+        [
+          216.81,
+          -197.23
+        ],
+        [
+          127.05,
+          -225.39
+        ]
+      ]
+    },
+    {
+      "kind": "plaza",
+      "star": {
+        "c": [
+          40,
+          -30
+        ],
+        "r0": 7,
+        "r1": 13,
+        "n": 4,
+        "rot": 45
+      }
+    },
+    {
+      "kind": "pave",
+      "_note": "Main block entrance forecourt: flat paving where the invented circular stepped garden stood; the elevated stair flight lands here. Keep trees and props off the stair axis.",
+      "pts": [
+        [
+          33.5,
+          -26.7
+        ],
+        [
+          41.7,
+          -15.3
+        ],
+        [
+          49.4,
+          -20.9
+        ],
+        [
+          41.1,
+          -32.2
+        ]
+      ]
+    },
+    {
+      "kind": "court",
+      "frame": "main",
+      "pts": [
+        [
+          -23,
+          -24
+        ],
+        [
+          -4,
+          -24
+        ],
+        [
+          -4,
+          12
+        ],
+        [
+          -9,
+          12
+        ],
+        [
+          -9,
+          45
+        ],
+        [
+          -23,
+          45
+        ]
+      ]
+    },
+    {
+      "kind": "court",
+      "frame": "main",
+      "pts": [
+        [
+          10,
+          -24
+        ],
+        [
+          47,
+          -24
+        ],
+        [
+          47,
+          12
+        ],
+        [
+          10,
+          12
+        ]
+      ]
+    },
+    {
+      "kind": "plaza",
+      "_note": "Canteen floor under the white roof.",
+      "pts": [
+        [
+          -1.6,
+          -18.6
+        ],
+        [
+          7.9,
+          -23.6
+        ],
+        [
+          20.2,
+          -5.5
+        ],
+        [
+          11.8,
+          0.3
+        ]
+      ]
+    },
+    {
+      "kind": "pave",
+      "_note": "East parking lane apron beside parking sheds: car noses on paving, not grass",
+      "pts": [
+        [
+          93.5,
+          62
+        ],
+        [
+          101.5,
+          63
+        ],
+        [
+          118,
+          -48
+        ],
+        [
+          109.5,
+          -50.5
+        ]
+      ]
+    },
+    {
+      "kind": "pave",
+      "_note": "West parking lane apron beside parking sheds",
+      "pts": [
+        [
+          67,
+          -52
+        ],
+        [
+          82,
+          -50
+        ],
+        [
+          95,
+          62
+        ],
+        [
+          79,
+          64
+        ]
+      ]
+    },
+    {
+      "kind": "pave",
+      "_note": "Paved verge and parking south of the main block, where OSM drew a second road (Google satellite z19, Dec 2026).",
+      "pts": [
+        [
+          -56,
+          43.5
+        ],
+        [
+          34,
+          56.5
+        ],
+        [
+          42,
+          56.6
+        ],
+        [
+          50,
+          62
+        ],
+        [
+          51,
+          76
+        ],
+        [
+          38,
+          73
+        ],
+        [
+          -57,
+          61
+        ]
+      ]
+    }
   ],
-  "pool": { "frame": "main", "pts": [[13.5, -56.5], [45.5, -56.5], [45.5, -44], [13.5, -44]] },
-  "fountains": [{ "frame": "main", "c": [-13.5, -6], "r": 1.8 }],
-  "canteen": { "_note": "White tensile roof in the main block courtyard, where Google Maps pins PESU Canteen (Google satellite z19, Dec 2026). Corners A, B, C, D: A-D is the long side facing the amphitheatre, B-C faces the arc building and holds the counters.",
-    "pts": [[-1, -18.2], [7.8, -22.8], [19.5, -5.6], [11.7, -0.4]], "h": 6.5,
-    "stalls": ["SOUTH INDIAN", "CHATS", "NORTH INDIAN", "JUICE & SHAKES", "TEA · COFFEE"] },
-  "clear": [{ "frame": "main", "pts": [[-24, -25], [48, -25], [48, 13], [-24, 13]] }],
-
+  "pool": {
+    "frame": "main",
+    "pts": [
+      [
+        13.5,
+        -56.5
+      ],
+      [
+        45.5,
+        -56.5
+      ],
+      [
+        45.5,
+        -44
+      ],
+      [
+        13.5,
+        -44
+      ]
+    ]
+  },
+  "fountains": [
+    {
+      "frame": "main",
+      "c": [
+        -13.5,
+        -6
+      ],
+      "r": 1.8
+    }
+  ],
+  "canteen": {
+    "_note": "White tensile roof in the main block courtyard, where Google Maps pins PESU Canteen (Google satellite z19, Dec 2026). Corners A, B, C, D: A-D is the long side facing the amphitheatre, B-C faces the arc building and holds the counters.",
+    "pts": [
+      [
+        -1,
+        -18.2
+      ],
+      [
+        7.8,
+        -22.8
+      ],
+      [
+        19.5,
+        -5.6
+      ],
+      [
+        11.7,
+        -0.4
+      ]
+    ],
+    "h": 6.5,
+    "stalls": [
+      "SOUTH INDIAN",
+      "CHATS",
+      "NORTH INDIAN",
+      "JUICE & SHAKES",
+      "TEA \u00b7 COFFEE"
+    ]
+  },
+  "clear": [
+    {
+      "frame": "main",
+      "pts": [
+        [
+          -24,
+          -25
+        ],
+        [
+          48,
+          -25
+        ],
+        [
+          48,
+          13
+        ],
+        [
+          -24,
+          13
+        ]
+      ]
+    }
+  ],
   "canopies": [
-    { "id": "parking-shed-w", "name": "Parking Lot", "pts": [[69.67, 59.31], [80.6, 60.53], [92.9, -49.47], [81.97, -50.69]], "h": 4.2, "ridge": "z", "color": "#c97a64" },
-    { "id": "parking-shed-e", "name": "Parking Lot", "pts": [[83.16, 59.28], [93.45, 60.84], [110.1, -49.16], [99.82, -50.72]], "h": 4.2, "ridge": "z", "color": "#c27060" },
-    { "id": "bus-shelter", "name": "Bus Bay", "pts": [[-14, -64], [6, -64], [6, -61], [-14, -61]], "h": 3, "ridge": "flat", "color": "#b9b3a8" },
-    { "id": "hp-beratena", "name": "Hindustan Petroleum", "_note": "OSM way 1074881569, brand Hindustan Petroleum, east of Beratena Agrahara station. Canopy sits on the forecourt; posts skip the service road.",
-      "pts": [[-628, -216], [-598, -216], [-598, -192], [-628, -192]], "h": 5.4, "ridge": "flat", "color": "#1a4a78" },
-    { "id": "iocl-ec", "name": "Indian Oil", "_note": "OSM way 1422502698, Indian Oil on Hewlett Packard Avenue, south of Electronic City metro.",
-      "pts": [[-118, 678], [-96, 678], [-96, 700], [-118, 700]], "h": 5.4, "ridge": "flat", "color": "#c45512" }
+    {
+      "id": "parking-shed-w",
+      "name": "Parking Lot",
+      "pts": [
+        [
+          69.67,
+          59.31
+        ],
+        [
+          80.6,
+          60.53
+        ],
+        [
+          92.9,
+          -49.47
+        ],
+        [
+          81.97,
+          -50.69
+        ]
+      ],
+      "h": 4.2,
+      "ridge": "z",
+      "color": "#c97a64"
+    },
+    {
+      "id": "parking-shed-e",
+      "name": "Parking Lot",
+      "pts": [
+        [
+          83.16,
+          59.28
+        ],
+        [
+          93.45,
+          60.84
+        ],
+        [
+          110.1,
+          -49.16
+        ],
+        [
+          99.82,
+          -50.72
+        ]
+      ],
+      "h": 4.2,
+      "ridge": "z",
+      "color": "#c27060"
+    },
+    {
+      "id": "bus-shelter",
+      "name": "Bus Bay",
+      "pts": [
+        [
+          -14,
+          -64
+        ],
+        [
+          6,
+          -64
+        ],
+        [
+          6,
+          -61
+        ],
+        [
+          -14,
+          -61
+        ]
+      ],
+      "h": 3,
+      "ridge": "flat",
+      "color": "#b9b3a8"
+    },
+    {
+      "id": "hp-beratena",
+      "name": "Hindustan Petroleum",
+      "_note": "OSM way 1074881569, brand Hindustan Petroleum, east of Beratena Agrahara station. Canopy sits on the forecourt; posts skip the service road.",
+      "pts": [
+        [
+          -628,
+          -216
+        ],
+        [
+          -598,
+          -216
+        ],
+        [
+          -598,
+          -192
+        ],
+        [
+          -628,
+          -192
+        ]
+      ],
+      "h": 5.4,
+      "ridge": "flat",
+      "color": "#1a4a78"
+    },
+    {
+      "id": "iocl-ec",
+      "name": "Indian Oil",
+      "_note": "OSM way 1422502698, Indian Oil on Hewlett Packard Avenue, south of Electronic City metro.",
+      "pts": [
+        [
+          -118,
+          678
+        ],
+        [
+          -96,
+          678
+        ],
+        [
+          -96,
+          700
+        ],
+        [
+          -118,
+          700
+        ]
+      ],
+      "h": 5.4,
+      "ridge": "flat",
+      "color": "#c45512"
+    }
   ],
-
   "palms": [
-    { "from": [-55, 44.8], "to": [36, 58], "every": 11 },
-    { "from": [56, -14], "to": [56, 52], "every": 9 },
-    { "from": [-87, -40], "to": [-87, 40], "every": 16 }
+    {
+      "from": [
+        -55,
+        44.8
+      ],
+      "to": [
+        36,
+        58
+      ],
+      "every": 11
+    },
+    {
+      "from": [
+        56,
+        -14
+      ],
+      "to": [
+        56,
+        52
+      ],
+      "every": 9
+    },
+    {
+      "from": [
+        -87,
+        -40
+      ],
+      "to": [
+        -87,
+        40
+      ],
+      "every": 16
+    }
   ],
-
-  "lights": { "every": 26, "offset": 1.2, "h": 8 },
+  "lights": {
+    "every": 26,
+    "offset": 1.2,
+    "h": 8
+  },
   "benches": [
-    [-50, 49, 0], [-30, 49, 0], [-10, 49, 0], [10, 49, 0],
-    [31, -40, 0.785], [49, -20, -0.785], [-20, -58.5, 3.14], [-6, -58.5, 3.14], [64, 76, 1.57], [64, 86, 1.57]
+    [
+      -50,
+      49,
+      0
+    ],
+    [
+      -30,
+      49,
+      0
+    ],
+    [
+      -10,
+      49,
+      0
+    ],
+    [
+      10,
+      49,
+      0
+    ],
+    [
+      31,
+      -40,
+      0.785
+    ],
+    [
+      49,
+      -20,
+      -0.785
+    ],
+    [
+      -20,
+      -58.5,
+      3.14
+    ],
+    [
+      -6,
+      -58.5,
+      3.14
+    ],
+    [
+      64,
+      76,
+      1.57
+    ],
+    [
+      64,
+      86,
+      1.57
+    ]
   ],
   "signs": [
-    { "text": "PES UNIVERSITY", "sub": "SCHOOL OF ENGINEERING", "x": 49, "z": -36, "rot": 2.36, "w": 6, "h": 1.4, "y": 0.6 },
-    { "text": "PIXEL PARK", "sub": "FOOD COURT · OFFICES", "x": 32, "z": -61.5, "rot": 3.14, "w": 5, "h": 1.2, "y": 0.6 },
-    { "text": "MRD BLOCK", "sub": "STUDENT CENTER", "x": 175, "z": -203, "rot": 2.84, "w": 5, "h": 1.2, "y": 0.6 },
-    { "text": "MRD STUDENT CENTER", "letters": "#4a4d52", "wall": true, "x": 156.36, "z": -228.65, "rot": -0.3036, "w": 15, "h": 1.1, "y": 6.75 },
-    { "text": "KIMS HOSPITALS", "sub": "ELECTRONIC CITY", "x": 210, "z": -58, "rot": 0.3, "w": 6, "h": 1.4, "y": 0.6 },
-    { "text": "PES FOOD POINT", "sub": "BY THE GROUND", "wall": true, "x": 58.92, "z": 117.8, "rot": -1.57, "w": 5.6, "h": 1.0, "y": 3.3 },
-    { "text": "BERATENA AGRAHARA", "sub": "NAMMA METRO", "x": -748, "z": -230, "rot": 0.67, "w": 7.2, "h": 1.5, "y": 0.8 },
-    { "text": "ELECTRONIC CITY", "sub": "NAMMA METRO", "x": -160, "z": 600, "rot": 0.7, "w": 7.2, "h": 1.5, "y": 0.8 },
-    { "text": "NEXA", "sub": "MARUTI SUZUKI", "x": -760, "z": -400, "rot": 0.2, "w": 5.2, "h": 1.3, "y": 0.6 },
-    { "text": "HINDUSTAN PETROLEUM", "x": -590, "z": -200, "rot": 0.7, "w": 6.4, "h": 1.2, "y": 0.5 },
-    { "text": "INDIAN OIL", "x": -140, "z": 690, "rot": 0.3, "w": 5, "h": 1.2, "y": 0.5 },
-    { "text": "ADITHYA GARDEN", "x": -532, "z": -358, "rot": 0.1, "w": 5.4, "h": 1.15, "y": 0.5 },
-    { "text": "SV LAKE VIEW", "x": -600, "z": -300, "rot": 0.1, "w": 5.2, "h": 1.15, "y": 0.5 }
+    {
+      "text": "PES UNIVERSITY",
+      "sub": "SCHOOL OF ENGINEERING",
+      "x": 49,
+      "z": -36,
+      "rot": 2.36,
+      "w": 6,
+      "h": 1.4,
+      "y": 0.6
+    },
+    {
+      "text": "PIXEL PARK",
+      "sub": "FOOD COURT \u00b7 OFFICES",
+      "x": 32,
+      "z": -61.5,
+      "rot": 3.14,
+      "w": 5,
+      "h": 1.2,
+      "y": 0.6
+    },
+    {
+      "text": "MRD BLOCK",
+      "sub": "STUDENT CENTER",
+      "x": 175,
+      "z": -203,
+      "rot": 2.84,
+      "w": 5,
+      "h": 1.2,
+      "y": 0.6
+    },
+    {
+      "text": "MRD STUDENT CENTER",
+      "letters": "#4a4d52",
+      "wall": true,
+      "x": 156.36,
+      "z": -228.65,
+      "rot": -0.3036,
+      "w": 15,
+      "h": 1.1,
+      "y": 6.75
+    },
+    {
+      "text": "KIMS HOSPITALS",
+      "sub": "ELECTRONIC CITY",
+      "x": 210,
+      "z": -58,
+      "rot": 0.3,
+      "w": 6,
+      "h": 1.4,
+      "y": 0.6
+    },
+    {
+      "text": "PES FOOD POINT",
+      "sub": "BY THE GROUND",
+      "wall": true,
+      "x": 58.92,
+      "z": 117.8,
+      "rot": -1.57,
+      "w": 5.6,
+      "h": 1.0,
+      "y": 3.3
+    },
+    {
+      "text": "BERATENA AGRAHARA",
+      "sub": "NAMMA METRO",
+      "x": -748,
+      "z": -230,
+      "rot": 0.67,
+      "w": 7.2,
+      "h": 1.5,
+      "y": 0.8
+    },
+    {
+      "text": "ELECTRONIC CITY",
+      "sub": "NAMMA METRO",
+      "x": -160,
+      "z": 600,
+      "rot": 0.7,
+      "w": 7.2,
+      "h": 1.5,
+      "y": 0.8
+    },
+    {
+      "text": "NEXA",
+      "sub": "MARUTI SUZUKI",
+      "x": -760,
+      "z": -400,
+      "rot": 0.2,
+      "w": 5.2,
+      "h": 1.3,
+      "y": 0.6
+    },
+    {
+      "text": "HINDUSTAN PETROLEUM",
+      "x": -590,
+      "z": -200,
+      "rot": 0.7,
+      "w": 6.4,
+      "h": 1.2,
+      "y": 0.5
+    },
+    {
+      "text": "INDIAN OIL",
+      "x": -140,
+      "z": 690,
+      "rot": 0.3,
+      "w": 5,
+      "h": 1.2,
+      "y": 0.5
+    },
+    {
+      "text": "ADITHYA GARDEN",
+      "x": -532,
+      "z": -358,
+      "rot": 0.1,
+      "w": 5.4,
+      "h": 1.15,
+      "y": 0.5
+    },
+    {
+      "text": "SV LAKE VIEW",
+      "x": -600,
+      "z": -300,
+      "rot": 0.1,
+      "w": 5.2,
+      "h": 1.15,
+      "y": 0.5
+    }
   ],
   "fences": [
-    { "h": 2.4, "gaps": [[-221, 306, 9], [124, -64, 10]], "pts": [
-      [111.0, -333.2], [229.8, -264.5], [231.4, -294.3], [300, -270], [320, -160], [340, -40], [250, -28], [170, -36],
-      [123.7, -64.0], [93.9, 111.1], [40.2, 264.0], [-26.4, 264.6], [-84.6, 304.2], [-113.7, 303.0],
-      [-181.4, 352.3], [-269.9, 253.3], [-156.3, 154.3], [-108.7, 116.5], [-80.1, 53.5],
-      [-100, 58], [-100, -55], [-46.4, -89.0], [2.5, -82.0], [5.6, -100.3]
-    ]},
-    { "_note": "Boundary wall round the cricket ground, at the top of its bank, with three openings.", "h": 1.1, "color": "#e6e0d2", "roads": false,
-      "gaps": [[-20, 71.4, 2.5], [46.2, 135, 2.5], [-86.2, 140, 2.5]], "pts": [[47.0, 138.0], [46.6, 145.5], [45.3, 152.8], [43.3, 160.0], [40.4, 166.9], [36.8, 173.4], [32.5, 179.5], [27.5, 185.1], [21.9, 190.1], [15.8, 194.4], [9.3, 198.0], [2.4, 200.9], [-4.8, 202.9], [-12.1, 204.2], [-19.6, 204.6], [-27.1, 204.2], [-34.4, 202.9], [-41.6, 200.9], [-48.5, 198.0], [-55.0, 194.4], [-61.1, 190.1], [-66.7, 185.1], [-71.7, 179.5], [-76.0, 173.4], [-79.6, 166.9], [-82.5, 160.0], [-84.5, 152.8], [-85.8, 145.5], [-86.2, 138.0], [-85.8, 130.5], [-84.5, 123.2], [-82.5, 116.0], [-79.6, 109.1], [-76.0, 102.6], [-71.7, 96.5], [-66.7, 90.9], [-61.1, 85.9], [-55.0, 81.6], [-48.5, 78.0], [-41.6, 75.1], [-34.4, 73.1], [-27.1, 71.8], [-19.6, 71.4], [-12.1, 71.8], [-4.8, 73.1], [2.4, 75.1], [9.3, 78.0], [15.8, 81.6], [21.9, 85.9], [27.5, 90.9], [32.5, 96.5], [36.8, 102.6], [40.4, 109.1], [43.3, 116.0], [45.3, 123.2], [46.6, 130.5]] }
+    {
+      "_note": "Compound wall, north/east built edge (run 187: south/west boundary is hedge, not wall).",
+      "h": 2.4,
+      "closed": false,
+      "gaps": [
+        [
+          124,
+          -64,
+          10
+        ]
+      ],
+      "pts": [
+        [
+          -46.4,
+          -89.0
+        ],
+        [
+          2.5,
+          -82.0
+        ],
+        [
+          5.6,
+          -100.3
+        ],
+        [
+          111.0,
+          -333.2
+        ],
+        [
+          229.8,
+          -264.5
+        ],
+        [
+          231.4,
+          -294.3
+        ],
+        [
+          300,
+          -270
+        ],
+        [
+          320,
+          -160
+        ],
+        [
+          340,
+          -40
+        ],
+        [
+          250,
+          -28
+        ],
+        [
+          170,
+          -36
+        ],
+        [
+          123.7,
+          -64.0
+        ],
+        [
+          93.9,
+          111.1
+        ],
+        [
+          40.2,
+          264.0
+        ]
+      ]
+    },
+    {
+      "_note": "South/west boundary hedge along parking, entry corridor, cricket and academic west (satellite tree/hedge line, run 187).",
+      "h": 1.2,
+      "color": "#4a6a42",
+      "cap": "#3d5c38",
+      "closed": false,
+      "gaps": [
+        [
+          -221,
+          306,
+          9
+        ]
+      ],
+      "pts": [
+        [
+          40.2,
+          264.0
+        ],
+        [
+          -26.4,
+          264.6
+        ],
+        [
+          -84.6,
+          304.2
+        ],
+        [
+          -113.7,
+          303.0
+        ],
+        [
+          -181.4,
+          352.3
+        ],
+        [
+          -269.9,
+          253.3
+        ],
+        [
+          -156.3,
+          154.3
+        ],
+        [
+          -108.7,
+          116.5
+        ],
+        [
+          -80.1,
+          53.5
+        ],
+        [
+          -100,
+          58
+        ],
+        [
+          -100,
+          -55
+        ],
+        [
+          -46.4,
+          -89.0
+        ]
+      ]
+    },
+    {
+      "_note": "Boundary wall round the cricket ground, at the top of its bank, with three openings.",
+      "h": 1.1,
+      "color": "#e6e0d2",
+      "roads": false,
+      "gaps": [
+        [
+          -20,
+          71.4,
+          2.5
+        ],
+        [
+          46.2,
+          135,
+          2.5
+        ],
+        [
+          -86.2,
+          140,
+          2.5
+        ]
+      ],
+      "pts": [
+        [
+          47.0,
+          138.0
+        ],
+        [
+          46.6,
+          145.5
+        ],
+        [
+          45.3,
+          152.8
+        ],
+        [
+          43.3,
+          160.0
+        ],
+        [
+          40.4,
+          166.9
+        ],
+        [
+          36.8,
+          173.4
+        ],
+        [
+          32.5,
+          179.5
+        ],
+        [
+          27.5,
+          185.1
+        ],
+        [
+          21.9,
+          190.1
+        ],
+        [
+          15.8,
+          194.4
+        ],
+        [
+          9.3,
+          198.0
+        ],
+        [
+          2.4,
+          200.9
+        ],
+        [
+          -4.8,
+          202.9
+        ],
+        [
+          -12.1,
+          204.2
+        ],
+        [
+          -19.6,
+          204.6
+        ],
+        [
+          -27.1,
+          204.2
+        ],
+        [
+          -34.4,
+          202.9
+        ],
+        [
+          -41.6,
+          200.9
+        ],
+        [
+          -48.5,
+          198.0
+        ],
+        [
+          -55.0,
+          194.4
+        ],
+        [
+          -61.1,
+          190.1
+        ],
+        [
+          -66.7,
+          185.1
+        ],
+        [
+          -71.7,
+          179.5
+        ],
+        [
+          -76.0,
+          173.4
+        ],
+        [
+          -79.6,
+          166.9
+        ],
+        [
+          -82.5,
+          160.0
+        ],
+        [
+          -84.5,
+          152.8
+        ],
+        [
+          -85.8,
+          145.5
+        ],
+        [
+          -86.2,
+          138.0
+        ],
+        [
+          -85.8,
+          130.5
+        ],
+        [
+          -84.5,
+          123.2
+        ],
+        [
+          -82.5,
+          116.0
+        ],
+        [
+          -79.6,
+          109.1
+        ],
+        [
+          -76.0,
+          102.6
+        ],
+        [
+          -71.7,
+          96.5
+        ],
+        [
+          -66.7,
+          90.9
+        ],
+        [
+          -61.1,
+          85.9
+        ],
+        [
+          -55.0,
+          81.6
+        ],
+        [
+          -48.5,
+          78.0
+        ],
+        [
+          -41.6,
+          75.1
+        ],
+        [
+          -34.4,
+          73.1
+        ],
+        [
+          -27.1,
+          71.8
+        ],
+        [
+          -19.6,
+          71.4
+        ],
+        [
+          -12.1,
+          71.8
+        ],
+        [
+          -4.8,
+          73.1
+        ],
+        [
+          2.4,
+          75.1
+        ],
+        [
+          9.3,
+          78.0
+        ],
+        [
+          15.8,
+          81.6
+        ],
+        [
+          21.9,
+          85.9
+        ],
+        [
+          27.5,
+          90.9
+        ],
+        [
+          32.5,
+          96.5
+        ],
+        [
+          36.8,
+          102.6
+        ],
+        [
+          40.4,
+          109.1
+        ],
+        [
+          43.3,
+          116.0
+        ],
+        [
+          45.3,
+          123.2
+        ],
+        [
+          46.6,
+          130.5
+        ]
+      ]
+    }
   ],
   "shops": [
-    { "name": "J24 ESSENTIALS", "sub": "CONVENIENCE", "at": [-244.6, 24.6],
-      "_note": "J24 Essentials, VM66+HW3, Lavakusha Nagar 2nd Main Rd. Listing coordinate 12.861389, 77.662286." },
-    { "name": "MAHAVEER BAKERY", "at": [-219.7, -78.3],
-      "_note": "Mahaveer Bakery, VM67+W2C, Lavakusha Nagar 2nd Main Rd. Listing coordinate 12.862313, 77.662516. OSM way 1558911797 only says Bakery, Grocery, Workshop." },
-    { "name": "NEXA", "sub": "MARUTI SUZUKI", "at": [-742, -391] },
-    { "name": "SHOP", "at": [-718, -392], "_note": "Unnamed OSM way 1349913893 beside NEXA. No business name on OSM or in a listing." },
-    { "name": "SHOP", "at": [-724, -373], "_note": "Unnamed OSM way 1349913892. No business name found." },
-    { "name": "SHOP", "at": [-715, -357], "_note": "Unnamed OSM way 1349913891. No business name found." }
+    {
+      "name": "J24 ESSENTIALS",
+      "sub": "CONVENIENCE",
+      "at": [
+        -244.6,
+        24.6
+      ],
+      "_note": "J24 Essentials, VM66+HW3, Lavakusha Nagar 2nd Main Rd. Listing coordinate 12.861389, 77.662286."
+    },
+    {
+      "name": "MAHAVEER BAKERY",
+      "at": [
+        -219.7,
+        -78.3
+      ],
+      "_note": "Mahaveer Bakery, VM67+W2C, Lavakusha Nagar 2nd Main Rd. Listing coordinate 12.862313, 77.662516. OSM way 1558911797 only says Bakery, Grocery, Workshop."
+    },
+    {
+      "name": "NEXA",
+      "sub": "MARUTI SUZUKI",
+      "at": [
+        -742,
+        -391
+      ]
+    },
+    {
+      "name": "SHOP",
+      "at": [
+        -718,
+        -392
+      ],
+      "_note": "Unnamed OSM way 1349913893 beside NEXA. No business name on OSM or in a listing."
+    },
+    {
+      "name": "SHOP",
+      "at": [
+        -724,
+        -373
+      ],
+      "_note": "Unnamed OSM way 1349913892. No business name found."
+    },
+    {
+      "name": "SHOP",
+      "at": [
+        -715,
+        -357
+      ],
+      "_note": "Unnamed OSM way 1349913891. No business name found."
+    }
   ],
-  "gates": [{ "a": [-226, 300], "b": [-216, 313], "booth": [-208, 302] }],
-  "cricket": { "c": [-19.6, 138] },
-  "floodlights": [[33.7, 84.3], [-73.7, 84.3], [-73.7, 191.7], [33.7, 191.7]],
-  "sightscreens": [{ "c": [-23.6, 72.3], "rot": 0.09 }, { "c": [-18.2, 202.3], "rot": 0.09 }],
-
+  "gates": [
+    {
+      "a": [
+        -226,
+        300
+      ],
+      "b": [
+        -216,
+        313
+      ],
+      "booth": [
+        -208,
+        302
+      ]
+    }
+  ],
+  "cricket": {
+    "c": [
+      -19.6,
+      138
+    ]
+  },
+  "floodlights": [
+    [
+      33.7,
+      84.3
+    ],
+    [
+      -73.7,
+      84.3
+    ],
+    [
+      -73.7,
+      191.7
+    ],
+    [
+      33.7,
+      191.7
+    ]
+  ],
+  "sightscreens": [
+    {
+      "c": [
+        -23.6,
+        72.3
+      ],
+      "rot": 0.09
+    },
+    {
+      "c": [
+        -18.2,
+        202.3
+      ],
+      "rot": 0.09
+    }
+  ],
   "roadCuts": [
-    { "way": 230400954, "_note": "OSM draws the south road twice as a one-way pair; this outer leg runs over the palms and parking.", "pts": [[-54, 50], [37, 61.5], [51, 63.5], [51, 80], [-54, 67]] },
-    { "way": 230400956, "_note": "And this inner east leg runs over the lawn beside the arc building; the real road is the outer one.", "pts": [[45.1, 46.5], [52.1, 47.5], [65.7, -43.5], [58.7, -44.5]] }
+    {
+      "way": 230400954,
+      "_note": "OSM draws the south road twice as a one-way pair; this outer leg runs over the palms and parking.",
+      "pts": [
+        [
+          -54,
+          50
+        ],
+        [
+          37,
+          61.5
+        ],
+        [
+          51,
+          63.5
+        ],
+        [
+          51,
+          80
+        ],
+        [
+          -54,
+          67
+        ]
+      ]
+    },
+    {
+      "way": 230400956,
+      "_note": "And this inner east leg runs over the lawn beside the arc building; the real road is the outer one.",
+      "pts": [
+        [
+          45.1,
+          46.5
+        ],
+        [
+          52.1,
+          47.5
+        ],
+        [
+          65.7,
+          -43.5
+        ],
+        [
+          58.7,
+          -44.5
+        ]
+      ]
+    },
+    {
+      "way": 230400956,
+      "_note": "South academic leg sits 3-6 m north of the imagery concrete centre (z~52 at x0); replaced by shifted roadsAdd leg (run 187).",
+      "pts": [
+        [
+          -70,
+          36
+        ],
+        [
+          55,
+          42
+        ],
+        [
+          55,
+          62
+        ],
+        [
+          -70,
+          56
+        ]
+      ]
+    }
   ],
   "roadsAdd": [
-    { "kind": "service", "_note": "Joins the south road to the east road at the corner.", "pts": [[47, 50], [52, 52], [57, 51]] },
-    { "kind": "service", "_note": "Keeps the drive to the cricket ground joined to the south road.", "pts": [[38, 54.3], [39, 70]] }
+    {
+      "kind": "service",
+      "_note": "Joins the south road to the east road at the corner.",
+      "pts": [
+        [
+          47,
+          50
+        ],
+        [
+          52,
+          52
+        ],
+        [
+          57,
+          51
+        ]
+      ]
+    },
+    {
+      "kind": "service",
+      "_note": "Keeps the drive to the cricket ground joined to the south road.",
+      "pts": [
+        [
+          38,
+          54.3
+        ],
+        [
+          39,
+          70
+        ]
+      ]
+    },
+    {
+      "kind": "service",
+      "oneway": true,
+      "_note": "South academic road on imagery centreline (run 187).",
+      "pts": [
+        [
+          -64,
+          50
+        ],
+        [
+          -56,
+          44
+        ],
+        [
+          34,
+          57
+        ],
+        [
+          42,
+          57
+        ],
+        [
+          47,
+          53
+        ],
+        [
+          48,
+          50
+        ]
+      ],
+      "w": 6.5
+    },
+    {
+      "kind": "service",
+      "w": 5.5,
+      "_note": "Joins the basketball/food-court service road (OSM 520321687 south leg; its north leg runs through the pixel-west wing where imagery shows building, not road, so the bake clips it) to the hostel road stub (OSM 520321689). The 32 m gap between the stubs is clear of every building (run 194).",
+      "pts": [
+        [
+          72.6,
+          -210
+        ],
+        [
+          82,
+          -223
+        ],
+        [
+          90.5,
+          -237.3
+        ]
+      ]
+    }
   ],
   "decksAdd": [
-    { "_note": "Beratena Agrahara station (OSM node 5760198153, 12.86388, 77.65790; building way 1240080113). The footprint is removed as a ground building so Hosur Road passes under. Concourse then platform, under the Yellow Line deck.",
-      "name": "Beratena Agrahara", "kind": "road", "w": 24, "y": 8, "pts": [[-768.2, -303.4], [-680.6, -193.6]] },
-    { "name": "Beratena Agrahara", "kind": "road", "w": 16, "y": 14.2, "pts": [[-768.2, -303.4], [-680.6, -193.6]] },
-    { "_note": "Electronic City station (OSM node 5760198145, 12.85651, 77.66352; building way 1240080114). Same elevated treatment.",
-      "name": "Electronic City", "kind": "road", "w": 22, "y": 8, "pts": [[-155.5, 518.3], [-67.6, 623.3]] },
-    { "name": "Electronic City", "kind": "road", "w": 16, "y": 14.2, "pts": [[-155.5, 518.3], [-67.6, 623.3]] }
+    {
+      "_note": "Beratena Agrahara station (OSM node 5760198153, 12.86388, 77.65790; building way 1240080113). The footprint is removed as a ground building so Hosur Road passes under. Concourse then platform, under the Yellow Line deck.",
+      "name": "Beratena Agrahara",
+      "kind": "road",
+      "w": 24,
+      "y": 8,
+      "pts": [
+        [
+          -768.2,
+          -303.4
+        ],
+        [
+          -680.6,
+          -193.6
+        ]
+      ]
+    },
+    {
+      "name": "Beratena Agrahara",
+      "kind": "road",
+      "w": 16,
+      "y": 14.2,
+      "pts": [
+        [
+          -768.2,
+          -303.4
+        ],
+        [
+          -680.6,
+          -193.6
+        ]
+      ]
+    },
+    {
+      "_note": "Electronic City station (OSM node 5760198145, 12.85651, 77.66352; building way 1240080114). Same elevated treatment.",
+      "name": "Electronic City",
+      "kind": "road",
+      "w": 22,
+      "y": 8,
+      "pts": [
+        [
+          -155.5,
+          518.3
+        ],
+        [
+          -67.6,
+          623.3
+        ]
+      ]
+    },
+    {
+      "name": "Electronic City",
+      "kind": "road",
+      "w": 16,
+      "y": 14.2,
+      "pts": [
+        [
+          -155.5,
+          518.3
+        ],
+        [
+          -67.6,
+          623.3
+        ]
+      ]
+    }
   ],
-  "hoops": [{ "c": [62.2, -159], "rot": -0.052, "len": 27 }],
-
-  "bball": { "_note": "Google satellite z20 (Dec 2026): terracotta plot, court centre circle at (62.2, -159), tiered steps on the west side, light masts at two corners.",
-    "c": [62.2, -159], "rot": -0.052, "len": 28, "w": 15,
-    "plot": [[52.4, -176.9], [75.7, -175.4], [71.5, -140.7], [51.7, -140.8]],
-    "steps": { "a": [51.9, -171], "b": [51.7, -142.5], "tiers": 4, "depth": 1.1, "rise": 0.42 },
-    "masts": [[54, -174], [71, -143]] },
-
+  "hoops": [
+    {
+      "c": [
+        62.2,
+        -159
+      ],
+      "rot": -0.052,
+      "len": 27
+    }
+  ],
+  "bball": {
+    "_note": "Google satellite z20 (Dec 2026): terracotta plot, court centre circle at (62.2, -159), tiered steps on the west side, light masts at two corners.",
+    "c": [
+      62.2,
+      -159
+    ],
+    "rot": -0.052,
+    "len": 28,
+    "w": 15,
+    "plot": [
+      [
+        52.4,
+        -176.9
+      ],
+      [
+        75.7,
+        -175.4
+      ],
+      [
+        71.5,
+        -140.7
+      ],
+      [
+        51.7,
+        -140.8
+      ]
+    ],
+    "steps": {
+      "a": [
+        51.9,
+        -171
+      ],
+      "b": [
+        51.7,
+        -142.5
+      ],
+      "tiers": 4,
+      "depth": 1.1,
+      "rise": 0.42
+    },
+    "masts": [
+      [
+        54,
+        -174
+      ],
+      [
+        71,
+        -143
+      ]
+    ]
+  },
   "parking": [
-    { "kind": "car", "row": [[-48, 49.2], [28, 60.1]], "every": 2.7, "face": 3.0, "fill": 0.6 },
-    { "kind": "car", "row": [[-48, 57.4], [28, 68.3]], "every": 2.7, "face": -0.14, "fill": 0.55 },
-    { "kind": "bike", "row": [[83.11, -46.51], [71.71, 55.49]], "every": 0.95, "face": 1.46, "fill": 0.55 },
-    { "kind": "bike", "row": [[91.16, -45.61], [79.76, 56.39]], "every": 0.95, "face": -1.68, "fill": 0.5 },
-    { "kind": "bike", "row": [[100.79, -46.48], [85.35, 55.52]], "every": 0.95, "face": 1.42, "fill": 0.5 },
-    { "kind": "bike", "row": [[107.91, -45.4], [92.47, 56.6]], "every": 0.95, "face": -1.72, "fill": 0.55 },
-    { "kind": "bike", "area": [[61, 80], [91, 82], [88, 110], [61, 109]], "every": 0.95, "aisle": 3.0, "fill": 0.6 },
-    { "kind": "car", "row": [[107, -56], [107, 64]], "every": 2.7, "face": -1.57, "fill": 0.75 },
-    { "kind": "car", "row": [[135, -201], [228, -175]], "every": 2.7, "face": 0.27, "fill": 0.8 },
-    { "kind": "car", "row": [[118, -258], [127, -228]], "every": 2.7, "face": 1.83, "fill": 0.6 },
-    { "kind": "car", "area": [[346, -32], [283, -52], [310, -147], [375, -129]], "every": 2.7, "aisle": 6.5, "fill": 0.5 },
-    { "kind": "car", "area": [[322, -203], [400, -183], [392, -150], [315, -170]], "every": 2.7, "aisle": 6.5, "fill": 0.18 },
-    { "kind": "car", "row": [[-58, 63], [30, 63]], "every": 5.6, "face": 1.57, "parallel": true, "fill": 0.45 },
-    { "kind": "bus", "row": [[-12, -57], [27, -57]], "every": 13, "face": 1.57, "parallel": true, "fill": 1 },
-    { "kind": "bus", "row": [[112, -45], [200, -17]], "every": 13, "face": 1.88, "parallel": true, "fill": 0.8 }
+    {
+      "kind": "car",
+      "row": [
+        [
+          -48,
+          49.2
+        ],
+        [
+          28,
+          60.1
+        ]
+      ],
+      "every": 2.7,
+      "face": 3.0,
+      "fill": 0.6
+    },
+    {
+      "kind": "car",
+      "row": [
+        [
+          -48,
+          57.4
+        ],
+        [
+          28,
+          68.3
+        ]
+      ],
+      "every": 2.7,
+      "face": -0.14,
+      "fill": 0.55
+    },
+    {
+      "kind": "bike",
+      "row": [
+        [
+          83.11,
+          -46.51
+        ],
+        [
+          71.71,
+          55.49
+        ]
+      ],
+      "every": 0.95,
+      "face": 1.46,
+      "fill": 0.55
+    },
+    {
+      "kind": "bike",
+      "row": [
+        [
+          91.16,
+          -45.61
+        ],
+        [
+          79.76,
+          56.39
+        ]
+      ],
+      "every": 0.95,
+      "face": -1.68,
+      "fill": 0.5
+    },
+    {
+      "kind": "bike",
+      "row": [
+        [
+          100.79,
+          -46.48
+        ],
+        [
+          85.35,
+          55.52
+        ]
+      ],
+      "every": 0.95,
+      "face": 1.42,
+      "fill": 0.5
+    },
+    {
+      "kind": "bike",
+      "row": [
+        [
+          107.91,
+          -45.4
+        ],
+        [
+          92.47,
+          56.6
+        ]
+      ],
+      "every": 0.95,
+      "face": -1.72,
+      "fill": 0.55
+    },
+    {
+      "kind": "bike",
+      "area": [
+        [
+          61,
+          80
+        ],
+        [
+          91,
+          82
+        ],
+        [
+          88,
+          110
+        ],
+        [
+          61,
+          109
+        ]
+      ],
+      "every": 0.95,
+      "aisle": 3.0,
+      "fill": 0.6
+    },
+    {
+      "kind": "car",
+      "row": [
+        [
+          107,
+          -56
+        ],
+        [
+          107,
+          64
+        ]
+      ],
+      "every": 2.7,
+      "face": -1.57,
+      "fill": 0.75
+    },
+    {
+      "kind": "car",
+      "row": [
+        [
+          135,
+          -201
+        ],
+        [
+          228,
+          -175
+        ]
+      ],
+      "every": 2.7,
+      "face": 0.27,
+      "fill": 0.8
+    },
+    {
+      "kind": "car",
+      "row": [
+        [
+          118,
+          -258
+        ],
+        [
+          127,
+          -228
+        ]
+      ],
+      "every": 2.7,
+      "face": 1.83,
+      "fill": 0.6
+    },
+    {
+      "kind": "car",
+      "area": [
+        [
+          346,
+          -32
+        ],
+        [
+          283,
+          -52
+        ],
+        [
+          310,
+          -147
+        ],
+        [
+          375,
+          -129
+        ]
+      ],
+      "every": 2.7,
+      "aisle": 6.5,
+      "fill": 0.5
+    },
+    {
+      "kind": "car",
+      "area": [
+        [
+          322,
+          -203
+        ],
+        [
+          400,
+          -183
+        ],
+        [
+          392,
+          -150
+        ],
+        [
+          315,
+          -170
+        ]
+      ],
+      "every": 2.7,
+      "aisle": 6.5,
+      "fill": 0.18
+    },
+    {
+      "kind": "car",
+      "row": [
+        [
+          -58,
+          63
+        ],
+        [
+          30,
+          63
+        ]
+      ],
+      "every": 5.6,
+      "face": 1.57,
+      "parallel": true,
+      "fill": 0.45
+    },
+    {
+      "kind": "bus",
+      "row": [
+        [
+          -12,
+          -57
+        ],
+        [
+          27,
+          -57
+        ]
+      ],
+      "every": 13,
+      "face": 1.57,
+      "parallel": true,
+      "fill": 1
+    },
+    {
+      "kind": "bus",
+      "row": [
+        [
+          112,
+          -45
+        ],
+        [
+          200,
+          -17
+        ]
+      ],
+      "every": 13,
+      "face": 1.88,
+      "parallel": true,
+      "fill": 0.8
+    }
   ],
   "featured": [
-    { "m": "duke", "x": 47, "z": -60, "h": 1.2, "c": "#f26b1d" },
-    { "m": "guerrilla", "x": 48.5, "z": -62, "h": 1.2, "c": "#2f6db5" },
-    { "m": "cycle", "x": 50, "z": -64, "h": 1.2, "c": "#b0262a" },
-    { "m": "scooter", "x": 45.5, "z": -58, "h": 1.2, "c": "#e8e4da" },
-    { "m": "hatch", "x": 64, "z": 10, "h": 0, "c": "#c45a1d" },
-    { "m": "hunter", "x": 51.5, "z": -66, "h": 1.2, "c": "#2a2a2a" },
-    { "m": "mt15", "x": 53, "z": -68, "h": 1.2, "c": "#0e3a8a" },
-    { "m": "rs457", "x": 54.5, "z": -70, "h": 1.2, "c": "#d0122d" },
-    { "m": "panigale", "x": 56, "z": -72, "h": 1.2, "c": "#c8102e" },
-    { "m": "s1000rr", "x": 57.5, "z": -74, "h": 1.2, "c": "#f2f2f2" },
-    { "m": "f1", "x": -30, "z": -52, "h": 1.2, "c": "#e10600" },
-    { "m": "nascar", "x": -44, "z": -52, "h": 1.2, "c": "#f0c000" },
-    { "m": "hatch", "x": -640, "z": -400, "h": 1.57, "c": "#d8d4cc", "_note": "Shoulder of the lane behind NEXA, north of OSM way 391790515." },
-    { "m": "hatch", "x": -752, "z": -226, "h": 0.67, "c": "#2a2a2a", "_note": "West verge beside Beratena Agrahara station, off Hosur Road." },
-    { "m": "hatch", "x": -150, "z": 590, "h": 0.7, "c": "#1f4e89", "_note": "West verge beside Electronic City station." }
+    {
+      "m": "duke",
+      "x": 47,
+      "z": -60,
+      "h": 1.2,
+      "c": "#f26b1d"
+    },
+    {
+      "m": "guerrilla",
+      "x": 48.5,
+      "z": -62,
+      "h": 1.2,
+      "c": "#2f6db5"
+    },
+    {
+      "m": "cycle",
+      "x": 50,
+      "z": -64,
+      "h": 1.2,
+      "c": "#b0262a"
+    },
+    {
+      "m": "scooter",
+      "x": 45.5,
+      "z": -58,
+      "h": 1.2,
+      "c": "#e8e4da"
+    },
+    {
+      "m": "hatch",
+      "x": 64,
+      "z": 10,
+      "h": 0,
+      "c": "#c45a1d"
+    },
+    {
+      "m": "hunter",
+      "x": 51.5,
+      "z": -66,
+      "h": 1.2,
+      "c": "#2a2a2a"
+    },
+    {
+      "m": "mt15",
+      "x": 53,
+      "z": -68,
+      "h": 1.2,
+      "c": "#0e3a8a"
+    },
+    {
+      "m": "rs457",
+      "x": 54.5,
+      "z": -70,
+      "h": 1.2,
+      "c": "#d0122d"
+    },
+    {
+      "m": "panigale",
+      "x": 56,
+      "z": -72,
+      "h": 1.2,
+      "c": "#c8102e"
+    },
+    {
+      "m": "s1000rr",
+      "x": 57.5,
+      "z": -74,
+      "h": 1.2,
+      "c": "#f2f2f2"
+    },
+    {
+      "m": "f1",
+      "x": -30,
+      "z": -52,
+      "h": 1.2,
+      "c": "#e10600"
+    },
+    {
+      "m": "nascar",
+      "x": -44,
+      "z": -52,
+      "h": 1.2,
+      "c": "#f0c000"
+    },
+    {
+      "m": "hatch",
+      "x": -640,
+      "z": -400,
+      "h": 1.57,
+      "c": "#d8d4cc",
+      "_note": "Shoulder of the lane behind NEXA, north of OSM way 391790515."
+    },
+    {
+      "m": "hatch",
+      "x": -752,
+      "z": -226,
+      "h": 0.67,
+      "c": "#2a2a2a",
+      "_note": "West verge beside Beratena Agrahara station, off Hosur Road."
+    },
+    {
+      "m": "hatch",
+      "x": -150,
+      "z": 590,
+      "h": 0.7,
+      "c": "#1f4e89",
+      "_note": "West verge beside Electronic City station."
+    }
   ],
-
   "crowds": [
-    { "c": [48, -42], "r": 6, "n": 10 }, { "frame": "main", "c": [-13.5, 4], "r": 5, "n": 8 }, { "c": [62, 92], "r": 8, "n": 10 }, { "c": [28, -60], "r": 10, "n": 8 },
-    { "c": [-25, 47], "r": 12, "n": 8 }, { "c": [80, -64], "r": 6, "n": 6 }, { "c": [-205, 300], "r": 6, "n": 4 }
+    {
+      "c": [
+        48,
+        -42
+      ],
+      "r": 6,
+      "n": 10
+    },
+    {
+      "frame": "main",
+      "c": [
+        -13.5,
+        4
+      ],
+      "r": 5,
+      "n": 8
+    },
+    {
+      "c": [
+        62,
+        92
+      ],
+      "r": 8,
+      "n": 10
+    },
+    {
+      "c": [
+        28,
+        -60
+      ],
+      "r": 10,
+      "n": 8
+    },
+    {
+      "c": [
+        -25,
+        47
+      ],
+      "r": 12,
+      "n": 8
+    },
+    {
+      "c": [
+        80,
+        -64
+      ],
+      "r": 6,
+      "n": 6
+    },
+    {
+      "c": [
+        -205,
+        300
+      ],
+      "r": 6,
+      "n": 4
+    }
   ],
-
   "places": [
-    { "name": "PES Main Block", "rank": 1, "frame": "main", "pts": [[-60, -44], [72, -44], [72, 46], [-60, 46]] },
-    { "name": "PESU Library", "rank": 2, "frame": "main", "pts": [[-39, -40], [-22, -40], [-22, 46], [-39, 46]] },
-    { "name": "Open-Air Theatre", "rank": 2, "frame": "main", "pts": [[10, -24], [47, -24], [47, 12], [10, 12]] },
-    { "name": "Main Lobby", "rank": 2, "frame": "main", "arc": { "c": [33, -4], "r0": 15, "r1": 38, "a0": -92, "a1": 0, "seg": 12 } },
-    { "name": "Plaza", "rank": 2, "frame": "main", "pts": [[44, -64], [82, -64], [82, -38], [44, -38]] },
-    { "name": "Pixel Park", "rank": 1, "pts": [[4, -152], [62, -152], [62, -60], [4, -60]] },
-    { "name": "Pixel Park Food Court", "rank": 2, "pts": [[36.84, -142.09], [33.12, -129.09], [53.18, -125.46], [55.04, -138.56]] },
-    { "name": "PES FOOD POINT", "rank": 2, "pts": [[59, 113.5], [66.5, 113.5], [66.5, 122], [59, 122]] },
-    { "name": "KIMS Hospitals", "rank": 1, "pts": [[268.0, -155.0], [243.0, -52.0], [219.7, -57.7], [244.7, -160.7]] },
-    { "name": "PESU IMSR", "rank": 2, "pts": [[140, -170], [190, -170], [190, -110], [140, -110]] },
-    { "name": "Blood Centre", "rank": 2, "pts": [[165, -160], [185, -160], [185, -138], [165, -138]] },
-    { "name": "Vakula Canteen", "rank": 2, "pts": [[100, -300], [150, -300], [150, -270], [100, -270]] },
-    { "name": "Parking Lot", "rank": 3, "pts": [[62, -62], [112, -62], [112, 70], [62, 70]] },
-    { "name": "Mini Canteen", "rank": 2, "pts": [[58, 70], [100, 70], [100, 112], [58, 112]] },
-    { "name": "Basketball Court", "rank": 2, "pts": [[52.4, -176.9], [75.7, -175.4], [71.5, -140.7], [51.7, -140.8]] },
-    { "name": "Campus Entrance", "rank": 2, "pts": [[-240, 280], [-190, 280], [-190, 330], [-240, 330]] },
-    { "name": "Beratena Agrahara Metro", "rank": 1, "pts": [[-778.9, -294.8], [-757.5, -311.9], [-669.8, -202.1], [-691.3, -185], [-735, -239.7]] },
-    { "name": "Electronic City Metro", "rank": 1, "pts": [[-165.9, 527], [-145.1, 509.6], [-57.1, 614.6], [-78, 632], [-121.8, 579.7]] },
-    { "name": "NEXA", "rank": 2, "pts": [[-753, -401], [-732, -401], [-732, -381], [-753, -381]] },
-    { "name": "Hindustan Petroleum", "rank": 2, "pts": [[-636, -223], [-601, -223], [-605, -180]] },
-    { "name": "Indian Oil", "rank": 2, "pts": [[-129, 710], [-129, 660], [-80, 660], [-80, 710]] },
-    { "name": "Adithya Garden", "rank": 2, "pts": [[-550, -347], [-515, -347], [-515, -312], [-550, -312]] },
-    { "name": "SV Lake View", "rank": 2, "pts": [[-591, -398], [-509, -398], [-509, -273], [-591, -273]] },
-    { "name": "Hero", "rank": 2, "pts": [[-645.91, -264.29], [-601.38, -264.29], [-601.38, -249.6], [-645.91, -249.6]] },
-    { "name": "International Business School", "rank": 2, "pts": [[-578.77, -165.69], [-547.65, -191.32], [-533.47, -174.1], [-564.6, -148.48]] },
-    { "name": "Jubilan Motors Audi Showroom", "rank": 2, "pts": [[-796.26, -456.49], [-762.56, -456.78], [-762.38, -435.08], [-796.07, -434.78]] },
-    { "name": "Volvo Service Center", "rank": 2, "pts": [[-539.3, -112.94], [-519.84, -128.95], [-518.53, -127.36], [-500.62, -142.11], [-485.24, -123.43], [-504.33, -107.71], [-488.8, -88.86], [-507.07, -73.8]] },
-    { "name": "Navneeth Motors BMW Showroom", "rank": 2, "pts": [[-463.56, -97.72], [-443.64, -95.98], [-450.44, -18.28], [-470.36, -20.02]] },
-    { "name": "Income Tax CPC", "rank": 2, "pts": [[-737.68, -144.95], [-690.96, -179.74], [-664.42, -144.09], [-711.14, -109.32]] },
-    { "name": "White Feather Wedding Hall", "rank": 2, "pts": [[-392.44, 271.6], [-364.65, 280.91], [-385.58, 343.41], [-413.39, 334.09]] },
-    { "name": "Maruti Suzuki", "rank": 2, "pts": [[-519.21, 104.66], [-490.59, 82.16], [-459.59, 121.61], [-488.21, 144.1]] },
-    { "name": "GHPS Beratena Agrahara", "rank": 2, "pts": [[-920.19, -663.66], [-910.28, -663.73], [-910, -620.22], [-919.9, -620.15]] },
-    { "name": "Electronic City Metro Parking", "rank": 2, "pts": [[-122.5, 534.3], [-72.4, 594.1], [-81.6, 601.8], [-131.7, 542]] },
-    { "name": "Kauvery Hospital", "rank": 2, "pts": [[-181.1, 758.24], [-180.69, 709.26], [-138.39, 709.05], [-164.08, 750.3], [-174.27, 757.3]] },
-    { "name": "Suchi Sagar Electronic City", "rank": 2, "pts": [[38.04, 636.71], [45.65, 630.89], [70.76, 663.7], [63.15, 669.53]] },
-    { "name": "RR bar", "rank": 2, "pts": [[20.29, 589.98], [33.53, 589.82], [33.86, 615.22], [20.61, 615.39]] }
+    {
+      "name": "PES Main Block",
+      "rank": 1,
+      "frame": "main",
+      "pts": [
+        [
+          -60,
+          -44
+        ],
+        [
+          72,
+          -44
+        ],
+        [
+          72,
+          46
+        ],
+        [
+          -60,
+          46
+        ]
+      ]
+    },
+    {
+      "name": "PESU Library",
+      "rank": 2,
+      "frame": "main",
+      "pts": [
+        [
+          -39,
+          -40
+        ],
+        [
+          -22,
+          -40
+        ],
+        [
+          -22,
+          46
+        ],
+        [
+          -39,
+          46
+        ]
+      ]
+    },
+    {
+      "name": "Open-Air Theatre",
+      "rank": 2,
+      "frame": "main",
+      "pts": [
+        [
+          10,
+          -24
+        ],
+        [
+          47,
+          -24
+        ],
+        [
+          47,
+          12
+        ],
+        [
+          10,
+          12
+        ]
+      ]
+    },
+    {
+      "name": "Main Lobby",
+      "rank": 2,
+      "frame": "main",
+      "arc": {
+        "c": [
+          33,
+          -4
+        ],
+        "r0": 15,
+        "r1": 38,
+        "a0": -92,
+        "a1": 0,
+        "seg": 12
+      }
+    },
+    {
+      "name": "Plaza",
+      "rank": 2,
+      "frame": "main",
+      "pts": [
+        [
+          44,
+          -64
+        ],
+        [
+          82,
+          -64
+        ],
+        [
+          82,
+          -38
+        ],
+        [
+          44,
+          -38
+        ]
+      ]
+    },
+    {
+      "name": "Pixel Park",
+      "rank": 1,
+      "pts": [
+        [
+          4,
+          -152
+        ],
+        [
+          62,
+          -152
+        ],
+        [
+          62,
+          -60
+        ],
+        [
+          4,
+          -60
+        ]
+      ]
+    },
+    {
+      "name": "Pixel Park Food Court",
+      "rank": 2,
+      "pts": [
+        [
+          36.84,
+          -142.09
+        ],
+        [
+          33.12,
+          -129.09
+        ],
+        [
+          53.18,
+          -125.46
+        ],
+        [
+          55.04,
+          -138.56
+        ]
+      ]
+    },
+    {
+      "name": "PES FOOD POINT",
+      "rank": 2,
+      "pts": [
+        [
+          59,
+          113.5
+        ],
+        [
+          66.5,
+          113.5
+        ],
+        [
+          66.5,
+          122
+        ],
+        [
+          59,
+          122
+        ]
+      ]
+    },
+    {
+      "name": "KIMS Hospitals",
+      "rank": 1,
+      "pts": [
+        [
+          268.0,
+          -155.0
+        ],
+        [
+          243.0,
+          -52.0
+        ],
+        [
+          219.7,
+          -57.7
+        ],
+        [
+          244.7,
+          -160.7
+        ]
+      ]
+    },
+    {
+      "name": "PESU IMSR",
+      "rank": 2,
+      "pts": [
+        [
+          140,
+          -170
+        ],
+        [
+          190,
+          -170
+        ],
+        [
+          190,
+          -110
+        ],
+        [
+          140,
+          -110
+        ]
+      ]
+    },
+    {
+      "name": "Blood Centre",
+      "rank": 2,
+      "pts": [
+        [
+          165,
+          -160
+        ],
+        [
+          185,
+          -160
+        ],
+        [
+          185,
+          -138
+        ],
+        [
+          165,
+          -138
+        ]
+      ]
+    },
+    {
+      "name": "Vakula Canteen",
+      "rank": 2,
+      "pts": [
+        [
+          100,
+          -300
+        ],
+        [
+          150,
+          -300
+        ],
+        [
+          150,
+          -270
+        ],
+        [
+          100,
+          -270
+        ]
+      ]
+    },
+    {
+      "name": "Parking Lot",
+      "rank": 3,
+      "pts": [
+        [
+          62,
+          -62
+        ],
+        [
+          112,
+          -62
+        ],
+        [
+          112,
+          70
+        ],
+        [
+          62,
+          70
+        ]
+      ]
+    },
+    {
+      "name": "Mini Canteen",
+      "rank": 2,
+      "pts": [
+        [
+          58,
+          70
+        ],
+        [
+          100,
+          70
+        ],
+        [
+          100,
+          112
+        ],
+        [
+          58,
+          112
+        ]
+      ]
+    },
+    {
+      "name": "Basketball Court",
+      "rank": 2,
+      "pts": [
+        [
+          52.4,
+          -176.9
+        ],
+        [
+          75.7,
+          -175.4
+        ],
+        [
+          71.5,
+          -140.7
+        ],
+        [
+          51.7,
+          -140.8
+        ]
+      ]
+    },
+    {
+      "name": "Campus Entrance",
+      "rank": 2,
+      "pts": [
+        [
+          -240,
+          280
+        ],
+        [
+          -190,
+          280
+        ],
+        [
+          -190,
+          330
+        ],
+        [
+          -240,
+          330
+        ]
+      ]
+    },
+    {
+      "name": "Beratena Agrahara Metro",
+      "rank": 1,
+      "pts": [
+        [
+          -778.9,
+          -294.8
+        ],
+        [
+          -757.5,
+          -311.9
+        ],
+        [
+          -669.8,
+          -202.1
+        ],
+        [
+          -691.3,
+          -185
+        ],
+        [
+          -735,
+          -239.7
+        ]
+      ]
+    },
+    {
+      "name": "Electronic City Metro",
+      "rank": 1,
+      "pts": [
+        [
+          -165.9,
+          527
+        ],
+        [
+          -145.1,
+          509.6
+        ],
+        [
+          -57.1,
+          614.6
+        ],
+        [
+          -78,
+          632
+        ],
+        [
+          -121.8,
+          579.7
+        ]
+      ]
+    },
+    {
+      "name": "NEXA",
+      "rank": 2,
+      "pts": [
+        [
+          -753,
+          -401
+        ],
+        [
+          -732,
+          -401
+        ],
+        [
+          -732,
+          -381
+        ],
+        [
+          -753,
+          -381
+        ]
+      ]
+    },
+    {
+      "name": "Hindustan Petroleum",
+      "rank": 2,
+      "pts": [
+        [
+          -636,
+          -223
+        ],
+        [
+          -601,
+          -223
+        ],
+        [
+          -605,
+          -180
+        ]
+      ]
+    },
+    {
+      "name": "Indian Oil",
+      "rank": 2,
+      "pts": [
+        [
+          -129,
+          710
+        ],
+        [
+          -129,
+          660
+        ],
+        [
+          -80,
+          660
+        ],
+        [
+          -80,
+          710
+        ]
+      ]
+    },
+    {
+      "name": "Adithya Garden",
+      "rank": 2,
+      "pts": [
+        [
+          -550,
+          -347
+        ],
+        [
+          -515,
+          -347
+        ],
+        [
+          -515,
+          -312
+        ],
+        [
+          -550,
+          -312
+        ]
+      ]
+    },
+    {
+      "name": "SV Lake View",
+      "rank": 2,
+      "pts": [
+        [
+          -591,
+          -398
+        ],
+        [
+          -509,
+          -398
+        ],
+        [
+          -509,
+          -273
+        ],
+        [
+          -591,
+          -273
+        ]
+      ]
+    },
+    {
+      "name": "Hero",
+      "rank": 2,
+      "pts": [
+        [
+          -645.91,
+          -264.29
+        ],
+        [
+          -601.38,
+          -264.29
+        ],
+        [
+          -601.38,
+          -249.6
+        ],
+        [
+          -645.91,
+          -249.6
+        ]
+      ]
+    },
+    {
+      "name": "International Business School",
+      "rank": 2,
+      "pts": [
+        [
+          -578.77,
+          -165.69
+        ],
+        [
+          -547.65,
+          -191.32
+        ],
+        [
+          -533.47,
+          -174.1
+        ],
+        [
+          -564.6,
+          -148.48
+        ]
+      ]
+    },
+    {
+      "name": "Jubilan Motors Audi Showroom",
+      "rank": 2,
+      "pts": [
+        [
+          -796.26,
+          -456.49
+        ],
+        [
+          -762.56,
+          -456.78
+        ],
+        [
+          -762.38,
+          -435.08
+        ],
+        [
+          -796.07,
+          -434.78
+        ]
+      ]
+    },
+    {
+      "name": "Volvo Service Center",
+      "rank": 2,
+      "pts": [
+        [
+          -539.3,
+          -112.94
+        ],
+        [
+          -519.84,
+          -128.95
+        ],
+        [
+          -518.53,
+          -127.36
+        ],
+        [
+          -500.62,
+          -142.11
+        ],
+        [
+          -485.24,
+          -123.43
+        ],
+        [
+          -504.33,
+          -107.71
+        ],
+        [
+          -488.8,
+          -88.86
+        ],
+        [
+          -507.07,
+          -73.8
+        ]
+      ]
+    },
+    {
+      "name": "Navneeth Motors BMW Showroom",
+      "rank": 2,
+      "pts": [
+        [
+          -463.56,
+          -97.72
+        ],
+        [
+          -443.64,
+          -95.98
+        ],
+        [
+          -450.44,
+          -18.28
+        ],
+        [
+          -470.36,
+          -20.02
+        ]
+      ]
+    },
+    {
+      "name": "Income Tax CPC",
+      "rank": 2,
+      "pts": [
+        [
+          -737.68,
+          -144.95
+        ],
+        [
+          -690.96,
+          -179.74
+        ],
+        [
+          -664.42,
+          -144.09
+        ],
+        [
+          -711.14,
+          -109.32
+        ]
+      ]
+    },
+    {
+      "name": "White Feather Wedding Hall",
+      "rank": 2,
+      "pts": [
+        [
+          -392.44,
+          271.6
+        ],
+        [
+          -364.65,
+          280.91
+        ],
+        [
+          -385.58,
+          343.41
+        ],
+        [
+          -413.39,
+          334.09
+        ]
+      ]
+    },
+    {
+      "name": "Maruti Suzuki",
+      "rank": 2,
+      "pts": [
+        [
+          -519.21,
+          104.66
+        ],
+        [
+          -490.59,
+          82.16
+        ],
+        [
+          -459.59,
+          121.61
+        ],
+        [
+          -488.21,
+          144.1
+        ]
+      ]
+    },
+    {
+      "name": "GHPS Beratena Agrahara",
+      "rank": 2,
+      "pts": [
+        [
+          -920.19,
+          -663.66
+        ],
+        [
+          -910.28,
+          -663.73
+        ],
+        [
+          -910,
+          -620.22
+        ],
+        [
+          -919.9,
+          -620.15
+        ]
+      ]
+    },
+    {
+      "name": "Electronic City Metro Parking",
+      "rank": 2,
+      "pts": [
+        [
+          -122.5,
+          534.3
+        ],
+        [
+          -72.4,
+          594.1
+        ],
+        [
+          -81.6,
+          601.8
+        ],
+        [
+          -131.7,
+          542
+        ]
+      ]
+    },
+    {
+      "name": "Kauvery Hospital",
+      "rank": 2,
+      "pts": [
+        [
+          -181.1,
+          758.24
+        ],
+        [
+          -180.69,
+          709.26
+        ],
+        [
+          -138.39,
+          709.05
+        ],
+        [
+          -164.08,
+          750.3
+        ],
+        [
+          -174.27,
+          757.3
+        ]
+      ]
+    },
+    {
+      "name": "Suchi Sagar Electronic City",
+      "rank": 2,
+      "pts": [
+        [
+          38.04,
+          636.71
+        ],
+        [
+          45.65,
+          630.89
+        ],
+        [
+          70.76,
+          663.7
+        ],
+        [
+          63.15,
+          669.53
+        ]
+      ]
+    },
+    {
+      "name": "RR bar",
+      "rank": 2,
+      "pts": [
+        [
+          20.29,
+          589.98
+        ],
+        [
+          33.53,
+          589.82
+        ],
+        [
+          33.86,
+          615.22
+        ],
+        [
+          20.61,
+          615.39
+        ]
+      ]
+    },
+    {
+      "name": "Reliance Digital",
+      "rank": 2,
+      "pts": [
+        [
+          -861.54,
+          -352.43
+        ],
+        [
+          -855.57,
+          -345
+        ],
+        [
+          -841.97,
+          -355.79
+        ],
+        [
+          -805.21,
+          -311.46
+        ],
+        [
+          -811.18,
+          -307.02
+        ],
+        [
+          -812.05,
+          -303.72
+        ],
+        [
+          -833.81,
+          -297.77
+        ],
+        [
+          -832.57,
+          -296.39
+        ],
+        [
+          -843.26,
+          -293.5
+        ],
+        [
+          -865.51,
+          -320.23
+        ],
+        [
+          -863.99,
+          -321.15
+        ],
+        [
+          -866.57,
+          -325.42
+        ],
+        [
+          -862.46,
+          -328.27
+        ],
+        [
+          -873.76,
+          -343.11
+        ]
+      ]
+    },
+    {
+      "name": "Trelleborg",
+      "rank": 2,
+      "pts": [
+        [
+          -880.75,
+          -651
+        ],
+        [
+          -811.71,
+          -646.68
+        ],
+        [
+          -812.63,
+          -598.75
+        ],
+        [
+          -889.68,
+          -598.14
+        ],
+        [
+          -890.06,
+          -625.97
+        ]
+      ]
+    },
+    {
+      "name": "Act Secondary HPS , Beratena Agrahara",
+      "rank": 2,
+      "pts": [
+        [
+          -717.59,
+          -523.22
+        ],
+        [
+          -676.84,
+          -521.19
+        ],
+        [
+          -678.08,
+          -496.17
+        ],
+        [
+          -718.84,
+          -498.22
+        ]
+      ]
+    },
+    {
+      "name": "Purva Gainz",
+      "rank": 2,
+      "pts": [
+        [
+          -832.09,
+          -531.42
+        ],
+        [
+          -736.09,
+          -532.2
+        ],
+        [
+          -735.88,
+          -505.55
+        ],
+        [
+          -831.88,
+          -504.77
+        ]
+      ]
+    }
   ],
-
-  "spawn": { "x": 44.5, "z": -65.5, "yaw": -1.35 },
-
+  "spawn": {
+    "x": 44.5,
+    "z": -65.5,
+    "yaw": -1.35
+  },
   "flyby": [
-    { "target": [-15, -5], "radius": 125, "height": 60, "name": "PES Main Block" },
-    { "target": [-20, 165], "radius": 130, "height": 45, "name": "Cricket Ground" },
-    { "target": [32, -100], "radius": 100, "height": 60, "name": "Pixel Park" },
-    { "target": [190, -135], "radius": 150, "height": 70, "name": "PES University Hospital" },
-    { "target": [230, -80], "radius": 80, "height": 55, "name": "KIMS Hospitals" }
+    {
+      "target": [
+        -15,
+        -5
+      ],
+      "radius": 125,
+      "height": 60,
+      "name": "PES Main Block"
+    },
+    {
+      "target": [
+        -20,
+        165
+      ],
+      "radius": 130,
+      "height": 45,
+      "name": "Cricket Ground"
+    },
+    {
+      "target": [
+        32,
+        -100
+      ],
+      "radius": 100,
+      "height": 60,
+      "name": "Pixel Park"
+    },
+    {
+      "target": [
+        190,
+        -135
+      ],
+      "radius": 150,
+      "height": 70,
+      "name": "PES University Hospital"
+    },
+    {
+      "target": [
+        230,
+        -80
+      ],
+      "radius": 80,
+      "height": 55,
+      "name": "KIMS Hospitals"
+    }
   ]
 }

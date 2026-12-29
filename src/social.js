@@ -270,7 +270,11 @@ export function createSocial(deps) {
     // Never fine/escort-teleport behind an open panel (run 34): an exam paper
     // stayed open at the gate, phone/shop likewise. Defer until it closes;
     // attention decay is slow enough at 2+ stars that the settle still lands.
-    if (api.panelOpen) { securityT = 0; return; }
+    // Same for a live race (run 195): stopped on the grid with 2-3 stars,
+    // or stopped after a mid-race crash, the settle fined the player and
+    // the 3-star escort dismounted and teleported them to the gate
+    // mid-race. Attention still accrues/decays; the settle waits.
+    if (api.panelOpen || api.race?.active) { securityT = 0; return; }
     const speed = player.vehicle ? Math.abs(player.vehicle.v ?? 0) : Math.hypot(player.vel.x, player.vel.z);
     if (speed < 2.2) securityT += dt; else securityT = Math.max(0, securityT - dt * 0.5);
     if (securityT < 4) return;

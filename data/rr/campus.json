@@ -122,6 +122,26 @@
   199316438
  ],
  "osm": {
+  "347217719": {
+   "name": "MedPlus",
+   "_note": "OSM node 4620181689 MedPlus pharmacy falls inside this footprint (run 196)."
+  },
+  "346818399": {
+   "name": "Union Bank of India",
+   "_note": "OSM node 7257279181 Union Bank of India falls inside this footprint (run 196)."
+  },
+  "351306766": {
+   "name": "Sharada Shri Public School",
+   "_note": "OSM node 11306481636 Sharada Shri Public School falls inside this footprint (run 196)."
+  },
+  "1265721091": {
+   "name": "Indira Canteen",
+   "_note": "OSM node 11278723468 Indira Canteen falls inside this footprint (run 196)."
+  },
+  "1217326882": {
+   "name": "Shri Vidhyanagara BMTC Bus station",
+   "_note": "OSM way 420181759 Shri Vidhyanagara BMTC Bus station amenity polygon contains this shelter building (run 196)."
+  },
   "199315793": {
    "name": "F Block",
    "levels": 8,
@@ -2626,6 +2646,128 @@
     [
      212,
      65
+    ]
+   ]
+  },
+  {
+   "name": "MedPlus",
+   "rank": 2,
+   "pts": [
+    [
+     588.37,
+     538.94
+    ],
+    [
+     600.25,
+     541.44
+    ],
+    [
+     596.59,
+     558.86
+    ],
+    [
+     584.71,
+     556.36
+    ]
+   ]
+  },
+  {
+   "name": "Union Bank of India",
+   "rank": 2,
+   "pts": [
+    [
+     631.5,
+     148.04
+    ],
+    [
+     648.3,
+     159.75
+    ],
+    [
+     635.19,
+     164.7
+    ],
+    [
+     630.86,
+     171.28
+    ],
+    [
+     620.33,
+     163.82
+    ]
+   ]
+  },
+  {
+   "name": "Sharada Shri Public School",
+   "rank": 2,
+   "pts": [
+    [
+     -26.93,
+     560.14
+    ],
+    [
+     -15.28,
+     559.91
+    ],
+    [
+     -14.95,
+     577.12
+    ],
+    [
+     -26.59,
+     577.35
+    ]
+   ]
+  },
+  {
+   "name": "Indira Canteen",
+   "rank": 2,
+   "pts": [
+    [
+     43.39,
+     -193.24
+    ],
+    [
+     51.85,
+     -188.23
+    ],
+    [
+     46.88,
+     -179.86
+    ],
+    [
+     38.43,
+     -184.87
+    ]
+   ]
+  },
+  {
+   "name": "Shri Vidhyanagara BMTC Bus station",
+   "rank": 2,
+   "pts": [
+    [
+     572.5,
+     34
+    ],
+    [
+     572.9,
+     72.4
+    ],
+    [
+     583.6,
+     96.3
+    ],
+    [
+     535.9,
+     107
+    ],
+    [
+     524.1,
+     101
+    ],
+    [
+     542,
+     29.9
     ]
    ]
   }

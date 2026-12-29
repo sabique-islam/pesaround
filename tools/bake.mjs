@@ -221,7 +221,11 @@ for (const w of ways) {
   const t = w.tags;
   if (t.highway && ROAD_W[t.highway] && t.area !== 'yes') {
     const lanes = parseFloat(t.lanes);
-    const width = lanes && /motorway|trunk|primary|secondary|tertiary/.test(t.highway) ? Math.max(ROAD_W[t.highway] * 0.6, lanes * 3.3 + 1) : ROAD_W[t.highway];
+    // NH44 trunk/motorway lanes are 3.5 m with paved shoulders (run 188 imagery
+    // profiles: paved band ~2 m past the old 3.3 m-lane edges); other classes keep 3.3+1.
+    const width = lanes && /motorway|trunk|primary|secondary|tertiary/.test(t.highway)
+      ? Math.max(ROAD_W[t.highway] * 0.6, /^(motorway|trunk)$/.test(t.highway) ? lanes * 3.5 + 1.5 : lanes * 3.3 + 1)
+      : ROAD_W[t.highway];
     const layer = parseInt(t.layer ?? '0', 10);
     const elevated = t.bridge && layer >= 1 && /motorway|trunk|primary/.test(t.highway);
     for (const pts of clipPolylineRect(line(w.geometry), limX0 - PAD, limZ0 - PAD, limX1 + PAD, limZ1 + PAD)) {
@@ -281,7 +285,7 @@ function clipPolyline(pts, blockers) {
   flush();
   return parts.filter(line => line.reduce((s, p, i) => i ? s + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0, 0) > 3);
 }
-for (const r of campus.roadsAdd ?? []) roads.push({ kind: r.kind ?? 'service', w: r.w ?? ROAD_W[r.kind ?? 'service'], pts: r.pts, unpaved: false, name: r.name, campus: true });
+for (const r of campus.roadsAdd ?? []) roads.push({ kind: r.kind ?? 'service', w: r.w ?? ROAD_W[r.kind ?? 'service'], pts: r.pts, unpaved: false, name: r.name, campus: true, ...(r.oneway ? { oneway: true } : {}) });
 {
   const blockers = buildings.map(b => b.pts);
   const kept = [];

@@ -990,7 +990,7 @@ export function makeProps(c, world, heightAt, campusPts) {
         if (cutRoads && !pieceClear()) continue;
         const y = heightAt(...p), sl = len / n, h = fence.h ?? 2.3;
         box(p[0], y - 0.3, p[1], sl + 0.05, h, 0.25, fence.color ?? '#d6cdbd', Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2);
-        box(p[0], y + h - 0.3, p[1], sl + 0.1, 0.12, 0.34, '#b9ab98', Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2);
+        box(p[0], y + h - 0.3, p[1], sl + 0.1, 0.12, 0.34, fence.cap ?? '#b9ab98', Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2);
         const p0 = lerp2(a, b, k / n), p1 = lerp2(a, b, (k + 1) / n);
         P.walls.push([p0[0], p0[1], p1[0], p1[1], y + h - 0.3, y - 0.3]);
       }

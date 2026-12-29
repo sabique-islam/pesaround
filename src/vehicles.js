@@ -1500,6 +1500,11 @@ export class Garage {
         // where it stops; a knocked-over two-wheeler falls, settles, stands up.
         // Its clock also runs while parked, so applyImpact's damage cooldown
         // is real time, not frozen until someone drives it again.
+        // An AI-driven mate never coast-parks itself (run 195): a shove
+        // set _coast, lod parked it solid where it stopped, and the race
+        // then drove it away leaving an invisible wall behind. The race
+        // owns its recovery; the shove impulse stays in vx/vz.
+        if (v.aiDriven) v._coast = false;
         if (v._coast && dt > 0) {
           v._coastT = (v._coastT ?? 0) + dt;
           this.drive(v, dt, { rear: 1 });
@@ -1597,7 +1602,9 @@ export class Garage {
       return Math.hypot(px + s * t - x, pz + c * t - z) - M.hull[0][2] / 2;
     };
     for (const v of this.live) {
-      if (v.ridden || (y != null && Math.abs(v.y - y) > 2.6)) continue;
+      // An AI-driven race mate's vehicle is not the player's to mount
+      // (run 195): stealing it froze that mate's progress for good.
+      if (v.ridden || v.aiDriven || (y != null && Math.abs(v.y - y) > 2.6)) continue;
       const M = MODELS[v.key], lim = bd + M.len / 2 + M.hull[0][2] / 2, dx = x - v.x, dz = z - v.z;
       if (dx * dx + dz * dz > lim * lim) continue;
       const d = dist(M, v.x, v.z, Math.sin(v.heading), Math.cos(v.heading));
@@ -1654,6 +1661,7 @@ export class Garage {
   }
   park(v) {
     v.ridden = false; v.fly = false; v.noclip = false; v._coast = false; v._coastT = 0;
+    v.aiDriven = null; // parked = ordinary vehicle again (run 195)
     v.vx = v.vz = v.w = 0; v.lean = v.leanV = 0; v.wh = v.whV = 0; v.wt = 0; v.gear = 1; v.steer *= 0.3;
     v.screech = 0; v.drifting = false; v._inp = { thr: 0, brk: 0, rear: 0, steer: 0 };
     v.sync(); // blob contact shadow back on (sync shows it while unridden)
@@ -1799,7 +1807,9 @@ export class Garage {
     // wall stop mid-frame no longer bumps a student past the wall. A
     // ragdoll is reported: security cares who was hit, not only panel
     // damage (a coasting shoved car counts too — the player set it rolling).
-    if (!v.fly && this.crowd?.bump(v) === 'ragdoll') this.onStudentHit?.(v);
+    // An AI race mate's hit is the mate's fault, not the player's (run
+    // 195): the student still goes down, the player is not charged.
+    if (!v.fly && this.crowd?.bump(v) === 'ragdoll' && !v.aiDriven) this.onStudentHit?.(v);
     v.spin = (v.spin + (v.v / v.m.r) * dt) % (Math.PI * 2);
     v._clock += dt;
     indicatorStep(v, dt, Math.atan2(Math.sin(v.heading - h0), Math.cos(v.heading - h0)));

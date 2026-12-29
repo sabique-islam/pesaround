@@ -77,8 +77,11 @@ export const formatTime = sec => {
 
 /** Race position: a mate who already finished stays ahead even if they
  *  crash after the line and the player passes their arc-length. */
+/** A mate who finished in this very tick crossed before the player
+ *  (mates are driven first each update), so <= counts him ahead —
+ *  strict < handed the player the win and P1 reward (run 193). */
 export function racePosition(meS, mates, raceT) {
-  return 1 + mates.filter(m => (m.finished && m.finished < raceT) || (!m.finished && m.s > meS)).length;
+  return 1 + mates.filter(m => (m.finished && m.finished <= raceT) || (!m.finished && m.s > meS)).length;
 }
 
 /** Stuck-mate recovery state machine (run 182): mates drive real
@@ -104,6 +107,56 @@ export function mateRecovery(m, dt, speed, want, down = false) {
   return 'reverse';
 }
 
+/** Traffic awareness for a mate (run 189): trunk traffic runs 12 m/s
+ *  every ~26 m while mates run 24-27.5 m/s, so without this a mate
+ *  rear-ended traffic all race and recovery reversed it into the next
+ *  car. Scan obstacles (traffic cars, student agents, live vehicles —
+ *  all {x,z,y,heading,v} or {vx,vz}) in the mate's heading frame:
+ *  cap pace behind anything slower in the path, easing to its speed
+ *  at a 7 m gap, and shift the target lane away from the nearest one
+ *  so the mate passes instead of queueing. Flyover traffic above and
+ *  the opposite carriageway are ignored. Returns {cap, shift} with
+ *  cap Infinity / shift 0 on a clear road. */
+export function mateTraffic(v, obstacles) {
+  const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
+  let cap = Infinity, shift = 0, nearest = Infinity;
+  for (const o of obstacles ?? []) {
+    if (!o || o === v) continue;
+    const rx = (o.x + (o.shoveX ?? 0)) - v.x, rz = (o.z + (o.shoveZ ?? 0)) - v.z;
+    if (rx * rx + rz * rz > 45 * 45) continue;
+    if (Number.isFinite(o.y) && Number.isFinite(v.y) && Math.abs(o.y - v.y) > 3.5) continue;
+    const fwd = rx * sh + rz * ch;
+    const side = rx * ch - rz * sh; // + toward +lane offset direction
+    if (fwd < 1 || fwd > 38 || Math.abs(side) > 2.4) continue;
+    const along = Number.isFinite(o.vx) && Number.isFinite(o.vz)
+      ? o.vx * sh + o.vz * ch
+      : (o.v ?? 0) * Math.cos((o.heading ?? v.heading) - v.heading);
+    cap = Math.min(cap, Math.max(0, along) + Math.max(0, fwd - 7) * 0.55);
+    if (fwd < nearest) {
+      nearest = fwd;
+      shift = (side >= 0 ? -1 : 1) * clamp((30 - fwd) / 8, 0, 2.2);
+    }
+  }
+  return { cap, shift };
+}
+
+/** Hold a mate on the grid (run 191): brk at a standstill is reverse —
+ *  a car flips into reverse gear after 0.2 s of it and a bike paddles
+ *  backwards after 0.25 s (physics/handling.js), so the old countdown
+ *  { brk: 1 } reversed the bikes 2.2 m and Kiran's hatch 13.7 m before
+ *  GO, and a false-start wait reversed the grid indefinitely. Hold on
+ *  the handbrake instead: foot brake only while rolling forward fast
+ *  enough that neither reverse nor paddle can engage, throttle only
+ *  to catch a backward roll (a shove, a slope). */
+function holdInput(v) {
+  const speed = v?.v ?? 0;
+  return {
+    thr: speed < -0.25 ? 0.5 : 0,
+    brk: speed > 0.7 ? 1 : 0,
+    rear: 1, steer: 0,
+  };
+}
+
 export function sanitizeRace(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const num = (v, max) => (Number.isFinite(+v) ? clamp(+v, 0, max) : 0);
@@ -119,22 +172,37 @@ export function createRace(deps) {
   const start = CIRCUIT.points[0];
   let phase = 'idle'; // idle | countdown | racing
   let countT = 0, raceT = 0, lapStart = 0, offT = 0, hudT = 0;
+  let tainted = false, dnfAt = 0; // cheats/creative seen; DNF deadline
   let mates = []; // { def, v, s, finished }
   let me = null; // { s, lap, bestLap }
-  let startPos = null; // player vehicle pos at countdown start (false-start guard)
 
   const distToStart = () => {
     const v = player.vehicle;
     return v ? Math.hypot(v.x - start[0], v.z - start[1]) : Infinity;
   };
-  /** Stopped in a vehicle at the HP Avenue break: F starts the race. */
+  /** Player's grid projection, or null off the grid (run 191): the old
+   *  55 m radius accepted s=+54 up the road (me.s clamped to 0, a free
+   *  head start), s=-60 behind the whole grid, and spots 40 m off the
+   *  circuit. The grid is the carriageway at/behind the line: within
+   *  7 m of the racing line, s in [-45, +3]. */
+  function gridProj() {
+    const v = player.vehicle;
+    if (!v) return null;
+    const proj = projectS(v.x, v.z, 0);
+    return proj && proj.dist <= 7 && proj.s >= -45 && proj.s <= 3 ? proj : null;
+  }
+  /** Stopped in a vehicle on the grid at the HP Avenue break: F starts. */
   function nearest() {
     if (phase !== 'idle' || !player.vehicle || player.vehicle.fly || busyWorld(api, 'race')) return null;
-    const d = distToStart();
-    return d < 55 && Math.abs(player.vehicle.v ?? 0) < 3 ? { d } : null;
+    return gridProj() && Math.abs(player.vehicle.v ?? 0) < 3 ? { d: distToStart() } : null;
   }
 
   function cleanup(parkMates = true) {
+    // AI ownership ends with the race: a parked mate vehicle is an
+    // ordinary live vehicle again (mountable, coast-parks, blames its
+    // driver) — garage.park clears the mark too, this covers a mate
+    // vehicle the player somehow ended up riding.
+    for (const m of mates) if (m.v) m.v.aiDriven = null;
     for (const m of mates) if (parkMates && m.v && !m.v.ridden) garage.park(m.v);
     mates = []; me = null; phase = 'idle';
     api.setMarker(null);
@@ -144,20 +212,52 @@ export function createRace(deps) {
   function startRace() {
     if (!nearest()) return false;
     mates = [];
+    // Grid clearance (run 191): garage.spawn's spiral checks parked
+    // and live vehicles but not student-traffic agents, so a mate
+    // could spawn inside a student car on his slot, and a blocked
+    // slot spiralled up to ~17 m in any direction while m.s still
+    // claimed the slot. Shift the slot back along the circuit to the
+    // first clear spot instead; a mate with no clear slot sits out.
+    const obstacles = [
+      ...(garage.traffic?.cars ?? []),
+      ...(garage.studentTraffic?.agents ?? []),
+      ...(garage.live ?? []),
+      ...(garage.parked ?? []).filter(p => !p.taken),
+      player.vehicle,
+    ];
     RACERS.forEach((def, i) => {
       // Staggered grid behind the line, each in their lane offset.
       const s0 = -14 - i * 9;
-      const at = circuitPointAt(s0);
-      const px = at.x + Math.cos(at.heading) * def.lane;
-      const pz = at.z - Math.sin(at.heading) * def.lane;
-      const v = garage.spawn(def.model, px, pz, at.heading);
-      if (v) { v.fuel = 1; mates.push({ def, v, s: s0, finished: 0 }); }
+      for (let back = 0; back <= 27; back += 9) {
+        const s = s0 - back;
+        const at = circuitPointAt(s);
+        const px = at.x + Math.cos(at.heading) * def.lane;
+        const pz = at.z - Math.sin(at.heading) * def.lane;
+        const gy = garage.spatial?.groundAt?.(px, pz);
+        const blocked = obstacles.some(o => o
+          && Math.hypot(o.x - px, o.z - pz) < 4.5
+          && !(Number.isFinite(gy) && Number.isFinite(o.y) && Math.abs(o.y - gy) > 3.5));
+        if (blocked) continue;
+        const v = garage.spawn(def.model, px, pz, at.heading);
+        if (v) {
+          v.fuel = 1;
+          // Marked AI-driven for the race's life (run 195): the garage
+          // must not offer it to the player to mount (a stolen mate's
+          // progress froze and the DNF clock could never start), must
+          // not coast-park it solid mid-race after a shove, and must
+          // not charge the player security attention for its crashes.
+          v.aiDriven = def.name;
+          mates.push({ def, v, s, finished: 0 });
+          obstacles.push({ x: px, z: pz, y: gy });
+        }
+        break;
+      }
     });
     if (!mates.length) { say('Your mates could not get their rides out — try again'); return false; }
-    startPos = { x: player.vehicle.x, z: player.vehicle.z };
     const proj = projectS(player.vehicle.x, player.vehicle.z, 0);
-    me = { s: proj ? Math.min(proj.s, 0) : 0, lap: 1, bestLap: 0 };
+    me = { s: proj ? Math.min(proj.s, 0) : 0, lap: 1, bestLap: 0, counted: 0 };
     phase = 'countdown'; countT = 3.2; raceT = 0; offT = 0;
+    tainted = !!api.rewardsOff?.(); dnfAt = 0;
     dialogue('Arjun', `${CIRCUIT.laps} laps of the Hosur Road Loop — HP break to Beratena and back. No cutting the median, it is concrete.`, 4);
     sound?.blip?.('cheatOn');
     return true;
@@ -172,11 +272,23 @@ export function createRace(deps) {
     // a mate far behind the player finds a little more pace, and vice versa.
     const gap = me ? me.s - m.s : 0;
     const top = m.def.top * m.def.skill * clamp(1 + gap / 4000, 0.93, 1.08);
-    const want = targetSpeed(m.s, top);
+    // Real traffic shares the carriageway: cap pace behind it and
+    // shift lane to pass (run 189). The capped want also feeds the
+    // recovery gate, so queueing behind stopped traffic never reads
+    // as wedged. Effective lane stays on the carriageway.
+    const traffic = mateTraffic(v, [
+      ...(garage.traffic?.cars ?? []),
+      ...(garage.studentTraffic?.agents ?? []),
+      ...(garage.live ?? []),
+    ]);
+    // A finished mate cools down instead of lapping at race pace
+    // into the still-racing player forever (run 193).
+    const want = Math.min(targetSpeed(m.s, top), traffic.cap, m.finished ? 8 : Infinity);
+    const lane = clamp(m.def.lane + traffic.shift, -3.4, 3.4);
     const look = 9 + Math.abs(v.v ?? 0) * 0.85;
     const at = circuitPointAt(m.s + look);
-    const tx = at.x + Math.cos(at.heading) * m.def.lane;
-    const tz = at.z - Math.sin(at.heading) * m.def.lane;
+    const tx = at.x + Math.cos(at.heading) * lane;
+    const tz = at.z - Math.sin(at.heading) * lane;
     const wantH = Math.atan2(tx - v.x, tz - v.z);
     const dh = Math.atan2(Math.sin(wantH - v.heading), Math.cos(wantH - v.heading));
     const speed = v.v ?? 0;
@@ -215,42 +327,76 @@ export function createRace(deps) {
     return racePosition(me.s, mates, raceT);
   }
 
-  function finish() {
-    const pos = position();
+  function finish(dnf = false) {
+    const pos = dnf ? mates.length + 1 : position();
     const reward = REWARDS[pos - 1] ?? 300;
-    state.race.races++;
-    if (pos === 1) state.race.wins++;
-    if (me.bestLap && (!state.race.bestLap || me.bestLap < state.race.bestLap)) state.race.bestLap = me.bestLap;
-    if (!state.race.bestTotal || raceT < state.race.bestTotal) state.race.bestTotal = raceT;
+    // Cheats/creative at any point in the race pause the records as
+    // well as the pay (run 193): earn/gainXp self-block, but wins and
+    // best lap/total used to record a cheat-assisted time forever.
+    // A DNF records the race and any clean best lap, never a total.
+    if (!tainted) {
+      state.race.races++;
+      if (pos === 1) state.race.wins++;
+      if (me.bestLap && (!state.race.bestLap || me.bestLap < state.race.bestLap)) state.race.bestLap = me.bestLap;
+      if (!dnf && (!state.race.bestTotal || raceT < state.race.bestTotal)) state.race.bestTotal = raceT;
+    }
     deps.save?.(true);
-    banner('HOSUR ROAD LOOP', pos === 1 ? 'You win!' : `Finished P${pos} of ${mates.length + 1}`,
-      `${formatTime(raceT)} · best lap ${formatTime(me.bestLap)}`);
-    api.earn(reward, 'Hosur Road Loop');
-    api.gainXp(pos === 1 ? 60 : 30, 'Hosur Road Loop');
+    banner('HOSUR ROAD LOOP',
+      dnf ? `DNF — P${pos} of ${mates.length + 1}` : pos === 1 ? 'You win!' : `Finished P${pos} of ${mates.length + 1}`,
+      `${dnf ? 'mates all finished' : formatTime(raceT)} · best lap ${formatTime(me.bestLap)}${tainted ? ' · rewards paused (cheats/creative)' : ''}`);
+    if (!tainted) {
+      api.earn(reward, 'Hosur Road Loop');
+      api.gainXp(pos === 1 ? 60 : 30, 'Hosur Road Loop');
+    }
     sound?.sting?.('level');
     cleanup();
   }
 
   function update(dt, mode) {
     if (phase === 'idle') {
-      // Standing invitation at the start line, only while stopped there.
+      // Standing invitation at the start line, only while stopped there;
+      // stopped near the break but off the grid gets pointed at the line
+      // instead of silence (run 191 grid eligibility).
       if (mode === 'play' && nearest()) {
         api.setObjective(`<b>${CIRCUIT.name}</b> · ${CIRCUIT.laps} laps vs Arjun, Meera &amp; Kiran — ${hint('F', '· Start race')}`);
+        hudT = 0.5;
+      } else if (mode === 'play' && player.vehicle && !player.vehicle.fly && !busyWorld(api, 'race')
+        && distToStart() < 55 && Math.abs(player.vehicle.v ?? 0) < 3) {
+        api.setObjective(`<b>${CIRCUIT.name}</b> · stop on the start line at the Hewlett Packard Avenue break to race Arjun, Meera &amp; Kiran`);
         hudT = 0.5;
       } else if (hudT > 0 && (hudT -= dt) <= 0) api.setObjective('');
       return;
     }
     if (mode !== 'play') return;
+    // A panel (phone/map) freezes the race like it freezes cricket
+    // (run 195): the player has no input behind a panel, so mates,
+    // raceT and the DNF clock must not run on without them.
+    if (api.panelOpen) return;
+    if (api.rewardsOff?.()) tainted = true;
     if (phase === 'countdown') {
-      for (const m of mates) garage.drive(m.v, dt, { brk: 1 });
-      // False start: mates are braked on the grid, so driving off during
+      for (const m of mates) garage.drive(m.v, dt, holdInput(m.v));
+      // False start: mates are held on the grid, so driving off during
       // the countdown would be a free head start. Hold the countdown
-      // until the player is stopped back at the line.
+      // until the player is stopped back on the grid.
       const pv = player.vehicle;
-      const moved = pv && startPos ? Math.hypot(pv.x - startPos.x, pv.z - startPos.z) : Infinity;
-      if (!pv || moved > 6 || Math.abs(pv.v ?? 0) > 4) {
+      // Getting out leaves the race (interplay OWNERS promises it):
+      // a short grace to climb back in, then mates are released
+      // instead of sitting braked on the grid forever.
+      if (!pv) {
+        offT += dt;
+        api.setObjective(`<b>${CIRCUIT.name}</b> · get back in a vehicle — race abandoned in ${Math.max(0, Math.ceil(5 - offT))}s`);
+        if (offT > 5) { say('Race abandoned — your mates head off without you'); cleanup(); }
+        return;
+      }
+      offT = 0;
+      // False start is leaving the grid, not moving at all (run 191):
+      // creeping up to the line is fine, crossing it or leaving the
+      // carriageway holds the countdown until back on the grid.
+      const proj = projectS(pv.x, pv.z, 0);
+      const offGrid = !proj || proj.dist > 10 || proj.s > 5 || proj.s < -55;
+      if (offGrid || Math.abs(pv.v ?? 0) > 2.5) {
         countT = 3.2;
-        api.setObjective(`<b>${CIRCUIT.name}</b> · false start — stop at the line`);
+        api.setObjective(`<b>${CIRCUIT.name}</b> · false start — stop on the line`);
         return;
       }
       countT -= dt;
@@ -261,6 +407,13 @@ export function createRace(deps) {
     }
     raceT += dt;
     for (const m of mates) driveMate(m, dt);
+    // Once every mate is home the player gets 90 s to finish, then a
+    // DNF result — pre-fix the race ran forever with no result and
+    // finished mates lapping at full pace (run 193).
+    if (mates.length && mates.every(m => m.finished)) {
+      if (!dnfAt) { dnfAt = raceT + 90; say('All your mates are home — 90 seconds to finish or it is a DNF'); }
+      if (raceT >= dnfAt && player.vehicle) { finish(true); return; }
+    }
     // Leaving the vehicle abandons the race after a grace period.
     if (!player.vehicle) {
       offT += dt;
@@ -271,10 +424,12 @@ export function createRace(deps) {
     offT = 0;
     const proj = projectS(player.vehicle.x, player.vehicle.z, me.s);
     if (proj && proj.dist < 60) {
-      const prevLap = Math.floor(Math.max(0, me.s) / LAP);
       me.s = proj.s;
       const lap = Math.floor(Math.max(0, me.s) / LAP);
-      if (lap > prevLap && lap < CIRCUIT.laps) {
+      // High-water mark: reversing back over the line and crossing
+      // again must not count the lap twice or farm a tiny best lap.
+      if (lap > me.counted && lap < CIRCUIT.laps) {
+        me.counted = lap;
         const lapTime = raceT - lapStart;
         lapStart = raceT;
         if (!me.bestLap || lapTime < me.bestLap) me.bestLap = lapTime;
@@ -295,12 +450,17 @@ export function createRace(deps) {
       const lap = clamp(Math.floor(Math.max(0, me.s) / LAP) + 1, 1, CIRCUIT.laps);
       const within = ((me.s % LAP) + LAP) % LAP;
       const nextIdx = CUM.findIndex(c => c > within + 1);
-      const idx = nextIdx === -1 ? 0 : nextIdx;
+      // CUM has one more entry than points (the lap total): in the
+      // final segment the next checkpoint is the start line, index 0.
+      // Without the wrap cp was undefined and update threw ~20 m
+      // before the line on every lap (run 189 probe).
+      const idx = nextIdx === -1 || nextIdx >= CIRCUIT.points.length ? 0 : nextIdx;
       const cp = CIRCUIT.points[idx];
       api.setMarker(cp[0], cp[1], cp[2]);
       const cpDist = Math.round(Math.hypot(cp[0] - player.vehicle.x, cp[1] - player.vehicle.z));
       const leader = mates.reduce((a, m) => (m.s > (a?.s ?? -Infinity) ? m : a), null);
-      const gapTxt = position() === 1 ? 'leading' : `${Math.max(0, Math.round((leader?.s ?? 0) - me.s))} m behind ${esc(leader?.def.name ?? '')}`;
+      const gapTxt = dnfAt ? `all mates finished · DNF in ${Math.max(0, Math.ceil(dnfAt - raceT))}s`
+        : position() === 1 ? 'leading' : `${Math.max(0, Math.round((leader?.s ?? 0) - me.s))} m behind ${esc(leader?.def.name ?? '')}`;
       api.setObjective(`<b>${CIRCUIT.name}</b> · P${position()}/${mates.length + 1} · lap ${lap}/${CIRCUIT.laps} · ${formatTime(raceT)} · best ${formatTime(me.bestLap)}<br>next: ${esc(cp[2])} · ${cpDist} m · ${gapTxt}`);
     }
   }

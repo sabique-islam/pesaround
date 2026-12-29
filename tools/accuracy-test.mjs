@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { medianSegments, medianAprons } from '../src/world/median.js';
 import { CIRCUIT, circuitLengths, circuitPointAt } from '../src/race-circuit.js';
 import { RACERS } from '../src/race.js';
+import { ENTRANCE } from '../src/world/entrance.js';
+import { hasPavements } from '../src/world/roads.js';
 
 const world = JSON.parse(readFileSync(new URL('../public/data/ec/world.json', import.meta.url)));
 const campus = JSON.parse(readFileSync(new URL('../data/ec/campus.json', import.meta.url)));
@@ -66,11 +68,29 @@ for (const [name, len] of [['Electronic City', 137.1], ['Beratena Agrahara', 140
   near(`${name} station slab length`, l, len, 1.5);
 }
 
-// Hosur Road carriageway widths follow OSM lane tags: 2 lanes beside
-// Electronic City station (7.6 m baked), 3 lanes at Beratena (10.9 m).
+// Hosur Road carriageway widths follow OSM lane tags at real NH44 lane
+// width (run 188, Esri z19 profiles south of HP / north of Beratena: paved
+// band reaches ~2 m past the old baked edges): 2 lanes = 8.5 m beside
+// Electronic City station, 3 lanes = 12.0 m at Beratena. No trunk/motorway
+// carriageway or flyover deck may keep the old 3.3 m-lane widths.
 const hosur = world.roads.filter(r => r.name === 'Hosur Road' && r.kind === 'trunk');
-near('Hosur 2-lane trunk width present', hosur.some(r => Math.abs(r.w - 7.6) < 0.2) ? 1 : 0, 1, 0);
-near('Hosur 3-lane trunk width present', hosur.some(r => Math.abs(r.w - 10.9) < 0.2) ? 1 : 0, 1, 0);
+near('Hosur 2-lane trunk width 8.5 present', hosur.some(r => Math.abs(r.w - 8.5) < 0.2) ? 1 : 0, 1, 0);
+near('Hosur 3-lane trunk width 12.0 present', hosur.some(r => Math.abs(r.w - 12.0) < 0.2) ? 1 : 0, 1, 0);
+const narrow = [...world.roads.filter(r => r.kind === 'trunk' || r.kind === 'motorway'),
+  ...world.decks.filter(d => d.kind === 'road' && /Expressway/.test(d.name ?? ''))]
+  .filter(r => Math.abs(r.w - 7.6) < 0.2 || Math.abs(r.w - 10.9) < 0.2).length;
+near('no trunk/motorway at old 7.6/10.9 widths', narrow, 0, 0);
+// RR pack (Outer Ring Road / NICE Expressway) trunk+motorway widths must
+// follow the same real 3.5 m-lane formula as Hosur Road (run 188/190):
+// 2 lanes 8.5, 3 lanes 12.0, 4 lanes 15.5. The RR pack was baked before
+// the formula change and kept 7.6/10.9/14.2 (3.3 m lanes).
+const rr = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+const rrMain = [...rr.roads.filter(r => r.kind === 'trunk' || r.kind === 'motorway'),
+  ...rr.decks.filter(d => d.kind === 'road')];
+near('RR no trunk/motorway/deck at old 7.6/10.9/14.2 widths',
+  rrMain.filter(r => [7.6, 10.9, 14.2].some(w => Math.abs(r.w - w) < 0.2)).length, 0, 0);
+near('RR 4-lane NICE width 15.5 present', rrMain.some(r => Math.abs(r.w - 15.5) < 0.2) ? 1 : 0, 1, 0);
+
 
 // Hosur Road median (run 174, Esri z19 satellite + OSM graph): continuous
 // concrete barrier, gaps only at the Hewlett Packard Avenue break and the
@@ -360,6 +380,142 @@ for (const [name, nx, nz, bid] of [
       const [xi, zi] = pts[i], [xj, zj] = pts[j];
       if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
   near(`OSM node for ${name} inside its building`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+}
+
+// EC entry corridor (run 187, Ivy: entry/pavements/boundaries/roads near
+// academic block + cricket wrong). OSM gate pair + Esri z19 transects:
+// entry centre v-5.4, exit v+3.4 in gate frame, median v-2.15..+0.15;
+// campus drives have pavements both sides; south academic road centre
+// z~52 at x0; south/west boundary is hedge, not 2.4 m wall.
+near('entry arrow on entry carriageway centre', ENTRANCE.arrowEntryV, ENTRANCE.entryV, 0.6);
+near('exit arrow on exit carriageway centre', ENTRANCE.arrowExitV, ENTRANCE.exitV, 0.6);
+near('zebra spans both carriageways', ENTRANCE.zebraHalf * 2, 13.2, 1.5);
+near('speed breaker spans both carriageways', ENTRANCE.breakerW, 13.2, 1.5);
+near('cabin in median, not on exit carriageway', Math.abs(ENTRANCE.cabinV - ENTRANCE.medianV) < 0.6 ? 1 : 0, 1, 0);
+near('median kerb strip built', ENTRANCE.medianStrip ? 1 : 0, 1, 0);
+near('no dashes painted on median grass', ENTRANCE.medianDashes ? 0 : 1, 1, 0);
+near('no invented visitor bays on verge', ENTRANCE.visitorBays ? 0 : 1, 1, 0);
+{
+  const entry = world.roads.find(r => r.campus && r.pts.some(q => Math.hypot(q[0] + 224, q[1] - 303) < 3));
+  const ring = world.roads.find(r => r.campus && r.pts.some(q => Math.hypot(q[0] + 92, q[1] - 136) < 3));
+  near('campus entry road has pavements', entry && hasPavements(entry) ? 1 : 0, 1, 0);
+  near('cricket ring road has pavements', ring && hasPavements(ring) ? 1 : 0, 1, 0);
+  // South academic road centre at x=0 (imagery concrete centre z~52).
+  let southZ = 1e9;
+  for (const r of world.roads) for (let i = 1; i < r.pts.length; i++) {
+    const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
+    if (ax < 0 && bx >= 0 && az > 35 && az < 65 && bz > 35 && bz < 65)
+      southZ = Math.min(southZ, az + (bz - az) * (0 - ax) / (bx - ax));
+  }
+  near('south academic road centre z at x0', southZ, 52, 2.5);
+  const hedge = (campus.fences ?? []).find(f => (f.h ?? 2.3) <= 1.3 && f.pts.some(q => Math.hypot(q[0] + 181, q[1] - 352) < 3));
+  near('south/west boundary is hedge height', hedge ? 1 : 0, 1, 0);
+}
+
+// Beratena Agrahara surroundings named places (run 192): OSM named
+// nodes/ways within 500 m of the station falling inside baked but unnamed
+// buildings. Each must be a rank-2 place on that footprint and the
+// building must carry the name (campus.json osm override).
+for (const [name, nx, nz, bid] of [
+  ['Reliance Digital', -847.0, -348.1, 'osm122376171'],
+  ['Trelleborg', -889.0, -616.5, 'osm1240101164'],
+  ['Act Secondary HPS , Beratena Agrahara', -684.3, -514.8, 'osm1349913886'],
+  ['Purva Gainz', -770.6, -524.6, 'osm1240101167'],
+]) {
+  const place = world.places.find(p => p.name === name && p.rank === 2);
+  const cx = place ? place.pts.reduce((a, q) => a + q[0], 0) / place.pts.length : 1e9;
+  const cz = place ? place.pts.reduce((a, q) => a + q[1], 0) / place.pts.length : 1e9;
+  near(`place ${name} centroid within 35m of OSM point`,
+    place && Math.hypot(cx - nx, cz - nz) <= 35 ? 1 : 0, 1, 0);
+  const b = world.buildings.find(b => b.id === bid);
+  near(`building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
+  const inPoly = (x, z, pts) => { let s = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+  near(`OSM point for ${name} inside its building`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+}
+
+// PESU EC inside road connectivity (run 194): OSM service way 520321687
+// runs (4,-60) -> (14,-90) -> (27,-126) -> (73,-209) west/south of Pixel
+// Park, but Esri z19 shows the hand-traced pixel-west wing standing on its
+// northern leg -- no paved road west of Pixel Park, so the bake correctly
+// clips that leg at the wall. The surviving southern leg (basketball /
+// food-court service road) was left an island: both ends dead, nearest
+// other carriageway 61.8 m / 32.6 m. Its south stub (73,-209) and the
+// hostel road stub (91,-236, OSM 520321689) point at each other across a
+// 32 m gap clear of every building; the authored link joins them. Guard:
+// the island road must reach the main-gate road component, and no road
+// centreline may run through the pixel-west wing (the OSM leg stays out).
+{
+  const segDist = (a, b, c, d) => {
+    const pt = (p, q, r) => {
+      const dx = r[0] - q[0], dz = r[1] - q[1], L = dx * dx + dz * dz;
+      const t = L ? Math.max(0, Math.min(1, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dz) / L)) : 0;
+      return Math.hypot(p[0] - (q[0] + t * dx), p[1] - (q[1] + t * dz));
+    };
+    return Math.min(pt(a, c, d), pt(b, c, d), pt(c, a, b), pt(d, a, b));
+  };
+  const roads = world.roads.filter(r => r.campus);
+  const parent = roads.map((_, i) => i);
+  const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  for (let i = 0; i < roads.length; i++) for (let j = i + 1; j < roads.length; j++) {
+    let joined = false;
+    for (let a = 1; a < roads[i].pts.length && !joined; a++)
+      for (let b = 1; b < roads[j].pts.length && !joined; b++)
+        if (segDist(roads[i].pts[a - 1], roads[i].pts[a], roads[j].pts[b - 1], roads[j].pts[b]) < 3) joined = true;
+    if (joined) parent[find(i)] = find(j);
+  }
+  const roadAt = (x, z) => {
+    let best = -1, bd = 1e9;
+    roads.forEach((r, i) => { for (const p of r.pts) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; best = i; } } });
+    return best;
+  };
+  near('basketball service road reaches main-gate road network',
+    find(roadAt(65, -184)) === find(roadAt(-221, 306)) ? 1 : 0, 1, 0);
+  const wing = world.buildings.find(b => b.id === 'pixel-west');
+  const inWing = (x, z) => { let s = false;
+    for (let i = 0, j = wing.pts.length - 1; i < wing.pts.length; j = i++) {
+      const [xi, zi] = wing.pts[i], [xj, zj] = wing.pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+  let through = 0;
+  for (const r of world.roads) for (let i = 1; i < r.pts.length; i++)
+    for (const t of [0.25, 0.5, 0.75]) {
+      const x = r.pts[i - 1][0] + t * (r.pts[i][0] - r.pts[i - 1][0]);
+      const z = r.pts[i - 1][1] + t * (r.pts[i][1] - r.pts[i - 1][1]);
+      if (inWing(x, z)) through++;
+    }
+  near('no road centreline through pixel-west wing', through, 0, 0);
+  const link = (campus.roadsAdd ?? []).find(r =>
+    r.pts.some(p => Math.hypot(p[0] - 73, p[1] + 210) < 3) &&
+    r.pts.some(p => Math.hypot(p[0] - 91, p[1] + 237) < 3));
+  near('authored link joins island stub to hostel road stub', link ? 1 : 0, 1, 0);
+}
+
+
+// RR surroundings named places (run 196): OSM named nodes falling inside
+// baked but unnamed RR buildings, plus the Shri Vidhyanagara BMTC bus
+// station amenity polygon (way 420181759) around its shelter building.
+// Each must be a rank-2 place on that footprint, building named too.
+for (const [name, nx, nz, bid] of [
+  ['MedPlus', 591.6, 549.9, 'osm347217719'],
+  ['Union Bank of India', 625.9, 165.2, 'osm346818399'],
+  ['Sharada Shri Public School', -19.4, 573.6, 'osm351306766'],
+  ['Indira Canteen', 42.4, -186.4, 'osm1265721091'],
+  ['Shri Vidhyanagara BMTC Bus station', 553, 68, 'osm1217326882'],
+]) {
+  const place = rr.places.find(p => p.name === name && p.rank === 2);
+  const cx = place ? place.pts.reduce((a, q) => a + q[0], 0) / place.pts.length : 1e9;
+  const cz = place ? place.pts.reduce((a, q) => a + q[1], 0) / place.pts.length : 1e9;
+  near(`RR place ${name} centroid within 35m of OSM point`,
+    place && Math.hypot(cx - nx, cz - nz) <= 35 ? 1 : 0, 1, 0);
+  const b = rr.buildings.find(b => b.id === bid);
+  near(`RR building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
+  const inPoly = (x, z, pts) => { let s = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+  near(`OSM point for ${name} inside its RR building`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
 }
 
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);

@@ -8,6 +8,7 @@ import { detailMaterial } from '../surface.js';
 import { ENV } from '../env.js';
 import { pushOffRoad, roadClearance } from './placement.js';
 import { FOB_PATH, FOB_STAIRS } from './fob.js';
+import { ENTRANCE } from './entrance.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 let PHYS = null; // collision collector for the current build
@@ -159,6 +160,11 @@ export function buildProps(world, material, heightAt, phys) {
   for (const entry of L) {
     const [x, z] = pushOffRoad(world, entry[0], entry[2], entry[3], 0.14, 0.14, 1.4);
     if (lampBlocked(x, z)) continue;
+    // Clearing can converge two distinct poles onto one spot (the two
+    // trunk carriageways' median-side lamps after the run-188 width
+    // rebake: 4 twin pairs NW of Beratena), so dedupe again at the
+    // cleared position, not only before it.
+    if (lampFinal.some(e => Math.hypot(e[0] - x, e[2] - z) < 2)) continue;
     record('lamp', x, z, entry[3], 0.14, 0.14);
     lampFinal.push([x, heightAt(x, z), z, entry[3]]);
   }
@@ -609,7 +615,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // Real gate pin 12.858872,77.662546 -> (-216,303); arch centred between the
     // entry/exit carriageways. Frame u runs along the drive (NE), v across it,
     // so pillars/beam span v — the old build spanned u and ran along the road.
-    const gx = -218, gz = 305, rot = 0.65, f = frame(gx, gz, rot);
+    const { gx, gz, rot } = ENTRANCE, f = frame(gx, gz, rot);
     for (const v of [-8.2, 8.2]) {
       const [px, pz] = clear('gate-pillar', ...f.at(0, v), rot, 0.65, 0.65);
       const pf = frame(px, pz, rot);
@@ -628,25 +634,26 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       x: gx + Math.cos(rot) * 0.34, z: gz - Math.sin(rot) * 0.34,
       rot: rot + Math.PI / 2, w: 13, h: 1.1, y: 5.72, ground: f.y, bg: '#17283f', fg: '#ffffff', double: false, noFrame: true });
     // Security cabin beside the entry lane (booth at -208,302 in the bake).
-    const [cabX, cabZ] = clear('security-cabin', -205.5, 299.5, rot, 1.8, 1.6);
+    const [cabX, cabZ] = clear('security-cabin', ...f.at(ENTRANCE.cabinU, ENTRANCE.cabinV), rot, 1.8, ENTRANCE.cabinDepth / 2 + 0.1, 0.1);
     const cf = frame(cabX, cabZ, rot);
-    cf.box(0, 0, 0, 3.4, 2.9, 3.0, '#e8e0cf', true);
+    cf.box(0, 0, 0, 3.4, 2.9, ENTRANCE.cabinDepth, '#e8e0cf', true);
     cf.box(0, 1.52, 1.15, 3.0, 1.1, 0.06, '#24343f'); // glazing
-    cf.box(0, 0, 2.9, 3.9, 0.28, 3.5, '#c4673f'); // terracotta roof
+    cf.box(0, 0, 2.9, 3.9, 0.28, ENTRANCE.cabinDepth + 0.5, '#c4673f'); // terracotta roof
     signs.push({ text: 'SECURITY', x: cabX + Math.sin(rot) * 1.75, z: cabZ + Math.cos(rot) * 1.75, rot,
       w: 2.6, h: 0.55, y: 2.35, ground: cf.y, bg: '#17283f', fg: '#ffffff', double: false, noFrame: true, small: true });
     solid(false);
     // Entry/exit lane arrows + centre line on the entrance drive, zebra + speed
     // breaker just inside the gate, visitor parking bays to the side.
-    for (let u = -26; u <= 30; u += 4) f.box(u, 0, 0.06, 2.2, 0.02, 0.16, '#e8e4d8');
-    for (const [u, v, dir] of [[-14, -2.2, 1], [16, 2.2, -1]]) {
+    if (ENTRANCE.medianDashes) for (let u = -26; u <= 30; u += 4) f.box(u, 0, 0.06, 2.2, 0.02, 0.16, '#e8e4d8');
+    if (ENTRANCE.medianStrip) for (let u = -30; u <= 34; u += 4) { if (Math.abs(u - 7.5) < 3) continue; f.box(u, ENTRANCE.medianV, 0, 4.05, 0.18, 2.0, '#b9b2a4', true); }
+    for (const [u, v, dir] of [[-14, ENTRANCE.arrowEntryV, 1], [16, ENTRANCE.arrowExitV, -1]]) {
       f.box(u, v, 0.06, 3.0, 0.02, 0.34, '#e8e4d8');
       f.box(u + dir * 1.9, v, 0.06, 0.4, 0.02, 1.3, '#e8e4d8');
     }
-    for (let v = -3.6; v <= 3.6; v += 1.2) f.box(7.5, v, 0.06, 2.6, 0.02, 0.65, '#f4f2ee'); // zebra
-    f.box(11.5, 0, 0.02, 0.55, 0.14, 7.6, '#2c2c2c'); // speed breaker
-    for (let v = -3.4; v <= 3.4; v += 1.7) f.box(11.5, v, 0.16, 0.57, 0.03, 0.85, '#e8c33a');
-    for (let i = 0; i < 5; i++) { // visitor bays beside the drive
+    for (let v = ENTRANCE.medianV - ENTRANCE.zebraHalf; v <= ENTRANCE.medianV + ENTRANCE.zebraHalf; v += 1.2) f.box(7.5, v, 0.06, 2.6, 0.02, 0.65, '#f4f2ee'); // zebra
+    f.box(11.5, ENTRANCE.breakerV, 0.02, 0.55, 0.14, ENTRANCE.breakerW, '#2c2c2c'); // speed breaker
+    for (let v = ENTRANCE.breakerV - ENTRANCE.breakerW / 2 + 0.4; v <= ENTRANCE.breakerV + ENTRANCE.breakerW / 2 - 0.4; v += 1.7) f.box(11.5, v, 0.16, 0.57, 0.03, 0.85, '#e8c33a');
+    for (let i = 0; ENTRANCE.visitorBays && i < 5; i++) { // visitor bays beside the drive
       const u = -8 + i * 5.4, v = 11.5;
       f.box(u, v, 0.04, 0.14, 0.02, 4.6, '#e8e4d8');
       f.box(u + 2.7, v + 2.3, 0.04, 5.4, 0.02, 0.14, '#e8e4d8');
