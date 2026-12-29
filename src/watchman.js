@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { changeNeeds, clamp, dayKeyOf, eveningOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, diaryNow, isOnFoot, movedOn, outbid, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
 
@@ -115,11 +115,12 @@ export function createWatchman(deps) {
   }
   S();
 
-  let cd = 0, seenDay = '', panelDay = '';
+  let cd = 0, panelDay = '';
+  const passer = passerBy(api, player, at, nightKey);
   const refuse = refuser(say), refuseSay = refuse.say;
   let swayT = Math.random() * 10;
   const syncTimeline = timelineSwap(state.watchman, () => state.watchman, () => {
-    cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
+    cd = 0; passer.reset(); refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'watchman') closePanel();
   });
@@ -253,7 +254,7 @@ export function createWatchman(deps) {
       return `The Night Watchman — ${left.join(', ')} still on offer`;
     },
     interact() { if (!nearest()) return false;
-      seenDay = nightKey(); return open(); },
+      passer.found(); return open(); },
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
@@ -278,11 +279,7 @@ export function createWatchman(deps) {
         cd = Math.max(cd, 6); closePanel();
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
-      const onFoot = isOnFoot(player);
-      if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = nightKey(); // already found it, same floor
-      if (d < 20 && d > 8 && seenDay !== nightKey() && onFoot &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
-        seenDay = nightKey();
+      if (passer.hail(d, spentAll)) {
         say('A lantern glows in the gate cabin — the Night Watchman is on duty. Ravi uncle has already checked your feet, kindly.');
       }
     },

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, diaryNow, isOnFoot, movedOn, outbid, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
 
@@ -146,11 +146,12 @@ export function createParrot(deps) {
   }
   S();
 
-  let cd = 0, seenDay = '', panelDay = '';
+  let cd = 0, panelDay = '';
+  const passer = passerBy(api, player, at, todayKey);
   const refuse = refuser(say), refuseSay = refuse.say;
   let swayT = Math.random() * 10;
   const syncTimeline = timelineSwap(state.parrot, () => state.parrot, () => {
-    cd = 0; seenDay = ''; refuse.reset(); panelDay = '';
+    cd = 0; passer.reset(); refuse.reset(); panelDay = '';
     S();
     if (api.panelKind === 'parrot') closePanel();
   });
@@ -276,7 +277,7 @@ export function createParrot(deps) {
       return `The Parrot Astrologer — ${left.join(', ')} still on offer`;
     },
     interact() { if (!nearest()) return false;
-      seenDay = todayKey(); return open(); },
+      passer.found(); return open(); },
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
@@ -301,11 +302,7 @@ export function createParrot(deps) {
         cd = Math.max(cd, 6); closePanel();
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
-      const onFoot = isOnFoot(player);
-      if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = todayKey(); // already found it, same floor
-      if (d < 20 && d > 8 && seenDay !== todayKey() && onFoot &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
-        seenDay = todayKey();
+      if (passer.hail(d, spentAll)) {
         say('A green parrot is strutting a fan of cards in the shade — the Parrot Astrologer is open. Raja has already judged your week, kindly.');
       }
     },

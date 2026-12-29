@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
-import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
+import { busyWorld, diaryNow, isOnFoot, movedOn, outbid, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { changeNeeds, clamp, dayKeyOf, eveningOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
@@ -136,11 +136,12 @@ export function createMaggi(deps) {
   }
   S();
 
-  let cd = 0, seenNight = '', panelNight = '';
+  let cd = 0, panelNight = '';
+  const passer = passerBy(api, player, at, nightKey);
   const refuse = refuser(say), refuseSay = refuse.say;
   let swayT = Math.random() * 10;
   const syncTimeline = timelineSwap(state.maggi, () => state.maggi, () => {
-    cd = 0; seenNight = ''; refuse.reset(); panelNight = '';
+    cd = 0; passer.reset(); refuse.reset(); panelNight = '';
     S();
     if (api.panelKind === 'maggi') closePanel();
   });
@@ -270,7 +271,7 @@ export function createMaggi(deps) {
       return 'The 2 a.m. Maggi Point — steam, masala, night owls';
     },
     interact() { if (!nearest()) return false;
-      seenNight = nightKey(); return open(); },
+      passer.found(); return open(); },
     update(dt, mode) {
       syncTimeline();
       cd = Math.max(0, cd - dt);
@@ -295,11 +296,7 @@ export function createMaggi(deps) {
         cd = Math.max(cd, 6); closePanel();
       }
       if (mode !== 'play' || busy() || dialogueBusy?.() || !awake) return;
-      const onFoot = isOnFoot(player);
-      if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenNight = nightKey(); // already found it, same floor
-      if (d < 20 && d > 8 && seenNight !== nightKey() && onFoot &&
-          Math.abs(at.y - player.pos.y) < 4 && !spentAll() && greetingLane(api)) {
-        seenNight = nightKey();
+      if (passer.hail(d, spentAll)) {
         say(`Steam and one warm bulb by the hostel wall — the 2 a.m. Maggi Point is open. Muse is keeping the kettle on. Go and sit.`);
       }
     },

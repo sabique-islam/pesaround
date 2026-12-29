@@ -415,6 +415,14 @@ const RULES = [
     was: 'const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);',
   },
   {
+    id: 'hail-by-hand',
+    in: /^src\/(?!interplay\.js)/,
+    // 24 stalls each kept their own "seen today" and the same two distances, floors and lane.
+    bad: /\bif \(d <= 8 && [^;\n]*player[^;\n]*\bseen\w* = /g,
+    fix: 'a stall calls to a passer-by with passerBy(api, player, at, todayKey).hail(d, spentAll) from src/interplay.js',
+    was: 'if (d <= 8 && onFoot && Math.abs(at.y - player.pos.y) < 4) seenDay = todayKey();',
+  },
+  {
     id: 'race-by-hand',
     in: /^tools\/race-test\.mjs$/,
     // Ten checks each built the whole race by hand, so a new thing the race needs had to be added ten times.

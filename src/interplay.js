@@ -144,6 +144,23 @@ export function greetingLane(api, now = Date.now()) {
   return true;
 }
 
+/** A stall calling to someone who walks past, once a day: hail(d, spent) is asked every frame with the distance and answers
+ * true when it is time to speak. Whoever has been within 8 m on the same floor, or has opened it, has found it already. */
+export function passerBy(api, player, at, today) {
+  let seen = '';
+  return {
+    found() { seen = today(); },
+    reset() { seen = ''; },
+    hail(d, spent) {
+      if (d >= 20 || !isOnFoot(player) || Math.abs(at.y - player.pos.y) >= 4) return false;
+      if (d <= 8) seen = today();
+      if (seen === today() || spent() || !greetingLane(api)) return false;
+      seen = today();
+      return true;
+    },
+  };
+}
+
 /** True when no solid in `specs` ([dx, dz, r, top] around `at`) would
  * spawn overlapping the player — a stall opening around someone standing
  * in its spot waits till they step out instead of shoving them. */
