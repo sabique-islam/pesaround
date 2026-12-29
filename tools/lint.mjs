@@ -77,6 +77,16 @@ function* unusedExports(text) {
     if ((wordFiles.get(m[1]) ?? 0) < 2) yield m;
 }
 
+let onOff; // NAME.key of every fixed table in src/ whose value is a written-out true or false
+const switchesIn = text => [...text.matchAll(/^(?:export )?const ([A-Z][A-Z0-9_]*) = \{([^{}]*)\}/gm)]
+  .flatMap(([, name, body]) => [...body.matchAll(/(\w+): (?:true|false)\b/g)].map(k => `${name}.${k[1]}`));
+function* fixedSwitch(text) {
+  onOff ??= files.filter(f => f.startsWith('src/')).flatMap(f => switchesIn(readFileSync(join(root, f), 'utf8')));
+  const names = new Set([...onOff, ...switchesIn(text)]);
+  for (const m of text.matchAll(/\b[A-Z][A-Z0-9_]*\.\w+\b/g))
+    if (names.has(m[0]) && !new RegExp(`\\b${m[0].replace('.', '\\.')} = `).test(text)) yield m;
+}
+
 function* testNobodyRuns(text, file) {
   if (/from 'playwright'/.test(text)) return; // needs a browser: run by hand
   const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -370,6 +380,14 @@ const RULES = [
     bad: /\((\w+) > (\w+)\) !== \(\w+ > \2\)/g,
     fix: 'ask insideOutline(x, z, pts), or insideAny(things) for a whole list, from src/world/outline.js',
     was: 'if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;',
+  },
+  {
+    id: 'fixed-switch',
+    in: /^(?:src|tools)\//,
+    // The gate kept its removed dashes and visitor bays behind switches that nothing could ever turn on.
+    bad: fixedSwitch,
+    fix: 'nothing ever changes this switch: keep the code if it is on, delete it if it is off, and drop the switch',
+    was: 'const ENTRANCE = { visitorBays: false };\nfor (let i = 0; ENTRANCE.visitorBays && i < 5; i++) draw(i);',
   },
   {
     id: 'unused-import',

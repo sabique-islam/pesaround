@@ -751,7 +751,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     }
   };
   // Main entrance dressing: arch + bilingual board over the gate, security cabin
-  // detail, entry/exit lane markings, zebra, speed breaker, visitor bays.
+  // detail, entry/exit lane arrows, median kerb, zebra, speed breaker.
   const entrance = () => {
     if (!has('Plaza')) return;
     // Real gate pin 12.858872,77.662546 -> (-216,303); arch centred between the
@@ -784,22 +784,16 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     signs.push({ text: 'SECURITY', x: cabX + Math.sin(rot) * 1.75, z: cabZ + Math.cos(rot) * 1.75, rot,
       w: 2.6, h: 0.55, y: 2.35, ground: cf.y, bg: '#17283f', fg: '#ffffff', double: false, noFrame: true, small: true });
     solid(false);
-    // Entry/exit lane arrows + centre line on the entrance drive, zebra + speed
-    // breaker just inside the gate, visitor parking bays to the side.
-    if (ENTRANCE.medianDashes) for (let u = -26; u <= 30; u += 4) f.box(u, 0, 0.06, 2.2, 0.02, 0.16, '#e8e4d8');
-    if (ENTRANCE.medianStrip) for (let u = -30; u <= 34; u += 4) { if (Math.abs(u - 7.5) < 3) continue; f.box(u, ENTRANCE.medianV, 0, 4.05, 0.18, 2.0, '#b9b2a4', true); }
-    for (const [u, v, dir] of [[-14, ENTRANCE.arrowEntryV, 1], [16, ENTRANCE.arrowExitV, -1]]) {
+    // Kerb between the two carriageways and an arrow on each, zebra + speed
+    // breaker just inside the gate.
+    for (let u = -30; u <= 34; u += 4) { if (Math.abs(u - 7.5) < 3) continue; f.box(u, ENTRANCE.medianV, 0, 4.05, 0.18, 2.0, '#b9b2a4', true); }
+    for (const [u, v, dir] of [[-14, ENTRANCE.entryV, 1], [16, ENTRANCE.exitV, -1]]) {
       f.box(u, v, 0.06, 3.0, 0.02, 0.34, '#e8e4d8');
       f.box(u + dir * 1.9, v, 0.06, 0.4, 0.02, 1.3, '#e8e4d8');
     }
     for (let v = ENTRANCE.medianV - ENTRANCE.zebraHalf; v <= ENTRANCE.medianV + ENTRANCE.zebraHalf; v += 1.2) f.box(7.5, v, 0.06, 2.6, 0.02, 0.65, '#f4f2ee'); // zebra
     f.box(11.5, ENTRANCE.breakerV, 0.02, 0.55, 0.14, ENTRANCE.breakerW, '#2c2c2c'); // speed breaker
     for (let v = ENTRANCE.breakerV - ENTRANCE.breakerW / 2 + 0.4; v <= ENTRANCE.breakerV + ENTRANCE.breakerW / 2 - 0.4; v += 1.7) f.box(11.5, v, 0.16, 0.57, 0.03, 0.85, '#e8c33a');
-    for (let i = 0; ENTRANCE.visitorBays && i < 5; i++) { // visitor bays beside the drive
-      const u = -8 + i * 5.4, v = 11.5;
-      f.box(u, v, 0.04, 0.14, 0.02, 4.6, '#e8e4d8');
-      f.box(u + 2.7, v + 2.3, 0.04, 5.4, 0.02, 0.14, '#e8e4d8');
-    }
     solid(true);
   };
   const cricket = () => {

@@ -5,8 +5,6 @@
 export const ENTRANCE = {
   gx: -218, gz: 305, rot: 0.65,
   entryV: -5.4, exitV: 3.4, medianV: -1,
-  arrowEntryV: -5.4, arrowExitV: 3.4,
   zebraHalf: 6.6, breakerW: 13.2, breakerV: -1,
   cabinU: 13.3, cabinV: -1, cabinDepth: 2.0,
-  medianStrip: true, visitorBays: false, medianDashes: false,
 };

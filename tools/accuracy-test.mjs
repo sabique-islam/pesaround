@@ -381,14 +381,25 @@ for (const [name, nx, nz, bid] of [
 // entry centre v-5.4, exit v+3.4 in gate frame, median v-2.15..+0.15;
 // campus drives have pavements both sides; south academic road centre
 // z~52 at x0; south/west boundary is hedge, not 2.4 m wall.
-near('entry arrow on entry carriageway centre', ENTRANCE.arrowEntryV, ENTRANCE.entryV, 0.6);
-near('exit arrow on exit carriageway centre', ENTRANCE.arrowExitV, ENTRANCE.exitV, 0.6);
-near('zebra spans both carriageways', ENTRANCE.zebraHalf * 2, 13.2, 1.5);
-near('speed breaker spans both carriageways', ENTRANCE.breakerW, 13.2, 1.5);
-near('cabin in median, not on exit carriageway', Math.abs(ENTRANCE.cabinV - ENTRANCE.medianV) < 0.6 ? 1 : 0, 1, 0);
-near('median kerb strip built', ENTRANCE.medianStrip ? 1 : 0, 1, 0);
-near('no dashes painted on median grass', ENTRANCE.medianDashes ? 0 : 1, 1, 0);
-near('no invented visitor bays on verge', ENTRANCE.visitorBays ? 0 : 1, 1, 0);
+// The gate furniture against the baked one-way pair itself, not against other numbers in the same file: where
+// each carriageway crosses a line `u` metres in from the gate, in the frame that src/world/props.js draws in.
+{
+  const { gx, gz, rot, entryV, exitV, medianV, zebraHalf, breakerV, breakerW, cabinU, cabinV, cabinDepth } = ENTRANCE;
+  const c = Math.cos(rot), s = Math.sin(rot), local = ([x, z]) => [(x - gx) * c - (z - gz) * s, (x - gx) * s + (z - gz) * c];
+  const lanesAt = u => world.roads.filter(r => r.campus).flatMap(r => r.pts.slice(1).flatMap((q, i) => {
+    const [au, av] = local(r.pts[i]), [bu, bv] = local(q);
+    return (au > u) === (bu > u) ? [] : [{ v: av + (bv - av) * (u - au) / (bu - au), w: r.w }];
+  })).filter(l => Math.abs(l.v) < 12).sort((a, b) => a.v - b.v);
+  const [entry] = lanesAt(-14), exit = lanesAt(16)[1], [zIn, zOut] = lanesAt(7.5), [bIn, bOut] = lanesAt(11.5), [cIn, cOut] = lanesAt(cabinU);
+  near('entry arrow on the entry carriageway', entryV, entry?.v, 0.6);
+  near('exit arrow on the exit carriageway', exitV, exit?.v, 0.6);
+  const crosses = (from, to, a, b) => (from < a?.v && to > b?.v ? 1 : 0);
+  near('zebra crosses both carriageways', crosses(medianV - zebraHalf, medianV + zebraHalf, zIn, zOut), 1, 0);
+  near('speed breaker crosses both carriageways', crosses(breakerV - breakerW / 2, breakerV + breakerW / 2, bIn, bOut), 1, 0);
+  const between = (v, half, a, b) => (v - half > a?.v + a?.w / 2 - 0.2 && v + half < b?.v - b?.w / 2 + 0.2 ? 1 : 0);
+  near('median kerb stands between the carriageways', between(medianV, 1, zIn, zOut), 1, 0);
+  near('security cabin stands between the carriageways', between(cabinV, cabinDepth / 2, cIn, cOut), 1, 0);
+}
 {
   const entry = world.roads.find(r => r.campus && r.pts.some(q => Math.hypot(q[0] + 224, q[1] - 303) < 3));
   const ring = world.roads.find(r => r.campus && r.pts.some(q => Math.hypot(q[0] + 92, q[1] - 136) < 3));
