@@ -61,9 +61,8 @@ export function sanitizeGarden(raw) {
 
 export function createGarden(deps) {
   const { scene, spatial, player, api, state, save, say,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.garden ??= sanitizeGarden(null));
     if (!Array.isArray(st.beds) || st.beds.length !== 4)

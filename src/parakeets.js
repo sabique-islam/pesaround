@@ -22,9 +22,8 @@ export function sanitizeParakeets(raw) {
 
 export function createParakeets(deps) {
   const { scene, spatial, player, api, state, save, say,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.parakeets ??= sanitizeParakeets(null));
     holdDays(st, todayKey(), 'lastFeed', 'lastWatch');

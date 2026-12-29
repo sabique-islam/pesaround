@@ -26,9 +26,8 @@ export function sanitizePeacock(raw) {
 
 export function createPeacock(deps) {
   const { scene, spatial, player, api, state, save, say, spend,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.peacock ??= sanitizePeacock(null));
     holdDays(st, todayKey(), 'lastGrain', 'lastWatch', 'lastCall');

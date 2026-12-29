@@ -35,8 +35,7 @@ export function sanitizePuncture(raw) {
 
 export function createPuncture(deps) {
   const { scene, spatial, player, api, state, save, say, spend,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy, garage } = deps;
-  const todayKey = () => today?.() ?? dayKeyOf();
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy, garage } = deps;
   const hour = () => getHour?.() ?? 11;
   const openHours = () => { const h = hour(); return h >= 7 && h < 21; };
   const S = () => {

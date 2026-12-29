@@ -56,9 +56,8 @@ export function sanitizeShelf(raw) {
 
 export function createShelf(deps) {
   const { scene, spatial, player, api, state, save, say,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.shelf ??= sanitizeShelf(null));
     // Future-dated days (clock skew / damaged save) clamp to today, or

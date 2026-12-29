@@ -41,9 +41,8 @@ export function sanitizeXerox(raw) {
 
 export function createXerox(deps) {
   const { scene, spatial, player, api, state, save, say, spend,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const hour = () => getHour?.() ?? 10;
   const openHours = () => { const h = hour(); return h >= 7.5 && h < 20.5; };
   const S = () => {

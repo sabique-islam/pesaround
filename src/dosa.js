@@ -35,8 +35,7 @@ export function sanitizeDosa(raw) {
 
 export function createDosa(deps) {
   const { scene, world, spatial, player, api, state, save, say, spend,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
-  const todayKey = () => today?.() ?? dayKeyOf();
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const hour = () => getHour?.() ?? 20;
   const openHours = () => { const h = hour(); return h >= 19 && h < 23; };
   const S = () => {

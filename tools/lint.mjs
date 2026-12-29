@@ -391,6 +391,14 @@ const RULES = [
     was: 'const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));',
   },
   {
+    id: 'day-fallback',
+    in: /^src\//,
+    // 35 hangouts each wrapped the day they are handed in the same line, to fall back on the real one.
+    bad: /today\?\.\(\) \?\? dayKeyOf/g,
+    fix: 'take the day with its fallback straight from deps: { today: todayKey = dayKeyOf }, then call todayKey()',
+    was: 'const todayKey = () => today?.() ?? dayKeyOf();',
+  },
+  {
     id: 'race-by-hand',
     in: /^tools\/race-test\.mjs$/,
     // Ten checks each built the whole race by hand, so a new thing the race needs had to be added ten times.

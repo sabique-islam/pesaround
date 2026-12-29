@@ -73,9 +73,8 @@ export function sanitizeLost(raw) {
 
 export function createLost(deps) {
   const { scene, spatial, player, api, state, save, say,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.lost ??= sanitizeLost(null));
     holdDays(st, todayKey(), 'lastTake', 'lastReturn', 'lastLeave', 'lastRead', 'holdingDay');

@@ -35,9 +35,8 @@ export function sanitizeRangoli(raw) {
 
 export function createRangoli(deps) {
   const { scene, player, api, state, save, say,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.rangoli ??= sanitizeRangoli(null));
     // Future-dated days (clock skew / damaged save) clamp to today, or

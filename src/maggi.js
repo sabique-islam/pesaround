@@ -34,9 +34,8 @@ export function sanitizeMaggi(raw) {
 
 export function createMaggi(deps) {
   const { scene, spatial, player, api, state, save, say, spend,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const hour = () => getHour?.() ?? 23.5;
   const openHours = () => { const h = hour(); return h >= 21.5 || h < 2.5; };
   // A night belongs to its evening: 23:00 and 01:00 are one sitting.

@@ -23,9 +23,8 @@ export function sanitizeFireflies(raw) {
 
 export function createFireflies(deps) {
   const { scene, spatial, player, api, state, save, say,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   // A night belongs to the evening it began: a wish at 2 a.m. is the
   // same night as the one at 9 p.m., not a fresh allowance (run 81's
   // lesson from Nila's cap).

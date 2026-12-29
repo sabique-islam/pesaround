@@ -41,9 +41,8 @@ export function sanitizeBarber(raw) {
 
 export function createBarber(deps) {
   const { scene, spatial, player, api, state, save, say, spend, store,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const hour = () => getHour?.() ?? 11;
   const openHours = () => { const h = hour(); return h >= 9 && h < 21; };
   const S = () => {

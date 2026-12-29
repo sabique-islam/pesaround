@@ -41,11 +41,10 @@ export function sanitizePost(raw) {
 
 export function createPostbox(deps) {
   const { scene, spatial, player, api, state, save, say,
-    openPanel, closePanel, place, sound, today } = deps;
+    openPanel, closePanel, place, sound, today: todayKey = dayKeyOf } = deps;
   const rr = api.campus === 'rr';
   const S = () => (state.post ??= sanitizePost(null));
   S();
-  const todayKey = () => today?.() ?? dayKeyOf();
   const busy = () => api.panelOpen || busyWorld(api);
   const replyReady = () => { const s = S(); return !!(s.pending && s.pending.day < todayKey()); };
 

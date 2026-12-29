@@ -65,9 +65,8 @@ export function sanitizeStars(raw) {
 
 export function createStars(deps) {
   const { scene, spatial, player, api, state, save, say,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.stars ??= sanitizeStars(null));
     if (!Array.isArray(st.log)) st.log = sanitizeStars(st).log;

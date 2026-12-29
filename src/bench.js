@@ -127,9 +127,8 @@ export function sanitizeBench(raw) {
 
 export function createBench(deps) {
   const { scene, spatial, player, api, state, save, say, crowd,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.bench ??= sanitizeBench(null));
     const t = todayKey();

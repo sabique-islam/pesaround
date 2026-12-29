@@ -42,9 +42,8 @@ export function sanitizeTale(raw) {
 
 export function createTale(deps) {
   const { scene, spatial, player, api, state, save, say, spend,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const rr = api.campus === 'rr';
-  const todayKey = () => today?.() ?? dayKeyOf();
   const S = () => {
     const st = (state.tale ??= sanitizeTale(null));
     holdDays(st, todayKey(), 'lastListen', 'lastTell', 'lastChai', 'themeDay', 'echoedDay');

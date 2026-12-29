@@ -35,8 +35,7 @@ export function sanitizePoet(raw) {
 
 export function createPoet(deps) {
   const { scene, world, spatial, player, api, state, save, say, spend,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
-  const todayKey = () => today?.() ?? dayKeyOf();
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const hour = () => getHour?.() ?? 18;
   const openHours = () => { const h = hour(); return h >= 16 && h < 21; };
   const S = () => {

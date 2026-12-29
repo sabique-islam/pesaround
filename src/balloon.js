@@ -34,8 +34,7 @@ export function sanitizeBalloon(raw) {
 
 export function createBalloon(deps) {
   const { scene, world, spatial, player, api, state, save, say, spend,
-    openPanel, closePanel, place, sound, getHour, today, dialogueBusy } = deps;
-  const todayKey = () => today?.() ?? dayKeyOf();
+    openPanel, closePanel, place, sound, getHour, today: todayKey = dayKeyOf, dialogueBusy } = deps;
   const hour = () => getHour?.() ?? 18;
   const openHours = () => { const h = hour(); return h >= 15 && h < 20; };
   const S = () => {
