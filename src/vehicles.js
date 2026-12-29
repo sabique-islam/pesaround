@@ -1721,11 +1721,7 @@ export class Garage {
     const spawned = this.live.filter(v => typeof v.id === 'string' && v.id[0] === 's');
     if (spawned.length >= 12) {
       const old = spawned.find(v => !v.ridden);
-      if (old) {
-        this.#unsolidify(old.solids); old.solids = null;
-        this.scene.remove(old.root); old.dispose();
-        this.live.splice(this.live.indexOf(old), 1);
-      }
+      if (old) this.despawn(old);
     }
     const col = color ?? M.colors[this._spawnN % M.colors.length];
     const base = this.spatial.heightAt ? this.spatial.heightAt(spot[0], spot[1]) : this.spatial.groundAt(spot[0], spot[1]);
@@ -1734,6 +1730,19 @@ export class Garage {
     this.live.push(v); this.scene.add(v.root);
     this.park(v);
     return v;
+  }
+  /** Remove a live vehicle from the world entirely (solids out, scene
+   *  out, owned geometry/materials freed). For spawned vehicles whose
+   *  job is done — race mates driving off after the finish (run 204) —
+   *  never for baked parked stock. A ridden vehicle is left alone. */
+  despawn(v) {
+    if (!v || v.ridden) return false;
+    this.#unsolidify(v.solids); v.solids = null;
+    v.aiDriven = null; v._coast = false;
+    const i = this.live.indexOf(v);
+    if (i >= 0) this.live.splice(i, 1);
+    this.scene.remove(v.root); v.dispose();
+    return true;
   }
   /** Repaint a live vehicle (or a parked record). Cheap enough to call every frame for a rainbow cheat. */
   setColor(v, hex) {

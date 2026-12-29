@@ -35,7 +35,10 @@ export function createSaves(deps) {
     return ok;
   }
   function snapshot() {
-    const v = player.vehicle ?? garage?.live?.filter(q => !q.ridden).at(-1) ?? null;
+    // On foot the last live vehicle stands in for the player's — but
+    // never a mate's AI-driven ride mid-race (run 199: it saved
+    // Kiran's hatch as the player's vehicle).
+    const v = player.vehicle ?? garage?.live?.filter(q => !q.ridden && !q.aiDriven).at(-1) ?? null;
     return {
       v: 1, at: Date.now(), campus: CAMPUS.id,
       pos: [Math.round(player.pos.x * 10) / 10, Math.round(player.pos.z * 10) / 10],
@@ -71,6 +74,25 @@ export function createSaves(deps) {
     }
     return best;
   }
+  // Every system with an active session that could pay/record into a
+  // restored timeline quits here — ONE list for load and new game, so
+  // a system added later cannot be added to one and missed in the
+  // other (racing, run 175, was in neither: loading mid-race left
+  // mates driving and the race able to finish into the fresh state).
+  function quitActiveSystems() {
+    api.cricket?.quit?.();
+    api.hoops?.quit?.();
+    api.badminton?.quit?.();
+    api.tabletennis?.quit?.();
+    api.carrom?.quit?.();
+    api.zombie?.quit?.();
+    api.academics?.quit?.();
+    api.lunch?.quit?.();
+    api.seminar?.quit?.();
+    api.dating?.quit?.();
+    api.race?.cancel?.();
+    api.missions?.abandon?.(true);
+  }
   function apply(snap) {
     if (!valid(snap)) { say('That save is damaged — starting fresh instead'); return false; }
     if (snap.campus !== CAMPUS.id) {
@@ -83,17 +105,7 @@ export function createSaves(deps) {
     // (or a new game) used to keep it running over the restored state, so a
     // fresh game could finish mission 5 and collect its reward. An innings
     // is the same: it kept the crease pin and could pay into the new state.
-    api.cricket?.quit?.();
-    api.hoops?.quit?.();
-    api.badminton?.quit?.();
-    api.tabletennis?.quit?.();
-    api.carrom?.quit?.();
-    api.zombie?.quit?.();
-    api.academics?.quit?.();
-    api.lunch?.quit?.();
-    api.seminar?.quit?.();
-    api.dating?.quit?.();
-    api.missions?.abandon?.(true);
+    quitActiveSystems();
     const clean = deps.cleanState ? deps.cleanState(snap.state) : snap.state;
     for (const k of Object.keys(state)) delete state[k];
     Object.assign(state, clean);
@@ -147,17 +159,7 @@ export function createSaves(deps) {
     Object.assign(state, fresh);
     deps.save?.(true);
     delete data.slots.auto; persist();
-    api.cricket?.quit?.();
-    api.hoops?.quit?.();
-    api.badminton?.quit?.();
-    api.tabletennis?.quit?.();
-    api.carrom?.quit?.();
-    api.zombie?.quit?.();
-    api.academics?.quit?.();
-    api.lunch?.quit?.();
-    api.seminar?.quit?.();
-    api.dating?.quit?.();
-    api.missions?.abandon?.(true);
+    quitActiveSystems();
     if (player.vehicle) player.dismount();
     api.social?.setFollower?.(null);
     player.place(world.spawn.x, world.spawn.z, world.spawn.yaw ?? 0);

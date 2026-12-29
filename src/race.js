@@ -170,8 +170,8 @@ export function createRace(deps) {
   const { api, state, player, garage, sound, banner, say, dialogue } = deps;
   state.race = sanitizeRace(state.race);
   const start = CIRCUIT.points[0];
-  let phase = 'idle'; // idle | countdown | racing
-  let countT = 0, raceT = 0, lapStart = 0, offT = 0, hudT = 0;
+  let phase = 'idle'; // idle | countdown | racing | cooling (mates driving off)
+  let countT = 0, raceT = 0, lapStart = 0, offT = 0, hudT = 0, coolT = 0;
   let tainted = false, dnfAt = 0; // cheats/creative seen; DNF deadline
   let mates = []; // { def, v, s, finished }
   let me = null; // { s, lap, bestLap }
@@ -193,24 +193,55 @@ export function createRace(deps) {
   }
   /** Stopped in a vehicle on the grid at the HP Avenue break: F starts. */
   function nearest() {
-    if (phase !== 'idle' || !player.vehicle || player.vehicle.fly || busyWorld(api, 'race')) return null;
+    if ((phase !== 'idle' && phase !== 'cooling') || !player.vehicle || player.vehicle.fly || busyWorld(api, 'race')) return null;
     return gridProj() && Math.abs(player.vehicle.v ?? 0) < 3 ? { d: distToStart() } : null;
   }
 
-  function cleanup(parkMates = true) {
-    // AI ownership ends with the race: a parked mate vehicle is an
-    // ordinary live vehicle again (mountable, coast-parks, blames its
-    // driver) — garage.park clears the mark too, this covers a mate
-    // vehicle the player somehow ended up riding.
-    for (const m of mates) if (m.v) m.v.aiDriven = null;
-    for (const m of mates) if (parkMates && m.v && !m.v.ridden) garage.park(m.v);
-    mates = []; me = null; phase = 'idle';
+  /** End the race without freezing mates dead on the carriageway
+   *  (run 204): garage.park zeroes velocity instantly and solidifies,
+   *  so the old cleanup stopped mates doing up to 27 m/s dead on Hosur
+   *  Road as permanent parked obstacles on the circuit, accumulating
+   *  race after race. Instead mates cool down: still AI-driven (not
+   *  mountable, no coast-park, no blame) at the finished-mate 8 m/s
+   *  cap, driving the loop until out of sight or the clock runs out,
+   *  then despawn. 'despawn' (save load / new game / rematch) removes
+   *  them at once — the timeline or the grid is being replaced anyway. */
+  function cleanup(how = 'cool') {
     api.setMarker(null);
     api.setObjective('');
+    me = null;
+    if (how === 'despawn' || !mates.length) {
+      for (const m of mates) {
+        if (!m.v) continue;
+        if (m.v.ridden) m.v.aiDriven = null; // somehow the player's now
+        else garage.despawn(m.v);
+      }
+      mates = []; phase = 'idle';
+      return;
+    }
+    for (const m of mates) if (!m.finished) m.finished = raceT || 1; // 8 m/s cap in driveMate
+    coolT = 0; phase = 'cooling';
+  }
+
+  /** Cooling mates drive the loop at cooldown pace and leave the world
+   *  once far from the player (or after 75 s if the player shadows
+   *  them) — never parked on the circuit. */
+  function updateCooling(dt) {
+    coolT += dt;
+    const anchor = player.vehicle ?? player.pos ?? { x: start[0], z: start[1] };
+    mates = mates.filter(m => {
+      if (!m.v) return false;
+      const far = Math.hypot(m.v.x - anchor.x, m.v.z - anchor.z) > 200;
+      if (far || coolT > 75) { garage.despawn(m.v); return false; }
+      driveMate(m, dt);
+      return true;
+    });
+    if (!mates.length) phase = 'idle';
   }
 
   function startRace() {
     if (!nearest()) return false;
+    if (phase === 'cooling') cleanup('despawn'); // rematch: old mates clear the grid
     mates = [];
     // Grid clearance (run 191): garage.spawn's spiral checks parked
     // and live vehicles but not student-traffic agents, so a mate
@@ -292,7 +323,11 @@ export function createRace(deps) {
     const wantH = Math.atan2(tx - v.x, tz - v.z);
     const dh = Math.atan2(Math.sin(wantH - v.heading), Math.cos(wantH - v.heading));
     const speed = v.v ?? 0;
-    const act = m.finished ? 'drive' : mateRecovery(m, dt, speed, want, !!v.down);
+    // Finished mates recover too (run 197): skipping recovery left a
+    // mate wedged on the median after the line at full throttle on the
+    // circuit, blocking the still-racing player until the DNF clock.
+    // The capped want (8, or less behind traffic) keeps queues safe.
+    const act = mateRecovery(m, dt, speed, want, !!v.down);
     if (act === 'reset') {
       // Last resort: back on the racing line a few metres behind the
       // wedge point, upright and stopped — never ahead of progress.
@@ -302,7 +337,10 @@ export function createRace(deps) {
       v.heading = at2.heading;
       const gy = garage.spatial?.groundAt?.(v.x, v.z);
       if (Number.isFinite(gy)) v.y = gy;
-      v.v = 0; v.vx = 0; v.vz = 0; v.vy = 0; v.w = 0;
+      // Never assign v.v — Vehicle.v is getter-only and the throw
+      // froze the game on the cow crash (run 80) and again here
+      // (run 201); vx/vz are the real velocity, v reads back from them.
+      v.vx = 0; v.vz = 0; v.vy = 0; v.w = 0;
       v.down = false; v.roll = 0; v.lean = 0; v.gear = 1;
       v.sync?.();
       return;
@@ -353,7 +391,7 @@ export function createRace(deps) {
   }
 
   function update(dt, mode) {
-    if (phase === 'idle') {
+    if (phase === 'idle' || phase === 'cooling') {
       // Standing invitation at the start line, only while stopped there;
       // stopped near the break but off the grid gets pointed at the line
       // instead of silence (run 191 grid eligibility).
@@ -365,6 +403,10 @@ export function createRace(deps) {
         api.setObjective(`<b>${CIRCUIT.name}</b> · stop on the start line at the Hewlett Packard Avenue break to race Arjun, Meera &amp; Kiran`);
         hudT = 0.5;
       } else if (hudT > 0 && (hudT -= dt) <= 0) api.setObjective('');
+      // Cooling mates keep driving off (frozen behind a panel / out of
+      // play mode like the race itself); the invitation above is how a
+      // rematch starts before they have left.
+      if (phase === 'cooling' && mode === 'play' && !api.panelOpen) updateCooling(dt);
       return;
     }
     if (mode !== 'play') return;
@@ -393,7 +435,7 @@ export function createRace(deps) {
       // creeping up to the line is fine, crossing it or leaving the
       // carriageway holds the countdown until back on the grid.
       const proj = projectS(pv.x, pv.z, 0);
-      const offGrid = !proj || proj.dist > 10 || proj.s > 5 || proj.s < -55;
+      const offGrid = pv.fly || !proj || proj.dist > 10 || proj.s > 5 || proj.s < -55;
       if (offGrid || Math.abs(pv.v ?? 0) > 2.5) {
         countT = 3.2;
         api.setObjective(`<b>${CIRCUIT.name}</b> · false start — stop on the line`);
@@ -422,8 +464,21 @@ export function createRace(deps) {
       return;
     }
     offT = 0;
-    const proj = projectS(player.vehicle.x, player.vehicle.z, me.s);
-    if (proj && proj.dist < 60) {
+    // Projection is horizontal-only, so a fly-cheat vehicle flown
+    // around the loop counted laps and finished (run 197). Flying is
+    // not racing: progress holds until the wheels are back on road.
+    // Progress also only counts on the carriageway at driving pace
+    // (run 206): any projection within 60 m of the line used to count,
+    // so a parallel campus/service road ran the whole race off-circuit,
+    // and any jump inside the +-160 m window counted, so 150 m hops
+    // finished in seconds. The carriageway is ~12 m wide (run 188), so
+    // 14 m from the racing line is road plus verge; the fastest vehicle
+    // tops out at 175 km/h (~49 m/s), so a bigger per-frame step is a
+    // teleport/shortcut rejoin, not driving. Off course holds progress
+    // where it was — return to the marker and it resumes.
+    const proj = player.vehicle.fly ? null : projectS(player.vehicle.x, player.vehicle.z, me.s);
+    const onCourse = proj && proj.dist <= 14 && Math.abs(proj.s - me.s) <= 50 * dt + 3;
+    if (onCourse) {
       me.s = proj.s;
       const lap = Math.floor(Math.max(0, me.s) / LAP);
       // High-water mark: reversing back over the line and crossing
@@ -459,7 +514,8 @@ export function createRace(deps) {
       api.setMarker(cp[0], cp[1], cp[2]);
       const cpDist = Math.round(Math.hypot(cp[0] - player.vehicle.x, cp[1] - player.vehicle.z));
       const leader = mates.reduce((a, m) => (m.s > (a?.s ?? -Infinity) ? m : a), null);
-      const gapTxt = dnfAt ? `all mates finished · DNF in ${Math.max(0, Math.ceil(dnfAt - raceT))}s`
+      const gapTxt = dnfAt ? `all mates finished · DNF in ${Math.max(0, Math.ceil(dnfAt - raceT))}s${onCourse ? '' : ' · off course — return to the marker'}`
+        : !onCourse ? 'off course — return to the marker, progress held'
         : position() === 1 ? 'leading' : `${Math.max(0, Math.round((leader?.s ?? 0) - me.s))} m behind ${esc(leader?.def.name ?? '')}`;
       api.setObjective(`<b>${CIRCUIT.name}</b> · P${position()}/${mates.length + 1} · lap ${lap}/${CIRCUIT.laps} · ${formatTime(raceT)} · best ${formatTime(me.bestLap)}<br>next: ${esc(cp[2])} · ${cpDist} m · ${gapTxt}`);
     }
@@ -475,8 +531,10 @@ export function createRace(deps) {
 
   return {
     nearest, startRace, update, diaryHtml,
-    get active() { return phase !== 'idle'; },
+    // Cooling is not racing: security settle and attention accrual
+    // resume, and other activities may start while mates drive off.
+    get active() { return phase === 'countdown' || phase === 'racing'; },
     get phase() { return phase; },
-    cancel: () => cleanup(),
+    cancel: () => cleanup('despawn'),
   };
 }

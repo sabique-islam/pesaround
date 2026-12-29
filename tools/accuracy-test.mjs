@@ -11,6 +11,7 @@ import { CIRCUIT, circuitLengths, circuitPointAt } from '../src/race-circuit.js'
 import { RACERS } from '../src/race.js';
 import { ENTRANCE } from '../src/world/entrance.js';
 import { hasPavements } from '../src/world/roads.js';
+import { AMPHITHEATRE } from '../src/world/amphitheatre.js';
 
 const world = JSON.parse(readFileSync(new URL('../public/data/ec/world.json', import.meta.url)));
 const campus = JSON.parse(readFileSync(new URL('../data/ec/campus.json', import.meta.url)));
@@ -516,6 +517,260 @@ for (const [name, nx, nz, bid] of [
       const [xi, zi] = pts[i], [xj, zj] = pts[j];
       if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
   near(`OSM point for ${name} inside its RR building`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+}
+
+// Hosur Road corridor named places (run 198): OSM named nodes falling
+// inside baked but unnamed buildings on the corridor stretches outside
+// the EC/Beratena 500 m sweeps (runs 186/192), plus OSM-named baked
+// buildings carrying no place label. Each must be a rank-2 place on that
+// footprint, building named too.
+for (const [name, nx, nz, bid] of [
+  ['Anugrahaa Hospital', 388.1, 747.5, 'osm347217888'],
+  ["Sham's LPS Govindashetty Palya", 610.8, 705.9, 'osm347218310'],
+  ['Rainbow Childrens', -325.0, 68.4, 'osm1349913949'],
+  ['VRR Nest Club House', -207.8, -331.9, 'osm1558911790'],
+  ['Bakery, Grocery, Workshop', -213.7, -84.5, 'osm1558911797'],
+  ['Kiran General and Rice Store', 491.9, 712.8, 'osm347413110'],
+]) {
+  const place = world.places.find(p => p.name === name && p.rank === 2);
+  const cx = place ? place.pts.reduce((a, q) => a + q[0], 0) / place.pts.length : 1e9;
+  const cz = place ? place.pts.reduce((a, q) => a + q[1], 0) / place.pts.length : 1e9;
+  near(`place ${name} centroid within 35m of OSM point`,
+    place && Math.hypot(cx - nx, cz - nz) <= 35 ? 1 : 0, 1, 0);
+  const b = world.buildings.find(b => b.id === bid);
+  near(`building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
+  const inPoly = (x, z, pts) => { let s = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+  near(`OSM point for ${name} inside its building`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+}
+
+// PESU-inside deeper (run 200): OSM node 13468544960 Food Shack
+// (amenity=fast_food) at (56.11, 106.52) and way 520321679
+// amenity=motorcycle_parking (34x36 m, entrances at (69.44,68.39) and
+// (72.94,75.44)) sat unlabelled inside campus — the authored Mini
+// Canteen zone covers the bike lot. Both must be rank-2 places; the
+// motorcycle place must be the exact OSM polygon the bake already
+// carries as a parking area.
+{
+  const inPoly = (x, z, pts) => { let s = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+  const shack = world.places.find(p => p.name === 'Food Shack' && p.rank === 2);
+  near('Food Shack place contains OSM node', shack && inPoly(56.11, 106.52, shack.pts) ? 1 : 0, 1, 0);
+  const moto = world.places.find(p => p.name === 'Motorcycle Parking' && p.rank === 2);
+  near('Motorcycle Parking place contains OSM way centre', moto && inPoly(72, 99, moto.pts) ? 1 : 0, 1, 0);
+  const area = world.areas.find(a => a.kind === 'parking' && inPoly(72, 99, a.pts));
+  near('Motorcycle Parking pts = baked OSM polygon',
+    moto && area && JSON.stringify(moto.pts) === JSON.stringify(area.pts) ? 1 : 0, 1, 0);
+  // The campus banner polygon is the rank-4 place; surgical place
+  // appends (runs 185+) mean it is NOT world.places.at(-1) any more,
+  // so ui.js must look it up by rank, never by position.
+  const rank4 = world.places.filter(p => p.rank === 4);
+  near('exactly one rank-4 campus place', rank4.length, 1, 0);
+  const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  near('ui.js finds campus place by rank not last index',
+    /places\.length - 1/.test(ui) ? 0 : 1, 1, 0);
+}
+
+// EC metro / HP Avenue junction furniture (run 202, OSM mid tile run 171):
+// the junction is signalised in OSM (nodes 11941563822 southbound Hosur,
+// 11941563820 northbound Hosur, 2407514798 eastbound HP Avenue) but the
+// game had no traffic signals anywhere. Signal nodes sit on centrelines, so
+// poles stand on the left verge of each approach (<=7 m from the node,
+// clear of carriageway), head facing oncoming traffic: front (sin,cos)
+// must oppose the approach travel direction. Plus the sheltered BMTC
+// platform 7179096794 (-78.8,707.7), Yulu dock 7179096793 (-59.7,671.9),
+// three stone benches and a waste basket west toward Doddathogur.
+{
+  let mod = null;
+  try { mod = await import('../src/world/signals.js'); } catch { /* pre-fix */ }
+  near('signals module present', mod ? 1 : 0, 1, 0);
+  const sigs = mod?.EC_SIGNALS ?? [];
+  near('EC junction signal count', sigs.length, 3, 0);
+  for (const [id, nx, nz, tx, tz] of [
+    [11941563822, -23.8, 602.0, 0.61, 0.79],
+    [11941563820, -20.7, 637.7, -0.61, -0.79],
+    [2407514798, -67.2, 656.1, 0.64, -0.76],
+  ]) {
+    const s = sigs.find(q => q.id === id);
+    near(`signal ${id} present`, s ? 1 : 0, 1, 0);
+    if (!s) continue;
+    near(`signal ${id} pole within 7m of OSM node`,
+      Math.hypot(s.pole[0] - nx, s.pole[1] - nz) <= 7 ? 1 : 0, 1, 0);
+    near(`signal ${id} pole clear of carriageway`, clearance(s.pole[0], s.pole[1]) > 0.35 ? 1 : 0, 1, 0);
+    const dot = Math.sin(s.rot) * -tx + Math.cos(s.rot) * -tz;
+    near(`signal ${id} head faces oncoming traffic`, dot > 0.95 ? 1 : 0, 1, 0);
+  }
+  const furn = mod?.EC_FURNITURE ?? {};
+  near('HP Ave sheltered platform at OSM node',
+    furn.shelter && Math.hypot(furn.shelter[0] + 78.8, furn.shelter[1] - 707.7) <= 1 ? 1 : 0, 1, 0);
+  near('Yulu dock at OSM node',
+    furn.yulu && Math.hypot(furn.yulu[0] + 59.7, furn.yulu[1] - 671.9) <= 1 ? 1 : 0, 1, 0);
+  near('stone bench count', furn.benches?.length ?? 0, 3, 0);
+  for (const [bx, bz] of [[-185.8, 673.0], [-187.0, 677.1], [-185.5, 684.9]])
+    near(`stone bench at (${bx},${bz})`,
+      (furn.benches ?? []).some(([x, z]) => Math.hypot(x - bx, z - bz) <= 1) ? 1 : 0, 1, 0);
+  near('waste basket at OSM node',
+    furn.basket && Math.hypot(furn.basket[0] + 235.7, furn.basket[1] - 685.0) <= 1 ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds EC signals + furniture',
+    /EC_SIGNALS/.test(propsSrc) && /EC_FURNITURE/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// NICE Road toll booths south-west of Beratena Agrahara (run 203, OSM
+// north tile run 171): barrier=toll_booth nodes 11942790889 (-813.7,290.1,
+// under canopy way 723548056 "NICE Toll Booth - Hosur Road Exit") and
+// 459504845 (-947.4,311.5, under canopy way 372785868) sat on the NICE
+// Road carriageway centrelines (clearance -4.2 m) with canopies baked but
+// no booths at all. Cabins stand on the verge beside each node (clear of
+// the carriageway, under/near the canopy), long axis along the road.
+{
+  let mod = null;
+  try { mod = await import('../src/world/toll.js'); } catch { /* pre-fix */ }
+  near('toll module present', mod ? 1 : 0, 1, 0);
+  const tolls = mod?.NICE_TOLLS ?? [];
+  near('NICE toll booth count', tolls.length, 2, 0);
+  for (const [id, nx, nz, canopy] of [
+    [11942790889, -813.7, 290.1, 'osm723548056'],
+    [459504845, -947.4, 311.5, 'osm372785868'],
+  ]) {
+    const t = tolls.find(q => q.id === id);
+    near(`toll ${id} present`, t ? 1 : 0, 1, 0);
+    if (!t) continue;
+    near(`toll ${id} node matches OSM`, Math.hypot(t.node[0] - nx, t.node[1] - nz) <= 0.5 ? 1 : 0, 1, 0);
+    near(`toll ${id} canopy baked`, world.canopies.some(c => c.id === canopy) ? 1 : 0, 1, 0);
+    near(`toll ${id} cabin within 9m of node`,
+      Math.hypot(t.cabin[0] - nx, t.cabin[1] - nz) <= 9 ? 1 : 0, 1, 0);
+    near(`toll ${id} cabin clear of carriageway`, clearance(t.cabin[0], t.cabin[1]) > 0.35 ? 1 : 0, 1, 0);
+  }
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds NICE tolls', /NICE_TOLLS/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// Transmission lines (run 205, OSM north tile run 171): a 220 kV line
+// (way 279368505, cables=6) crosses PESU EC with five towers inside the
+// campus polygon, and a 66 kV line (way 383587957, cables=6) crosses
+// the north of the baked area. Neither was built at all. Tower
+// positions/spans/voltages are measured; heights are the standard
+// double-circuit lattice sizes (OSM has no height tags).
+{
+  let mod = null;
+  try { mod = await import('../src/world/power.js'); } catch { /* pre-fix */ }
+  near('power module present', mod ? 1 : 0, 1, 0);
+  const lines = mod?.POWER_LINES ?? [];
+  near('power line count', lines.length, 2, 0);
+  const inPoly = (x, z, pts) => { let s = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+  for (const [kv, towers, inside] of [
+    [220, [[691.8,-460.6],[450.6,-341.0],[186.6,-201.9],[48.0,80.5],[-49.3,69.1],[-158.0,167.0],[-244.9,250.8],[-340.9,327.8],[-627.1,500.4],[-794.3,607.2],[-1011.8,728.6]], 5],
+    [66, [[-436.6,-715.1],[-263.5,-488.8],[2.6,-193.9],[136.5,-50.0],[289.0,42.9],[495.9,168.9],[701.9,295.4]], 0],
+  ]) {
+    const line = lines.find(l => l.kv === kv);
+    near(`${kv}kV line present`, line ? 1 : 0, 1, 0);
+    if (!line) continue;
+    near(`${kv}kV cables`, line.cables, 6, 0);
+    near(`${kv}kV tower count in bounds`, line.towers.length, towers.length, 0);
+    for (const [tx, tz] of towers)
+      near(`${kv}kV tower at (${tx},${tz})`,
+        line.towers.some(t => Math.hypot(t.at[0] - tx, t.at[1] - tz) <= 0.5) ? 1 : 0, 1, 0);
+    near(`${kv}kV towers inside campus`, line.towers.filter(t => inPoly(t.at[0], t.at[1], world.campus)).length, inside, 0);
+    // No tower stands inside a building; centres clear the carriageway
+    // or sit on its edge (legs straddle the verge, run 205 sheet).
+    near(`${kv}kV towers inside buildings`,
+      line.towers.filter(t => world.buildings.some(b => inPoly(t.at[0], t.at[1], b.pts))).length, 0, 0);
+    near(`${kv}kV tower centres road clearance >= -1m`,
+      line.towers.every(t => clearance(t.at[0], t.at[1]) >= -1) ? 1 : 0, 1, 0);
+    // Crossarms perpendicular to the line: arm axis dot span direction ~0.
+    let worstDot = 0;
+    line.towers.forEach((t, i) => {
+      const a = line.towers[Math.max(0, i - 1)].at, b = line.towers[Math.min(line.towers.length - 1, i + 1)].at;
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
+      worstDot = Math.max(worstDot, Math.abs((t.arm[0] * dx + t.arm[1] * dz) / L));
+    });
+    near(`${kv}kV crossarms perpendicular to spans`, worstDot <= 0.05 ? 1 : 0, 1, 0);
+    // Conductors leave the baked bounds toward the next real towers.
+    near(`${kv}kV line has exit points both ends`,
+      line.exits?.length === 2 && line.exits.every(e =>
+        e[0] < world.bounds[0] || e[0] > world.bounds[2] || e[1] < world.bounds[1] || e[1] > world.bounds[3]) ? 1 : 0, 1, 0);
+  }
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds power lines', /POWER_LINES/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// EC metro surroundings deeper (run 207, OSM tiles run 171): named nodes
+// inside baked but unnamed buildings around Electronic City station, plus
+// two BMTC platforms with no shelter. Axis Bank's host also carries its
+// ATM and Felicity Spa (Western silicon hotel Building), so it gets a
+// place label only — the building must stay unnamed.
+{
+  const inPoly = (x, z, pts) => { let s = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+  for (const [name, nx, nz, bid, named] of [
+    ['Action One Shop', 68.9, 790.9, 'osm344699307', true],
+    ['Canply Plywood', -269.9, 221.7, 'osm345013835', true],
+    ['Wipro Ahmed Plaza', -289.0, 200.6, 'osm345013837', true],
+    ['Axis Bank', 178.8, 803.5, 'osm347415452', false],
+  ]) {
+    const place = world.places.find(p => p.name === name && p.rank === 2);
+    near(`place ${name} present rank 2`, place ? 1 : 0, 1, 0);
+    near(`OSM point for ${name} inside its place`, place && inPoly(nx, nz, place.pts) ? 1 : 0, 1, 0);
+    const b = world.buildings.find(b => b.id === bid);
+    near(`OSM point for ${name} inside host ${bid}`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+    near(`building ${bid} ${named ? `named ${name}` : 'stays unnamed (multi-tenant)'}`,
+      b && (named ? b.name === name : !b.name) ? 1 : 0, 1, 0);
+  }
+  // BMTC platforms: Electronic City PESIT College node 13062011352 at
+  // (-314.0, 275.3) and Konappana Agrahara node 1726116452 at (170.2, 832.5)
+  // (its sheltered pair at z 925 is beyond the baked bounds). Rot 2.23:
+  // long axis along the road, front (sin, cos) NE toward the carriageway.
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  const shelters = [...propsSrc.matchAll(/shelter\((-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+|Math\.PI)\)/g)]
+    .map(m => [Number(m[1]), Number(m[2]), m[3] === 'Math.PI' ? Math.PI : Number(m[3])]);
+  for (const [label, sx, sz] of [['Electronic City PESIT College', -314.0, 275.3],
+    ['Konappana Agrahara south', 170.2, 832.5]]) {
+    const hit = shelters.find(([x, z]) => Math.hypot(x - sx, z - sz) <= 6);
+    near(`${label} bus shelter at OSM platform`, hit ? 1 : 0, 1, 0);
+    near(`${label} shelter rot faces road`, hit ? hit[2] : 0, 2.23, 0.05);
+  }
+}
+
+// VRR Nest Amphitheater (run 208, OSM way 1558911793): fan polygon
+// 18.0 x 13.5 m, stage apex east at (-229.3,-362.3), seating arc west.
+// It was the only leisure polygon in bounds with no structure or label.
+{
+  const inPoly = (x, z, pts) => { let s = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+  const ab = bbox(AMPHITHEATRE.pts);
+  near('amphitheatre bbox width', ab.w, 18.0, 0.3);
+  near('amphitheatre bbox depth', ab.d, 13.5, 0.3);
+  near('amphitheatre stage is east apex',
+    AMPHITHEATRE.stage[0] === Math.max(...AMPHITHEATRE.pts.map(p => p[0])) ? 1 : 0, 1, 0);
+  near('amphitheatre tiers rise away from stage',
+    AMPHITHEATRE.tiers.every((t, i, a) => i === 0 || (t.scale > a[i - 1].scale && t.h > a[i - 1].h)) ? 1 : 0, 1, 0);
+  const scaled = AMPHITHEATRE.tiers.flatMap(t => AMPHITHEATRE.pts.map(([x, z]) => [
+    AMPHITHEATRE.stage[0] + (x - AMPHITHEATRE.stage[0]) * t.scale,
+    AMPHITHEATRE.stage[1] + (z - AMPHITHEATRE.stage[1]) * t.scale]));
+  const edgeDist = (x, z, pts) => Math.min(...pts.map((p, i) => {
+    const q = pts[(i + 1) % pts.length], dx = q[0] - p[0], dz = q[1] - p[1];
+    const t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - p[0] - dx * t, z - p[1] - dz * t); }));
+  near('amphitheatre tier points inside OSM polygon',
+    scaled.every(([x, z]) => inPoly(x, z, AMPHITHEATRE.pts) || edgeDist(x, z, AMPHITHEATRE.pts) <= 0.05) ? 1 : 0, 1, 0);
+  const place = world.places.find(p => p.name === AMPHITHEATRE.name && p.rank === 2);
+  near('place VRR Nest Amphitheater present rank 2', place ? 1 : 0, 1, 0);
+  near('amphitheatre centroid inside its place',
+    place && inPoly(ab.cx, ab.cz, place.pts) ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds amphitheatre tiers', /AMPHITHEATRE/.test(propsSrc) ? 1 : 0, 1, 0);
 }
 
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);

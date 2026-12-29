@@ -331,6 +331,26 @@
     "347413772": {
       "name": "RR bar",
       "_note": "OSM node 4270227693 RR bar on Hosur Road falls inside this footprint (run 186)."
+    },
+    "347217888": {
+      "name": "Anugrahaa Hospital",
+      "_note": "OSM node 6944574932 Anugrahaa Hospital falls inside this footprint (run 198)."
+    },
+    "347218310": {
+      "name": "Sham's LPS Govindashetty Palya",
+      "_note": "OSM node 6496843480 Sham's LPS Govindashetty Palya school falls inside this footprint (run 198)."
+    },
+    "344699307": {
+      "name": "Action One Shop",
+      "_note": "OSM node 4488188427 Action One Shop (shop=sports, Hosur Road) falls inside this footprint (run 207)."
+    },
+    "345013835": {
+      "name": "Canply Plywood",
+      "_note": "OSM node 9858691355 Canply Plywood falls inside this footprint (run 207)."
+    },
+    "345013837": {
+      "name": "Wipro Ahmed Plaza",
+      "_note": "OSM node 266739264 Wipro Ahmed Plaza falls inside this footprint (run 207)."
     }
   },
   "frames": {
@@ -4578,6 +4598,278 @@
         [
           -831.88,
           -504.77
+        ]
+      ]
+    },
+    {
+      "name": "Anugrahaa Hospital",
+      "rank": 2,
+      "pts": [
+        [
+          372.69,
+          740
+        ],
+        [
+          404.77,
+          742.37
+        ],
+        [
+          403.99,
+          752.93
+        ],
+        [
+          371.9,
+          750.56
+        ]
+      ]
+    },
+    {
+      "name": "Sham's LPS Govindashetty Palya",
+      "rank": 2,
+      "pts": [
+        [
+          601.31,
+          701.38
+        ],
+        [
+          612.86,
+          703.48
+        ],
+        [
+          611.61,
+          710.31
+        ],
+        [
+          600.06,
+          708.19
+        ]
+      ]
+    },
+    {
+      "name": "Rainbow Childrens",
+      "rank": 2,
+      "pts": [
+        [
+          -348.01,
+          50.65
+        ],
+        [
+          -295.98,
+          66.66
+        ],
+        [
+          -301.96,
+          86.09
+        ],
+        [
+          -353.99,
+          70.09
+        ]
+      ]
+    },
+    {
+      "name": "VRR Nest Club House",
+      "rank": 2,
+      "pts": [
+        [
+          -201.06,
+          -335.43
+        ],
+        [
+          -202.66,
+          -331.25
+        ],
+        [
+          -200.95,
+          -328.68
+        ],
+        [
+          -203.73,
+          -320.87
+        ],
+        [
+          -221.62,
+          -330.93
+        ],
+        [
+          -216.59,
+          -344.11
+        ]
+      ]
+    },
+    {
+      "name": "Bakery, Grocery, Workshop",
+      "rank": 2,
+      "pts": [
+        [
+          -213.7,
+          -72.81
+        ],
+        [
+          -219.78,
+          -73.54
+        ],
+        [
+          -213.34,
+          -96.7
+        ],
+        [
+          -207.8,
+          -94.82
+        ]
+      ]
+    },
+    {
+      "name": "Kiran General and Rice Store",
+      "rank": 2,
+      "pts": [
+        [
+          489.13,
+          707.01
+        ],
+        [
+          496.03,
+          707.95
+        ],
+        [
+          494.58,
+          718.63
+        ],
+        [
+          487.66,
+          717.69
+        ]
+      ]
+    },
+    {
+      "name": "Food Shack",
+      "rank": 2,
+      "pts": [
+        [
+          52.11,
+          102.52
+        ],
+        [
+          60.11,
+          102.52
+        ],
+        [
+          60.11,
+          110.52
+        ],
+        [
+          52.11,
+          110.52
+        ]
+      ]
+    },
+    {
+      "name": "Motorcycle Parking",
+      "rank": 2,
+      "pts": [
+        [
+          60.51,
+          77.36
+        ],
+        [
+          93.12,
+          81.43
+        ],
+        [
+          88.17,
+          113.45
+        ],
+        [
+          59.35,
+          112.28
+        ]
+      ]
+    },
+    {
+      "name": "Action One Shop",
+      "rank": 2,
+      "pts": [
+        [
+          63.15,
+          780.68
+        ],
+        [
+          74.07,
+          792.17
+        ],
+        [
+          69.98,
+          796.07
+        ],
+        [
+          59.05,
+          784.58
+        ]
+      ]
+    },
+    {
+      "name": "Canply Plywood",
+      "rank": 2,
+      "pts": [
+        [
+          -286.49,
+          219.58
+        ],
+        [
+          -263.48,
+          199.83
+        ],
+        [
+          -242.76,
+          223.97
+        ],
+        [
+          -265.77,
+          243.72
+        ]
+      ]
+    },
+    {
+      "name": "Wipro Ahmed Plaza",
+      "rank": 2,
+      "pts": [
+        [
+          -285.47,
+          178.8
+        ],
+        [
+          -267.78,
+          201.59
+        ],
+        [
+          -287.87,
+          217.18
+        ],
+        [
+          -305.56,
+          194.4
+        ]
+      ]
+    },
+    {
+      "name": "Axis Bank",
+      "rank": 2,
+      "pts": [
+        [
+          176.97,
+          798.07
+        ],
+        [
+          210.79,
+          799.21
+        ],
+        [
+          210.26,
+          815.18
+        ],
+        [
+          176.44,
+          814.05
         ]
       ]
     }

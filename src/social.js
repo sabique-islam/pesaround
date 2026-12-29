@@ -352,10 +352,17 @@ export function createSocial(deps) {
       if (v) {
         for (const ev of v.events?.splice(0) ?? []) if (ev.type !== 'nearMissReady') stunt(ev.type, ev.value);
         const speed = Math.abs(v.v ?? Math.hypot(v.vx, v.vz));
+        // A sanctioned race on the Hosur Road highway is not campus
+        // chaos (run 197): run 195 deferred the settle, but speeding,
+        // near-miss and crash attention still accrued all race — a mate
+        // ramming the player included — so a clean race ended at 2-3
+        // stars and the fine/escort landed on stopping. Stunt pay and
+        // startle stay; hitting a student still counts (onStudentHit).
+        const racing = !!api.race?.active;
         if (speed > 11 && nearMissCd <= 0 && crowd) {
           const hit = crowd.nearest?.(v.x, v.z, 3.2, { y: v.y });
           const p = hit?.p ?? hit;
-          if (p && !p.down) { nearMissCd = 6; stunt('nearMiss'); crowd.react?.(p, 'surprised'); addAttention(0.34, 'near miss'); }
+          if (p && !p.down) { nearMissCd = 6; stunt('nearMiss'); crowd.react?.(p, 'surprised'); if (!racing) addAttention(0.34, 'near miss'); }
         }
         // Severity is closing speed, not the dv the driver felt: a bus
         // demolishing a hatch at 12 m/s has impact 0.12 (mass) and used to
@@ -364,9 +371,9 @@ export function createSocial(deps) {
         if (hit > 0.55 && chaosCd <= 0) {
           chaosCd = 3;
           crowd?.startle?.(v.x, v.z, 14);
-          addAttention(hit > 1.1 ? 0.8 : 0.4, 'crash on campus');
+          if (!racing) addAttention(hit > 1.1 ? 0.8 : 0.4, 'crash on campus');
         }
-        if (speed > 16 && chaosCd <= 0) {
+        if (speed > 16 && chaosCd <= 0 && !racing) {
           // Fast driving through pedestrian areas draws eyes even without a crash.
           const hit = crowd?.nearest?.(v.x, v.z, 10, { y: v.y });
           if (hit) { chaosCd = 8; addAttention(0.22, 'speeding past students'); }

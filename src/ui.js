@@ -13,6 +13,10 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
   const mapCanvas = paintGround(world, 1600, { map: true });
   const mpx = mapCanvas.width / (bx1 - bx0);
   let mode = 'title', placeT = 0, curPlace = -2, bannerTimer = 0, playT = 0, panelKind = null, returnTo = 'play';
+  // The campus banner polygon is the rank-4 place (bake.mjs). Look it up
+  // by rank: surgical place appends since run 185 mean it is no longer
+  // the last entry, and indexing by position silently tested a shop.
+  const campusPlace = world.places.findIndex(p => p.rank === 4);
   let gameplay = null, touch = null;
 
   // ---------- title ----------
@@ -474,7 +478,7 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
           curPlace = pi;
           const p = world.places[pi];
           if (p && p.rank <= 3) {
-            const onCampus = spatial.inPlace(world.places.length - 1, V.x, V.z);
+            const onCampus = campusPlace >= 0 && spatial.inPlace(campusPlace, V.x, V.z);
             banner.querySelector('small').textContent = onCampus && p.rank < 4 ? CAMPUS.banner : CAMPUS.name;
             banner.querySelector('b').textContent = p.name;
             banner.classList.add('on'); bannerTimer = 3.2;

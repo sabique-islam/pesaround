@@ -8,6 +8,9 @@ import { detailMaterial } from '../surface.js';
 import { ENV } from '../env.js';
 import { pushOffRoad, roadClearance } from './placement.js';
 import { FOB_PATH, FOB_STAIRS } from './fob.js';
+import { EC_SIGNALS, EC_FURNITURE } from './signals.js';
+import { NICE_TOLLS } from './toll.js';
+import { POWER_LINES } from './power.js';
 import { ENTRANCE } from './entrance.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -520,6 +523,154 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     f.box(-0.22, 0.54, 1.05, 0.62, 0.5, 0.04, '#1d262e'); f.box(-0.22, 0.57, 1.13, 0.5, 0.34, 0.02, '#7fd4c9');
     f.box(0.38, 0.54, 0.95, 0.3, 0.45, 0.04, '#3a3d40'); f.box(-0.22, 0.54, 0.72, 0.62, 0.09, 0.04, '#26282a');
     f.box(0, 0.75, 2.45, 1.7, 0.08, 0.7, '#c4673f'); };
+  // Traffic signal: pole + three-aspect head facing (sin rot, cos rot).
+  // Static aspect (signals.js); the lit lamp is bright, the others dark.
+  const trafficSignal = ({ pole: [x, z], rot, lit }) => {
+    [x, z] = clear('traffic-signal', x, z, rot, 0.2, 0.2);
+    const f = frame(x, z, rot);
+    solid(true); cyl(batch, x, f.y, z, 0.09, 3.9, '#3c4043', 8); solid(true);
+    f.box(0, 0, 2.55, 0.42, 1.15, 0.3, '#22252a', true);
+    const lamps = [['red', '#e0342a', 3.32], ['amber', '#e8a33a', 2.95], ['green', '#2ec95e', 2.58]];
+    for (const [name, col, dy] of lamps)
+      f.box(0, 0.17, dy, 0.24, 0.24, 0.05, name === lit ? col : '#2c2f33');
+    f.box(0, 0.05, 3.74, 0.5, 0.06, 0.42, '#22252a'); // visor cap
+  };
+  // NICE Road toll booth (toll.js): cabin on the verge under the baked
+  // canopy, window face to the lane, raised striped barrier arm and a
+  // green lane lamp. The arm stays up — traffic does not stop to pay yet.
+  const tollBooth = ({ cabin: [x, z], rot }) => {
+    [x, z] = clear('toll-booth', x, z, rot, 1.7, 0.9);
+    const f = frame(x, z, rot);
+    f.box(0, 0, 0, 3.8, 0.18, 2.2, '#9a948a', true); // island plinth
+    f.box(0, 0, 0.18, 3.2, 2.45, 1.6, '#e3ded2', true); // cabin
+    f.box(0, 0.82, 1.35, 2.9, 0.95, 0.04, '#1d262e'); // lane-side window band
+    f.box(0, -0.82, 1.35, 2.9, 0.95, 0.04, '#1d262e');
+    f.box(0, 0, 2.63, 3.5, 0.12, 1.9, '#3f5a6b'); // cabin roof under the canopy
+    f.box(1.35, 0.82, 0.55, 0.5, 0.7, 0.04, '#7fd4c9'); // payment window
+    // Barrier unit at the cabin's downstream end, arm raised vertical.
+    f.box(2.15, 0.55, 0.18, 0.45, 1.05, 0.45, '#c8ccd0', true);
+    for (let i = 0; i < 4; i++) f.box(2.15, 0.55, 1.23 + i * 0.72, 0.09, 0.72, 0.09, i % 2 ? '#f4f2ee' : '#d63a2e');
+    f.box(-1.85, 0.55, 2.2, 0.3, 0.3, 0.08, '#22252a'); // lane lamp housing
+    f.box(-1.85, 0.6, 2.28, 0.18, 0.18, 0.04, '#2ec95e');
+  };
+  // Transmission tower (power.js, run 205): galvanised lattice, four
+  // legs tapering to a waist, X-braced faces, three crossarm levels a
+  // side for the double circuit, insulator drops at the arm tips.
+  // Members are beams merged into the props batch; only leg footings
+  // clear of the carriageway are solid (two OSM centres sit on a road
+  // edge and their legs straddle the verge, as the real ones do).
+  const beam = (a, b, t, col) => {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1;
+    const u = Math.abs(d[1] / L) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    let e1 = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+    const l1 = Math.hypot(...e1) || 1; e1 = e1.map(v => v / l1 * t / 2);
+    let e2 = [d[1] * e1[2] - d[2] * e1[1], d[2] * e1[0] - d[0] * e1[2], d[0] * e1[1] - d[1] * e1[0]];
+    const l2 = Math.hypot(...e2) || 1; e2 = e2.map(v => v / l2 * t / 2);
+    const corner = (p, s1, s2) => [p[0] + s1 * e1[0] + s2 * e2[0], p[1] + s1 * e1[1] + s2 * e2[1], p[2] + s1 * e1[2] + s2 * e2[2]];
+    const A = [corner(a, 1, 1), corner(a, 1, -1), corner(a, -1, -1), corner(a, -1, 1)];
+    const B = [corner(b, 1, 1), corner(b, 1, -1), corner(b, -1, -1), corner(b, -1, 1)];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const n = [0, 0, 0];
+      const e = [B[i][0] - A[i][0], B[i][1] - A[i][1], B[i][2] - A[i][2]];
+      const f = [A[j][0] - A[i][0], A[j][1] - A[i][1], A[j][2] - A[i][2]];
+      n[0] = e[1] * f[2] - e[2] * f[1]; n[1] = e[2] * f[0] - e[0] * f[2]; n[2] = e[0] * f[1] - e[1] * f[0];
+      const nl = Math.hypot(...n) || 1;
+      batch.quad(A[i], B[i], B[j], A[j], n.map(v => v / nl), C(col));
+    }
+  };
+  const powerLines = () => {
+    const steel = '#6d7276', brace = '#585d60';
+    for (const line of POWER_LINES) {
+      const H = line.height, baseHalf = line.kv > 100 ? 4.4 : 3.4;
+      const waistHalf = line.kv > 100 ? 1.5 : 1.2, topHalf = 0.9;
+      const armLen = line.kv > 100 ? 6.4 : 4.8;
+      const armLevels = [0.93, 0.83, 0.73].map(f => f * H);
+      const levels = [0, 0.16, 0.32, 0.48, 0.62, 0.78, 0.9, 1].map(f => f * H);
+      const halfAt = y => y <= 0.62 * H
+        ? baseHalf + (waistHalf - baseHalf) * (y / (0.62 * H))
+        : waistHalf + (topHalf - waistHalf) * ((y - 0.62 * H) / (0.38 * H));
+      // Attachment points per support (exit towers reuse the end tower's
+      // ground and arm axis; conductors clip at the bounds rectangle).
+      const supports = [line.exits[0], ...line.towers.map(t => t.at), line.exits[1]];
+      const attach = supports.map((at, si) => {
+        const t = line.towers[Math.min(line.towers.length - 1, Math.max(0, si - 1))];
+        const ground = heightAt(t.at[0], t.at[1]);
+        const pts = [];
+        for (const sgn of [-1, 1]) for (const ay of armLevels)
+          pts.push([at[0] + sgn * armLen * t.arm[0], ground + ay - 1.7, at[1] + sgn * armLen * t.arm[1]]);
+        pts.push([at[0], ground + H + 1.4, at[1]]); // earth wire peak
+        return pts;
+      });
+      for (const t of line.towers) {
+        const [cx, cz] = t.at, ground = heightAt(cx, cz);
+        const u = t.arm, v = [-u[1], u[0]];
+        record('power-tower', cx, cz, 0, 0.5, 0.5, 'OSM tower node; lattice legs straddle verge');
+        const corner = (su, sv, y) => {
+          const h = halfAt(y);
+          return [cx + (su * u[0] + sv * v[0]) * h, ground + y, cz + (su * u[1] + sv * v[1]) * h];
+        };
+        const signs = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+        for (const [su, sv] of signs) {
+          const foot = corner(su, sv, 0), fy = heightAt(foot[0], foot[2]);
+          const solidLeg = roadClearance(world, foot[0], foot[2]).clearance > 0.35;
+          solid(solidLeg); box(batch, foot[0], fy - 0.2, foot[2], 1.1, 0.7, 1.1, '#9a948a'); solid(true);
+          foot[1] = fy + 0.4;
+          let prev = foot;
+          for (const y of levels.slice(1)) { const p = corner(su, sv, y); beam(prev, p, 0.24, steel); prev = p; }
+        }
+        for (let li = 0; li < levels.length; li++) {
+          const ring = signs.map(([su, sv]) => corner(su, sv, levels[li]));
+          for (let i = 0; i < 4; i++) beam(ring[i], ring[(i + 1) % 4], 0.13, brace);
+          if (li + 1 < levels.length) {
+            const up = signs.map(([su, sv]) => corner(su, sv, levels[li + 1]));
+            for (let i = 0; i < 4; i++) {
+              const j = (i + 1) % 4;
+              beam(ring[i], up[j], 0.09, brace); beam(ring[j], up[i], 0.09, brace);
+            }
+          }
+        }
+        // Peak mast + crossarms with insulator drops at the tips.
+        beam([cx, ground + H - 2, cz], [cx, ground + H + 1.4, cz], 0.18, steel);
+        for (const ay of armLevels) for (const sgn of [-1, 1]) {
+          const tip = [cx + sgn * armLen * u[0], ground + ay, cz + sgn * armLen * u[1]];
+          beam([cx, ground + ay + 0.8, cz], tip, 0.16, steel);
+          beam([cx, ground + ay - 0.8, cz], tip, 0.16, steel);
+          beam([cx + sgn * armLen * 0.55 * u[0], ground + ay - 0.45, cz + sgn * armLen * 0.55 * u[1]],
+               [cx + sgn * armLen * 0.55 * u[0], ground + ay + 0.45, cz + sgn * armLen * 0.55 * u[1]], 0.09, brace);
+          solid(false); cyl(batch, tip[0], tip[1] - 1.7, tip[2], 0.09, 1.7, '#3a3d40', 6); solid(true);
+        }
+      }
+      // Conductors: catenary sag ~span/45 between attachment points,
+      // clipped to the baked bounds so nothing floats over the void.
+      const [bx0, bz0, bx1, bz1] = world.bounds;
+      for (let si = 0; si + 1 < supports.length; si++) {
+        const span = Math.hypot(supports[si + 1][0] - supports[si][0], supports[si + 1][1] - supports[si][1]);
+        const sag = Math.min(7, span / 45);
+        for (let c = 0; c < attach[si].length; c++) {
+          const A = attach[si][c], B = attach[si + 1][c];
+          let t0 = 0, t1 = 1;
+          for (const [p, d, lo, hi] of [[A[0], B[0] - A[0], bx0, bx1], [A[2], B[2] - A[2], bz0, bz1]]) {
+            if (Math.abs(d) < 1e-6) continue;
+            let ta = (lo - p) / d, tb = (hi - p) / d;
+            if (ta > tb) [ta, tb] = [tb, ta];
+            t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+          }
+          if (t1 <= t0) continue;
+          let prev = null;
+          const steps = 28;
+          for (let k = 0; k <= steps; k++) {
+            const t = t0 + (t1 - t0) * k / steps;
+            const p = [A[0] + (B[0] - A[0]) * t,
+              A[1] + (B[1] - A[1]) * t - sag * 4 * t * (1 - t),
+              A[2] + (B[2] - A[2]) * t];
+            if (prev) wires.push(...prev, ...p);
+            prev = p;
+          }
+        }
+      }
+    }
+  };
   const shelter = (x, z, rot) => { [x, z] = clear('shelter', x, z, rot, 2.7, 1.05); const f = frame(x, z, rot);
     for (const u of [-2.3, 2.3]) { f.box(u, 0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); f.box(u, -0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); }
     f.box(0, 0, 2.55, 5.3, 0.1, 2.0, '#5c7a8a'); f.box(0, 0.98, 2.32, 5.3, 0.26, 0.05, '#3b5566');
@@ -928,10 +1079,36 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // axis along the road, open front facing the carriageway (run 184).
     shelter(-63.9, 611.3, 2.23);
     shelter(-63.4, 676.9, -2.29);
+    // Electronic City PESIT College BMTC platform (OSM node 13062011352) on
+    // Hosur Road and Konappana Agrahara platform (node 1726116452) on the
+    // south Service Road: shelters on the real spots, rot 2.23 puts the
+    // long axis along the road with the open front NE to the carriageway
+    // (run 207). The Konappana pair's sheltered platform at z 925 is
+    // beyond the baked bounds — not built, no map expansion yet.
+    shelter(-314.0, 275.3, 2.23);
+    shelter(170.2, 832.5, 2.23);
     // Electronic City Metro Parking (OSM node 13070296267, BMRCL motorcycle
     // parking under the station, run 185): board at the strip's SE end
     // facing out over the service road.
     sign('METRO PARKING', -76.4, 587, 2.27, 3.2, 'TWO WHEELERS');
+    // HP Avenue / Hosur Road junction signals + mapped street furniture
+    // around Electronic City station (signals.js, OSM run 171/202): the
+    // junction is signalised in real life and had no signals in game.
+    for (const s of EC_SIGNALS) trafficSignal(s);
+    // NICE Road toll booths south-west of Beratena Agrahara (toll.js, OSM
+    // run 171/203): cabins under the baked canopies, which stood empty.
+    for (const t of NICE_TOLLS) tollBooth(t);
+    // Transmission lines over the campus (power.js, OSM run 171/205):
+    // 220 kV across PESU EC, 66 kV across the north — neither existed.
+    powerLines();
+    shelter(...EC_FURNITURE.shelter);
+    cycleStand(...EC_FURNITURE.yulu);
+    sign('YULU', EC_FURNITURE.yulu[0] + 2.6, EC_FURNITURE.yulu[1] - 1.8, EC_FURNITURE.yulu[2], 1.7);
+    for (const [bx, bz, brot] of EC_FURNITURE.benches) addBench(bx, bz, brot);
+    { const [wx, wz] = clear('waste-basket', EC_FURNITURE.basket[0], EC_FURNITURE.basket[1], 0, 0.3, 0.3);
+      const wy = heightAt(wx, wz);
+      solid(true); cyl(batch, wx, wy, wz, 0.3, 0.75, '#4a6a4a', 10); solid(false);
+      cyl(batch, wx, wy + 0.68, wz, 0.33, 0.09, '#3a563a', 10); solid(true); }
     // Roshni Pan and Tea Stall, Konappana Agrahara signal (-22,672): the real EC
     // sutta spot — pan/tea stall outside campus where students stand and smoke.
     {

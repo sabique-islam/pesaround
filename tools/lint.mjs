@@ -53,6 +53,19 @@ function* spentDiaryClaimsUndone(text) {
   for (const m of text.matchAll(/(?:spentAll\(\) \?|spent:) '[^']* — [^']*, [^']*, [^']*\.'/g)) yield m;
 }
 
+function* vehicleSpeedAssign(text) {
+  // Vehicle.v is a getter over vx/vz; assigning it throws TypeError in
+  // module strict mode and kills the frame loop. It froze the game on
+  // the cow crash (run 80) and hid in the race mate-reset until a
+  // real-Vehicle probe (run 201) — fake vehicles have a writable v.
+  // Comment lines naming the mistake are not the mistake.
+  for (const m of text.matchAll(/\bv\.v\s*=(?!=)/g)) {
+    const line = text.slice(text.lastIndexOf('\n', m.index) + 1, text.indexOf('\n', m.index));
+    if (/^\s*(\/\/|\*)/.test(line)) continue;
+    yield m;
+  }
+}
+
 let wordFiles; // word -> how many files hold it
 function* unusedExports(text) {
   if (!wordFiles) {
@@ -333,6 +346,13 @@ const RULES = [
     bad: /\bgameplay\??\.\w+\??\.nearest\w*\(/g,
     fix: 'give it one row in src/fkey.js (a hangout: in HANGOUTS in src/interplay.js), and F, the prompt and the touch button all have it',
     was: 'if (gameplay.race?.nearest()) { gameplay.race.startRace(); return; }',
+  },
+  {
+    id: 'vehicle-speed-assign',
+    in: /^src\//,
+    bad: vehicleSpeedAssign,
+    fix: 'Vehicle.v is getter-only (assigning it throws and freezes the frame loop): zero vx/vz instead, v reads back from them',
+    was: 'v.v = 0; v.vx = 0; v.vz = 0; v.vy = 0; v.w = 0;',
   },
   {
     id: 'test-nobody-runs',
