@@ -78,7 +78,7 @@ export function createBarber(deps) {
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 3.4, 9),
       new THREE.MeshLambertMaterial({ color: '#5a4632' }));
     trunk.position.set(0, 1.7, -1.6); trunk.castShadow = true; group.add(trunk);
-    solidSpecs.push([0, -1.6, 0.55, 3.4, true]); // the trunk: a fixture, solid at all hours
+    solidSpecs.push([0, -1.6, 0.55, 3.4, true]); // the trunk; `true` marks what stays, and stays solid, at night
     for (const [cx, cy, cz, r] of [[0, 4.1, -1.6, 2.2], [-1.5, 3.6, -1.2, 1.5], [1.5, 3.7, -1.9, 1.6]]) {
       const canopy = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8),
         new THREE.MeshLambertMaterial({ color: '#3f6e35' }));
@@ -97,7 +97,7 @@ export function createBarber(deps) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.55, 8),
       new THREE.MeshLambertMaterial({ color: '#8a9096' }));
     post.position.set(0, 0.27, -0.55); group.add(post);
-    solidSpecs.push([0, -0.55, 0.45, 1.3]);
+    solidSpecs.push([0, -0.55, 0.45, 1.3, true]);
     const figure = stallKit(group).people({ hem: 0.23, legs: '#3a3f4a', skin: '#a06a44', hair: '#1c140e' });
     const customer = figure(0, -0.55, '#d8d2c2', Math.PI, true); // cape
     customer.userData.phase = 0; figures.push(customer);
@@ -115,18 +115,18 @@ export function createBarber(deps) {
       seg.position.y = 0.85 + i * 0.16; pole.add(seg);
     }
     pole.position.set(1.5, 0, 0.6); group.add(pole);
-    solidSpecs.push([1.5, 0.6, 0.18, 1.9]);
+    solidSpecs.push([1.5, 0.6, 0.18, 1.9, true]);
     // Waiting bench with one hopeful, tool box, mat.
     const bench = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.09, 0.42),
       new THREE.MeshLambertMaterial({ color: '#6e5136' }));
     bench.position.set(-1.5, 0.45, 0.7); bench.castShadow = true; group.add(bench);
-    solidSpecs.push([-1.5, 0.7, 0.95, 0.55]);
+    solidSpecs.push([-1.5, 0.7, 0.95, 0.55, true]);
     const waiter = figure(-1.8, 0.7, '#c94f2e', 0.4, true);
     waiter.position.y = -0.35; waiter.userData.phase = 2.8; figures.push(waiter);
     const toolbox = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 0.34),
       new THREE.MeshLambertMaterial({ color: '#37474f' }));
     toolbox.position.set(0.95, 0.14, -0.9); group.add(toolbox);
-    solidSpecs.push([0.95, -0.9, 0.32, 0.3]);
+    solidSpecs.push([0.95, -0.9, 0.32, 0.3, true]);
     const mat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.03, 2.2),
       new THREE.MeshLambertMaterial({ color: '#8a6a48' }));
     mat.position.set(0, 0.015, 0.1); group.add(mat);

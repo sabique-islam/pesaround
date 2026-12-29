@@ -7348,7 +7348,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
         night.bb.nearest() === null && dawn.bb.nearest() === null && z.bb.nearest() === null &&
         swim.bb.nearest() === null && closer.bb.nearest() === null && shop.bb.nearest() === null &&
         cric.bb.nearest() === null && spent.bb.nearest() === null &&
-        nightSolids === 1 && day.rec.liveSolids.size > 1, // trunk stays solid at night (run 123)
+        nightSolids === 5 && day.rec.liveSolids.size > 5, // trunk, chair, bench, pole and toolbox stay at night (run 123)
         `night ${!!night.bb.nearest()} closer ${!!closer.bb.nearest()} spent ${!!spent.bb.nearest()} solids ${nightSolids}->${day.rec.liveSolids.size}`); }
 
     { const m = mk(); beside(m); m.bb.interact(); m.setHour(21.5);

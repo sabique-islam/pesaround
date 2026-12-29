@@ -83,10 +83,16 @@ while (streamed.reduce((n, s) => n + s.userData.loadAround(0, 0, 1e9, 50), 0)); 
 const spatial = new Spatial(world, heightAt, solids);
 for (const s of streamed) s.userData.use(spatial);
 
+const standing = new Map(), { addSolid, removeSolid } = spatial; // what the stalls have put up, by handle
+spatial.addSolid = (shape, ...rest) => { const h = addSolid.call(spatial, shape, ...rest); standing.set(h, shape); return h; };
+spatial.removeSolid = h => { standing.delete(h); return removeSolid.call(spatial, h); };
+
+const scene = new THREE.Scene();
+let hour = 12;
 const player = { pos: { x: world.spawn.x, y: 0, z: world.spawn.z }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, state: {}, look: {}, vehicle: null, seat: null };
-const api = createGameplay({ scene: new THREE.Scene(), world, player, spatial, sound: null, ui: null, traffic: null, crowd: null,
+const api = createGameplay({ scene, world, player, spatial, sound: null, ui: null, traffic: null, crowd: null,
   garage: { live: [], vehicles: [], parked: [], nearest: () => null }, store: { get: (k, d) => d, set: () => true }, settings: {},
-  getMode: () => 'play', getHour: () => 12, setHour: noop, setTimeScale: noop, setFog: noop, setFly: noop, spawnVehicle: noop,
+  getMode: () => 'play', getHour: () => hour, setHour: noop, setTimeScale: noop, setFog: noop, setFly: noop, spawnVehicle: noop,
   tourTeleport: noop, applyQuality: noop, cleanSettings: s => s, syncSettings: noop });
 
 const failures = [], check = (pass, name) => { if (!pass) failures.push(name); };
@@ -95,6 +101,27 @@ check(!absent.length, `every stall and prop finds a place to stand (missing: ${a
 const close = Object.keys(CLAIMS.stall).flatMap(k => api[k]?.at ? stallsSoFar(api, k).filter(Boolean)
   .map(p => Math.hypot(p.x - api[k].at.x, p.z - api[k].at.z)).filter(d => d < APART).map(d => `${k} ${d.toFixed(1)} m`) : []);
 check(!close.length, `every stall keeps ${APART} m from the others (too close: ${close.join(', ')})`);
+
+// What a stall leaves out at night stops the player, as it does by day: knee to chest high things only, and what is
+// thinner than a hand is let through. The barber's chair and bench stood there after closing and could be walked through.
+hour = 1;
+const box = new THREE.Box3(), size = new THREE.Vector3(), mid = new THREE.Vector3(), ghosts = [];
+for (const k of Object.keys(CLAIMS.stall)) {
+  const stall = api[k], at = stall?.at;
+  if (!at) continue;
+  Object.assign(player.pos, { x: at.x + 20, y: at.y, z: at.z });
+  stall.update(0.25, 'play', 0);
+  for (const root of scene.children.filter(c => c.visible && Math.hypot(c.position.x - at.x, c.position.z - at.z) < 0.01)) {
+    root.updateMatrixWorld(true);
+    root.traverseVisible(o => {
+      if (!o.isMesh) return;
+      box.setFromObject(o).getSize(size); box.getCenter(mid);
+      if (box.min.y - at.y > 0.9 || box.max.y - at.y < 0.4 || Math.max(size.x, size.z) < 0.08) return;
+      if (![...standing.values()].some(([x, z, r]) => Math.hypot(x - mid.x, z - mid.z) < r + 0.15) && !ghosts.includes(k)) ghosts.push(k);
+    });
+  }
+}
+check(!ghosts.length, `what a stall leaves out at night is solid (walk-through: ${ghosts.join(', ')}; end its solidSpecs row with true)`);
 
 for (const f of failures) console.log(`FAIL ${campus}: ${f}`);
 if (!failures.length) console.log(`ok   ${campus}: every stall and prop has its place, ${solids.length} solids in the way`);
