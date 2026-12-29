@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
 import { busyWorld, isOnFoot } from './interplay.js';
+import { changeNeeds } from './util.js';
 
 // Playable badminton at the open-air theatre court (Ivy's god-mode licence,
 // run 50): the court, lines and net are already props at frame
@@ -293,8 +294,7 @@ export function createBadminton(deps) {
     rec.matches++; if (won) rec.wins++;
     rec.bestRally = Math.max(rec.bestRally ?? 0, bestRallyMatch);
     if (!player.creative) {
-      state.energy = Math.max(0, state.energy - 6);
-      state.thirst = Math.max(0, state.thirst - 6);
+      changeNeeds(state, { energy: -6, thirst: -6 });
     }
     save();
     banner(won ? 'MATCH WON' : 'MATCH LOST', `${scoreP} — ${scoreO} vs ${opp?.name ?? ''}`,

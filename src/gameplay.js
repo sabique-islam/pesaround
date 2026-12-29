@@ -48,7 +48,7 @@ import { createMaggi, sanitizeMaggi } from './maggi.js';
 import { createXerox, sanitizeXerox } from './xerox.js';
 import { createBarber, sanitizeBarber } from './barber.js';
 import { createTailor, sanitizeTailor } from './tailor.js';
-import { clamp, esc } from './util.js';
+import { changeNeeds, clamp, esc } from './util.js';
 import { placePoint } from './world/spot.js';
 import { createCobbler, sanitizeCobbler } from './cobbler.js';
 import { createPuncture, sanitizePuncture } from './puncture.js';
@@ -472,13 +472,11 @@ export function createGameplay(ctx) {
     // Needs drain over a long session, not a punishing one: hunger empties in ~28 min of play.
     const moving = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
     const exert = player.vehicle ? 0.35 : clamp(moving / 6.4, 0, 1.4);
-    state.hunger = clamp(state.hunger - dt * (0.045 + exert * 0.035), 0, 100);
-    state.thirst = clamp(state.thirst - dt * (0.06 + exert * 0.05), 0, 100);
-    state.energy = clamp(state.energy - dt * (0.028 + exert * 0.05), 0, 100);
+    changeNeeds(state, { hunger: -dt * (0.045 + exert * 0.035), thirst: -dt * (0.06 + exert * 0.05), energy: -dt * (0.028 + exert * 0.05) });
     // Comfort (run 45): empties in ~45 min, sooner after food/drink (shops
     // knock it down as they fill the other bars). Washrooms restore it.
-    state.comfort = clamp(state.comfort - dt * (0.032 + exert * 0.012), 0, 100);
-    if (player.seat) state.energy = clamp(state.energy + dt * 0.55, 0, 100); // sitting recovers
+    changeNeeds(state, { comfort: -dt * (0.032 + exert * 0.012) });
+    if (player.seat) changeNeeds(state, { energy: dt * 0.55 }); // sitting recovers
     boostT = Math.max(0, boostT - dt);
     const low = Math.min(state.hunger, state.thirst, state.energy, state.comfort);
     const needMul = low < 12 ? 0.72 : low < 28 ? 0.86 : 1;

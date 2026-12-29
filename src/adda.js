@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { busyWorld, isOnFoot } from './interplay.js';
-import { clamp, hash, dayKeyOf, esc } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, esc, hash } from './util.js';
 
 // The evening adda (run 77, god mandate — living world): every dusk, as the
 // lamps come on, a song circle forms at the plaza (the lawn at RR). One
@@ -208,7 +208,7 @@ export function createAdda(deps) {
     if (firstTonight) {
       A().lastDay = dayKey(); A().evenings++;
       const xp = acc < 0.2 ? 2 : 10 + ({ S: 6, A: 4, B: 2, C: 0, '—': 0 })[grade];
-      state.energy = clamp(state.energy + 6, 0, 100);
+      changeNeeds(state, { energy: 6 });
       if (acc >= 0.2) for (const m of circle?.members ?? []) if (m.arrived) api.social?.befriend?.(m.p, 2, 'evening adda');
       api.gainXp(xp, 'Evening adda');
       dialogue(circle?.guitarist ?? 'Adda',

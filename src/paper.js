@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -174,18 +174,17 @@ export function createPaper(deps) {
     }
     if (kind === 'paper') {
       s.papers++; s.lastPaper = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
+      changeNeeds(state, { comfort: 8, energy: 6 });
       say('Back page first, like everybody honest at six in the morning: scores, then rain, then the notice board of the whole city, folded into ten rupees of ink that smells faintly of the press. The day has officially begun; you were there for the first edition.');
       sound?.blip?.('cash');
     } else if (kind === 'fold') {
       s.folds++; s.lastFold = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say('Thumb, crease, tuck — you fold the inserts into the main sheets while Devaraj anna calls the hostel doors from memory, blue slippers, editorial, ground floor asks everything. Only one goes in upside down. He fixes it without looking.');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

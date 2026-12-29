@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // The Cobbler by the Gate (run 126, god mandate) — Basanna sits on
@@ -220,17 +220,17 @@ export function createCobbler(deps) {
       s.repairs++; s.lastRepair = t;
       player.stamina = 100;
       player.exhausted = false; // the spring is back now, not after the regen delay (run 127)
-      state.energy = clamp((+state.energy || 0) + 10, 0, 100);
+      changeNeeds(state, { energy: 10 });
       say('Awl, thread, wax, and a sole that believes in itself again. You stand and the spring is back in your sprint. Basanna nods like a doctor discharging a patient. "Run well. Land soft."');
       sound?.blip?.('cash');
     } else if (kind === 'polish') {
       s.polishes++; s.lastPolish = t;
-      state.comfort = clamp((+state.comfort || 0) + 12, 0, 100);
+      changeNeeds(state, { comfort: 12 });
       say('Brush, cloth, patience. The shoes come up shining like they remember being new, and some of the shine gets on you. Basanna buffs one last corner. "Now walk like it."');
       sound?.blip?.('cash');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

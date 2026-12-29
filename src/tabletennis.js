@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
 import { busyWorld, isOnFoot } from './interplay.js';
+import { changeNeeds } from './util.js';
 
 // Playable table tennis at the baked TT tables (Ivy's god-mode licence,
 // run 52): the games rooms already carry real 2.74 x 1.525 m tables with
@@ -323,8 +324,7 @@ export function createTableTennis(deps) {
     rec.matches++; if (won) rec.wins++;
     rec.bestRally = Math.max(rec.bestRally ?? 0, bestRallyMatch);
     if (!player.creative) {
-      state.energy = Math.max(0, state.energy - 4);
-      state.thirst = Math.max(0, state.thirst - 4);
+      changeNeeds(state, { energy: -4, thirst: -4 });
     }
     save();
     banner(won ? 'MATCH WON' : 'MATCH LOST', `${scoreP} — ${scoreO} vs ${opp?.name ?? ''}`,

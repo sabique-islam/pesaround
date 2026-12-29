@@ -1,6 +1,6 @@
 import { touchMode } from './touch.js';
 import { busyWorld, panelDigits } from './interplay.js';
-import { esc } from './util.js';
+import { changeNeeds, esc } from './util.js';
 
 // Coffee date (Ivy's god-mode licence, run 43): ask a friend (friendship
 // 20+) out from the talk menu (key 9), walk together to the nearest real
@@ -239,10 +239,7 @@ export function createDating(deps) {
       : chem >= 3 ? [7, 30, 'Easy conversation, empty cups, no rush to leave.']
       : chem >= 1 ? [4, 20, 'Pleasant enough. The dosa did some of the talking.']
       : [1, 10, 'The coffee was good. The conversation… also happened.'];
-    state.thirst = Math.min(100, state.thirst + 25);
-    state.hunger = Math.min(100, state.hunger + 15);
-    state.energy = Math.min(100, state.energy + 8);
-    state.comfort = Math.max(0, (state.comfort ?? 85) - 6); // coffee, run 45
+    changeNeeds(state, { thirst: 25, hunger: 15, energy: 8, comfort: -6 }); // coffee, run 45
     const st = stats();
     st.dates = (+st.dates || 0) + 1;
     st.best = Math.max(+st.best || 0, chem);

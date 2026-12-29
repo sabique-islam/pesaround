@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -194,18 +194,17 @@ export function createPigeons(deps) {
     }
     if (kind === 'feed') {
       s.feeds++; s.lastFeed = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say('Shankar pours the grain into your palm and shows you the arc — wide, low, never a pile. The flock arrives like grey weather and eats around your shoes, unhurried. Raja, one white wing, takes the grain nearest you. Chosen, probably.');
       sound?.blip?.('cash');
     } else if (kind === 'bowl') {
       s.bowls++; s.lastBowl = t;
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { energy: 6, comfort: 6 });
       say('You wash the bowl the way he shows you — sand first, then water, then fresh water to the brim. Guests get clean water first; that is the whole religion. The flock drinks in turns, which Shankar says is manners, not thirst.');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

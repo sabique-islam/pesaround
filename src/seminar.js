@@ -1,7 +1,7 @@
 import { touchMode } from './touch.js';
 import { SUBJECTS } from './academics.js';
 import { busyWorld } from './interplay.js';
-import { esc } from './util.js';
+import { changeNeeds, esc } from './util.js';
 
 // Student life: the sem-hall guest talk (Ivy's god-mode licence, run 39).
 // Sit in the auditorium (MRD ground floor on EC, MRD Auditorium on RR) and
@@ -252,8 +252,7 @@ export function createSeminar(deps) {
         }
       }
       if (!player.creative) {
-        state.energy = Math.max(0, state.energy - dt * 0.75); // beat the +0.55/s sitting recovery
-        state.hunger = Math.max(0, state.hunger - dt * 0.1);
+        changeNeeds(state, { energy: -dt * 0.75, hunger: -dt * 0.1 }); // beat the +0.55/s sitting recovery
       }
       session.hudT -= dt;
       if (session.hudT <= 0) { session.hudT = 0.25; objective(); }

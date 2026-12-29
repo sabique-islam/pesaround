@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -194,18 +194,17 @@ export function createPuri(deps) {
     }
     if (kind === 'plate') {
       s.plates++; s.lastPlate = t;
-      state.hunger = clamp((+state.hunger || 0) + 26, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { hunger: 26, comfort: 8 });
       say('Thumb, fill, dip, hand over — six puris at the speed of respect, pani exactly as teekha as your courage, eaten standing in the small parliament of the queue, nodding with your mouth full. The seventh, as always, is free.');
       sound?.blip?.('cash');
     } else if (kind === 'crush') {
       s.crushes++; s.lastCrush = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say('You stand behind the counter and crack puris with your thumb, fill, dip, hand over, while the queue tells the cart its whole day. Only two drown. Bhaskar bhaiya eats those himself. "Quality control," he says.');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

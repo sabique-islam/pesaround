@@ -399,6 +399,14 @@ const RULES = [
     was: 'const todayKey = () => today?.() ?? dayKeyOf();',
   },
   {
+    id: 'needs-by-hand',
+    in: /^src\//,
+    // 129 lines moved a need by hand, in nine shapes: some capped only the top, some only the bottom.
+    bad: /\bstate\.(?:hunger|thirst|energy|comfort) (?:[-+]= |= (?!state\.\w+ = )[^;\n]*state\.)/g,
+    fix: 'say what changes: changeNeeds(state, { energy: 6, thirst: -3 }) from src/util.js keeps each between 0 and 100',
+    was: 'state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);',
+  },
+  {
     id: 'race-by-hand',
     in: /^tools\/race-test\.mjs$/,
     // Ten checks each built the whole race by hand, so a new thing the race needs had to be added ten times.

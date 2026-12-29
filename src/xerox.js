@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // The Xerox Counter (run 120, god mandate) — every campus runs on
@@ -234,12 +234,12 @@ export function createXerox(deps) {
       sound?.blip?.('cash');
     } else if (kind === 'bind') {
       s.binds++; s.lastBind = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say('The spiral goes in tooth by tooth, the cover sheet lands square, and your report stands up on the counter like it has a spine now. Anna approves with one nod. That nod has carried a thousand vivas.');
       sound?.blip?.('cash');
     } else {
       s.queues++; s.lastQueue = t;
-      state.comfort = clamp((+state.comfort || 0) + 10, 0, 100);
+      changeNeeds(state, { comfort: 10 });
       say(talkToday());
       sound?.blip?.('ok');
     }

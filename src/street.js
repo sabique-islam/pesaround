@@ -3,7 +3,7 @@ import { panelDigits, isOnFoot } from './interplay.js';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
-import { clamp, esc, lerpAngle, randomFrom } from './util.js';
+import { changeNeeds, clamp, esc, lerpAngle, randomFrom } from './util.js';
 import { alongPiece } from './world/outline.js';
 
 // Street life beyond the gate (run 63, god mandate: world expansion —
@@ -328,9 +328,7 @@ export function createStreet(deps) {
     }
     if (id === 'tea') state.street.chais++; // a bun is not a chai: it neither counts nor takes the tenth-free slot
     const it = ITEMS[id];
-    state.hunger = clamp((state.hunger ?? 80) + (it.hunger || 0), 0, 100);
-    state.thirst = clamp((state.thirst ?? 80) + (it.thirst || 0), 0, 100);
-    state.energy = clamp((state.energy ?? 80) + (it.energy || 0), 0, 100);
+    changeNeeds(state, { hunger: it.hunger || 0, thirst: it.thirst || 0, energy: it.energy || 0 });
     if (it.boost) api.boost?.(it.boost[0], it.boost[1]);
     if (!['bat', 'ball', 'racket', 'paddle', 'carrom'].includes(player.held)) player.held = it.held;
     player.act?.(it.kind === 'drink' ? 'drink' : 'eat', 2.6);

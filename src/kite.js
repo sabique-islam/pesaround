@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
 import { busyWorld, outbid, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
-import { clamp, dayKeyOf, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, savedDay } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
 // open ground (cricket-ground edge at EC, the lawn at RR) because a world
@@ -180,8 +180,7 @@ export function createKite(deps) {
       s.loops += loops;
       s.lastDay = dayKeyOf();
       if (!player.creative) {
-        state.energy = Math.max(0, (state.energy ?? 90) - 4);
-        state.thirst = Math.max(0, (state.thirst ?? 80) - 3);
+        changeNeeds(state, { energy: -4, thirst: -3 });
       }
       if (!api.rewardsOff?.()) {
         api.gainXp(Math.min(24, Math.round(peakAlt / 4) + loops * 3), 'the kite');

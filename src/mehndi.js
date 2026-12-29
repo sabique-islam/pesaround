@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -188,18 +188,17 @@ export function createMehndi(deps) {
     }
     if (kind === 'palm') {
       s.palms++; s.lastPalm = t;
-      state.comfort = clamp((+state.comfort || 0) + 12, 0, 100);
+      changeNeeds(state, { comfort: 12 });
       say('You sit still and think of something good while Farida draws — a peacock uncurling across your palm, paisleys at the fingers, one tiny initial hidden where only you will find it. "Ten minutes gentle," she says. "The colour will tell on you kindly."');
       sound?.blip?.('cash');
     } else if (kind === 'help') {
       s.helps++; s.lastHelp = t;
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { energy: 6, comfort: 6 });
       say('You roll the fresh cones the way she shows you — tight tip, no air, grandmother-approved. "Good hands," Farida says. "Steady ones. The fest notices steady hands."');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

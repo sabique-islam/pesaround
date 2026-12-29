@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -195,18 +195,17 @@ export function createCat(deps) {
     }
     if (kind === 'feed') {
       s.feeds++; s.lastFeed = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say('You set the saucer down at the correct distance and withdraw your hand like a diplomat. Pattu inspects it, inspects you, and drinks — unhurried, silk coat shining in the last light. Somewhere a warden is calmer and does not know why.');
       sound?.blip?.('cash');
     } else if (kind === 'play') {
       s.plays++; s.lastPlay = t;
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { energy: 6, comfort: 6 });
       say('The string twitches along the wall and Pattu becomes, for ninety seconds, a small grey storm — pounce, pin, the triumphant shake. Then she sits and grooms one paw as if none of it happened. Dignity restored. String deceased.');
       sound?.blip?.('ok');
     } else {
       s.sits++; s.lastSit = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(sitToday());
       sound?.blip?.('ok');
     }

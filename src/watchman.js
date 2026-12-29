@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, eveningOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, eveningOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -206,13 +206,12 @@ export function createWatchman(deps) {
       sound?.blip?.('cash');
     } else if (kind === 'chai') {
       s.chais++; s.lastChai = t;
-      state.energy = clamp((+state.energy || 0) + 10, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { energy: 10, comfort: 6 });
       say('Flask chai on the cabin bench, gate lights smearing gold. "Shift change for the soul," Ravi uncle says, and for a minute the night is entirely manageable.');
       sound?.blip?.('cash');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

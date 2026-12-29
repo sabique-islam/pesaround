@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
 import { blockedBy, busyWorld, isOnFoot } from './interplay.js';
+import { changeNeeds } from './util.js';
 
 // Playable cricket at the campus ground (Ivy's god-mode licence, run 24): a
 // two-over chase at the real pitch the props already draw — stumps, creases,
@@ -171,8 +172,7 @@ export function createCricket(deps) {
     const best = Math.max(state.best.cricket ?? 0, runs);
     state.best.cricket = best;
     if (!player.creative) { // creative pauses needs as well as rewards
-      state.energy = Math.max(0, state.energy - 6);
-      state.thirst = Math.max(0, state.thirst - 5);
+      changeNeeds(state, { energy: -6, thirst: -5 });
     }
     save();
     banner(won ? 'CHASED IT DOWN' : 'INNINGS OVER', `${runs}/${wkts} · target ${TARGET}`,

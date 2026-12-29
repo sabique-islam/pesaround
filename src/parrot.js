@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -223,17 +223,17 @@ export function createParrot(deps) {
     if (kind === 'fortune') {
       s.fortunes++; s.lastFortune = t;
       const [name, reading] = cardToday();
-      state.comfort = clamp((+state.comfort || 0) + 10, 0, 100);
+      changeNeeds(state, { comfort: 10 });
       say(`Raja struts the fan, stops, and pulls a card out with his whole chest. "${name}," Velu anna reads. ${reading}`);
       sound?.blip?.('cash');
     } else if (kind === 'feed') {
       s.feeds++; s.lastFeed = t;
-      state.comfort = clamp((+state.comfort || 0) + 5, 0, 100);
+      changeNeeds(state, { comfort: 5 });
       say('Raja takes the groundnut like a landlord accepting rent, cracks it, and screeches approval at the crow on the sign. Velu anna: "He likes you. Do not let it go to your head; it went to his."');
       sound?.blip?.('cash');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

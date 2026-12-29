@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -187,18 +187,17 @@ export function createPoet(deps) {
     }
     if (kind === 'poem') {
       s.poems++; s.lastPoem = t;
-      state.comfort = clamp((+state.comfort || 0) + 12, 0, 100);
+      changeNeeds(state, { comfort: 12 });
       say('"What is today about?" Anthony asks, and you tell him the true thing. Eight lines later the sheet comes out warm from the keys — your evening, typed back to you kinder than you said it. "Carry it folded," he says. "Poems travel better folded."');
       sound?.blip?.('cash');
     } else if (kind === 'help') {
       s.helps++; s.lastHelp = t;
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { energy: 6, comfort: 6 });
       say('You sort the ribbons and square the paper the way he shows you — red side down, drafts dated, nothing wasted. "Good hands," Anthony says. "Careful ones. The desk notices careful hands."');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

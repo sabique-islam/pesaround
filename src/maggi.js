@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
 // lanterns go out, Muse wheels a little night stall to the hostel
@@ -222,18 +222,17 @@ export function createMaggi(deps) {
     }
     if (kind === 'bowl') {
       s.bowls++; s.lastBowl = t;
-      state.hunger = clamp((+state.hunger || 0) + 38, 0, 100);
+      changeNeeds(state, { hunger: 38 });
       say('Two minutes, as promised by every packet ever. Steam, masala, plastic stool, hostel wall at your back — the bowl is exactly as good as it needs to be, which is to say: perfect.');
       sound?.blip?.('cash');
     } else if (kind === 'chai') {
       s.chais++; s.lastChai = t;
-      state.thirst = clamp((+state.thirst || 0) + 30, 0, 100);
-      state.energy = clamp((+state.energy || 0) + 8, 0, 100);
+      changeNeeds(state, { thirst: 30, energy: 8 });
       say('Kadak, no questions asked about sugar. It goes down like a small, warm argument for staying up one more hour.');
       sound?.blip?.('cash');
     } else {
       s.listens++; s.lastListen = t;
-      state.comfort = clamp((+state.comfort || 0) + 10, 0, 100);
+      changeNeeds(state, { comfort: 10 });
       say(vignetteTonight());
       sound?.blip?.('ok');
     }

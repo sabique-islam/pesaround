@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -198,17 +198,17 @@ export function createFlower(deps) {
     }
     if (kind === 'strand') {
       s.strands++; s.lastStrand = t;
-      state.comfort = clamp((+state.comfort || 0) + 10, 0, 100);
+      changeNeeds(state, { comfort: 10 });
       say('Selvi akka lifts a strand off the frame, still cool from the morning, and settles it in your hair with one practised hand. The whole gate smells of jasmine now, or possibly that is just you. "There. Now the day knows you are coming."');
       sound?.blip?.('cash');
     } else if (kind === 'string') {
       s.strings++; s.lastString = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say('You sit on the banana leaf and string marigolds, orange, yellow, orange, yellow, while the campus wakes up around the basket. Your garland is only slightly crooked. Selvi akka hangs it with the straight ones anyway. "Crooked ones sell first. They look handmade, because they are."');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

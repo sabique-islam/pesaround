@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -186,20 +186,17 @@ export function createFruit(deps) {
     }
     if (kind === 'eat') {
       s.bunches++; s.lastBunch = t;
-      state.hunger = clamp((+state.hunger || 0) + 16, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
+      changeNeeds(state, { hunger: 16, comfort: 8, energy: 6 });
       say('Yusuf picks the bunch that will be perfect by evening, wraps the stem in newspaper, and refuses the bruised one you pointed at. "That one is for the crows," he says. "You get the good day. Share it."');
       sound?.blip?.('cash');
     } else if (kind === 'help') {
       s.helps++; s.lastHelp = t;
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { energy: 6, comfort: 6 });
       say('You stack oranges the way he shows you — heavy ones low, bruised ones out, every apple polished on a sleeve — and the pyramid stands. "Good hands," Yusuf says. "Patient ones. Fruit notices patient hands."');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

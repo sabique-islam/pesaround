@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { touchMode } from './touch.js';
 import { busyWorld, isOnFoot } from './interplay.js';
+import { changeNeeds } from './util.js';
 
 // Playable carrom at the baked games-room boards (Ivy's god-mode licence,
 // run 54): DESIGN names carrom in the MRD indoor games, and both campus
@@ -488,8 +489,7 @@ export function createCarrom(deps) {
     rec.boards++; if (won) rec.wins++;
     if (queenBankedBy === 'player') rec.queens = (rec.queens ?? 0) + 1;
     if (!player.creative) {
-      state.energy = Math.max(0, state.energy - 3);
-      state.thirst = Math.max(0, state.thirst - 3);
+      changeNeeds(state, { energy: -3, thirst: -3 });
     }
     save();
     banner(won ? 'BOARD WON' : drew ? 'BOARD DRAWN' : 'BOARD LOST',

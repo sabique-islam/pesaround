@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -180,18 +180,17 @@ export function createChess(deps) {
     }
     if (kind === 'game') {
       s.games++; s.lastGame = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
+      changeNeeds(state, { comfort: 8, energy: 6 });
       say('You sit across from Murthy uncle and the plaza goes quiet in the particular way of a held breath. You sacrifice a pawn and mean it; he nods like a man whose student has finally read the question. Whatever the result, the notebook gets one line: your weather today, brave.');
       sound?.blip?.('cash');
     } else if (kind === 'kibit') {
       s.kibits++; s.lastKibit = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say('From the kibitzers\' bench you see the move three seconds too late, like everybody honest. Between games you set the pieces, kings on their colours, knights facing in, while Murthy uncle writes one line in the notebook and refuses, smiling, to say whose weather it is.');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

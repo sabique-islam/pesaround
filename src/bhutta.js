@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -187,20 +187,17 @@ export function createBhutta(deps) {
     }
     if (kind === 'eat') {
       s.cobs++; s.lastCob = t;
-      state.hunger = clamp((+state.hunger || 0) + 18, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 10, 0, 100);
-      state.energy = clamp((+state.energy || 0) + 4, 0, 100);
+      changeNeeds(state, { hunger: 18, comfort: 10, energy: 4 });
       say('Devappa turns your cob over the coals a quarter at a time, then rubs it down with half a lime dipped in chilli salt, husk curled back for a handle. Smoke and sweetness and a little burn. "Eat walking," he says. "Bhutta tastes best going somewhere."');
       sound?.blip?.('cash');
     } else if (kind === 'help') {
       s.helps++; s.lastHelp = t;
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { energy: 6, comfort: 6 });
       say('You fan the coals the way he shows you — slow, even, never blowing ash into the corn — and husk the next row. "Good hands," Devappa says. "Patient ones. The coals notice patient hands."');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

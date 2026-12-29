@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { busyWorld, isOnFoot } from './interplay.js';
-import { clamp, hash, dayKeyOf, esc } from './util.js';
+import { changeNeeds, dayKeyOf, esc, hash } from './util.js';
 
 // The living world (run 61, god mandate): a campus calendar, gatherings and
 // weather with moods. Ivy: "author life as Muse wishes it seen — student
@@ -180,7 +180,7 @@ export function createLife(deps) {
     L().joined[today().key] = e.id; L().joins++; L().lastDay = today().key;
     // Keep the record bounded: only the last fortnight matters.
     for (const k of Object.keys(L().joined)) if (k < dayKeyOf(new Date(Date.now() - 14 * 86400000))) delete L().joined[k];
-    state.energy = clamp(state.energy + 8, 0, 100);
+    changeNeeds(state, { energy: 8 });
     for (const m of circle?.members ?? []) api.social?.befriend?.(m.p, 2, e.name);
     api.gainXp(12, e.name);
     save();

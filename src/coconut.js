@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -191,19 +191,17 @@ export function createCoconut(deps) {
     }
     if (kind === 'drink') {
       s.drinks++; s.lastDrink = t;
-      state.hunger = clamp((+state.hunger || 0) + 18, 0, 100);
-      state.energy = clamp((+state.energy || 0) + 8, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { hunger: 18, energy: 8, comfort: 6 });
       say('One strike, a straw, and the first cold sweet pull of it resets the whole afternoon. Kumar anna scoops the malai out in one clean curl and hands it over like a prize. "The soft part," he says, "is the reward for finishing."');
       sound?.blip?.('cash');
     } else if (kind === 'split') {
       s.splits++; s.lastSplit = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say('You split husks beside the cart while the campus walks past thirsty and tells its news. Husk for the garden, shell for the fire, water for whoever comes next. Kumar anna inspects your pile and nods once, which from him is a certificate.');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

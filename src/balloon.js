@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -183,18 +183,17 @@ export function createBalloon(deps) {
     }
     if (kind === 'buy') {
       s.buys++; s.lastBuy = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say('Rani asks what it is for, hears the answer, and chooses the colour herself — she is always right. She ties the knot twice: one for the balloon, one for you. You carry it through the gate traffic like a small flag of a better afternoon.');
       sound?.blip?.('cash');
     } else if (kind === 'tie') {
       s.ties++; s.lastTie = t;
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { energy: 6, comfort: 6 });
       say('You hold strings while Rani ties, and the bunch grows colour by colour over the stand. Your knots are inspected, one is redone without comment, and the rest pass. The bunch bobs approvingly. So does she, once.');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

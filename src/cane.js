@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -187,20 +187,17 @@ export function createCane(deps) {
     }
     if (kind === 'eat') {
       s.glasses++; s.lastGlass = t;
-      state.energy = clamp((+state.energy || 0) + 16, 0, 100);
-      state.hunger = clamp((+state.hunger || 0) + 8, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { energy: 16, hunger: 8, comfort: 8 });
       say('Girish feeds the stalk through twice, ginger and lemon in the second pass, and pours it frothing over ice with a pinch of salt. Green-gold, cold enough to hurt pleasantly. "Drink while it argues with the heat," he says. "Sweetness waits for nobody."');
       sound?.blip?.('cash');
     } else if (kind === 'help') {
       s.helps++; s.lastHelp = t;
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { energy: 6, comfort: 6 });
       say('You feed the press the way he shows you — stalk flat, fingers clear, spent fibre stacked for the cattle man. "Good hands," Girish says. "Careful ones. The rollers notice careful hands."');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

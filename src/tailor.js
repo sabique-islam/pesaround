@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { LOOKS } from './character.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // Masterji's Tailoring Table (run 124, god mandate) — by the plaza,
@@ -244,7 +244,7 @@ export function createTailor(deps) {
       sound?.blip?.('cash');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

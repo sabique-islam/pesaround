@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -191,19 +191,17 @@ export function createKulfi(deps) {
     }
     if (kind === 'eat') {
       s.kulfis++; s.lastKulfi = t;
-      state.hunger = clamp((+state.hunger || 0) + 14, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 10, 0, 100);
+      changeNeeds(state, { hunger: 14, comfort: 10 });
       say('Irfan works the kulfi out of its clay pot with a practised twist and hands it over like a small ceremony. Dense, cold, kesar first then malai, slow on the tongue the way evenings should be. The day, forgiven.');
       sound?.blip?.('cash');
     } else if (kind === 'churn') {
       s.churns++; s.lastChurn = t;
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { energy: 6, comfort: 6 });
       say('You churn the pots in their salted ice the way he shows you — steady, unhurried, no showing off. "Slow hands, good kulfi," Irfan says. "Fast hands, soup." The pots set a little prouder for it.');
       sound?.blip?.('ok');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

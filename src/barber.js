@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
@@ -224,13 +224,12 @@ export function createBarber(deps) {
       sound?.blip?.('cash');
     } else if (kind === 'massage') {
       s.massages++; s.lastMassage = t;
-      state.comfort = clamp((+state.comfort || 0) + 10, 0, 100);
-      state.energy = clamp((+state.energy || 0) + 6, 0, 100);
+      changeNeeds(state, { comfort: 10, energy: 6 });
       say('Raju\'s thumbs find the exam-week knots like they owe him money. Ten minutes of clippers, birdsong and somebody else carrying your head. You stand up lighter than your bag.');
       sound?.blip?.('cash');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

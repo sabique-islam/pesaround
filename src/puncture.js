@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
@@ -263,12 +263,12 @@ export function createPuncture(deps) {
     } else if (kind === 'air') {
       s.airs++; s.lastAir = t;
       w.damagePull = 0;
-      state.comfort = clamp((+state.comfort || 0) + 6, 0, 100);
+      changeNeeds(state, { comfort: 6 });
       say('Pump, gauge, a quarter-turn here and there. The pull is gone and the road stops arguing with the handlebar. Salim plucks a spoke like a string. "In tune."');
       sound?.blip?.('cash');
     } else {
       s.talks++; s.lastTalk = t;
-      state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);
+      changeNeeds(state, { comfort: 8 });
       say(talkToday());
       sound?.blip?.('ok');
     }

@@ -1,6 +1,6 @@
 import { touchMode } from './touch.js';
 import { busyWorld } from './interplay.js';
-import { esc } from './util.js';
+import { changeNeeds, esc } from './util.js';
 
 // Group lunch hangout (Ivy's god-mode licence, run 36): plan lunch with a
 // friend from the talk menu (friendship 12+ or cast, same gate as invite),
@@ -168,10 +168,7 @@ export function createLunch(deps) {
   function complete() {
     const g = group;
     const present = g.members.filter(p => dist(p, g.centre.x, g.centre.z) < 9);
-    state.hunger = Math.min(100, state.hunger + 45);
-    state.thirst = Math.min(100, state.thirst + 30);
-    state.energy = Math.min(100, state.energy + 12);
-    state.comfort = Math.max(0, (state.comfort ?? 85) - 10); // full stomach, run 45
+    changeNeeds(state, { hunger: 45, thirst: 30, energy: 12, comfort: -10 }); // full stomach, run 45
     state.lunches = (state.lunches || 0) + 1;
     const cdUntil = Date.now() + COOLDOWN_S * 1000;
     for (const p of present) cooldowns()[keyOf(p)] = cdUntil; // everyone who ate, not just the lead

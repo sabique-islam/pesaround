@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
 import { busyWorld, isOnFoot } from './interplay.js';
+import { changeNeeds } from './util.js';
 
 // Playable basketball at the EC court (Ivy's god-mode licence, run 48): the
 // terracotta court and both hoops are already baked from the real place
@@ -189,8 +190,7 @@ export function createHoops(deps) {
     const best = Math.max(state.best.hoops ?? 0, points);
     state.best.hoops = best;
     if (!player.creative) {
-      state.energy = Math.max(0, state.energy - 5);
-      state.thirst = Math.max(0, state.thirst - 5);
+      changeNeeds(state, { energy: -5, thirst: -5 });
     }
     save();
     banner(made >= 7 ? 'SHOOTER' : 'ROUND OVER', `${points} pts · ${made}/${spots.length} made`,

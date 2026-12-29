@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
-import { clamp, dayKeyOf, dayNumber, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, dayNumber, holdDays, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
 const FEET = [[0, 0, 0.75], [1.7, 0.5, 0.45], [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.32], [1.15, 1, 0.18]]
@@ -221,7 +221,7 @@ export function createStars(deps) {
         : `${sky.name} — ${sky.story}. You write it in the star log in pencil, ${fresh ? 'a new page of sky' : 'an old friend, back again'}.`);
     } else {
       s.lastSketch = t; s.sketches++;
-      state.energy = clamp((+state.energy || 0) + 4, 0, 100);
+      changeNeeds(state, { energy: 4 });
       api.gainXp(4, 'the star club');
       say('You sketch tonight\u2019s sky in the club book — dots, lines, one star definitely in the wrong place. It is wrong the way all honest maps are wrong, and it is yours.');
     }

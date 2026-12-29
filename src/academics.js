@@ -1,6 +1,6 @@
 import { touchMode } from './touch.js';
 import { busyWorld } from './interplay.js';
-import { esc } from './util.js';
+import { changeNeeds, esc } from './util.js';
 
 // Student life: study sessions and exams (Ivy's god-mode licence, run 32).
 // Sit anywhere — a bench, a library table, a classroom desk — and F opens
@@ -293,8 +293,7 @@ export function createAcademics(deps) {
       acad().know[id] = Math.min(100, know(id) + gain);
       session.gained += gain;
       if (!player.creative) {
-        state.energy = Math.max(0, state.energy - dt * 0.8); // must beat the +0.55/s sitting recovery, or studying gains energy
-        state.hunger = Math.max(0, state.hunger - dt * 0.14);
+        changeNeeds(state, { energy: -dt * 0.8, hunger: -dt * 0.14 }); // must beat the +0.55/s sitting recovery, or studying gains energy
       }
       session.hudT -= dt;
       if (session.hudT <= 0) { session.hudT = 0.25; objective(); }

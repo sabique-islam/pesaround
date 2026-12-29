@@ -1,5 +1,6 @@
 import { touchMode } from './touch.js';
 import { busyWorld } from './interplay.js';
+import { changeNeeds } from './util.js';
 
 // Washrooms + short breaks (Ivy's god-mode licence, run 45): every corridor
 // floor bakes one washroom (cubicles, basins, WASHROOM sign over the door,
@@ -109,7 +110,7 @@ export function createWashroom(deps) {
     player.stopAct?.();
     clearObjective();
     state.comfort = 100;
-    state.energy = Math.min(100, state.energy + 6);
+    changeNeeds(state, { energy: 6 });
     state.breaks = (state.breaks | 0) + 1;
     if (from < 70 && !api.rewardsOff?.()) api.gainXp(2, 'short break');
     save(true);
