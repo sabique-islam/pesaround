@@ -14,6 +14,9 @@ import { hasPavements } from '../src/world/roads.js';
 import { AMPHITHEATRE } from '../src/world/amphitheatre.js';
 import { insideOutline, toPiece } from '../src/world/outline.js';
 import { centroid } from './geo.mjs';
+import { EAST_GATE, AD_COLUMN } from '../src/world/gates.js';
+import * as gatesMod from '../src/world/gates.js';
+import * as signalsMod from '../src/world/signals.js';
 
 const world = JSON.parse(readFileSync(new URL('../public/data/ec/world.json', import.meta.url)));
 const campus = JSON.parse(readFileSync(new URL('../data/ec/campus.json', import.meta.url)));
@@ -704,6 +707,107 @@ for (const [name, nx, nz, bid] of [
     place && insideOutline(ab.cx, ab.cz, place.pts) ? 1 : 0, 1, 0);
   const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
   near('props builds amphitheatre tiers', /AMPHITHEATRE/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// East private gate + advertising column (run 210, OSM nodes 11173367423 /
+// 14183361816): gate on the 5.5 m campus-road centreline at the boundary,
+// column inside the SW boundary near the main entrance.
+{
+  const segDist = (x, z, a, b) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+  };
+  const roadDist = (x, z) => Math.min(...world.roads.flatMap(r =>
+    r.pts.slice(1).map((b, i) => segDist(x, z, r.pts[i], b) - r.w / 2)));
+  near('east gate node on campus road centreline', roadDist(...EAST_GATE.node), -EAST_GATE.roadW / 2, 0.3);
+  const boundDist = Math.min(...world.campus.map((a, i) =>
+    segDist(...EAST_GATE.node, a, world.campus[(i + 1) % world.campus.length])));
+  near('east gate at campus boundary', boundDist, 2.7, 0.6);
+  near('advertising column clear of carriageways', roadDist(...AD_COLUMN.node) > 20 ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds east gate', /EAST_GATE/.test(propsSrc) ? 1 : 0, 1, 0);
+  near('props builds advertising column', /AD_COLUMN/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// Compound gates (run 212, OSM barrier=gate sweep of run-171 tiles): 74 gate
+// nodes in baked bounds; main pair + east gate already built, the other 71
+// (67 private, 3 permissive, 1 untagged) must stand in GATES at their nodes.
+{
+  const GATES = gatesMod.GATES ?? [];
+  near('compound gates count', GATES.length, 71, 0);
+  near('permissive gates open', GATES.filter(g => g[5]).length, 3, 0);
+  const byId = id => GATES.find(g => g[0] === id);
+  const hpA = byId(12695919897), hpB = byId(12695919896);
+  near('HP Avenue gate A x', hpA?.[1] ?? 0, -65.6, 0.6);
+  near('HP Avenue gate A z', hpA?.[2] ?? 0, 654.2, 0.6);
+  near('HP Avenue gate B x', hpB?.[1] ?? 0, -56.4, 0.6);
+  near('HP Avenue gates span the 7.6 m avenue',
+    hpA && hpB && hpA[4] === 7.6 && hpB[4] === 7.6 && hpA[5] && hpB[5] ? 1 : 0, 1, 0);
+  const gate1 = byId(14181321211);
+  near('Gate 1 layout gate shut on its road',
+    gate1 && Math.abs(gate1[1] + 158.3) < 0.6 && Math.abs(gate1[2] + 270.4) < 0.6 && !gate1[5] ? 1 : 0, 1, 0);
+  const inPoly = (x, z, pts) => { let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+    } return c; };
+  near('no compound gate inside campus polygon',
+    GATES.some(g => inPoly(g[1], g[2], world.campus)) ? 1 : 0, 0, 0);
+  const segDist = (x, z, a, b) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+  };
+  const roadDist = (x, z) => Math.min(...world.roads.flatMap(r =>
+    r.pts.slice(1).map((b, i) => segDist(x, z, r.pts[i], b))));
+  // On-road gates sit on their centreline; the two standalone driveway gates
+  // (11010107060/61) sit 9.2/9.8 m off the main road by measurement.
+  const offRoad = new Set([11010107060, 11010107061]);
+  // 11383111825's node measures 2.86 m off the baked centreline (baked road
+  // simplified away from the OSM way); the gate stays at its node.
+  near('gates on road centrelines',
+    GATES.filter(g => !offRoad.has(g[0]) && g[0] !== 11383111825)
+      .every(g => roadDist(g[1], g[2]) <= 1.2) ? 1 : 0, 1, 0);
+  const offsetGate = byId(11383111825);
+  near('offset gate node distance as measured',
+    offsetGate ? roadDist(offsetGate[1], offsetGate[2]) : 0, 2.86, 0.3);
+  near('driveway gates off main road as measured',
+    GATES.filter(g => offRoad.has(g[0])).every(g => roadDist(g[1], g[2]) > 8) ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds compound gates', /GATES/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// EC pedestrian furniture (run 214, OSM run-171 tiles): two turnstiles on
+// the park footways west of the station, the fitness station by the stone
+// benches, a guidepost by the NICE link, the HP Avenue CCTV pole pair and
+// the Service Road zebra — none existed in game.
+{
+  const P = signalsMod.EC_PEDESTRIAN ?? {};
+  const segDist = (x, z, a, b) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+  };
+  const roadClear = (x, z) => Math.min(...world.roads.flatMap(r =>
+    r.pts.slice(1).map((b, i) => segDist(x, z, r.pts[i], b) - r.w / 2)));
+  near('turnstiles count', (P.turnstiles ?? []).length, 2, 0);
+  near('turnstile 1 x', P.turnstiles?.[0]?.at[0] ?? 0, -333.7, 0.6);
+  near('turnstile 1 z', P.turnstiles?.[0]?.at[1] ?? 0, 638.6, 0.6);
+  near('turnstile 2 x', P.turnstiles?.[1]?.at[0] ?? 0, -307.5, 0.6);
+  near('turnstile 2 z', P.turnstiles?.[1]?.at[1] ?? 0, 655.3, 0.6);
+  near('fitness station x', P.fitness?.[0] ?? 0, -175.4, 0.6);
+  near('fitness station z', P.fitness?.[1] ?? 0, 673.1, 0.6);
+  near('fitness clear of carriageways', P.fitness && roadClear(P.fitness[0], P.fitness[1]) > 5 ? 1 : 0, 1, 0);
+  near('guidepost x', P.guidepost?.[0] ?? 0, -52.0, 0.6);
+  near('guidepost z', P.guidepost?.[1] ?? 0, 522.2, 0.6);
+  near('cctv pole by its nodes', P.cctv && Math.hypot(P.cctv.pole[0] + 55.9, P.cctv.pole[1] - 658.15) < 2.5 ? 1 : 0, 1, 0);
+  near('cctv fixed camera faces NE (dir 30)', P.cctv && Math.abs(P.cctv.rot - 2.62) < 0.05 ? 1 : 0, 1, 0);
+  near('zebra x', P.zebra?.at[0] ?? 0, 110.6, 0.6);
+  near('zebra z', P.zebra?.at[1] ?? 0, 754.3, 0.6);
+  near('zebra spans Service Road width', P.zebra?.width ?? 0, 7.6, 0.1);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds EC pedestrian furniture', /EC_PEDESTRIAN/.test(propsSrc) ? 1 : 0, 1, 0);
 }
 
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);

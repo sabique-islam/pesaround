@@ -340,7 +340,7 @@ check('same-tick mate finish counts ahead',
     // warns, and the race DNFs the player instead of running forever.
     const r = mkFinishRace(); r.go();
     r.put(r.player.vehicle, 100); r.race.update(0.1, 'play');
-    for (let s = 100; s <= CIRCUIT.laps * LAP + 500; s += 100) { // past the line onto the straight
+    for (let s = -40; s <= CIRCUIT.laps * LAP + 500; s += 4) { // mates drive it at pace (run 209: hops no longer count)
       for (const v of r.spawned) r.put(v, s);
       r.race.update(0.1, 'play');
     }
@@ -471,7 +471,7 @@ check('same-tick mate finish counts ahead',
   race.startRace();
   run(40);
   put(player.vehicle, 100); race.update(0.1, 'play');
-  for (let s = 100; s <= CIRCUIT.laps * LAP + 500; s += 100) {
+  for (let s = -40; s <= CIRCUIT.laps * LAP + 500; s += 4) { // at pace (run 209)
     for (const v of spawned) put(v, s);
     race.update(0.1, 'play');
   }
@@ -747,6 +747,183 @@ check('same-tick mate finish counts ahead',
       r.race.phase === 'cooling' && r.earned.length === 1,
       `${r.race.phase} earned=${JSON.stringify(r.earned)}`);
   }
+}
+
+// Run 209 race progress integrity, mate side + wrong way: run 206 held
+// PLAYER progress to the carriageway at driving pace, but mate progress
+// still accepted any projection within 45 m of the line and any jump
+// inside the +-160 m window (m.s = max(m.s - 2, proj.s) — the -2 is per
+// FRAME, so a mate shoved backwards lost progress at 120 m/s at 60 fps
+// and 60 m/s at 30 fps, and a mate knocked 100 m forward or onto a
+// parallel road 40 m away kept the gain and could "finish", starting
+// the player's DNF clock). The player's per-frame slack (+3 m) was also
+// frame-rate dependent: 3 m hops at 60 fps counted as driving. And
+// driving the loop backwards at pace showed no wrong-way warning.
+{
+  const mk = () => {
+    const start = CIRCUIT.points[0];
+    const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
+    const spawned = [], earned = [], objectives = [];
+    const race = createRace({
+      api: { setMarker() {}, setObjective: t => objectives.push(t), earn: a => earned.push(a), gainXp() {}, rewardsOff: () => false },
+      state: {}, player,
+      garage: {
+        spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
+        drive() {}, park() {}, despawn() {},
+        traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
+      },
+      sound: {}, banner() {}, say() {}, dialogue() {},
+    });
+    const put = (veh, s, lane = 0) => {
+      const at = circuitPointAt(s);
+      veh.x = at.x + Math.cos(at.heading) * lane;
+      veh.z = at.z - Math.sin(at.heading) * lane;
+      veh.heading = at.heading; veh.v = 20;
+    };
+    const go = () => { race.startRace(); for (let i = 0; i < 40; i++) race.update(0.1, 'play'); };
+    return { race, player, spawned, earned, objectives, put, go };
+  };
+  { // Mates hopped 100 m at a time past the line: no finish, no DNF clock.
+    const r = mk(); r.go();
+    for (let s = 100; s <= CIRCUIT.laps * LAP + 500; s += 100) {
+      for (const v of r.spawned) r.put(v, s);
+      r.race.update(0.1, 'play');
+    }
+    check('mate 100 m hops do not finish mates or start the DNF clock',
+      r.race.phase === 'racing' && !r.objectives.some(t => /DNF/.test(t)),
+      `${r.race.phase} last=${r.objectives[r.objectives.length - 1] ?? ''}`);
+    r.race.cancel();
+  }
+  { // Mates driving a parallel line 40 m off the circuit at pace: held.
+    const r = mk(); r.go();
+    for (let s = 4; s <= CIRCUIT.laps * LAP + 40; s += 4) {
+      for (const v of r.spawned) r.put(v, s, 40);
+      r.race.update(0.1, 'play');
+    }
+    check('mates 40 m off the circuit count no laps or finish',
+      r.race.phase === 'racing' && !r.objectives.some(t => /DNF/.test(t)),
+      `${r.race.phase} last=${r.objectives[r.objectives.length - 1] ?? ''}`);
+    r.race.cancel();
+  }
+  { // Control: mates driving the line at pace still finish (DNF warns).
+    const r = mk(); r.go();
+    for (let s = -40; s <= CIRCUIT.laps * LAP + 40; s += 4) { // from behind the grid slots
+      for (const v of r.spawned) r.put(v, s);
+      r.race.update(0.1, 'play');
+    }
+    check('mates driving the circuit at pace still finish',
+      r.objectives.some(t => /DNF/.test(t)),
+      `last=${r.objectives[r.objectives.length - 1] ?? ''}`);
+    r.race.cancel();
+  }
+  { // Player 3 m hops at 60 fps are teleports, not driving (180 m/s).
+    const r = mk(); r.go();
+    for (let s = 3; s <= CIRCUIT.laps * LAP + 3; s += 3) { r.put(r.player.vehicle, s); r.race.update(1 / 60, 'play'); }
+    check('player 3 m hops at 60 fps do not finish the race',
+      r.race.phase === 'racing' && r.earned.length === 0,
+      `${r.race.phase} earned=${JSON.stringify(r.earned)}`);
+    r.race.cancel();
+  }
+  { // Driving backwards around the loop at pace warns wrong way.
+    const r = mk(); r.go();
+    for (let s = 4; s <= 400; s += 4) { r.put(r.player.vehicle, s); r.race.update(0.1, 'play'); }
+    for (let s = 396; s >= 200; s -= 4) {
+      r.put(r.player.vehicle, s);
+      r.player.vehicle.heading += Math.PI; // nose pointing back down the loop
+      r.race.update(0.1, 'play');
+    }
+    check('driving the loop backwards warns wrong way',
+      r.objectives.some(t => /wrong way/i.test(t)),
+      `last=${r.objectives[r.objectives.length - 1] ?? ''}`);
+    r.race.cancel();
+  }
+}
+
+// Run 211 countdown creep: creeping up to the line during the countdown
+// is allowed (run 191, false start is leaving the grid), but me.s was
+// anchored where the player stopped to press F. Creep 8 m forward and
+// the pace gate (run 206) rejects every projection after GO until the
+// player laps back to within a frame's travel of the anchor — progress
+// then runs a creep's length behind all race and the finish needs
+// that much extra road past the line.
+{
+  const objectives = [], earned = [];
+  const at0 = circuitPointAt(-20);
+  const player = { vehicle: { x: at0.x, z: at0.z, v: 0, heading: at0.heading } };
+  const race = createRace({
+    api: { setMarker() {}, setObjective: t => objectives.push(t), earn: a => earned.push(a), gainXp() {}, rewardsOff: () => false },
+    state: {}, player,
+    garage: {
+      spawn: (m, x, z, heading) => ({ x, z, heading, v: 0, fuel: 0, sync() {} }),
+      drive() {}, park() {}, despawn() {},
+      traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
+    },
+    sound: {}, banner() {}, say() {}, dialogue() {},
+  });
+  const put = s => {
+    const at = circuitPointAt(s);
+    player.vehicle.x = at.x; player.vehicle.z = at.z;
+    player.vehicle.heading = at.heading;
+  };
+  check('creep probe race starts back on grid', race.startRace() === true);
+  let s = -20;
+  player.vehicle.v = 2.4; // creeping, under the 2.5 false-start speed
+  for (let i = 0; i < 40 && race.phase === 'countdown'; i++) { s += 0.24; put(s); race.update(0.1, 'play'); }
+  check('creeping during countdown reaches GO', race.phase === 'racing', `${race.phase} s=${s.toFixed(1)}`);
+  player.vehicle.v = 20;
+  for (s += 4; s <= CIRCUIT.laps * LAP + 4; s += 4) { put(s); race.update(0.1, 'play'); }
+  check('creep start still counts progress and finishes',
+    race.phase === 'cooling' && earned.length === 1 && !objectives.some(t => /off course/i.test(t)),
+    `${race.phase} earned=${JSON.stringify(earned)} last=${objectives[objectives.length - 1] ?? ''}`);
+}
+
+// Run 213 countdown shove: mates are held on the handbrake through the
+// countdown but their progress anchor m.s is never updated while they
+// sit there. A false-start ram (or traffic) that shoves a mate metres
+// along the road leaves m.s stale at the grid slot: after GO the pace
+// gate (run 206/209) rejects every projection from the mate's real
+// position, steering targets a point behind the mate, and progress
+// stays frozen — the mate can never finish and the DNF clock never
+// starts. Same stale-anchor class as the player's creep (run 211).
+{
+  const objectives = [], spawned = [];
+  const at0 = circuitPointAt(-20);
+  const player = { vehicle: { x: at0.x, z: at0.z, v: 0, heading: at0.heading } };
+  const race = createRace({
+    api: { setMarker() {}, setObjective: t => objectives.push(t), earn() {}, gainXp() {}, rewardsOff: () => false },
+    state: {}, player,
+    garage: {
+      spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
+      drive() {}, park() {}, despawn() {},
+      traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
+    },
+    sound: {}, banner() {}, say() {}, dialogue() {},
+  });
+  const put = (v, s) => {
+    const at = circuitPointAt(s);
+    v.x = at.x; v.z = at.z; v.heading = at.heading;
+  };
+  check('shove probe race starts', race.startRace() === true);
+  // Player false-starts and rams the grid: mates end up shoved 30 m
+  // ahead of their slots while the countdown is held, then the player
+  // stops back on the line and the countdown runs to GO.
+  player.vehicle.v = 8;
+  for (let i = 0; i < 5; i++) race.update(0.1, 'play');
+  const slots = spawned.map(v => projectS(v.x, v.z, 0).s);
+  spawned.forEach((v, i) => put(v, slots[i] + 30));
+  player.vehicle.v = 0;
+  for (let i = 0; i < 40 && race.phase === 'countdown'; i++) race.update(0.1, 'play');
+  check('countdown reaches GO after grid shove', race.phase === 'racing', race.phase);
+  // Mates drive the loop at pace from where they were shoved to.
+  const mateS = slots.map(s => s + 30);
+  for (let step = 0; step < (CIRCUIT.laps * LAP + 80) / 4; step++) {
+    spawned.forEach((v, i) => { mateS[i] += 4; put(v, mateS[i]); });
+    race.update(0.1, 'play');
+  }
+  check('mates shoved on the grid still count progress and finish',
+    objectives.some(t => /DNF/.test(t)),
+    `${race.phase} last=${objectives[objectives.length - 1] ?? ''}`);
+  race.cancel();
 }
 
 console.log(fails ? `${fails} FAILURES` : 'all race checks passed');

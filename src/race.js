@@ -68,6 +68,24 @@ export function projectS(x, z, nearS = null) {
   return best;
 }
 
+/** Accept a progress projection only on the carriageway at driving
+ *  pace (runs 206/209): within 14 m of the racing line (road plus
+ *  verge; the carriageway is ~12 m wide) and moving no faster per
+ *  frame than the fastest vehicle (~49 m/s) allows, plus a small
+ *  projection-geometry epsilon. The epsilon must stay small and the
+ *  pace term dt-scaled: run 206's +3 m slack let 3 m hops at 60 fps
+ *  (180 m/s) count as driving, and mates had no bound at all — any
+ *  jump inside the projection window counted, a mate knocked onto a
+ *  parallel road 40 m away kept gaining, and the old backward ratchet
+ *  (max(m.s - 2, proj.s)) lost progress per FRAME, twice as fast at
+ *  60 fps as at 30. Returns the accepted s, or null to hold progress
+ *  where it was until the racer rejoins near it. Shared by player and
+ *  mates so the two cannot drift apart again. */
+function advanceS(prevS, proj, dt) {
+  if (!proj || proj.dist > 14) return null;
+  return Math.abs(proj.s - prevS) <= 50 * dt + 0.35 ? proj.s : null;
+}
+
 export const formatTime = sec => {
   if (!Number.isFinite(sec) || sec <= 0) return '—';
   const m = Math.floor(sec / 60), s = sec - m * 60;
@@ -298,7 +316,11 @@ export function createRace(deps) {
     const v = m.v;
     if (!v || v.ridden) return;
     const proj = projectS(v.x, v.z, m.s);
-    if (proj && proj.dist < 45) m.s = Math.max(m.s - 2, proj.s);
+    const adv = advanceS(m.s, proj, dt);
+    if (adv != null) m.s = adv;
+    // Finish the moment progress crosses, even if this frame's act is
+    // reverse/reset — the old end-of-drive check skipped those returns.
+    if (!m.finished && m.s >= CIRCUIT.laps * LAP) m.finished = raceT || 1;
     // Mild rubber-banding keeps the pack honest without teleporting:
     // a mate far behind the player finds a little more pace, and vice versa.
     const gap = me ? me.s - m.s : 0;
@@ -353,7 +375,6 @@ export function createRace(deps) {
       brk: speed > want + 1.2 ? clamp((speed - want) / 8, 0.25, 1) : 0,
       steer: clamp(dh * 1.9, -1, 1),
     });
-    if (!m.finished && m.s >= CIRCUIT.laps * LAP) m.finished = raceT;
   }
 
   function position() {
@@ -412,7 +433,19 @@ export function createRace(deps) {
     if (api.panelOpen) return;
     if (api.rewardsOff?.()) tainted = true;
     if (phase === 'countdown') {
-      for (const m of mates) garage.drive(m.v, dt, holdInput(m.v));
+      for (const m of mates) {
+        garage.drive(m.v, dt, holdInput(m.v));
+        // Anchor mate progress to where the mate actually is, like the
+        // player's creep anchor below (run 211): mates sit held through
+        // the countdown, but a false-start ram or traffic can shove one
+        // metres along the road, and a stale m.s made the pace gate
+        // reject every projection after GO — progress frozen, steering
+        // targeting a point behind the mate, no finish, no DNF clock
+        // (run 213). The windowed projection keeps the opposite
+        // carriageway from stealing the anchor.
+        const mp = m.v && !m.v.ridden ? projectS(m.v.x, m.v.z, m.s) : null;
+        if (mp) m.s = mp.s;
+      }
       // False start: mates are held on the grid, so driving off during
       // the countdown would be a free head start. Hold the countdown
       // until the player is stopped back on the grid.
@@ -437,6 +470,14 @@ export function createRace(deps) {
         api.setObjective(`<b>${CIRCUIT.name}</b> · false start — stop on the line`);
         return;
       }
+      // Anchor progress to where the player actually is on the grid
+      // (run 211): creeping up to the line is allowed, but me.s was
+      // frozen where F was pressed, so the pace gate rejected every
+      // projection after GO until the player lapped back to within a
+      // frame's travel of the anchor — progress then ran a creep's
+      // length behind all race and the finish needed that much extra
+      // road past the line.
+      if (proj) me.s = proj.s;
       countT -= dt;
       const n = Math.ceil(countT);
       api.setObjective(`<b>${CIRCUIT.name}</b> · ${countT > 0.2 ? n : 'GO!'}`);
@@ -473,9 +514,10 @@ export function createRace(deps) {
     // teleport/shortcut rejoin, not driving. Off course holds progress
     // where it was — return to the marker and it resumes.
     const proj = player.vehicle.fly ? null : projectS(player.vehicle.x, player.vehicle.z, me.s);
-    const onCourse = proj && proj.dist <= 14 && Math.abs(proj.s - me.s) <= 50 * dt + 3;
+    const adv = advanceS(me.s, proj, dt);
+    const onCourse = adv != null;
     if (onCourse) {
-      me.s = proj.s;
+      me.s = adv;
       const lap = Math.floor(Math.max(0, me.s) / LAP);
       // High-water mark: reversing back over the line and crossing
       // again must not count the lap twice or farm a tiny best lap.
@@ -510,9 +552,21 @@ export function createRace(deps) {
       api.setMarker(cp[0], cp[1], cp[2]);
       const cpDist = Math.round(Math.hypot(cp[0] - player.vehicle.x, cp[1] - player.vehicle.z));
       const leader = mates.reduce((a, m) => (m.s > (a?.s ?? -Infinity) ? m : a), null);
-      const gapTxt = dnfAt ? `all mates finished · DNF in ${Math.max(0, Math.ceil(dnfAt - raceT))}s${onCourse ? '' : ' · off course — return to the marker'}`
+      // Wrong way (run 209): nose pointing back down the loop at pace
+      // on the carriageway — reversing out of a crash is slow and
+      // short, so gate on speed; the turnarounds swing heading through
+      // every angle but the circuit heading there swings with it.
+      const loopH = circuitPointAt(me.s).heading;
+      const wrongWay = onCourse && Math.abs(player.vehicle.v ?? 0) > 4
+        && Math.cos((player.vehicle.heading ?? loopH) - loopH) < -0.5;
+      const gapTxt = wrongWay ? `WRONG WAY — turn around${dnfAt ? ` · DNF in ${Math.max(0, Math.ceil(dnfAt - raceT))}s` : ''}`
+        : dnfAt ? `all mates finished · DNF in ${Math.max(0, Math.ceil(dnfAt - raceT))}s${onCourse ? '' : ' · off course — return to the marker'}`
         : !onCourse ? 'off course — return to the marker, progress held'
-        : position() === 1 ? 'leading' : `${Math.max(0, Math.round((leader?.s ?? 0) - me.s))} m behind ${esc(leader?.def.name ?? '')}`;
+        : position() === 1 ? 'leading'
+        // A finished mate who crashed behind the player still counts
+        // ahead (run 179) — "0 m behind" named the wrong gap.
+        : (leader?.s ?? 0) <= me.s ? 'a mate is already home'
+        : `${Math.round(leader.s - me.s)} m behind ${esc(leader.def.name)}`;
       api.setObjective(`<b>${CIRCUIT.name}</b> · P${position()}/${mates.length + 1} · lap ${lap}/${CIRCUIT.laps} · ${formatTime(raceT)} · best ${formatTime(me.bestLap)}<br>next: ${esc(cp[2])} · ${cpDist} m · ${gapTxt}`);
     }
   }

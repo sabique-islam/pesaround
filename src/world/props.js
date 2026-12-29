@@ -8,9 +8,11 @@ import { detailMaterial } from '../surface.js';
 import { ENV } from '../env.js';
 import { pushOffRoad, roadClearance } from './placement.js';
 import { FOB_PATH, FOB_STAIRS } from './fob.js';
-import { EC_SIGNALS, EC_FURNITURE } from './signals.js';
+import { EC_SIGNALS, EC_FURNITURE, EC_PEDESTRIAN } from './signals.js';
 import { NICE_TOLLS } from './toll.js';
 import { POWER_LINES } from './power.js';
+import { AMPHITHEATRE } from './amphitheatre.js';
+import { EAST_GATE, AD_COLUMN, GATES } from './gates.js';
 import { ENTRANCE } from './entrance.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { insideAny } from './outline.js';
@@ -662,6 +664,154 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       }
     }
   };
+// VRR Nest Amphitheater (amphitheatre.js, OSM way 1558911793, run 208):
+  // stepped seating tiers following the measured fan polygon, scaled
+  // toward the stage apex and rising away from it. Radial edges (into
+  // the apex) carry no row; segments landing inside a building footprint
+  // (the polygon's south edge overlaps traced block tr-g22-4) are skipped.
+  const amphitheatre = () => {
+    const [sx, sz] = AMPHITHEATRE.stage;
+    const inBuilding = (x, z) => (world.buildings ?? []).some(b => {
+      let inside = false; const pts = b.pts;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, zi] = pts[i], [xj, zj] = pts[j];
+        if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+      }
+      return inside;
+    });
+    AMPHITHEATRE.tiers.forEach((tier, ti) => {
+      const ring = AMPHITHEATRE.pts.map(([x, z]) => [sx + (x - sx) * tier.scale, sz + (z - sz) * tier.scale]);
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        if (Math.hypot(a[0] - sx, a[1] - sz) < 0.01 || Math.hypot(b[0] - sx, b[1] - sz) < 0.01) continue;
+        const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+        const segs = Math.max(1, Math.round(L / 1.8));
+        for (let k = 0; k < segs; k++) {
+          const t = (k + 0.5) / segs, cx = a[0] + dx * t, cz = a[1] + dz * t;
+          if (inBuilding(cx, cz)) continue;
+          const rot = Math.atan2(-dz, dx), gy = heightAt(cx, cz);
+          solid(true);
+          box(batch, cx, gy - 0.15, cz, L / segs + 0.06, tier.h + 0.15, 1.7,
+            ti % 2 ? '#b3aa9c' : '#c0b8a8', rot);
+          solid(true);
+          record('amphitheatre-tier', cx, cz, rot, L / segs / 2, 0.85);
+        }
+      }
+    });
+    // Stage slab at the apex, facing the seating arc.
+    const gy = heightAt(sx - 1.6, sz);
+    solid(true); box(batch, sx - 1.6, gy - 0.1, sz, 3.2, 0.45, 4.4, '#8f897d'); solid(true);
+    record('amphitheatre-stage', sx - 1.6, sz, 0, 1.6, 2.2);
+  };
+  // East private gate (gates.js, OSM node 11173367423, run 210): pillars
+  // on both verges of the 5.5 m campus road at the boundary, leaves shut
+  // across it — access=private, so no open shortcut to Doddanagamangala
+  // Road. The leaves stand on the carriageway by design (recorded allow).
+  const eastGate = () => {
+    const { node: [gx, gz], rot } = EAST_GATE, f = frame(gx, gz, rot);
+    for (const v of [-3.35, 3.35]) {
+      const [px, pz] = clear('east-gate-pillar', ...f.at(0, v), rot, 0.4, 0.4);
+      const pf = frame(px, pz, rot);
+      pf.box(0, 0, 0, 0.8, 2.6, 0.8, '#c4673f', true);
+      pf.box(0, 0, 2.6, 1.0, 0.22, 1.0, '#e4dccc');
+    }
+    for (const side of [-1, 1]) {
+      f.box(0, side * 1.65, 0.15, 0.07, 1.7, 3.3, '#2e3438', true); // leaf frame
+      for (let i = 0; i < 7; i++)
+        f.box(0.06, side * (0.35 + i * 0.45), 0.25, 0.05, 1.5, 0.07, '#4a5258');
+      f.box(0, side * 1.65, 1.78, 0.09, 0.12, 3.3, '#4a5258'); // top rail
+    }
+    record('east-gate-leaves', gx, gz, rot, 0.1, 3.3, 'private gate leaves shut across the campus road');
+  };
+  // Compound gates (gates.js GATES, run 212): every remaining OSM
+  // barrier=gate node in bounds. Pillars on both verges; private leaves
+  // shut across the road (solid, recorded allow), permissive leaves folded
+  // open along the verge so the road stays passable.
+  const compoundGate = ([, gx, gz, rot, roadW, open]) => {
+    const f = frame(gx, gz, rot), pv = roadW / 2 + 0.6, leaf = pv - 0.05;
+    for (const side of [-1, 1]) {
+      const [px, pz] = clear('gate-pillar', ...f.at(0, side * pv), rot, 0.3, 0.3);
+      const pf = frame(px, pz, rot);
+      pf.box(0, 0, 0, 0.55, 2.2, 0.55, '#b8ab96', true);
+      pf.box(0, 0, 2.2, 0.72, 0.18, 0.72, '#8f8271');
+    }
+    for (const side of [-1, 1]) {
+      if (open) {
+        // Leaf folded back along the verge, clear of the carriageway.
+        f.box(leaf / 2, side * pv, 0.15, leaf, 1.6, 0.07, '#2e3438', true);
+        for (let i = 0; i < Math.floor(leaf / 0.45); i++)
+          f.box(0.3 + i * 0.45, side * pv + 0.06, 0.25, 0.07, 1.4, 0.05, '#4a5258');
+      } else {
+        f.box(0, side * (leaf / 2 + 0.05), 0.15, 0.07, 1.6, leaf, '#2e3438', true);
+        for (let i = 0; i < Math.floor(leaf / 0.45); i++)
+          f.box(0.06, side * (0.35 + i * 0.45), 0.25, 0.05, 1.4, 0.07, '#4a5258');
+        f.box(0, side * (leaf / 2 + 0.05), 1.68, 0.09, 0.12, leaf, '#4a5258');
+      }
+    }
+    if (!open) record('gate-leaves', gx, gz, rot, 0.1, pv,
+      'private compound gate leaves shut across its road (OSM barrier=gate)');
+  };
+  // Advertising column (gates.js, OSM node 14183361816, run 210): poster
+  // column inside the SW boundary near the main entrance.
+  const adColumn = () => {
+    const [x, z] = clear('advertising-column', ...AD_COLUMN.node, 0, 0.6, 0.6);
+    const y = heightAt(x, z);
+    solid(true); cyl(batch, x, y, z, 0.62, 0.35, '#8f897d', 12); solid(true);
+    solid(true); cyl(batch, x, y + 0.35, z, 0.55, 2.6, '#d8d2c4', 12); solid(true);
+    cyl(batch, x, y + 1.0, z, 0.57, 0.8, '#1f4f8a', 12); // poster band
+    cyl(batch, x, y + 2.95, z, 0.68, 0.22, '#3b3330', 12); // cap
+  };
+
+  // EC pedestrian furniture (signals.js EC_PEDESTRIAN, run 214): turnstiles
+  // on their park footways (cabinets solid, rotor arms not, so the footway
+  // stays walkable), fitness station, guidepost, junction CCTV pole and
+  // the Service Road zebra the junction shader does not reach.
+  const ecPedestrian = () => {
+    for (const t of EC_PEDESTRIAN.turnstiles) {
+      const f = frame(t.at[0], t.at[1], t.rot);
+      for (const u of [-0.62, 0.62]) f.box(u, 0, 0, 0.34, 1.0, 1.15, '#7c8288', true);
+      f.box(0, 0, 0.92, 0.16, 0.16, 0.3, '#3c4043'); // rotor hub
+      for (const dy of [0.35, 0.62, 0.88]) f.box(0, 0.28, dy, 0.05, 0.05, 0.62, '#c8ccd0');
+      record('turnstile', t.at[0], t.at[1], t.rot, 0.8, 0.6,
+        'foot-only turnstile standing on its OSM footway');
+    }
+    { const [x0, z0, rot] = EC_PEDESTRIAN.fitness;
+      const [x, z] = clear('fitness-station', x0, z0, rot, 2.2, 1.4);
+      const f = frame(x, z, rot);
+      for (const u of [-1.9, -0.7]) f.box(u, -0.8, 0, 0.09, 2.35, 0.09, '#2b5f8a', true);
+      f.box(-1.3, -0.8, 2.3, 1.35, 0.06, 0.06, '#c8ccd0'); // pull-up bar
+      for (const v of [0.35, 0.95]) { // parallel bars
+        for (const u of [0.3, 1.9]) f.box(u, v, 0, 0.07, 1.05, 0.07, '#2b5f8a', true);
+        f.box(1.1, v, 1.05, 1.75, 0.05, 0.05, '#c8ccd0');
+      }
+      f.box(-1.3, 0.65, 0.28, 1.7, 0.08, 0.42, '#8a5a36', true); // sit-up bench
+      for (const u of [-1.95, -0.65]) f.box(u, 0.65, 0, 0.08, 0.28, 0.36, '#5e6266', true);
+    }
+    { const [x0, z0, rot] = EC_PEDESTRIAN.guidepost;
+      const [x, z] = clear('guidepost', x0, z0, rot, 0.15, 0.15);
+      const f = frame(x, z, rot);
+      f.box(0, 0, 0, 0.12, 2.6, 0.12, '#4a4440', true);
+      f.box(0.45, 0, 2.15, 1.05, 0.24, 0.04, '#1f6b3a', true); // finger boards
+      f.box(-0.4, 0, 1.85, 0.95, 0.24, 0.04, '#f4f2ee', true);
+    }
+    { const { pole: [x0, z0], rot } = EC_PEDESTRIAN.cctv;
+      const [x, z] = clear('cctv-pole', x0, z0, rot, 0.15, 0.15);
+      const y = heightAt(x, z), f = frame(x, z, rot);
+      solid(true); cyl(batch, x, y, z, 0.09, 6.0, '#3c4043', 8); solid(true);
+      solid(false); cyl(batch, x, y + 5.55, z, 0.19, 0.24, '#22252a', 10); solid(true); // dome
+      f.box(0, 0.32, 5.95, 0.16, 0.16, 0.5, '#e8e8e8'); // fixed camera facing NE
+      f.box(0, 0.6, 5.95, 0.1, 0.1, 0.06, '#1d262e');
+    }
+    { const { at: [x, z], rot, width } = EC_PEDESTRIAN.zebra;
+      const f = frame(x, z, rot);
+      for (let v = -width / 2 + 0.55; v <= width / 2 - 0.5; v += 1.1) {
+        const [px, pz] = f.at(0, v);
+        solid(false);
+        box(batch, px, heightAt(px, pz) + 0.03, pz, 2.6, 0.02, 0.55, '#f4f2ee', rot);
+        solid(true);
+      }
+    }
+  };
   const shelter = (x, z, rot) => { [x, z] = clear('shelter', x, z, rot, 2.7, 1.05); const f = frame(x, z, rot);
     for (const u of [-2.3, 2.3]) { f.box(u, 0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); f.box(u, -0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); }
     f.box(0, 0, 2.55, 5.3, 0.1, 2.0, '#5c7a8a'); f.box(0, 0.98, 2.32, 5.3, 0.26, 0.05, '#3b5566');
@@ -1080,12 +1230,18 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // around Electronic City station (signals.js, OSM run 171/202): the
     // junction is signalised in real life and had no signals in game.
     for (const s of EC_SIGNALS) trafficSignal(s);
+    ecPedestrian();
     // NICE Road toll booths south-west of Beratena Agrahara (toll.js, OSM
     // run 171/203): cabins under the baked canopies, which stood empty.
     for (const t of NICE_TOLLS) tollBooth(t);
     // Transmission lines over the campus (power.js, OSM run 171/205):
     // 220 kV across PESU EC, 66 kV across the north — neither existed.
     powerLines();
+    // VRR Nest Amphitheater tiers on the OSM fan polygon (run 208).
+    amphitheatre();
+    eastGate();
+    for (const g of GATES) compoundGate(g);
+    adColumn();
     shelter(...EC_FURNITURE.shelter);
     cycleStand(...EC_FURNITURE.yulu);
     sign('YULU', EC_FURNITURE.yulu[0] + 2.6, EC_FURNITURE.yulu[1] - 1.8, EC_FURNITURE.yulu[2], 1.7);

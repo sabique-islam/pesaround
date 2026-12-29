@@ -33,3 +33,22 @@ export const EC_FURNITURE = {
   benches: [[-185.8, 673.0, 0], [-187.0, 677.1, 0], [-185.5, 684.9, 0]],
   basket: [-235.7, 685.0, 0],
 };
+
+// Pedestrian furniture around the station (run 214 sweep of the run-171
+// tiles): two foot-only turnstiles on the park footways west toward
+// Doddathogur, the outdoor fitness station beside the stone benches, a
+// guidepost by the NICE Road link, the CCTV pole pair at the HP Avenue
+// junction (dome 6539763552 + fixed 6548057248 facing NE, dir 30; nodes
+// at the carriageway edge, pole clear()-nudged to the verge like the
+// signals), and the zebra crossing on Service Road south-east of the
+// station (its pair crossings sit beyond the baked bounds).
+export const EC_PEDESTRIAN = {
+  turnstiles: [
+    { id: 13072783980, at: [-333.7, 638.6], rot: -0.32 },
+    { id: 13072783981, at: [-307.5, 655.3], rot: -1.75 },
+  ],
+  fitness: [-175.4, 673.1, 0],
+  guidepost: [-52.0, 522.2, 1.2],
+  cctv: { pole: [-57.0, 658.1], rot: 2.62 },
+  zebra: { id: 11941563826, at: [110.6, 754.3], rot: -0.91, width: 7.6 },
+};
