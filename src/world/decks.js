@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { detailMaterial } from '../surface.js';
-import { insideOutline } from './outline.js';
+import { insideOutline, toPiece } from './outline.js';
 
 /**
  * Elevated decks on piers: the Electronic City Elevated Expressway and the Yellow Line metro viaduct.
@@ -65,9 +65,7 @@ export function buildDecks(world, heightAt, phys) {
   const nearLongDeck = (x, z, kind) => longDecks.some(d => {
     if (d.kind !== kind) return false;
     for (let i = 1; i < d.pts.length; i++) {
-      const a = d.pts[i - 1], b = d.pts[i], dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1;
-      const u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l));
-      if (Math.hypot(x - a[0] - dx * u, z - a[1] - dz * u) < 9) return true;
+      if (toPiece(x, z, d.pts[i - 1], d.pts[i]) < 9) return true;
     }
     return false;
   });
@@ -107,10 +105,9 @@ export function buildDecks(world, heightAt, phys) {
       for (const r of world.roads) {
         if (/footway|path|steps|cycleway|pedestrian/.test(r.kind)) continue;
         for (let k = 1; k < r.pts.length; k++) {
-          const p = r.pts[k - 1], q = r.pts[k], dx = q[0] - p[0], dz = q[1] - p[1], l = dx * dx + dz * dz || 1;
-          if (Math.abs(tx * dz - tz * dx) / Math.sqrt(l) < 0.35) continue;
-          const u = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / l));
-          if (Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u) < hw + r.w / 2) return depth + 5.6;
+          const p = r.pts[k - 1], q = r.pts[k], dx = q[0] - p[0], dz = q[1] - p[1];
+          if (Math.abs(tx * dz - tz * dx) / (Math.hypot(dx, dz) || 1) < 0.35) continue;
+          if (toPiece(x, z, p, q) < hw + r.w / 2) return depth + 5.6;
         }
       }
       return 0;
@@ -282,9 +279,7 @@ export function buildDecks(world, heightAt, phys) {
       for (const r of world.roads) {
         if (/footway|path|steps|cycleway/.test(r.kind)) continue;
         for (let k = 1; k < r.pts.length; k++) {
-          const p = r.pts[k - 1], q = r.pts[k], dx = q[0] - p[0], dz = q[1] - p[1], l = dx * dx + dz * dz || 1;
-          let u = ((x - p[0]) * dx + (z - p[1]) * dz) / l; u = u < 0 ? 0 : u > 1 ? 1 : u;
-          if (Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u) < r.w / 2 + radius) return true;
+          if (toPiece(x, z, r.pts[k - 1], r.pts[k]) < r.w / 2 + radius) return true;
         }
       }
       for (const b of world.buildings) {

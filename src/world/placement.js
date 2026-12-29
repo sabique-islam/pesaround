@@ -2,6 +2,8 @@
 // against the drivable-road centrelines (buffered by half the baked carriageway width).
 // Genuine road furniture (speed breakers, markings, manholes) is never registered, and
 // entries may carry an explicit `allow` reason (forecourt aprons, wall-mounted boards…).
+import { alongPiece } from './outline.js';
+
 const NON_DRIVABLE = /^(footway|path|steps|cycleway|pedestrian)$/;
 
 /** Signed clearance (m) from a point to the nearest drivable carriageway edge; negative = on the road. */
@@ -31,9 +33,7 @@ export function roadClearance(world, x, z) {
   let best = Infinity, road = null, closest = null;
   const segs = roadGrid(world).get(Math.floor(x / 40) * 100003 + Math.floor(z / 40)) ?? [];
   for (const [a, b, r] of segs) {
-    const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
-    const cx = a[0] + dx * t, cz = a[1] + dz * t;
+    const t = alongPiece(x, z, a, b), cx = a[0] + (b[0] - a[0]) * t, cz = a[1] + (b[1] - a[1]) * t;
     const c = Math.hypot(x - cx, z - cz) - r.w / 2;
     if (c < best) { best = c; road = r; closest = [cx, cz]; }
   }

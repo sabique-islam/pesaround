@@ -1,11 +1,11 @@
 // 2D geometry helpers in local metres ([x, z] points). Shared by the bake steps.
-import { insideOutline } from '../src/world/outline.js';
+import { insideOutline, toPiece } from '../src/world/outline.js';
 export const r1 = v => Math.round(v * 10) / 10;
 export const r2 = v => Math.round(v * 100) / 100;
 export const hash = n => { let x = Number(n) | 0; x = ((x >>> 16) ^ x) * 0x45d9f3b; x = ((x >>> 16) ^ x) * 0x45d9f3b; return ((x >>> 16) ^ x) >>> 0; };
 export const area = pts => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] - pts[i][0]) * (pts[j][1] + pts[i][1]); return a / 2; };
 export const inside = ([x, z], pts) => insideOutline(x, z, pts);
-export const segDist = ([px, pz], [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz; let t = l ? ((px - ax) * dx + (pz - az) * dz) / l : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - ax - t * dx, pz - az - t * dz); };
+export const segDist = ([px, pz], a, b) => toPiece(px, pz, a, b);
 export const polyDist = (p, pts) => { let d = Infinity; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) d = Math.min(d, segDist(p, pts[j], pts[i])); return d; };
 export const bboxOf = pts => pts.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity]);
 export const centroid = pts => { const n = pts.length; return [pts.reduce((s, p) => s + p[0], 0) / n, pts.reduce((s, p) => s + p[1], 0) / n]; };

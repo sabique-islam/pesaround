@@ -1,4 +1,4 @@
-// Is a spot inside a building, a lake or any other outline ([x, z] corners in order)? No imports, so the bake uses it too.
+// Where a spot stands against an outline or a line of [x, z] corners. No imports, so the bake uses it too.
 
 /** Even-odd rule: a hole or a notch in the outline counts as outside. */
 export function insideOutline(x, z, pts) {
@@ -18,4 +18,17 @@ export function insideAny(shapes) {
     return { pts, x0, z0, x1, z1 };
   });
   return (x, z) => boxed.some(b => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && insideOutline(x, z, b.pts));
+}
+
+/** How far along the straight piece from a to b the nearest point to (x, z) lies: 0 at a, 1 at b. */
+export function alongPiece(x, z, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const t = ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1);
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+/** Metres from (x, z) to the straight piece from a to b. */
+export function toPiece(x, z, a, b) {
+  const t = alongPiece(x, z, a, b);
+  return Math.hypot(x - (a[0] + (b[0] - a[0]) * t), z - (a[1] + (b[1] - a[1]) * t));
 }

@@ -4,6 +4,7 @@ import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
 import { clamp, esc, lerpAngle, randomFrom } from './util.js';
+import { alongPiece } from './world/outline.js';
 
 // Street life beyond the gate (run 63, god mandate: world expansion —
 // "expand outward in real geography... inhabited and playable, not empty
@@ -245,9 +246,7 @@ export function createStreet(deps) {
       if (/^(footway|path|steps|cycleway|pedestrian)$/.test(r.kind)) continue;
       for (let i = 1; i < r.pts.length; i++) {
         const a = r.pts[i - 1], b = r.pts[i];
-        const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
-        const t = clamp(((cowAt.x - a[0]) * dx + (cowAt.z - a[1]) * dz) / l2, 0, 1);
-        const cx = a[0] + dx * t, cz = a[1] + dz * t;
+        const t = alongPiece(cowAt.x, cowAt.z, a, b), cx = a[0] + (b[0] - a[0]) * t, cz = a[1] + (b[1] - a[1]) * t;
         const d = Math.hypot(cowAt.x - cx, cowAt.z - cz);
         if (d < bestD) { bestD = d; near = { closest: [cx, cz], road: r }; }
       }

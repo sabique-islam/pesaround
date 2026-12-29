@@ -6,7 +6,7 @@ import { slabPts, boxPts } from '../physics/collide.js';
 import { loadAround } from './stream.js';
 import { loadTownKit, whenKit, kitReady, townGeometry } from './town.js';
 import { detailMaterial } from '../surface.js';
-import { insideOutline } from './outline.js';
+import { insideOutline, toPiece } from './outline.js';
 
 // Facade styles (aFac.z). Windows, floor lines, weathering and roofs are drawn by one shared shader from
 // these attributes; 14-18 are the roof surfaces (solar cells, flat-roof concrete, clay tiles, sheet metal,
@@ -870,9 +870,7 @@ function postInRoad(roads, x, z) {
     if (r.kind === 'steps' || /footway|path|cycleway/.test(r.kind ?? '')) continue;
     const hw = (r.w || 4) / 2 + 0.2, pts = r.pts ?? [];
     for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
-      let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
-      if (Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t)) < hw) return true;
+      if (toPiece(x, z, pts[i - 1], pts[i]) < hw) return true;
     }
   }
   return false;

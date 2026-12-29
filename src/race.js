@@ -12,6 +12,7 @@ import { CIRCUIT, circuitLengths, circuitPointAt } from './race-circuit.js';
 import { busyWorld } from './interplay.js';
 import { hint } from './touch.js';
 import { clamp, esc } from './util.js';
+import { alongPiece, toPiece } from './world/outline.js';
 
 const { seg, total: LAP } = circuitLengths();
 const CUM = [0];
@@ -55,10 +56,8 @@ export function projectS(x, z, nearS = null) {
   let best = null;
   for (let i = 0; i < CIRCUIT.points.length; i++) {
     const p = CIRCUIT.points[i], q = CIRCUIT.points[(i + 1) % CIRCUIT.points.length];
-    const dx = q[0] - p[0], dz = q[1] - p[1];
-    const t = clamp(((x - p[0]) * dx + (z - p[1]) * dz) / (seg[i] * seg[i] || 1), 0, 1);
-    const dist = Math.hypot(x - (p[0] + dx * t), z - (p[1] + dz * t));
-    let s = CUM[i] + seg[i] * t;
+    const dist = toPiece(x, z, p, q);
+    let s = CUM[i] + seg[i] * alongPiece(x, z, p, q);
     if (nearS != null) {
       while (s - nearS > LAP / 2) s -= LAP;
       while (s - nearS < -LAP / 2) s += LAP;

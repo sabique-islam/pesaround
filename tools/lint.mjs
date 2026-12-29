@@ -382,6 +382,15 @@ const RULES = [
     was: 'if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;',
   },
   {
+    id: 'piece-copy',
+    // The distance from a spot to a road, wall or deck line stood in 17 places. The same three files are left out
+    // as for inside-copy, for the same reasons.
+    in: /^(?!src\/world\/outline\.js$|src\/physics\/collide\.js$|tools\/check\.mjs$)/,
+    bad: /\) \* dx \+ \([^()\n]+\) \* dz\) \/ /g,
+    fix: 'ask toPiece(x, z, a, b) for the metres, or alongPiece(x, z, a, b) for how far along, from src/world/outline.js',
+    was: 'const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));',
+  },
+  {
     id: 'race-by-hand',
     in: /^tools\/race-test\.mjs$/,
     // Ten checks each built the whole race by hand, so a new thing the race needs had to be added ten times.

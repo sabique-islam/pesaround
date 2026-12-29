@@ -4,6 +4,7 @@ import { detailMaterial } from '../surface.js';
 import { partGeometry } from '../character.js';
 import { roadClearance } from './placement.js';
 import { EC_FOB } from './fob.js';
+import { alongPiece, toPiece } from './outline.js';
 import { groundFlight, spanToGround } from './station-ground.js';
 
 // Namma Metro Yellow Line, built properly: the two elevated stations the baked world already
@@ -310,11 +311,8 @@ export function buildMetro(world, heightAt, phys) {
   const projectS = (tr, x, z) => {
     let best = 0, bd = 1e18;
     for (let i = 1; i < tr.pts.length; i++) {
-      const [ax, az] = tr.pts[i - 1], [bx, bz] = tr.pts[i];
-      const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-      const px = ax + dx * t, pz = az + dz * t, d2 = (x - px) ** 2 + (z - pz) ** 2;
-      if (d2 < bd) { bd = d2; best = tr.cum[i - 1] + Math.sqrt(L2) * t; }
+      const a = tr.pts[i - 1], b = tr.pts[i], d = toPiece(x, z, a, b);
+      if (d < bd) { bd = d; best = tr.cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]) * alongPiece(x, z, a, b); }
     }
     return best;
   };

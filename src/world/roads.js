@@ -5,7 +5,7 @@ import { PAL } from '../palette.js';
 import { detailMaterial } from '../surface.js';
 import { readKit } from './town.js';
 import { medianSegments, medianAprons } from './median.js';
-import { insideOutline } from './outline.js';
+import { insideOutline, toPiece } from './outline.js';
 
 // Roads as real surfaces instead of paint on the ground texture: asphalt with grain, dust toward the edges and
 // lane markings that stop short of junctions; the main roads get kerbs painted in Bangalore's black and yellow
@@ -54,9 +54,7 @@ function roadGrid(roads) {
     let best = Infinity;
     for (const [ri, a, b, hw] of cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)) ?? []) {
       if (ri === skip) continue;
-      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
-      best = Math.min(best, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) - hw);
+      best = Math.min(best, toPiece(x, z, a, b) - hw);
     }
     return best;
   };
@@ -65,9 +63,7 @@ function roadGrid(roads) {
     let best = Infinity, out = null;
     for (const [ri, a, b, hw, r] of cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)) ?? []) {
       if (ri === skip) continue;
-      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, l = Math.sqrt(l2);
-      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
-      const d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) - hw;
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, d = toPiece(x, z, a, b) - hw;
       if (d < best) { best = d; out = { w: r.w, major: MAJOR.test(r.kind), sin: Math.abs(tx * dz / l - tz * dx / l) }; }
     }
     return out;

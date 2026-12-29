@@ -3,6 +3,7 @@
 // described as simple primitives (boxes, prisms, cylinders) that the client batches into a few meshes.
 import { ShapeUtils, Vector2 } from 'three';
 import { r1, r2, hash, area, inside, segDist, polyDist, bboxOf, centroid, arcPoly, starPoly, ellipsePoly, orient, insetRing } from './geo.mjs';
+import { alongPiece } from '../src/world/outline.js';
 
 export const LEVEL = 3.5, PLINTH = 0.45;
 
@@ -73,9 +74,7 @@ export function roadOverlap(x, z, roads, margin = 0) {
     const extra = /footway|path|cycleway/.test(r.kind) ? Math.min(margin, 0.3) : margin;
     for (let i = 1; i < r.pts.length; i++) {
       const a = r.pts[i - 1], b = r.pts[i];
-      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
-      let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2;
-      t = Math.max(0, Math.min(1, t));
+      const dx = b[0] - a[0], dz = b[1] - a[1], t = alongPiece(x, z, a, b);
       const cx = a[0] + dx * t, cz = a[1] + dz * t, d = Math.hypot(x - cx, z - cz);
       const pen = r.w / 2 + extra - d;
       if (pen > 0 && (!best || pen > best.pen)) {

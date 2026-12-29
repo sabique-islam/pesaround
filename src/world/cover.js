@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ENV } from '../env.js';
 import { asset } from '../url.js';
 import { readKit } from './town.js';
-import { insideOutline } from './outline.js';
+import { insideOutline, toPiece } from './outline.js';
 
 // Ground cover around the camera: grass tufts, lantana scrub, rocks and reeds made in Blender
 // (tools/blender/ground.py -> public/models/ground.glb), scattered by the mapped land cover. Points are sampled on
@@ -110,9 +110,7 @@ function roadIndex(roads) {
   return (x, z) => {
     for (const [a, b, hw, x0, z0, x1, z1] of cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []) {
       if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
-      if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < hw) return true;
+      if (toPiece(x, z, a, b) < hw) return true;
     }
     return false;
   };

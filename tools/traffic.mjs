@@ -5,6 +5,8 @@
 //
 // opts (campus.json `traffic`): { c: [x, z], r, kinds: [...highway kinds], spacing: {kind: metres}, speed: {kind: m/s} }
 
+import { segDist } from './geo.mjs';
+
 const DEF_KINDS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'motorway_link', 'trunk_link', 'tertiary_link', 'unclassified'];
 const DEF_SPEED = { motorway: 16, trunk: 12, primary: 10, secondary: 9, tertiary: 8, motorway_link: 9, trunk_link: 8, tertiary_link: 7, unclassified: 6, service: 6, deck: 15 };
 const DEF_SPACING = { motorway: 30, trunk: 26, primary: 34, secondary: 40, tertiary: 50, motorway_link: 45, trunk_link: 45, tertiary_link: 60, unclassified: 70, service: 60, deck: 34 };
@@ -55,8 +57,7 @@ export function makeTraffic(roads, decks, opts) {
   // Service roads count only as the frontage roads beside a trunk road (the Outer Ring Road service lanes), not the
   // driveways and parking aisles that are also tagged service.
   const trunks = roads.filter(r => /trunk|motorway/.test(r.kind));
-  const segD = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l)); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t); };
-  const nearTrunk = p => trunks.some(t => t.pts.some((q, i) => i && segD(p, t.pts[i - 1], q) < 30));
+  const nearTrunk = p => trunks.some(t => t.pts.some((q, i) => i && segDist(p, t.pts[i - 1], q) < 30));
   const frontage = r => { let n = 0; for (const p of r.pts) if (nearTrunk(p)) n++; return n / r.pts.length > 0.6 && r.pts.reduce((s, p, i) => i ? s + dist(p, r.pts[i - 1]) : 0, 0) > 60; };
   for (const r of roads) {
     if (r.unpaved || r.campus || !(kinds.has(r.kind) || (r.kind === 'service' && opts.frontage !== false))) continue;

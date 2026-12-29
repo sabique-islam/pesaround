@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { PAL } from '../palette.js';
 import { ENV } from '../env.js';
 import { loadAround } from './stream.js';
-import { insideOutline } from './outline.js';
+import { insideOutline, toPiece } from './outline.js';
 
 // Tree prototypes. Positions and crown sizes come from canopy detected in imagery at bake time (type 0-3), palms
 // are hand placed (type 9). Each prototype is instanced per ~200 m chunk so chunks frustum-cull and shadow-cull.
@@ -395,16 +395,11 @@ export function buildTrees(world, heightAt, phys) {
   // Exclusion zones: baked canopy positions that grew through the petrol
   // forecourts/canopies, the pool, flyover decks, the entrance arch and the
   // Boys Hostel sign are dropped. Crown radius scales with t[2], so margins do.
-  const segDist = (px, pz, a, b) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / l2));
-    return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t);
-  };
   const polyDist = (px, pz, pts) => {
     if (insideOutline(px, pz, pts)) return 0;
     let d = Infinity;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      d = Math.min(d, segDist(px, pz, pts[j], pts[i]));
+      d = Math.min(d, toPiece(px, pz, pts[j], pts[i]));
     }
     return d;
   };
@@ -419,7 +414,7 @@ export function buildTrees(world, heightAt, phys) {
     for (const d of world.decks ?? []) {
       if ((d.y ?? 9) > 2.2 * r + 2) continue; // crown passes under this deck
       for (let i = 1; i < d.pts.length; i++)
-        if (segDist(x, z, d.pts[i - 1], d.pts[i]) < (d.w ?? 7) / 2 + r * 0.5) return true;
+        if (toPiece(x, z, d.pts[i - 1], d.pts[i]) < (d.w ?? 7) / 2 + r * 0.5) return true;
     }
     if ((world.places ?? []).some(p => p.name === 'Plaza')) { // Electronic City only
       if (Math.hypot(x + 216, z - 303) < 14) return true; // entrance arch / sign sightline

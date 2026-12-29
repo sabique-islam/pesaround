@@ -12,7 +12,7 @@ import { RACERS } from '../src/race.js';
 import { ENTRANCE } from '../src/world/entrance.js';
 import { hasPavements } from '../src/world/roads.js';
 import { AMPHITHEATRE } from '../src/world/amphitheatre.js';
-import { insideOutline } from '../src/world/outline.js';
+import { insideOutline, toPiece } from '../src/world/outline.js';
 
 const world = JSON.parse(readFileSync(new URL('../public/data/ec/world.json', import.meta.url)));
 const campus = JSON.parse(readFileSync(new URL('../data/ec/campus.json', import.meta.url)));
@@ -112,10 +112,7 @@ const clearance = (x, z) => {
   for (const r of world.roads) {
     if (/footway|path|steps|cycleway/.test(r.kind)) continue;
     for (let i = 1; i < r.pts.length; i++) {
-      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
-      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-      best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t) - r.w / 2);
+      best = Math.min(best, toPiece(x, z, r.pts[i - 1], r.pts[i]) - r.w / 2);
     }
   }
   return best;
@@ -344,13 +341,10 @@ near('Pixel Park lift stops', pixelLift.ys.length, 12, 0);
     near('EC Metro Parking centroid to OSM node (m)', Math.hypot(cx + 105.6, cz - 563.2), 0, 12);
     near('OSM parking node inside lot', insideOutline(-105.6, 563.2, lot.pts) ? 1 : 0, 1, 0);
     near('trees standing in EC Metro Parking', world.trees.filter(t => insideOutline(t[0], t[1], lot.pts)).length, 0, 0);
-    const segd = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
-      let t = l2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2 : 0; t = Math.max(0, Math.min(1, t));
-      return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t); };
     let worst = 1e9;
     for (const q of lot.pts) for (const r of world.roads) {
       if (/footway|steps/.test(r.kind)) continue;
-      for (let i = 1; i < r.pts.length; i++) worst = Math.min(worst, segd(q, r.pts[i - 1], r.pts[i]) - r.w / 2);
+      for (let i = 1; i < r.pts.length; i++) worst = Math.min(worst, toPiece(...q, r.pts[i - 1], r.pts[i]) - r.w / 2);
     }
     near('EC Metro Parking corners clear of carriageway', worst > 0 ? 1 : 0, 1, 0);
   }
@@ -449,14 +443,7 @@ for (const [name, nx, nz, bid] of [
 // the island road must reach the main-gate road component, and no road
 // centreline may run through the pixel-west wing (the OSM leg stays out).
 {
-  const segDist = (a, b, c, d) => {
-    const pt = (p, q, r) => {
-      const dx = r[0] - q[0], dz = r[1] - q[1], L = dx * dx + dz * dz;
-      const t = L ? Math.max(0, Math.min(1, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dz) / L)) : 0;
-      return Math.hypot(p[0] - (q[0] + t * dx), p[1] - (q[1] + t * dz));
-    };
-    return Math.min(pt(a, c, d), pt(b, c, d), pt(c, a, b), pt(d, a, b));
-  };
+  const segDist = (a, b, c, d) => Math.min(toPiece(...a, c, d), toPiece(...b, c, d), toPiece(...c, a, b), toPiece(...d, a, b));
   const roads = world.roads.filter(r => r.campus);
   const parent = roads.map((_, i) => i);
   const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
@@ -731,10 +718,7 @@ for (const [name, nx, nz, bid] of [
   const scaled = AMPHITHEATRE.tiers.flatMap(t => AMPHITHEATRE.pts.map(([x, z]) => [
     AMPHITHEATRE.stage[0] + (x - AMPHITHEATRE.stage[0]) * t.scale,
     AMPHITHEATRE.stage[1] + (z - AMPHITHEATRE.stage[1]) * t.scale]));
-  const edgeDist = (x, z, pts) => Math.min(...pts.map((p, i) => {
-    const q = pts[(i + 1) % pts.length], dx = q[0] - p[0], dz = q[1] - p[1];
-    const t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x - p[0] - dx * t, z - p[1] - dz * t); }));
+  const edgeDist = (x, z, pts) => Math.min(...pts.map((p, i) => toPiece(x, z, p, pts[(i + 1) % pts.length])));
   near('amphitheatre tier points inside OSM polygon',
     scaled.every(([x, z]) => insideOutline(x, z, AMPHITHEATRE.pts) || edgeDist(x, z, AMPHITHEATRE.pts) <= 0.05) ? 1 : 0, 1, 0);
   const place = world.places.find(p => p.name === AMPHITHEATRE.name && p.rank === 2);
