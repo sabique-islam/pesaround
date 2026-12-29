@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -26,7 +26,7 @@ const GATE_TALK = [
 ];
 
 export function sanitizeBalloon(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { buys: savedCount(r.buys), ties: savedCount(r.ties),
     talks: savedCount(r.talks), lastBuy: savedDay(r.lastBuy),
     lastTie: savedDay(r.lastTie), lastTalk: savedDay(r.lastTalk) };

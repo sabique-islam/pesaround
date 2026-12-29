@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
 import { busyWorld, isDrizzling, isOnFoot, offerAt, timelineSwap } from './interplay.js';
-import { changeNeeds, clamp, dayKeyOf, metresTo, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, metresTo, savedDay, savedRecord } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
 // open ground (cricket-ground edge at EC, the lawn at RR) because a world
@@ -14,7 +14,7 @@ import { changeNeeds, clamp, dayKeyOf, metresTo, savedDay } from './util.js';
 // it loops, and the ground notices. Best altitude/time/loops persist.
 
 export function sanitizeKite(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   const n = (v, cap) => clamp(Math.floor(+v || 0), 0, cap);
   return {
     flights: n(r.flights, 99999),

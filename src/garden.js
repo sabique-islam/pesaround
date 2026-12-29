@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, greetingLane, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { clamp, dayKeyOf, dayNumber, holdDays, metresTo, ofTheDay, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, dayNumber, holdDays, metresTo, ofTheDay, savedCount, savedDay, savedRecord } from './util.js';
 
 // The bed row, 3.3 m either side with its sign and can.
 const ROW = [-3, -2, -1, 0, 1, 2, 3].flatMap(k => [-0.55, 0, 0.55].map(dz => [k * 1.1, dz]));
@@ -47,7 +47,7 @@ const STAGE_WORD = { seeded: 'just seeded, dreaming underground',
   budding: 'budding — nearly there', ready: 'ready to harvest' };
 
 export function sanitizeGarden(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   const beds = [0, 1, 2, 3].map(i => {
     const b = Array.isArray(r.beds) ? r.beds[i] : null;
     if (!b || typeof b !== 'object') return null;

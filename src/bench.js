@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, greetingLane, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, metresTo, ofTheDay, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, metresTo, ofTheDay, savedDay, savedRecord } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
 // its buildings; it is who is quietly having a hard day in it.
@@ -115,7 +115,7 @@ const byId = id => CONFIDENCES.find(c => c.id === id) ?? null;
 const choiceOf = v => Number.isInteger(v) && v >= 0 && v <= 2 ? v : -1;
 
 export function sanitizeBench(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   const id = v => byId(v) ? v : '';
   return { listened: clamp(Math.floor(+r.listened || 0), 0, 99999),
     lastDay: savedDay(r.lastDay), pending: id(r.pending),

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, isOnFoot, movedOn, offerAt, panelDigits, timelineSwap } from './interplay.js';
-import { dayKeyOf, esc, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { dayKeyOf, esc, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
 // Once a day you post Muse a letter by mood; she writes back by hand
@@ -29,7 +29,7 @@ const TOPICS = {
 };
 
 export function sanitizePost(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   const pending = r.pending && TOPICS[r.pending.topic] && savedDay(r.pending.day)
     ? { topic: r.pending.topic, day: r.pending.day } : null;
   const lastReply = r.lastReply && TOPICS[r.lastReply.topic]

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -29,7 +29,7 @@ const BASKET_TALK = [
 ];
 
 export function sanitizeFlower(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { strands: savedCount(r.strands), strings: savedCount(r.strings),
     talks: savedCount(r.talks), lastStrand: savedDay(r.lastStrand),
     lastString: savedDay(r.lastString), lastTalk: savedDay(r.lastTalk) };

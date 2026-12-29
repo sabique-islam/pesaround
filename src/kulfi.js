@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -28,7 +28,7 @@ const EVENING_TALK = [
 ];
 
 export function sanitizeKulfi(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { kulfis: savedCount(r.kulfis), churns: savedCount(r.churns),
     talks: savedCount(r.talks), lastKulfi: savedDay(r.lastKulfi),
     lastChurn: savedDay(r.lastChurn), lastTalk: savedDay(r.lastTalk) };

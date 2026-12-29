@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, isOnFoot, isDrizzling } from './interplay.js';
-import { clamp, dayKeyOf, esc, metresTo, randomFrom, savedCount } from './util.js';
+import { clamp, dayKeyOf, esc, metresTo, randomFrom, savedCount, savedRecord } from './util.js';
 
 // Muse's grove (run 86, god mandate: "shape how life is seen") — the campus
 // already remembers you in rumours and in a notebook; now it remembers you
@@ -47,7 +47,7 @@ const PLOTS = {
 const PLOT_IDS = new Set(['ec', 'rr'].flatMap(c => PLOTS[c].map(p => `${c}:${p.id}`)));
 
 export function sanitizeGrove(raw) {
-  const g = raw && typeof raw === 'object' ? raw : {};
+  const g = savedRecord(raw);
   const trees = {};
   if (g.trees && typeof g.trees === 'object') {
     for (const [id, t] of Object.entries(g.trees)) {

@@ -43,6 +43,7 @@ export const holdDays = (saved, today, ...keys) => {
 };
 
 /** Values read back from a save, which may be missing, old or edited by hand. */
+export const savedRecord = v => (v && typeof v === 'object' ? v : {});
 export const savedCount = v => clamp(Math.floor(+v || 0), 0, 99999);
 export const savedDay = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
 

@@ -431,6 +431,14 @@ const RULES = [
     was: "return outbid(api, 'stars', d, 'stall') ? null : { d, kind: 'stars' };",
   },
   {
+    id: 'record-by-hand',
+    in: /^src\/(?!util\.js)/,
+    // 43 copies, one for each thing kept in a save.
+    bad: /\b([\w.]+) && typeof \1 === 'object' \? \1 : \{\}/g,
+    fix: 'a record read back from a save is savedRecord(raw) from src/util.js',
+    was: "const r = raw && typeof raw === 'object' ? raw : {};",
+  },
+  {
     id: 'race-by-hand',
     in: /^tools\/race-test\.mjs$/,
     // Ten checks each built the whole race by hand, so a new thing the race needs had to be added ten times.

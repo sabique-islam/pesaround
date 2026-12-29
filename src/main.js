@@ -39,6 +39,7 @@ import { loadPack } from './pack.js';
 import { CAMPUS } from './campus.js';
 import { mouseCaptured, captureEngagedAt } from './capture.js';
 import { insideOutline } from './world/outline.js';
+import { savedRecord } from './util.js';
 
 const host = location.hostname;
 
@@ -54,7 +55,7 @@ const SETTINGS_DEFAULTS = { quality: 'auto', hour: 9.25, clock: 'real', sens: 1,
 /** Settings from storage or an imported save are untrusted: a sens of "x" NaN'd
  *  the camera yaw, quality "bogus" persisted, hour 99 broke the clock. */
 function cleanSettings(raw) {
-  const s = Object.assign({}, SETTINGS_DEFAULTS, raw && typeof raw === 'object' ? raw : {});
+  const s = Object.assign({}, SETTINGS_DEFAULTS, savedRecord(raw));
   if (!['auto', 'low', 'medium', 'high'].includes(s.quality)) s.quality = 'auto';
   if (!['real', 'fixed'].includes(s.clock)) s.clock = 'real';
   const num = (v, d, a, b) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d;

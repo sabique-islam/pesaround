@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
-import { changeNeeds, clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
@@ -28,7 +28,7 @@ const WORKSHOP_TALK = [
 ];
 
 export function sanitizePuncture(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { repairs: savedCount(r.repairs), airs: savedCount(r.airs), talks: savedCount(r.talks),
     lastAir: savedDay(r.lastAir), lastTalk: savedDay(r.lastTalk) };
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { changeNeeds, clamp, dayKeyOf, eveningOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, eveningOf, hash, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -30,7 +30,7 @@ const ROUNDS_TALK = [
 ];
 
 export function sanitizeWatchman(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { settles: savedCount(r.settles), chais: savedCount(r.chais),
     talks: savedCount(r.talks), lastChai: savedDay(r.lastChai),
     lastTalk: savedDay(r.lastTalk) };

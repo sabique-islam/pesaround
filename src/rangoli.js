@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, greetingLane, isDrizzling, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { dayKeyOf, holdDays, metresTo, ofTheDay, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, metresTo, ofTheDay, savedCount, savedDay, savedRecord } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
 // tradition Muse authored for this world: every morning before the
@@ -27,7 +27,7 @@ const PATTERNS = [
 export const patternFor = day => ofTheDay(PATTERNS, day);
 
 export function sanitizeRangoli(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { helped: savedCount(r.helped), marigolds: savedCount(r.marigolds), admired: savedCount(r.admired),
     lastHelp: savedDay(r.lastHelp), lastMarigold: savedDay(r.lastMarigold),
     lastAdmire: savedDay(r.lastAdmire) };

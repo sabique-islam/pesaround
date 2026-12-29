@@ -48,7 +48,7 @@ import { createMaggi, sanitizeMaggi } from './maggi.js';
 import { createXerox, sanitizeXerox } from './xerox.js';
 import { createBarber, sanitizeBarber } from './barber.js';
 import { createTailor, sanitizeTailor } from './tailor.js';
-import { changeNeeds, clamp, esc } from './util.js';
+import { changeNeeds, clamp, esc, savedRecord } from './util.js';
 import { placePoint } from './world/spot.js';
 import { createCobbler, sanitizeCobbler } from './cobbler.js';
 import { createPuncture, sanitizePuncture } from './puncture.js';
@@ -147,7 +147,7 @@ function freshState() {
   };
 }
 function cleanState(raw) {
-  const s = Object.assign(freshState(), raw && typeof raw === 'object' ? raw : {});
+  const s = Object.assign(freshState(), savedRecord(raw));
   s.cash = clamp(+s.cash || 0, 0, 999999);
   s.xp = clamp(+s.xp || 0, 0, 999999);
   s.level = clamp(1 + Math.floor(s.xp / 250), 1, 99);

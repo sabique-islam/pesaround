@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, greetingLane, inReach, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { dayKeyOf, holdDays, metresTo, ofTheDay, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, metresTo, ofTheDay, savedCount, savedDay, savedRecord } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
 // Security where the campus's small losses wait: one umbrella, one
@@ -62,7 +62,7 @@ const REGISTER = [
 ];
 
 export function sanitizeLost(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   const holding = LOST.some(b => b.thing === r.holding) ? r.holding : '';
   const returnedThing = LOST.some(b => b.thing === r.returnedThing) ? r.returnedThing : '';
   return { taken: savedCount(r.taken), returned: savedCount(r.returned), left: savedCount(r.left), read: savedCount(r.read),

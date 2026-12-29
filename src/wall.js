@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, panelDigits, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, esc, hash, metresTo, savedCount } from './util.js';
+import { clamp, dayKeyOf, esc, hash, metresTo, savedCount, savedRecord } from './util.js';
 
 // The Chalk Wall (run 88, god mandate) — the campus keeps its own diary
 // now, in chalk, by the plaza (the lawn at RR). Students write the day
@@ -52,7 +52,7 @@ const NILA_LINES = [
 ];
 
 export function sanitizeWall(raw) {
-  const w = raw && typeof raw === 'object' ? raw : {};
+  const w = savedRecord(raw);
   const entries = (Array.isArray(w.entries) ? w.entries : [])
     .filter(e => e && typeof e === 'object')
     .map(e => ({

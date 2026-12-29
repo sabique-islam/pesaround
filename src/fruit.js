@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -26,7 +26,7 @@ const CART_TALK = [
 ];
 
 export function sanitizeFruit(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { bunches: savedCount(r.bunches), helps: savedCount(r.helps),
     talks: savedCount(r.talks), lastBunch: savedDay(r.lastBunch),
     lastHelp: savedDay(r.lastHelp), lastTalk: savedDay(r.lastTalk) };

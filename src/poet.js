@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -27,7 +27,7 @@ const EVENING_TALK = [
 ];
 
 export function sanitizePoet(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { poems: savedCount(r.poems), helps: savedCount(r.helps),
     talks: savedCount(r.talks), lastPoem: savedDay(r.lastPoem),
     lastHelp: savedDay(r.lastHelp), lastTalk: savedDay(r.lastTalk) };

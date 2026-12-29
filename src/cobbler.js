@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
-import { changeNeeds, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // The Cobbler by the Gate (run 126, god mandate) — Basanna sits on
@@ -28,7 +28,7 @@ const MAT_TALK = [
 ];
 
 export function sanitizeCobbler(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { repairs: savedCount(r.repairs), polishes: savedCount(r.polishes), talks: savedCount(r.talks),
     lastRepair: savedDay(r.lastRepair), lastPolish: savedDay(r.lastPolish), lastTalk: savedDay(r.lastTalk) };
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
-import { changeNeeds, clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // The Xerox Counter (run 120, god mandate) — every campus runs on
@@ -33,7 +33,7 @@ const QUEUE_TALK = [
 const QUEUE_COLOURS = ['#2e6fc9', '#c94f2e', '#3f9e57'];
 
 export function sanitizeXerox(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { notes: savedCount(r.notes), binds: savedCount(r.binds), queues: savedCount(r.queues),
     lastNotes: savedDay(r.lastNotes), lastBind: savedDay(r.lastBind), lastQueue: savedDay(r.lastQueue),
     lastSubject: FALLBACK_SUBJECTS.some(s => s.id === r.lastSubject) ? r.lastSubject : '' };

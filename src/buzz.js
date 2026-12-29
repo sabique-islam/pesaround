@@ -12,7 +12,7 @@
 // No invasive hooks: buzz polls the existing state counters and adopts a
 // baseline on first sight, so an old save's history does not erupt into
 // twelve rumours at once — only what you do from now on becomes talk.
-import { clamp, dayKeyOf, esc, metresTo } from './util.js';
+import { clamp, dayKeyOf, esc, metresTo, savedRecord } from './util.js';
 import { isOnFoot } from './interplay.js';
 
 // count(state) reads the owning system's counter. at: deed counts that start
@@ -270,7 +270,7 @@ export const stageOf = spread => spread >= 75 ? 3 : spread >= 34 ? 2 : 1;
 export const STAGE_WORD = ['', 'a whisper', 'campus talk', 'legend'];
 
 export function sanitizeBuzz(raw) {
-  const b = raw && typeof raw === 'object' ? raw : {};
+  const b = savedRecord(raw);
   const bag = src => Object.fromEntries(DEEDS.map(d => {
     const v = src && typeof src === 'object' ? Math.floor(+src[d.id]) : 0;
     return [d.id, Number.isFinite(v) ? clamp(v, 0, 999999) : 0];

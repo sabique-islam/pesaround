@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, greetingLane, isDrizzling, isOnFoot, movedOn, museBeside, offerAt, panelDigits, timelineSwap } from './interplay.js';
-import { clamp, dayKeyOf, eveningOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, eveningOf, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
 // named swarm drifts over the theatre trees (the lawn at RR), Minnu
@@ -15,7 +15,7 @@ import { clamp, dayKeyOf, eveningOf, holdDays, metresTo, savedCount, savedDay } 
 const JAR_MAX = 5;
 
 export function sanitizeFireflies(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { caught: savedCount(r.caught), released: savedCount(r.released), wishes: savedCount(r.wishes),
     bestJar: clamp(Math.floor(+r.bestJar || 0), 0, JAR_MAX),
     lastWish: savedDay(r.lastWish) };

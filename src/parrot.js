@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -58,7 +58,7 @@ const MAT_TALK = [
 ];
 
 export function sanitizeParrot(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { fortunes: savedCount(r.fortunes), feeds: savedCount(r.feeds),
     talks: savedCount(r.talks), lastFortune: savedDay(r.lastFortune),
     lastFeed: savedDay(r.lastFeed), lastTalk: savedDay(r.lastTalk) };

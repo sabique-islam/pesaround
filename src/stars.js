@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, greetingLane, isDrizzling, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { changeNeeds, clamp, dayKeyOf, dayNumber, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, dayNumber, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
 const FEET = [[0, 0, 0.75], [1.7, 0.5, 0.45], [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.32], [1.15, 1, 0.18]]
@@ -55,7 +55,7 @@ export function skyFor(day) {
 }
 
 export function sanitizeStars(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   const log = [];
   if (Array.isArray(r.log)) for (const id of r.log)
     if (SKIES.some(s => s.id === id) && !log.includes(id)) log.push(id);

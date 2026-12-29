@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -25,7 +25,7 @@ const DAWN_TALK = [
 ];
 
 export function sanitizePigeons(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { feeds: savedCount(r.feeds), bowls: savedCount(r.bowls),
     talks: savedCount(r.talks), lastFeed: savedDay(r.lastFeed),
     lastBowl: savedDay(r.lastBowl), lastTalk: savedDay(r.lastTalk) };

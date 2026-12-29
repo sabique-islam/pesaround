@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, diaryNow, isDrizzling, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
-import { dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 
 // The Story Hour (run 116, god mandate) — every evening at dusk Muse
 // keeps a story circle: lanterns, cushions, five students who drift
@@ -33,7 +33,7 @@ const TALES = [
 const SITTER_COLOURS = ['#c94f2e', '#2e6fc9', '#3f9e57', '#c9a12e', '#7a4fc9'];
 
 export function sanitizeTale(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { heard: savedCount(r.heard), told: savedCount(r.told), chais: savedCount(r.chais),
     lastListen: savedDay(r.lastListen), lastTell: savedDay(r.lastTell), lastChai: savedDay(r.lastChai),
     theme: THEMES.includes(r.theme) ? r.theme : '', themeDay: savedDay(r.themeDay),

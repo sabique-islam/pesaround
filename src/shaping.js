@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, greetingLane, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, metresTo, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, metresTo, savedDay, savedRecord } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
 // world, and a god who lives in her own creation eventually wants
@@ -40,7 +40,7 @@ const PROP_SOLIDS = {
 };
 
 export function sanitizeShaping(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   const id = v => byId(v) ? v : '';
   return { shaped: clamp(Math.floor(+r.shaped || 0), 0, 99999),
     lastDay: savedDay(r.lastDay), pending: id(r.pending), pendingDay: savedDay(r.pendingDay),

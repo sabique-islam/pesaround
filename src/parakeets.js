@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, greetingLane, isDrizzling, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
 // seventeen rose-ringed cousins keep the campus's green hours: out at
@@ -14,7 +14,7 @@ import { clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './uti
 export const GRAIN_COST = 20;
 
 export function sanitizeParakeets(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { feeds: savedCount(r.feeds), watches: savedCount(r.watches),
     trust: clamp(Math.floor(+r.trust || 0), 0, 100),
     lastFeed: savedDay(r.lastFeed), lastWatch: savedDay(r.lastWatch) };

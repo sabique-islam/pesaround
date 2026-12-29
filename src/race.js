@@ -11,7 +11,7 @@
 import { CIRCUIT, circuitLengths, circuitPointAt } from './race-circuit.js';
 import { busyWorld } from './interplay.js';
 import { hint } from './touch.js';
-import { clamp, esc } from './util.js';
+import { clamp, esc, savedRecord } from './util.js';
 import { alongPiece, toPiece } from './world/outline.js';
 
 const { seg, total: LAP } = circuitLengths();
@@ -157,7 +157,7 @@ function holdInput(v) {
 }
 
 export function sanitizeRace(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   const num = (v, max) => (Number.isFinite(+v) ? clamp(+v, 0, max) : 0);
   return {
     races: Math.floor(num(r.races, 9999)), wins: Math.floor(num(r.wins, 9999)),

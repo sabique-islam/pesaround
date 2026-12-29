@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
-import { changeNeeds, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // The Barber under the Tree (run 122, god mandate) — every hostel
@@ -33,7 +33,7 @@ const CHAIR_TALK = [
 ];
 
 export function sanitizeBarber(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { cuts: savedCount(r.cuts), massages: savedCount(r.massages), talks: savedCount(r.talks),
     lastCut: savedDay(r.lastCut), lastMassage: savedDay(r.lastMassage), lastTalk: savedDay(r.lastTalk),
     lastStyle: STYLES.includes(r.lastStyle) ? r.lastStyle : '' };

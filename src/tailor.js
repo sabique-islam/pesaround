@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { LOOKS } from './character.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
-import { changeNeeds, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // Masterji's Tailoring Table (run 124, god mandate) — by the plaza,
@@ -35,7 +35,7 @@ const TABLE_TALK = [
 ];
 
 export function sanitizeTailor(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   const idx = Number.isInteger(r.lastShirtIdx) && r.lastShirtIdx >= 0 &&
     r.lastShirtIdx < LOOKS.shirt.length ? r.lastShirtIdx : -1;
   return { shirts: savedCount(r.shirts), fits: savedCount(r.fits), talks: savedCount(r.talks),

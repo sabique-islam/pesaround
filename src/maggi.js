@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, diaryNow, movedOn, offerAt, panelDigits, passerBy, refuser, stallSolids, timelineSwap } from './interplay.js';
-import { changeNeeds, clamp, dayKeyOf, eveningOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, eveningOf, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 
 // The 2 a.m. Maggi Point (run 118, god mandate) — when the Story Hour
 // lanterns go out, Muse wheels a little night stall to the hostel
@@ -27,7 +27,7 @@ const VIGNETTES = [
 const OWL_COLOURS = ['#2e6fc9', '#c94f2e', '#3f9e57'];
 
 export function sanitizeMaggi(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { bowls: savedCount(r.bowls), chais: savedCount(r.chais), listens: savedCount(r.listens),
     lastBowl: savedDay(r.lastBowl), lastChai: savedDay(r.lastChai), lastListen: savedDay(r.lastListen) };
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, greetingLane, isDrizzling, isOnFoot, movedOn, museBeside, offerAt, panelDigits, refuser, timelineSwap } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay, savedRecord } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
 // campus worth its trees has one proud resident who owns a lawn
@@ -17,7 +17,7 @@ const CALL_TRUST = 20;
 const FEATHER_AT = [25, 50, 75, 100];
 
 export function sanitizePeacock(raw) {
-  const r = raw && typeof raw === 'object' ? raw : {};
+  const r = savedRecord(raw);
   return { trust: clamp(Math.floor(+r.trust || 0), 0, 100),
     grains: savedCount(r.grains), watches: savedCount(r.watches), calls: savedCount(r.calls),
     displays: savedCount(r.displays), feathers: clamp(Math.floor(+r.feathers || 0), 0, FEATHER_AT.length),
