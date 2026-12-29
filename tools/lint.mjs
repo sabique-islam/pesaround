@@ -363,6 +363,15 @@ const RULES = [
     was: "import { CIRCUIT } from '../src/race-circuit.js';",
   },
   {
+    id: 'inside-copy',
+    // The same maths stood in 20 places under five names. The boot check runs its copy inside the page, and
+    // physics/collide.js tests a flat list of edges, not corners.
+    in: /^(?!src\/world\/outline\.js$|src\/physics\/collide\.js$|tools\/check\.mjs$)/,
+    bad: /\((\w+) > (\w+)\) !== \(\w+ > \2\)/g,
+    fix: 'ask insideOutline(x, z, pts), or insideAny(things) for a whole list, from src/world/outline.js',
+    was: 'if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;',
+  },
+  {
     id: 'unused-import',
     in: /./,
     bad: unusedImports,

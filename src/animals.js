@@ -3,6 +3,7 @@ import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { busyWorld, isOnFoot } from './interplay.js';
 import { clamp, lerpAngle, randomFrom } from './util.js';
+import { insideAny } from './world/outline.js';
 
 // Campus animals (run 56, Ivy's god mandate: "animals as fellow residents").
 // Named dogs and cats live at real campus places — each has a territory, a
@@ -227,22 +228,7 @@ export function createAnimals(deps) {
   }
   // Water is not a fetch field: landing, chase path and play orbits all
   // stay out of the baked lake/pool polygons.
-  const waterAreas = (world.areas ?? []).filter(ar => (ar.kind === 'water' || ar.kind === 'pool') && ar.pts?.length >= 3)
-    .map(ar => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
-      for (const [x, z] of ar.pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-      return { pts: ar.pts, x0, z0, x1, z1 }; });
-  function inWater(x, z) {
-    for (const ar of waterAreas) {
-      if (x < ar.x0 || x > ar.x1 || z < ar.z0 || z > ar.z1) continue;
-      let c = false; const pts = ar.pts;
-      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const xi = pts[i][0], zi = pts[i][1], xj = pts[j][0], zj = pts[j][1];
-        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
-      }
-      if (c) return true;
-    }
-    return false;
-  }
+  const inWater = insideAny((world.areas ?? []).filter(ar => ar.kind === 'water' || ar.kind === 'pool'));
   function fetchOffer() {
     if (stick.phase !== 'offered' || !stick.dog) return null;
     const a = stick.dog, d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z);

@@ -4,6 +4,7 @@ import { modelParts } from './models.js';
 import { rideBike, airBike, driveCar, indicatorStep, setIndicator } from './physics/handling.js';
 import { detailMaterial, contactShadowMaterial } from './surface.js';
 import { pushOffRoad, roadClearance, footprintPoints } from './world/placement.js';
+import { insideAny } from './world/outline.js';
 
 // Low-poly vehicles built from parts. Paint parts are white in the vertex colours so one per-instance colour tints
 // them; every other part is coloured and only slightly tinted by it. Parked vehicles are instanced per model;
@@ -1317,14 +1318,7 @@ export class Garage {
     const byModel = {};
     // Parked vehicles stand in bays, not in the carriageway: anything baked onto a road
     // (outside a mapped parking area) is nudged to the verge before tidying.
-    const inParking = (x, z) => (world.areas ?? []).some(a => a.kind === 'parking' && (() => {
-      let c = false; const pts = a.pts;
-      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const [xi, zi] = pts[i], [xj, zj] = pts[j];
-        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
-      }
-      return c;
-    })());
+    const inParking = insideAny((world.areas ?? []).filter(a => a.kind === 'parking'));
     // Baked rows that sat in the carriageway or on grass, re-parked properly:
     // college buses into the painted bays between pool and north drive (angled
     // with the drive), the featured show bikes in a kerb row facing the drive
@@ -1355,18 +1349,8 @@ export class Garage {
     // Spots the overlap test cannot see: a tree trunk through the hull, the
     // centre inside a building/water/court, or a tidy nudge back onto the
     // carriageway (pushOffRoad ran before tidying).
-    const obstacles = [...(world.buildings ?? []),
-      ...(world.areas ?? []).filter(a => ['water', 'pool', 'court', 'bball'].includes(a.kind))]
-      .map(o => { const xs = o.pts.map(p => p[0]), zs = o.pts.map(p => p[1]);
-        return { pts: o.pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
-    const inObstacle = (x, z) => obstacles.some(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && (() => {
-      let c = false; const pts = o.pts;
-      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const [xi, zi] = pts[i], [xj, zj] = pts[j];
-        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
-      }
-      return c;
-    })());
+    const inObstacle = insideAny([...(world.buildings ?? []),
+      ...(world.areas ?? []).filter(a => ['water', 'pool', 'court', 'bball'].includes(a.kind))]);
     const treeGrid = new Map();
     for (const t of world.trees ?? []) {
       const k = `${Math.floor(t[0] / 10)},${Math.floor(t[1] / 10)}`;

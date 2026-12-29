@@ -1,6 +1,7 @@
 import { hint } from './touch.js';
 import { blockedBy, busyWorld } from './interplay.js';
 import { esc, randomFrom } from './util.js';
+import { insideAny } from './world/outline.js';
 
 // Mission framework + story chain. Markers in the world and on the minimap, objective HUD,
 // timers, pass/fail/retry, rewards, persisted progress, repeatable side activities with
@@ -103,17 +104,7 @@ export function createMissions(deps) {
   // Lost ID seeded 2 of 4 points inside PES Main Block, and on Ring Road the
   // fallback-centred race put a gate inside MRD Block. Collision solids stream
   // in late, so test the baked footprints directly.
-  const inPoly = (x, z, pts) => {
-    let c = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
-    }
-    return c;
-  };
-  const blocked = (x, z) =>
-    (world.buildings ?? []).some(b => b.pts?.length > 2 && inPoly(x, z, b.pts)) ||
-    (world.areas ?? []).some(a => (a.kind === 'water' || a.kind === 'pool') && a.pts?.length > 2 && inPoly(x, z, a.pts));
+  const blocked = insideAny([...(world.buildings ?? []), ...(world.areas ?? []).filter(a => a.kind === 'water' || a.kind === 'pool')]);
   function makePoints(obj) {
     const c = pointFor(obj.place);
     const pts = [];

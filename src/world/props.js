@@ -13,6 +13,7 @@ import { NICE_TOLLS } from './toll.js';
 import { POWER_LINES } from './power.js';
 import { ENTRANCE } from './entrance.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { insideAny } from './outline.js';
 
 let PHYS = null; // collision collector for the current build
 
@@ -115,18 +116,8 @@ export function buildProps(world, material, heightAt, phys) {
   // 574 generated, plus baked poles inside GJB and Admission Enquiry), where the
   // pole was hidden, the head poked through the roof and the night halo/pool
   // light glowed inside the building. Bbox-prefiltered point-in-polygon.
-  const lampObstacles = [...(world.buildings ?? []),
-    ...(world.areas ?? []).filter(a => ['water', 'pool', 'court', 'bball'].includes(a.kind))]
-    .map(o => { const xs = o.pts.map(p => p[0]), zs = o.pts.map(p => p[1]);
-      return { pts: o.pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
-  const lampBlocked = (x, z) => lampObstacles.some(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && (() => {
-    let c = false; const pts = o.pts;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
-    }
-    return c;
-  })());
+  const lampBlocked = insideAny([...(world.buildings ?? []),
+    ...(world.areas ?? []).filter(a => ['water', 'pool', 'court', 'bball'].includes(a.kind))]);
   {
     let side = 1;
     for (const r of world.roads ?? []) {

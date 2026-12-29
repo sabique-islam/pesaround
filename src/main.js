@@ -38,6 +38,7 @@ import { makeAdaptive, stepAdaptive } from './adaptive.js';
 import { loadPack } from './pack.js';
 import { CAMPUS } from './campus.js';
 import { mouseCaptured, captureEngagedAt } from './capture.js';
+import { insideOutline } from './world/outline.js';
 
 const host = location.hostname;
 
@@ -689,7 +690,7 @@ async function boot() {
       for (const t of world.trees ?? []) list.push({ kind: 'tree', x: t[0], z: t[1], rot: 0, hw: 0.28, hd: 0.28 });
       for (const r of garage.parked) {
         const m = MODELS[r.key];
-        const inParking = (world.areas ?? []).some(a => a.kind === 'parking' && inPoly(r.x, r.z, a.pts));
+        const inParking = (world.areas ?? []).some(a => a.kind === 'parking' && insideOutline(r.x, r.z, a.pts));
         list.push({ kind: `parked-${r.key}`, x: r.x, z: r.z, rot: r.h, hw: (m.width ?? 1.8) / 2, hd: (m.len ?? 4) / 2,
           allow: inParking ? 'mapped parking area' : undefined });
       }
@@ -749,7 +750,6 @@ async function boot() {
       const hs = a.pts.map(([x, z]) => heightAt(x, z)).sort((x, y) => x - y);
       return { pts: a.pts, level: hs[Math.floor(hs.length * 0.75)] + 0.1 };
     });
-  const inPoly = (x, z, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const xi = pts[i][0], zi = pts[i][1], xj = pts[j][0], zj = pts[j][1]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
   function frame(dt, forced = false) {
     pull();
     pad.poll(dt);
@@ -795,7 +795,7 @@ async function boot() {
     const st = sky.update(hour, focus);
     if (fogMul !== 1 && scene.fog) scene.fog.density *= fogMul;
     player.waterY = null;
-    for (const w of waterAreas) if (inPoly(player.pos.x, player.pos.z, w.pts)) { player.waterY = w.level; break; }
+    for (const w of waterAreas) if (insideOutline(player.pos.x, player.pos.z, w.pts)) { player.waterY = w.level; break; }
     if (player.vehicle) player.vehicle.night = st.night; // lightsOn is the vehicle's (auto at night, L toggles)
     garage.night = st.night; studentTraffic.night = st.night; // abandoned + student vehicles follow the hour too
     gameplay.update(dt, mode);

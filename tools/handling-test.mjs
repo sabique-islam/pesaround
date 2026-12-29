@@ -24,6 +24,7 @@ import { CLAIMS, HANGOUTS, OWNERS, blockedBy, busyWorld, outbid } from '../src/i
 import { fkey } from '../src/fkey.js';
 import { CIRCUIT } from '../src/race-circuit.js';
 import { placePoint, stallsSoFar } from '../src/world/spot.js';
+import { insideOutline } from '../src/world/outline.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
 const wall = { x0: -50, x1: 50, z0: 120, z1: 121 };
@@ -328,11 +329,6 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
 {
   // Every collect/race point on both campuses stays out of building footprints
   // and water (Lost ID seeded 2/4 inside PES Main Block; RR race gate in MRD).
-  const pip = (x, z, pts) => { let c = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
-    } return c; };
   let bad = 0, total = 0;
   for (const camp of ['ec', 'rr']) {
     const w = JSON.parse(fs.readFileSync(new URL(`../public/data/${camp}/world.json`, import.meta.url)));
@@ -351,8 +347,8 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       for (let oi = 0; oi < def.objectives.length && mis.active; oi++) {
         for (const pt of mis.active.points) {
           total++;
-          if (w.buildings.some(b => b.pts?.length > 2 && pip(pt.x, pt.z, b.pts))) bad++;
-          if ((w.areas ?? []).some(a => (a.kind === 'water' || a.kind === 'pool') && a.pts?.length > 2 && pip(pt.x, pt.z, a.pts))) bad++;
+          if (w.buildings.some(b => b.pts?.length > 2 && insideOutline(pt.x, pt.z, b.pts))) bad++;
+          if ((w.areas ?? []).some(a => (a.kind === 'water' || a.kind === 'pool') && a.pts?.length > 2 && insideOutline(pt.x, pt.z, a.pts))) bad++;
         }
         mis.advance();
       }
@@ -2375,21 +2371,16 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     return { lake, state, player, rec, api, world, setHour: h => { hour = h; } };
   };
   const step = (m, secs) => { for (let t = 0; t < secs; t += 0.1) m.lake.update(0.1, 'play'); };
-  const inPoly = (x, z, pts) => { let c = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
-    } return c; };
   { const m = mk({ concave: true });
     const lake = m.lake.lakes[0], pts = m.world.places[0].pts;
-    const shoreWet = lake.shore.filter(p => inPoly(p.x, p.z, pts)).length;
-    const shoreBldg = lake.shore.filter(p => inPoly(p.x, p.z, m.world.buildings[0].pts)).length;
-    const shalDry = lake.shallows.filter(p => !inPoly(p.x, p.z, pts)).length;
+    const shoreWet = lake.shore.filter(p => insideOutline(p.x, p.z, pts)).length;
+    const shoreBldg = lake.shore.filter(p => insideOutline(p.x, p.z, m.world.buildings[0].pts)).length;
+    const shalDry = lake.shallows.filter(p => !insideOutline(p.x, p.z, pts)).length;
     let segWet = 0, segBldg = 0;
     lake.shore.forEach((p, i) => { const q = lake.shore[(i + 1) % lake.shore.length];
       for (let t = 0.2; t < 1; t += 0.2) { const x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t;
-        if (inPoly(x, z, pts)) segWet++;
-        if (inPoly(x, z, m.world.buildings[0].pts)) segBldg++; } });
+        if (insideOutline(x, z, pts)) segWet++;
+        if (insideOutline(x, z, m.world.buildings[0].pts)) segBldg++; } });
     ok('concave lake: shore loop stays out of water/buildings, shallows in water (run 70)',
       shoreWet === 0 && shoreBldg === 0 && shalDry === 0 && segWet === 0 && segBldg === 0,
       `shoreWet ${shoreWet} shoreBldg ${shoreBldg} shalDry ${shalDry} segWet ${segWet} segBldg ${segBldg} shorePts ${lake.shore.length}`); }
@@ -4620,7 +4611,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
           free && race.nearest() === null && !said.length, `free ${free} said ${said.join(' / ')}`);
         { const said = [], { createMissions } = await import('../src/missions.js'), { createZombie } = await import('../src/zombie.js');
           const racing = { race: { active: true }, cheats: new Set(), refreshHud() {}, setMarker() {}, setObjective() {}, landmark: () => null };
-          const deps = { api: racing, state: { missionsDone: [] }, player: { pos: { x: 0, y: 0, z: 0 } }, say: t => said.push(t), scene: { add() {} } };
+          const deps = { api: racing, world: {}, state: { missionsDone: [] }, player: { pos: { x: 0, y: 0, z: 0 } }, say: t => said.push(t), scene: { add() {} } };
           const begun = [createMissions, createZombie].map(make => { try { return make(deps).start(); } catch (e) { return e.message; } });
           ok('race: no mission or outbreak starts in the middle of one', begun.every(b => b === false) && said.length === 2 &&
             said.every(t => t.startsWith('Finish the race first')), `started ${begun} said ${said.join(' / ')}`); }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { panelDigits, isOnFoot } from './interplay.js';
 import { roadClearance } from './world/placement.js';
 import { clamp, esc, lerpAngle, randomFrom } from './util.js';
+import { insideAny, insideOutline } from './world/outline.js';
 
 // Lake life (run 69, god mandate: world expansion + animals as residents).
 //
@@ -141,18 +142,7 @@ export function createLake(deps) {
   // water and shallows on dry land, and chords cut through buildings
   // (Komapana). Points are pushed out / pulled in until they sit where
   // walkers and egrets belong; bad chords get a repaired midpoint.
-  const inPoly = (x, z, pts) => { let c = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
-    } return c; };
-  const bldgs = (world.buildings ?? []).filter(b => b.pts?.length > 2).map(b => {
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (const [x, z] of b.pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-    return { pts: b.pts, x0, z0, x1, z1 };
-  });
-  const inBuilding = (x, z) => bldgs.some(b =>
-    x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && inPoly(x, z, b.pts));
+  const inBuilding = insideAny(world.buildings);
   const spawn = world.spawn ?? { x: 0, z: 0 };
   for (const def of LAKES[campusId]) {
     const place = (world.places ?? []).find(p => p.name === def.place);
@@ -162,7 +152,7 @@ export function createLake(deps) {
     for (const q of pts) { cx += q[0]; cz += q[1]; }
     cx /= pts.length; cz /= pts.length;
     // Shore loop just outside the water polygon; shallows just inside it.
-    const dryLand = (x, z) => !inPoly(x, z, pts) && !inBuilding(x, z) &&
+    const dryLand = (x, z) => !insideOutline(x, z, pts) && !inBuilding(x, z) &&
       (!world.roads?.length || roadClearance(world, x, z).clearance >= 0.2);
     const repairOut = (x, z) => {
       const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1;
@@ -179,7 +169,7 @@ export function createLake(deps) {
     const chordBad = (p, q) => {
       for (let t = 0.1; t < 1; t += 0.1) {
         const x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t;
-        if (inPoly(x, z, pts) || inBuilding(x, z)) return true;
+        if (insideOutline(x, z, pts) || inBuilding(x, z)) return true;
       }
       return false;
     };
@@ -212,7 +202,7 @@ export function createLake(deps) {
       const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1;
       for (let r = 2.5; r <= 26; r += 1.5) {
         const px = x - dx / d * r, pz = z - dz / d * r;
-        if (inPoly(px, pz, pts)) return { x: px, z: pz };
+        if (insideOutline(px, pz, pts)) return { x: px, z: pz };
       }
       return null;
     }).filter(Boolean);

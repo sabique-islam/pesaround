@@ -12,6 +12,7 @@ import { RACERS } from '../src/race.js';
 import { ENTRANCE } from '../src/world/entrance.js';
 import { hasPavements } from '../src/world/roads.js';
 import { AMPHITHEATRE } from '../src/world/amphitheatre.js';
+import { insideOutline } from '../src/world/outline.js';
 
 const world = JSON.parse(readFileSync(new URL('../public/data/ec/world.json', import.meta.url)));
 const campus = JSON.parse(readFileSync(new URL('../data/ec/campus.json', import.meta.url)));
@@ -341,12 +342,8 @@ near('Pixel Park lift stops', pixelLift.ys.length, 12, 0);
     const cx = lot.pts.reduce((t, p) => t + p[0], 0) / lot.pts.length;
     const cz = lot.pts.reduce((t, p) => t + p[1], 0) / lot.pts.length;
     near('EC Metro Parking centroid to OSM node (m)', Math.hypot(cx + 105.6, cz - 563.2), 0, 12);
-    const inPoly = (x, z) => { let s = false; const pts = lot.pts;
-      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const [xi, zi] = pts[i], [xj, zj] = pts[j];
-        if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
-    near('OSM parking node inside lot', inPoly(-105.6, 563.2) ? 1 : 0, 1, 0);
-    near('trees standing in EC Metro Parking', world.trees.filter(t => inPoly(t[0], t[1])).length, 0, 0);
+    near('OSM parking node inside lot', insideOutline(-105.6, 563.2, lot.pts) ? 1 : 0, 1, 0);
+    near('trees standing in EC Metro Parking', world.trees.filter(t => insideOutline(t[0], t[1], lot.pts)).length, 0, 0);
     const segd = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
       let t = l2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2 : 0; t = Math.max(0, Math.min(1, t));
       return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t); };
@@ -376,11 +373,7 @@ for (const [name, nx, nz, bid] of [
     place && Math.hypot(cx - nx, cz - nz) <= 30 ? 1 : 0, 1, 0);
   const b = world.buildings.find(b => b.id === bid);
   near(`building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
-  const inPoly = (x, z, pts) => { let s = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
-  near(`OSM node for ${name} inside its building`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+  near(`OSM node for ${name} inside its building`, b && insideOutline(nx, nz, b.pts) ? 1 : 0, 1, 0);
 }
 
 // EC entry corridor (run 187, Ivy: entry/pavements/boundaries/roads near
@@ -430,11 +423,7 @@ for (const [name, nx, nz, bid] of [
     place && Math.hypot(cx - nx, cz - nz) <= 35 ? 1 : 0, 1, 0);
   const b = world.buildings.find(b => b.id === bid);
   near(`building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
-  const inPoly = (x, z, pts) => { let s = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
-  near(`OSM point for ${name} inside its building`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+  near(`OSM point for ${name} inside its building`, b && insideOutline(nx, nz, b.pts) ? 1 : 0, 1, 0);
 }
 
 // PESU EC inside road connectivity (run 194): OSM service way 520321687
@@ -475,16 +464,12 @@ for (const [name, nx, nz, bid] of [
   near('basketball service road reaches main-gate road network',
     find(roadAt(65, -184)) === find(roadAt(-221, 306)) ? 1 : 0, 1, 0);
   const wing = world.buildings.find(b => b.id === 'pixel-west');
-  const inWing = (x, z) => { let s = false;
-    for (let i = 0, j = wing.pts.length - 1; i < wing.pts.length; j = i++) {
-      const [xi, zi] = wing.pts[i], [xj, zj] = wing.pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
   let through = 0;
   for (const r of world.roads) for (let i = 1; i < r.pts.length; i++)
     for (const t of [0.25, 0.5, 0.75]) {
       const x = r.pts[i - 1][0] + t * (r.pts[i][0] - r.pts[i - 1][0]);
       const z = r.pts[i - 1][1] + t * (r.pts[i][1] - r.pts[i - 1][1]);
-      if (inWing(x, z)) through++;
+      if (insideOutline(x, z, wing.pts)) through++;
     }
   near('no road centreline through pixel-west wing', through, 0, 0);
   const link = (campus.roadsAdd ?? []).find(r =>
@@ -512,11 +497,7 @@ for (const [name, nx, nz, bid] of [
     place && Math.hypot(cx - nx, cz - nz) <= 35 ? 1 : 0, 1, 0);
   const b = rr.buildings.find(b => b.id === bid);
   near(`RR building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
-  const inPoly = (x, z, pts) => { let s = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
-  near(`OSM point for ${name} inside its RR building`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+  near(`OSM point for ${name} inside its RR building`, b && insideOutline(nx, nz, b.pts) ? 1 : 0, 1, 0);
 }
 
 // Hosur Road corridor named places (run 198): OSM named nodes falling
@@ -539,11 +520,7 @@ for (const [name, nx, nz, bid] of [
     place && Math.hypot(cx - nx, cz - nz) <= 35 ? 1 : 0, 1, 0);
   const b = world.buildings.find(b => b.id === bid);
   near(`building ${bid} named ${name}`, b && b.name === name ? 1 : 0, 1, 0);
-  const inPoly = (x, z, pts) => { let s = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
-  near(`OSM point for ${name} inside its building`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+  near(`OSM point for ${name} inside its building`, b && insideOutline(nx, nz, b.pts) ? 1 : 0, 1, 0);
 }
 
 // PESU-inside deeper (run 200): OSM node 13468544960 Food Shack
@@ -554,15 +531,11 @@ for (const [name, nx, nz, bid] of [
 // motorcycle place must be the exact OSM polygon the bake already
 // carries as a parking area.
 {
-  const inPoly = (x, z, pts) => { let s = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
   const shack = world.places.find(p => p.name === 'Food Shack' && p.rank === 2);
-  near('Food Shack place contains OSM node', shack && inPoly(56.11, 106.52, shack.pts) ? 1 : 0, 1, 0);
+  near('Food Shack place contains OSM node', shack && insideOutline(56.11, 106.52, shack.pts) ? 1 : 0, 1, 0);
   const moto = world.places.find(p => p.name === 'Motorcycle Parking' && p.rank === 2);
-  near('Motorcycle Parking place contains OSM way centre', moto && inPoly(72, 99, moto.pts) ? 1 : 0, 1, 0);
-  const area = world.areas.find(a => a.kind === 'parking' && inPoly(72, 99, a.pts));
+  near('Motorcycle Parking place contains OSM way centre', moto && insideOutline(72, 99, moto.pts) ? 1 : 0, 1, 0);
+  const area = world.areas.find(a => a.kind === 'parking' && insideOutline(72, 99, a.pts));
   near('Motorcycle Parking pts = baked OSM polygon',
     moto && area && JSON.stringify(moto.pts) === JSON.stringify(area.pts) ? 1 : 0, 1, 0);
   // The campus banner polygon is the rank-4 place; surgical place
@@ -662,10 +635,6 @@ for (const [name, nx, nz, bid] of [
   near('power module present', mod ? 1 : 0, 1, 0);
   const lines = mod?.POWER_LINES ?? [];
   near('power line count', lines.length, 2, 0);
-  const inPoly = (x, z, pts) => { let s = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
   for (const [kv, towers, inside] of [
     [220, [[691.8,-460.6],[450.6,-341.0],[186.6,-201.9],[48.0,80.5],[-49.3,69.1],[-158.0,167.0],[-244.9,250.8],[-340.9,327.8],[-627.1,500.4],[-794.3,607.2],[-1011.8,728.6]], 5],
     [66, [[-436.6,-715.1],[-263.5,-488.8],[2.6,-193.9],[136.5,-50.0],[289.0,42.9],[495.9,168.9],[701.9,295.4]], 0],
@@ -678,11 +647,11 @@ for (const [name, nx, nz, bid] of [
     for (const [tx, tz] of towers)
       near(`${kv}kV tower at (${tx},${tz})`,
         line.towers.some(t => Math.hypot(t.at[0] - tx, t.at[1] - tz) <= 0.5) ? 1 : 0, 1, 0);
-    near(`${kv}kV towers inside campus`, line.towers.filter(t => inPoly(t.at[0], t.at[1], world.campus)).length, inside, 0);
+    near(`${kv}kV towers inside campus`, line.towers.filter(t => insideOutline(t.at[0], t.at[1], world.campus)).length, inside, 0);
     // No tower stands inside a building; centres clear the carriageway
     // or sit on its edge (legs straddle the verge, run 205 sheet).
     near(`${kv}kV towers inside buildings`,
-      line.towers.filter(t => world.buildings.some(b => inPoly(t.at[0], t.at[1], b.pts))).length, 0, 0);
+      line.towers.filter(t => world.buildings.some(b => insideOutline(t.at[0], t.at[1], b.pts))).length, 0, 0);
     near(`${kv}kV tower centres road clearance >= -1m`,
       line.towers.every(t => clearance(t.at[0], t.at[1]) >= -1) ? 1 : 0, 1, 0);
     // Crossarms perpendicular to the line: arm axis dot span direction ~0.
@@ -708,10 +677,6 @@ for (const [name, nx, nz, bid] of [
 // ATM and Felicity Spa (Western silicon hotel Building), so it gets a
 // place label only — the building must stay unnamed.
 {
-  const inPoly = (x, z, pts) => { let s = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
   for (const [name, nx, nz, bid, named] of [
     ['Action One Shop', 68.9, 790.9, 'osm344699307', true],
     ['Canply Plywood', -269.9, 221.7, 'osm345013835', true],
@@ -720,9 +685,9 @@ for (const [name, nx, nz, bid] of [
   ]) {
     const place = world.places.find(p => p.name === name && p.rank === 2);
     near(`place ${name} present rank 2`, place ? 1 : 0, 1, 0);
-    near(`OSM point for ${name} inside its place`, place && inPoly(nx, nz, place.pts) ? 1 : 0, 1, 0);
+    near(`OSM point for ${name} inside its place`, place && insideOutline(nx, nz, place.pts) ? 1 : 0, 1, 0);
     const b = world.buildings.find(b => b.id === bid);
-    near(`OSM point for ${name} inside host ${bid}`, b && inPoly(nx, nz, b.pts) ? 1 : 0, 1, 0);
+    near(`OSM point for ${name} inside host ${bid}`, b && insideOutline(nx, nz, b.pts) ? 1 : 0, 1, 0);
     near(`building ${bid} ${named ? `named ${name}` : 'stays unnamed (multi-tenant)'}`,
       b && (named ? b.name === name : !b.name) ? 1 : 0, 1, 0);
   }
@@ -745,10 +710,6 @@ for (const [name, nx, nz, bid] of [
 // 18.0 x 13.5 m, stage apex east at (-229.3,-362.3), seating arc west.
 // It was the only leisure polygon in bounds with no structure or label.
 {
-  const inPoly = (x, z, pts) => { let s = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
   const ab = bbox(AMPHITHEATRE.pts);
   near('amphitheatre bbox width', ab.w, 18.0, 0.3);
   near('amphitheatre bbox depth', ab.d, 13.5, 0.3);
@@ -764,11 +725,11 @@ for (const [name, nx, nz, bid] of [
     const t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1)));
     return Math.hypot(x - p[0] - dx * t, z - p[1] - dz * t); }));
   near('amphitheatre tier points inside OSM polygon',
-    scaled.every(([x, z]) => inPoly(x, z, AMPHITHEATRE.pts) || edgeDist(x, z, AMPHITHEATRE.pts) <= 0.05) ? 1 : 0, 1, 0);
+    scaled.every(([x, z]) => insideOutline(x, z, AMPHITHEATRE.pts) || edgeDist(x, z, AMPHITHEATRE.pts) <= 0.05) ? 1 : 0, 1, 0);
   const place = world.places.find(p => p.name === AMPHITHEATRE.name && p.rank === 2);
   near('place VRR Nest Amphitheater present rank 2', place ? 1 : 0, 1, 0);
   near('amphitheatre centroid inside its place',
-    place && inPoly(ab.cx, ab.cz, place.pts) ? 1 : 0, 1, 0);
+    place && insideOutline(ab.cx, ab.cz, place.pts) ? 1 : 0, 1, 0);
   const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
   near('props builds amphitheatre tiers', /AMPHITHEATRE/.test(propsSrc) ? 1 : 0, 1, 0);
 }

@@ -6,6 +6,7 @@ import { slabPts, boxPts } from '../physics/collide.js';
 import { loadAround } from './stream.js';
 import { loadTownKit, whenKit, kitReady, townGeometry } from './town.js';
 import { detailMaterial } from '../surface.js';
+import { insideOutline } from './outline.js';
 
 // Facade styles (aFac.z). Windows, floor lines, weathering and roofs are drawn by one shared shader from
 // these attributes; 14-18 are the roof surfaces (solar cells, flat-roof concrete, clay tiles, sheet metal,
@@ -35,7 +36,7 @@ export function inset(pts, d) {
   return out;
 }
 const norm = (x, z) => { const l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
-const inside = ([x, z], pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+const inside = ([x, z], pts) => insideOutline(x, z, pts);
 
 /** Growable typed buffers for one merged geometry. */
 export class Batch {

@@ -5,6 +5,7 @@ import { PAL } from '../palette.js';
 import { detailMaterial } from '../surface.js';
 import { readKit } from './town.js';
 import { medianSegments, medianAprons } from './median.js';
+import { insideOutline } from './outline.js';
 
 // Roads as real surfaces instead of paint on the ground texture: asphalt with grain, dust toward the edges and
 // lane markings that stop short of junctions; the main roads get kerbs painted in Bangalore's black and yellow
@@ -82,8 +83,7 @@ function buildingGrid(buildings) {
     for (let x = Math.floor(Math.min(...xs) / C); x <= Math.floor(Math.max(...xs) / C); x++)
       for (let z = Math.floor(Math.min(...zs) / C); z <= Math.floor(Math.max(...zs) / C); z++) { const k = x * 100003 + z; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(b.pts); }
   }
-  const inside = ([x, z], pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
-  return (x, z) => (cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)) ?? []).some(p => inside([x, z], p));
+  return (x, z) => (cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)) ?? []).some(p => insideOutline(x, z, p));
 }
 
 class Out {

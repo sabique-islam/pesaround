@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { detailMaterial } from '../surface.js';
+import { insideOutline } from './outline.js';
 
 /**
  * Elevated decks on piers: the Electronic City Elevated Expressway and the Yellow Line metro viaduct.
@@ -287,12 +288,7 @@ export function buildDecks(world, heightAt, phys) {
         }
       }
       for (const b of world.buildings) {
-        let c = false;
-        for (let i = 0, j = b.pts.length - 1; i < b.pts.length; j = i++) {
-          const [xi, zi] = b.pts[i], [xj, zj] = b.pts[j];
-          if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
-        }
-        if (c) return true;
+        if (insideOutline(x, z, b.pts)) return true;
       }
       return false;
     };

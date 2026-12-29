@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PAL } from '../palette.js';
 import { ENV } from '../env.js';
 import { loadAround } from './stream.js';
+import { insideOutline } from './outline.js';
 
 // Tree prototypes. Positions and crown sizes come from canopy detected in imagery at bake time (type 0-3), palms
 // are hand placed (type 9). Each prototype is instanced per ~200 m chunk so chunks frustum-cull and shadow-cull.
@@ -400,13 +401,12 @@ export function buildTrees(world, heightAt, phys) {
     return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t);
   };
   const polyDist = (px, pz, pts) => {
-    let inside = false, d = Infinity;
+    if (insideOutline(px, pz, pts)) return 0;
+    let d = Infinity;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / (zj - zi) + xi) inside = !inside;
       d = Math.min(d, segDist(px, pz, pts[j], pts[i]));
     }
-    return inside ? 0 : d;
+    return d;
   };
   const petrolBoxes = (world.canopies ?? []).filter(c => c.id === 'hp-beratena' || c.id === 'iocl-ec')
     .map(c => { const xs = c.pts.map(p => p[0]), zs = c.pts.map(p => p[1]);

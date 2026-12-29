@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ENV } from '../env.js';
 import { asset } from '../url.js';
 import { readKit } from './town.js';
+import { insideOutline } from './outline.js';
 
 // Ground cover around the camera: grass tufts, lantana scrub, rocks and reeds made in Blender
 // (tools/blender/ground.py -> public/models/ground.glb), scattered by the mapped land cover. Points are sampled on
@@ -79,7 +80,6 @@ function shrubBlob(pos, col) {
   return geo;
 }
 
-const inside = (x, z, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
 
 /** Polygons bucketed into 25 m cells, so a point test only looks at the few that can contain it. */
 function polyIndex(polys) {
@@ -175,7 +175,7 @@ export function buildCover(world, heightAt) {
   const P = polyIndex((world.features?.prims ?? []).filter(p => p[0] === 'p').map(p => ({ pts: p[1] })));
   const onRoad = roadIndex((world.roads ?? []).filter(r => r.kind !== 'motorway'));
   const hit = (I, x, z) => (I.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? [])
-    .find(i => { const b = I.boxes[i]; return x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && inside(x, z, I.polys[i].pts); });
+    .find(i => { const b = I.boxes[i]; return x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && insideOutline(x, z, I.polys[i].pts); });
   const [bx0, bz0, bx1, bz1] = world.bounds;
 
   const cache = new Map();

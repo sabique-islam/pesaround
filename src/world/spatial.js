@@ -1,8 +1,8 @@
 // World queries for gameplay: the collision world (built from exactly what the renderers drew) plus "where am I"
 // for the place banner and the map.
 import { CollisionWorld, circlePts } from '../physics/collide.js';
+import { insideOutline } from './outline.js';
 
-const pointInPoly = (x, z, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const xi = pts[i][0], zi = pts[i][1], xj = pts[j][0], zj = pts[j][1]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
 const polyArea = pts => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return Math.abs(a / 2); };
 const bbox = pts => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of pts) { if (x < x0) x0 = x; if (z < z0) z0 = z; if (x > x1) x1 = x; if (z > z1) z1 = z; } return [x0, z0, x1, z1]; };
 
@@ -76,7 +76,7 @@ export class Spatial {
       const mu = AREA[a.kind]; if (mu == null || !a.pts) continue;
       let ax0 = Infinity, az0 = Infinity, ax1 = -Infinity, az1 = -Infinity;
       for (const [x, z] of a.pts) { if (x < ax0) ax0 = x; if (z < az0) az0 = z; if (x > ax1) ax1 = x; if (z > az1) az1 = z; }
-      for (let z = az0; z <= az1; z += cell) for (let x = ax0; x <= ax1; x += cell) if (pointInPoly(x, z, a.pts)) set(x, z, mu);
+      for (let z = az0; z <= az1; z += cell) for (let x = ax0; x <= ax1; x += cell) if (insideOutline(x, z, a.pts)) set(x, z, mu);
     }
     for (const r of world.roads ?? []) {
       const foot = /footway|path|steps|cycleway/.test(r.kind ?? '');
@@ -97,8 +97,8 @@ export class Spatial {
   placeAt(x, z) {
     const list = this.places.get(Math.floor(x / 32) * 100003 + Math.floor(z / 32));
     let best = -1, bestA = Infinity;
-    if (list) for (const pi of list) { const a = this.placeArea[pi]; if (a < bestA && pointInPoly(x, z, this.world.places[pi].pts)) { best = pi; bestA = a; } }
+    if (list) for (const pi of list) { const a = this.placeArea[pi]; if (a < bestA && insideOutline(x, z, this.world.places[pi].pts)) { best = pi; bestA = a; } }
     return best;
   }
-  inPlace(pi, x, z) { return pointInPoly(x, z, this.world.places[pi].pts); }
+  inPlace(pi, x, z) { return insideOutline(x, z, this.world.places[pi].pts); }
 }
