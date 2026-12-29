@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { busyWorld, isOnFoot } from './interplay.js';
-import { changeNeeds, clamp, dayKeyOf, esc, hash } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, esc, hash, metresTo } from './util.js';
 
 // The evening adda (run 77, god mandate — living world): every dusk, as the
 // lamps come on, a song circle forms at the plaza (the lawn at RR). One
@@ -150,7 +150,7 @@ export function createAdda(deps) {
     props.position.set(spot.x, y, spot.z);
     props.visible = true;
     songsTonight = 0; song = null; breakT = 2.5;
-    const pd = Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z);
+    const pd = metresTo(player, spot);
     if (announced !== dayKey() && pd < 70) {
       announced = dayKey();
       banner('EVENING ADDA', 'The song circle is forming', `${raw.name} · dusk songs — F to join in`, 4.2);
@@ -188,7 +188,7 @@ export function createAdda(deps) {
     const idx = (hash(dayKey() + 'song') + songsTonight) % SONGS.length;
     song = SONGS[idx]; songT = 0; lastBeat = -1; lyricIdx = 0;
     if (active) { score = 0; combo = 0; bestCombo = 0; hits = 0; judged = 0; joinedAtBeat = 0; clappedBeat = -999; }
-    const pd = Math.hypot(player.pos.x - circle.x, player.pos.z - circle.z);
+    const pd = metresTo(player, circle);
     if (pd < 22) dialogue(circle.guitarist, `“${song.title}” — join in on the chorus, clap on the beat.`, 4.5);
   }
   function finishSong() {
@@ -233,7 +233,7 @@ export function createAdda(deps) {
     const beat = Math.floor(songT / beatDur());
     if (beat !== lastBeat && beat < SONG_BEATS) {
       lastBeat = beat;
-      const pd = Math.hypot(player.pos.x - circle.x, player.pos.z - circle.z);
+      const pd = metresTo(player, circle);
       const vol = clamp(1 - pd / 45, 0, 1);
       if (vol > 0.02) {
         const chord = song.chords[Math.floor(beat / 4) % 4];
@@ -287,7 +287,7 @@ export function createAdda(deps) {
     get judgement() { return lastJudgement; },
     nearest() {
       if (!circle || active || playerBusy()) return null;
-      const d = Math.hypot(player.pos.x - circle.x, player.pos.z - circle.z);
+      const d = metresTo(player, circle);
       if (d > 5.2 || Math.abs(player.pos.y - circle.y) > 2.5) return null;
       return { d, guitarist: circle.guitarist, title: song?.title ?? null };
     },
@@ -330,7 +330,7 @@ export function createAdda(deps) {
     update(dt, mode) {
       if (mode !== 'play') return;
       const spot = at();
-      const nearSpot = spot && Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z) < 95;
+      const nearSpot = spot && metresTo(player, spot) < 95;
       const g = api.life?.gathering;
       const lifeNear = !!(g && spot && Math.hypot(g.x - spot.x, g.z - spot.z) < 14);
       const sc = api.story?.scene;
@@ -343,7 +343,7 @@ export function createAdda(deps) {
       // Participation ends honestly: walk away, mount up, open a panel,
       // or a mission takes you — the circle keeps singing.
       if (active) {
-        const pd = Math.hypot(player.pos.x - circle.x, player.pos.z - circle.z);
+        const pd = metresTo(player, circle);
         if (pd > 7.5) endParticipation('You drift out of the circle; the chorus follows you a few steps.');
         else if (!isOnFoot(player) || api.panelOpen || api.missions?.active)
           endParticipation();

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { dayKeyOf, holdDays, ofTheDay, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, metresTo, ofTheDay, savedCount, savedDay } from './util.js';
 
 // The Lost & Found box (run 104, god mandate) — a painted tin box at
 // Security where the campus's small losses wait: one umbrella, one
@@ -197,12 +197,12 @@ export function createLost(deps) {
     const oa = ownerAt();
     let hit = null;
     if (oa) {
-      const d = Math.hypot(oa.x - player.pos.x, oa.z - player.pos.z);
+      const d = metresTo(player, oa);
       if (d < 3.6 && Math.abs(oa.y - player.pos.y) < 3) hit = { d, kind: 'owner' };
     }
     if (!hit) {
       if (spent()) return null; // spent day yields F entirely (run 99 rule)
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       if (d < 3.6 && Math.abs(at.y - player.pos.y) < 3) hit = { d, kind: 'box' };
     }
     return hit && outbid(api, 'lost', hit.d, 'stall') ? null : hit;
@@ -322,7 +322,7 @@ export function createLost(deps) {
     promptText() {
       const s = S(), item = itemFor(todayKey());
       const oa = ownerAt();
-      if (oa && awake() && Math.hypot(oa.x - player.pos.x, oa.z - player.pos.z) < 3.6 &&
+      if (oa && awake() && metresTo(player, oa) < 3.6 &&
           Math.abs(oa.y - player.pos.y) < 3)
         return `${heldItem().owner} — return ${s.holding}`;
       if (s.holding)
@@ -339,7 +339,7 @@ export function createLost(deps) {
       refuse.tick(dt);
       dress();
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 180;
       if (mode === 'play' && awake() && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&

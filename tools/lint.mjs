@@ -407,6 +407,14 @@ const RULES = [
     was: 'state.comfort = clamp((+state.comfort || 0) + 8, 0, 100);',
   },
   {
+    id: 'metres-by-hand',
+    in: /^src\/(?!util\.js)/,
+    // 130 copies in 58 files, some one way round and some the other.
+    bad: /\bhypot\((?:([\w$.?[\]]+)\.x - player\.pos\.x, \1\.z - player\.pos\.z|player\.pos\.x - ([\w$.?[\]]+)\.x, player\.pos\.z - \2\.z)\)/g,
+    fix: 'how far the player is from a spot is metresTo(player, spot) in src/util.js',
+    was: 'const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);',
+  },
+  {
     id: 'race-by-hand',
     in: /^tools\/race-test\.mjs$/,
     // Ten checks each built the whole race by hand, so a new thing the race needs had to be added ten times.

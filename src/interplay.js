@@ -1,3 +1,5 @@
+import { metresTo } from './util.js';
+
 // Which activity owns the player's moment. Everything that claims F, opens a panel or stages a scene yields to it.
 // A new activity goes in this table and every feature respects it; a feature that means to run during one names it.
 // Each says when it is running, what to finish before anything else can start, and the way out if there is a quick one.
@@ -162,7 +164,7 @@ export function outbid(api, self, d, ...groups) {
 /** Muse, once you have met her, within 14 m on the same floor: near enough to join in. */
 export function museBeside(api, state, player) {
   const m = api.muse?.person?.();
-  return !!(state.muse?.met && m && Math.hypot(m.x - player.pos.x, m.z - player.pos.z) < 14 &&
+  return !!(state.muse?.met && m && metresTo(player, m) < 14 &&
     Math.abs((m.y ?? player.pos.y) - player.pos.y) < 4);
 }
 
@@ -237,7 +239,7 @@ export function diaryNow({ at, zombie, open, spent, busy, lines }) {
  * radius and shut condition (garden pass 6, run 163); the radius
  * and shut stay the module's, the rest is not theirs to copy. */
 export function movedOn(api, at, player, { r = 7, dy = 3.5, shut = false } = {}) {
-  const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > r ||
+  const far = !at || metresTo(player, at) > r ||
     Math.abs(at.y - player.pos.y) > dy;
   return !!(busyWorld(api) || far || shut || !isOnFoot(player));
 }

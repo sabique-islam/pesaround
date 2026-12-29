@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
-import { clamp, dayKeyOf, eveningOf, holdDays, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, eveningOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // Fireflies (run 96, god mandate) — the grove lights. After dusk a
 // named swarm drifts over the theatre trees (the lawn at RR), Minnu
@@ -95,7 +95,7 @@ export function createFireflies(deps) {
   function nearest() {
     if (!at || cd > 0 || !night() || isDrizzling(api) || busy() ||
         !isOnFoot(player)) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'fireflies', d, 'stall') ? null : { d, jar };
   }
@@ -213,7 +213,7 @@ export function createFireflies(deps) {
       cd = Math.max(0, cd - dt);
       passCd = Math.max(0, passCd - dt);
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 180;
       const awake = night() && !isDrizzling(api) && !api.zombie?.active;
       if (points) {

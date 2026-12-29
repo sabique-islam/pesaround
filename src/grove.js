@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, isOnFoot, isDrizzling } from './interplay.js';
-import { clamp, dayKeyOf, esc, savedCount, randomFrom } from './util.js';
+import { clamp, dayKeyOf, esc, metresTo, randomFrom, savedCount } from './util.js';
 
 // Muse's grove (run 86, god mandate: "shape how life is seen") — the campus
 // already remembers you in rumours and in a notebook; now it remembers you
@@ -173,7 +173,7 @@ export function createGrove(deps) {
       // nothing ever (watering it daily was an XP/buzz farm).
       if (t.planted && (t.stage >= STAGES.length - 1 ||
           S().trees[t.id]?.watered === dayKeyOf())) continue;
-      const d = Math.hypot(t.x - player.pos.x, t.z - player.pos.z);
+      const d = metresTo(player, t);
       if (d < 3.4 && Math.abs(t.y - player.pos.y) < 2.4 && (!best || d < best.d)) best = { t, d };
     }
     return best;
@@ -268,7 +268,7 @@ export function createGrove(deps) {
         if (t.shownPlanted !== t.planted || t.shownStage !== t.stage) refresh(t);
         t.cd = Math.max(0, t.cd - dt);
         t.shadeSaidCd = Math.max(0, t.shadeSaidCd - dt);
-        const d = Math.hypot(t.x - player.pos.x, t.z - player.pos.z);
+        const d = metresTo(player, t);
         t.plot.visible = d < 160;
         t.tree.visible = t.planted && d < 220;
         // A shade tree gets adopted: now and then, passing by, you hear it.

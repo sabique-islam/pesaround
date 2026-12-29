@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, ofTheDay, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, metresTo, ofTheDay, savedDay } from './util.js';
 
 // The Listening Bench (run 112, god mandate) — a campus is not
 // its buildings; it is who is quietly having a hard day in it.
@@ -214,7 +214,7 @@ export function createBench(deps) {
   function nearest() {
     if (!at || cd > 0 || !openHours() || busy() || spent() ||
         !isOnFoot(player)) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
     // Arm's-length residents closer than the bench win F (run 113):
     // a squirrel at your feet, the cow, a dog, a student beside you
@@ -321,7 +321,7 @@ export function createBench(deps) {
       refuse.tick(dt);
       const s = S();
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 180;
       if (mode !== 'play' || busy() || dialogueBusy?.()) return;
       // Word from yesterday, whenever you first come back to hear it.

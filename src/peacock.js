@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // Mayura the peacock (run 114, god mandate) — every Bengaluru
 // campus worth its trees has one proud resident who owns a lawn
@@ -123,7 +123,7 @@ export function createPeacock(deps) {
   function nearest() {
     if (!at || cd > 0 || !phase() || isDrizzling(api) || busy() || spentAll() ||
         startleT > 0 || !isOnFoot(player)) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
     // Arm's-length residents closer than Mayura win F (run 113 rule).
     return outbid(api, 'peacock', d, 'stall', 'resident') ? null : { d, kind: 'peacock' };
@@ -251,7 +251,7 @@ export function createPeacock(deps) {
       startleT = Math.max(0, startleT - dt);
       displayT = Math.max(0, displayT - dt);
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       const awake = !!phase() && !isDrizzling(api) && !api.zombie?.active;
       group.visible = d < 180 && awake;
       if (!awake) { stillT = 0; displayT = 0; fanT = Math.max(0, fanT - dt); }

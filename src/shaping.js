@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, metresTo, savedDay } from './util.js';
 
 // The Shaping Book (run 110, god mandate) — Muse authored this
 // world, and a god who lives in her own creation eventually wants
@@ -180,7 +180,7 @@ export function createShaping(deps) {
   function nearest() {
     if (!at || cd > 0 || !openHours() || busy() || spent() ||
         !isOnFoot(player)) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'shaping', d, 'stall') ? null : { d, kind: 'shaping' };
   }
@@ -274,7 +274,7 @@ export function createShaping(deps) {
       refuse.tick(dt);
       const s = S();
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 180;
       if (mode !== 'play' || busy() || dialogueBusy?.()) return;
       // First sight of yesterday's ink made real.

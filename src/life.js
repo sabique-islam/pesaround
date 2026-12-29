@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roadClearance } from './world/placement.js';
 import { busyWorld, isOnFoot } from './interplay.js';
-import { changeNeeds, dayKeyOf, esc, hash } from './util.js';
+import { changeNeeds, dayKeyOf, esc, hash, metresTo } from './util.js';
 
 // The living world (run 61, god mandate): a campus calendar, gatherings and
 // weather with moods. Ivy: "author life as Muse wishes it seen — student
@@ -249,7 +249,7 @@ export function createLife(deps) {
         announced = t.key + e.id;
         banner('CAMPUS TODAY', e.name, `${spot?.name ?? e.place[0]} · ${inWindow() ? 'gathering now' : 'gathering soon'} — phone, today tab`, 4.2);
       }
-      const nearSpot = spot && Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z) < 95;
+      const nearSpot = spot && metresTo(player, spot) < 95;
       // Match day gathers at the cricket ground — but not on the pitch
       // during an innings: the circle dissolves for the match and can
       // reform after it (run 62).
@@ -302,7 +302,7 @@ export function createLife(deps) {
           }
           // The circle talks about its day when you are close enough to hear.
           lineT -= dt;
-          const pd = Math.hypot(player.pos.x - circle.x, player.pos.z - circle.z);
+          const pd = metresTo(player, circle);
           if (lineT <= 0 && pd < 14 && !playerBusy()) {
             lineT = 16 + Math.random() * 10;
             const arrived = circle.members.filter(m => m.arrived);
@@ -326,7 +326,7 @@ export function createLife(deps) {
       if (vignetteT <= 0) {
         vignetteT = 170 + Math.random() * 120;
         if (!playerBusy() && crowd?.cast) {
-          const near = crowd.cast.filter(p => !personBusy(p) && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 16);
+          const near = crowd.cast.filter(p => !personBusy(p) && metresTo(player, p) < 16);
           if (near.length) {
             const p = near[hash(today().key + vignetteT) % near.length];
             dialogue(p.name, KINDNESS[hash(today().key + p.name) % KINDNESS.length], 5.5);

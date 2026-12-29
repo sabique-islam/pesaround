@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
-import { dayKeyOf, holdDays, ofTheDay, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, metresTo, ofTheDay, savedCount, savedDay } from './util.js';
 
 // The Rangoli Circle (run 100, god mandate) — a dawn threshold
 // tradition Muse authored for this world: every morning before the
@@ -148,7 +148,7 @@ export function createRangoli(deps) {
     if (spent()) return null; // spent day yields F entirely (run 99 rule)
     if (!at || cd > 0 || !awake() || isDrizzling(api) || busy() ||
         !isOnFoot(player)) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'rangoli', d, 'stall') ? null : { d };
   }
@@ -246,7 +246,7 @@ export function createRangoli(deps) {
       refuse.tick(dt);
       dressCircle();
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       const live = awake() && !isDrizzling(api) && !api.zombie?.active;
       group.visible = live && d < 180;
       const t = player.time ?? 0;

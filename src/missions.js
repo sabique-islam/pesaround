@@ -1,6 +1,6 @@
 import { hint } from './touch.js';
 import { blockedBy, busyWorld } from './interplay.js';
-import { esc, randomFrom } from './util.js';
+import { esc, metresTo, randomFrom } from './util.js';
 import { insideAny } from './world/outline.js';
 
 // Mission framework + story chain. Markers in the world and on the minimap, objective HUD,
@@ -145,7 +145,7 @@ export function createMissions(deps) {
     const obj = active.def.objectives[active.oi];
     const pt = objectivePoint(obj);
     if (pt) api.setMarker(pt.x, pt.z, obj.label); else api.setMarker(null);
-    const dist = pt ? Math.round(Math.hypot(pt.x - player.pos.x, pt.z - player.pos.z)) : null;
+    const dist = pt ? Math.round(metresTo(player, pt)) : null;
     const timer = active.timer != null ? ` · ${Math.max(0, Math.ceil(active.timer))}s` : '';
     const prog = (obj.type === 'collect' || obj.type === 'race') ? ` (${active.pi}/${active.points.length})` : '';
     api.setObjective(`<b>${esc(active.def.title)}${timer}</b>${esc(obj.label.replace('{F}', hint('F', '· Interact')))}${prog}${dist != null ? ` <span class="gp-dist">· ${dist} m</span>` : ''}`);
@@ -219,7 +219,7 @@ export function createMissions(deps) {
     const next = nextStory();
     if (!next) return null;
     const g = pointFor(next.giver);
-    const d = Math.hypot(g.x - player.pos.x, g.z - player.pos.z);
+    const d = metresTo(player, g);
     return d < maxD ? { def: next, dist: d, at: g } : null;
   }
 
@@ -231,7 +231,7 @@ export function createMissions(deps) {
     const obj = active?.def.objectives[active.oi];
     if (obj?.type === 'photo') {
       const pt = objectivePoint(obj);
-      if (pt && Math.hypot(pt.x - player.pos.x, pt.z - player.pos.z) < 26) advance();
+      if (pt && metresTo(player, pt) < 26) advance();
     }
   };
 
@@ -267,7 +267,7 @@ export function createMissions(deps) {
         if (active.timer <= 0) { fail(); return; }
       }
       const pt = objectivePoint(obj);
-      const dist = pt ? Math.hypot(pt.x - player.pos.x, pt.z - player.pos.z) : Infinity;
+      const dist = pt ? metresTo(player, pt) : Infinity;
       if (obj.type === 'goto' && dist < (obj.r ?? 12)) advance();
       else if (obj.type === 'photo' && dist < 14) {
         // Standing in the marker frames the shot; F/selfie also works via onSelfie.

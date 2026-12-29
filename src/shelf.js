@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { dayKeyOf, holdDays, ofTheDay, randomFrom, savedCount, savedDay } from './util.js';
+import { dayKeyOf, holdDays, metresTo, ofTheDay, randomFrom, savedCount, savedDay } from './util.js';
 
 // The Book-Swap Shelf (run 102, god mandate) — a little free library
 // Muse keeps at the library steps (the GJ Block at RR): a roofed
@@ -158,7 +158,7 @@ export function createShelf(deps) {
     if (spent()) return null; // spent day yields F entirely (run 99 rule)
     if (!at || cd > 0 || !awake() || busy() ||
         !isOnFoot(player)) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     return d < 3.6 && Math.abs(at.y - player.pos.y) < 3 ? { d } : null;
   }
 
@@ -281,7 +281,7 @@ export function createShelf(deps) {
       refuse.tick(dt);
       dressShelf();
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 180;
       // First sighting of the day: the shelf announces itself.
       if (mode === 'play' && awake() && d < 18 && d > 7.5 &&

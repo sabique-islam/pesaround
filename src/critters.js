@@ -3,7 +3,7 @@ import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, esc, lerpAngle, randomFrom } from './util.js';
+import { clamp, dayKeyOf, esc, lerpAngle, metresTo, randomFrom } from './util.js';
 
 // Squirrels and crows (run 82, god mandate: "animals as fellow residents"
 // — the dogs, cats, pigeons and lake birds were here, but no campus is
@@ -208,7 +208,7 @@ export function createCritters(deps) {
     for (const c of list) {
       if (c.cd > 0 || c.y - spatial.groundAt(c.x, c.z) > 1.2) continue; // up a tree: F belongs to whoever is near
       if (!['forage', 'nibble', 'peck', 'preen', 'alert'].includes(c.state)) continue;
-      const d = Math.hypot(c.x - player.pos.x, c.z - player.pos.z);
+      const d = metresTo(player, c);
       if (d < 3.2 && Math.abs(c.y - player.pos.y) < 2.2 && (!best || d < best.d)) best = { c, d };
     }
     return best;
@@ -289,7 +289,7 @@ export function createCritters(deps) {
     if (c.kind === 'squirrel') { c.state = 'flee'; c.t = 6; }
     else if (c.state !== 'fly' && c.state !== 'roost') {
       c.state = 'fly'; c.t = 5 + rnd() * 4; c.phase = rnd() * Math.PI * 2;
-      if (why && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 16)
+      if (why && metresTo(player, c) < 16)
         say(`${c.name} bursts up — *kaa kaa kaa!* The whole parliament objects.`);
     }
   }

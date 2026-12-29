@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { changeNeeds, dayKeyOf, hash, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, dayKeyOf, hash, holdDays, metresTo, savedCount, savedDay } from './util.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { stallKit } from './stallkit.js';
@@ -125,7 +125,7 @@ export function createCat(deps) {
   function nearest() {
     if (!at || cd > 0 || !openHours() || busy() || spentAll() ||
         !isOnFoot(player)) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 4.8 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'cat', d) ? null : { d, kind: 'cat' };
   }
@@ -254,7 +254,7 @@ export function createCat(deps) {
       cd = Math.max(0, cd - dt);
       refuse.tick(dt);
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       const awake = openHours() && !api.zombie?.active;
       // At nine she retires; the wall, bench and sign are fixtures
       // of the hostel and stay — only Pattu and her audience keep

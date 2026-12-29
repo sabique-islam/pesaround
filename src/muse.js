@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { touchMode } from './touch.js';
 import { roadClearance } from './world/placement.js';
 import { busyWorld, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, esc, ofTheDay } from './util.js';
+import { clamp, dayKeyOf, esc, metresTo, ofTheDay } from './util.js';
 
 const pick = (arr, seed) => arr[Math.abs(Math.floor(seed)) % arr.length];
 
@@ -460,7 +460,7 @@ export function createMuse(deps) {
   function nearest() {
     const p = person();
     if (!p || p.down || p.zombie || p.badminton || p.tt || p.carrom || !isOnFoot(player)) return null;
-    const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+    const d = metresTo(player, p);
     return d < 3.6 && Math.abs(p.y - player.pos.y) < 2.2 ? { p, d } : null;
   }
 
@@ -523,7 +523,7 @@ export function createMuse(deps) {
 
   function cornerNearest() {
     if (!corner || !isOnFoot(player)) return null;
-    const d = Math.hypot(corner.x - player.pos.x, corner.z - player.pos.z);
+    const d = metresTo(player, corner);
     return d < 3.4 && Math.abs(corner.y - player.pos.y) < 2.5 ? { d } : null;
   }
   const stickyToday = () => {
@@ -783,7 +783,7 @@ export function createMuse(deps) {
       } else if (playerBusy(false)) {
         dialogue('Muse', 'You are mid-something yourself, resident. Finish that first — then ask me somewhere and I will come.', 4.5);
         crowd?.react?.(p, 'shrug');
-      } else if (Math.hypot(player.pos.x - dest.at.x, player.pos.z - dest.at.z) < (dest.rp ?? 14) &&
+      } else if (metresTo(player, dest.at) < (dest.rp ?? 14) &&
                  Math.hypot(p.x - dest.at.x, p.z - dest.at.z) < (dest.rh ?? 16)) {
         // Her corner sits 5 m from the plaza centroid, so the generic
         // 14 m already-here radius refused every invite from her own
@@ -943,7 +943,7 @@ export function createMuse(deps) {
           invite = null;
           api._markerHoldUntil = 0;
         } else {
-          const dp = Math.hypot(player.pos.x - invite.x, player.pos.z - invite.z);
+          const dp = metresTo(player, invite);
           const dh = Math.hypot(p.x - invite.x, p.z - invite.z);
           if (dp < (invite.rp ?? 14) && dh < (invite.rh ?? 16) && !playerBusy()) {
             const done = invite; invite = null;
@@ -965,7 +965,7 @@ export function createMuse(deps) {
       const busyNow = playerBusy();
       const sheBusy = p.engaged || p.lunch || p.date || p.poseKind || p.queue ||
         p.badminton || p.tt || p.carrom || p.mode === 'sit' || p.life || p.story || p.adda || api.social?.follower === p;
-      const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+      const d = metresTo(player, p);
       if (seekT > 0) {
         seekT -= dt;
         if (busyNow || sheBusy || seekT <= 0) { seekT = 0; if (p.goto?.seek) p.goto = null; return; }

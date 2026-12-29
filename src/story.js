@@ -1,6 +1,6 @@
 import { roadClearance } from './world/placement.js';
 import { busyWorld, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, esc, hash, ofTheDay } from './util.js';
+import { clamp, dayKeyOf, esc, hash, metresTo, ofTheDay } from './util.js';
 
 // Student story arcs (run 65, god mandate): the cast have lives that unfold
 // whether or not you are watching — a rivalry softening into respect, a
@@ -284,7 +284,7 @@ export function createStory(deps) {
         gossipT -= dt;
         if (gossipT <= 0 && !playerBusy() && crowd?.cast) {
           const near = crowd.cast.filter(p => !personBusy(p) && p.name !== gossip.arc.a && p.name !== gossip.arc.b &&
-            Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 14);
+            metresTo(player, p) < 14);
           if (near.length) {
             const p = near[hash(gossip.arc.id + gossip.chapter) % near.length];
             dialogue(p.name, `Did you hear? ${gossip.arc.a.split(' ')[0]} and ${gossip.arc.b.split(' ')[0]} — ${gossip.arc.chapters[gossip.chapter].title.toLowerCase()}. Whole campus is talking.`, 5.5);
@@ -302,7 +302,7 @@ export function createStory(deps) {
         for (const arc of order) {
           if (cooldown.has(arc.id)) continue;
           const spot = spotOf(arc); if (!spot) continue;
-          const pd = Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z);
+          const pd = metresTo(player, spot);
           if (!forced && pd > 75) continue;
           const a = castByName(arc.a), b = castByName(arc.b);
           if (!a || !b) continue;
@@ -314,7 +314,7 @@ export function createStory(deps) {
       // A scene is live.
       const { arc, a, b } = scene;
       if (api.zombie?.active || a.down || b.down || a.zombie || b.zombie) { release(); return; }
-      const pd = Math.hypot(player.pos.x - scene.x, player.pos.z - scene.z);
+      const pd = metresTo(player, scene);
       if (pd > 55 && scene.phase !== 'choice') { cooldown.set(arc.id, 20); release(); return; } // unwitnessed, it waits
       scene.age += dt;
       // A summon that never arrives (blocked route, stuck member) or lines

@@ -12,7 +12,7 @@
 // No invasive hooks: buzz polls the existing state counters and adopts a
 // baseline on first sight, so an old save's history does not erupt into
 // twelve rumours at once — only what you do from now on becomes talk.
-import { clamp, dayKeyOf, esc } from './util.js';
+import { clamp, dayKeyOf, esc, metresTo } from './util.js';
 import { isOnFoot } from './interplay.js';
 
 // count(state) reads the owning system's counter. at: deed counts that start
@@ -359,7 +359,7 @@ export function createBuzz(deps) {
       .sort((x, y) => stageOf(y.spread) - stageOf(x.spread))[0];
     if (!r || !crowd?.cast) { overhearCd = 4; return; }
     const near = crowd.cast.filter(p => !personBusy(p) &&
-      Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 13 &&
+      metresTo(player, p) < 13 &&
       Math.abs((p.y ?? player.pos.y ?? 0) - (player.pos.y ?? 0)) < 4); // not through floors
     if (!near.length) { overhearCd = 4; return; } // nobody to overhear; retry shortly, not every frame
     const p = near[Math.floor(Math.random() * near.length)];

@@ -1,5 +1,5 @@
 import { hint, touchMode } from './touch.js';
-import { changeNeeds, esc } from './util.js';
+import { changeNeeds, esc, metresTo } from './util.js';
 
 // Campus shops, food and drinks. Walk up to a real campus food spot, press F, buy from a
 // monochrome menu, eat/drink it there (animation + held prop) or take it away in the
@@ -67,7 +67,7 @@ export function createShops(deps) {
   }
   let heldT = 0;
 
-  const distTo = s => Math.hypot(player.pos.x - s.x, player.pos.z - s.z);
+  const distTo = s => metresTo(player, s);
   function nearest(maxExtra = 0) {
     if (player.vehicle || player.flying) return null;
     let best = null, bd = Infinity;

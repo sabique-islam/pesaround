@@ -1,6 +1,6 @@
 import { touchMode } from './touch.js';
 import { busyWorld } from './interplay.js';
-import { changeNeeds } from './util.js';
+import { changeNeeds, metresTo } from './util.js';
 
 // Washrooms + short breaks (Ivy's god-mode licence, run 45): every corridor
 // floor bakes one washroom (cubicles, basins, WASHROOM sign over the door,
@@ -52,7 +52,7 @@ export function createWashroom(deps) {
     let best = null;
     for (const s of spots) {
       if (!inside(s)) continue;
-      const d = Math.hypot(player.pos.x - s.x, player.pos.z - s.z);
+      const d = metresTo(player, s);
       if (!best || d < best.d) best = { ...s, d };
     }
     return best;
@@ -61,7 +61,7 @@ export function createWashroom(deps) {
   function nearestAny() {
     let best = null;
     for (const s of spots) {
-      const dist = Math.hypot(player.pos.x - s.x, player.pos.z - s.z);
+      const dist = metresTo(player, s);
       const d = dist + Math.abs(player.pos.y - s.y) * 2;
       if (!best || d < best.d) best = { ...s, d, dist };
     }
@@ -123,7 +123,7 @@ export function createWashroom(deps) {
     if (!brk) return;
     if (mode !== 'play' || player.vehicle || player.seat || api.panelOpen) { cancel(); return; }
     if (busy()) { cancel('Break cut short — something came up.'); return; }
-    const wandered = Math.hypot(player.pos.x - brk.x, player.pos.z - brk.z);
+    const wandered = metresTo(player, brk);
     const speed = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
     if (!inside(brk.spot, 0.5) || wandered > STAY_M || speed > 3.2) { // no sprinting laps at the basin
       cancel('Break cut short — comfort unchanged.');

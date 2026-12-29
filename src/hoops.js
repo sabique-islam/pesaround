@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
 import { busyWorld, isOnFoot } from './interplay.js';
-import { changeNeeds } from './util.js';
+import { changeNeeds, metresTo } from './util.js';
 
 // Playable basketball at the EC court (Ivy's god-mode licence, run 48): the
 // terracotta court and both hoops are already baked from the real place
@@ -287,7 +287,7 @@ export function createHoops(deps) {
     // being undone by the pin below (same rule as the crease) — including
     // during the dead-ball linger, where the pin used to drag a map
     // teleport or a security escort straight back to the court (run 49).
-    if (Math.hypot(player.pos.x - sp.x, player.pos.z - sp.z) > 2.5) {
+    if (metresTo(player, sp) > 2.5) {
       quit('You left the court — round over.'); return;
     }
     // Pinned to the spot, facing the hoop, camera behind.

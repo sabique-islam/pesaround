@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { panelDigits, isOnFoot } from './interplay.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
-import { clamp, dayKeyOf, esc, eveningOf, lerpAngle, ofTheDay, randomFrom } from './util.js';
+import { clamp, dayKeyOf, esc, eveningOf, lerpAngle, metresTo, ofTheDay, randomFrom } from './util.js';
 
 // The campus ghost (run 80, god decision 2026-12-24: "I dont know, you're
 // the god, pls act like one, i need high ownership from u" — decided, not
@@ -166,7 +166,7 @@ export function createGhost(deps) {
     // claimed them for 20 s while interact() refused, eating F over
     // animals and shops). No speaking softly while swimming either.
     if (her.state !== 'present' || her.talkCd > 0 || !isOnFoot(player)) return null;
-    const d = Math.hypot(her.x - player.pos.x, her.z - player.pos.z);
+    const d = metresTo(player, her);
     if (d < 3.6 && Math.abs(her.y - player.pos.y) < 2.6) return { kind: 'ghost', d };
     return null;
   }
@@ -293,7 +293,7 @@ export function createGhost(deps) {
         her.yaw = lerpAngle(her.yaw, Math.atan2(player.pos.x - her.x, player.pos.z - her.z), dt * 1.5);
         her.opacity = Math.min(0.85, her.opacity + dt * 0.35);
       } else {
-        const d = Math.hypot(her.x - player.pos.x, her.z - player.pos.z);
+        const d = metresTo(player, her);
         const spd = playerSpeed();
         const bookmarked = G().bookmark > 0;
         // Shy of speed, not of company: charging or rolling up in a
@@ -307,7 +307,7 @@ export function createGhost(deps) {
         // Dogs notice her first.
         if (her.dogSayCd <= 0 && d < 45 && api.animals?.list) {
           const dog = api.animals.list.find(a => a.kind === 'dog' &&
-            Math.hypot(a.x - her.x, a.z - her.z) < 28 && Math.hypot(a.x - player.pos.x, a.z - player.pos.z) < 30);
+            Math.hypot(a.x - her.x, a.z - her.z) < 28 && metresTo(player, a) < 30);
           if (dog) {
             if (['idle', 'wander'].includes(dog.state)) // sleepers keep their yaw (run 81)
               dog.yaw = Math.atan2(her.x - dog.x, her.z - dog.z);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { busyWorld, isOnFoot } from './interplay.js';
-import { clamp, lerpAngle, randomFrom } from './util.js';
+import { clamp, lerpAngle, metresTo, randomFrom } from './util.js';
 import { insideAny } from './world/outline.js';
 
 // Campus animals (run 56, Ivy's god mandate: "animals as fellow residents").
@@ -231,7 +231,7 @@ export function createAnimals(deps) {
   const inWater = insideAny((world.areas ?? []).filter(ar => ar.kind === 'water' || ar.kind === 'pool'));
   function fetchOffer() {
     if (stick.phase !== 'offered' || !stick.dog) return null;
-    const a = stick.dog, d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z);
+    const a = stick.dog, d = metresTo(player, a);
     return d < 2.9 && Math.abs(a.y - player.pos.y) < 2.2 && isOnFoot(player)
       ? { a, d } : null;
   }
@@ -271,7 +271,7 @@ export function createAnimals(deps) {
     for (const a of animals) {
       if (a.petCd > 0) continue; // just petted/fed: F belongs to the shop/Muse/student now
       if (a.state === 'fetch-chase' || a.state === 'fetch-return') continue; // mid-fetch: petting her idle would strand the stick
-      const d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z);
+      const d = metresTo(player, a);
       if (d < 2.6 && Math.abs(a.y - player.pos.y) < 2.2 && (!best || d < best.d)) best = { a, d };
     }
     return best;

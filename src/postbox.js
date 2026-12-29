@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, movedOn, outbid, panelDigits, timelineSwap, isOnFoot } from './interplay.js';
-import { dayKeyOf, esc, holdDays, savedCount, savedDay } from './util.js';
+import { dayKeyOf, esc, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // The Postbox (run 92, god mandate) — a red postbox by the plaza.
 // Once a day you post Muse a letter by mood; she writes back by hand
@@ -99,7 +99,7 @@ export function createPostbox(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !isOnFoot(player) || busy()) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
     return outbid(api, 'post', d, 'stall') ? null : { d, reply: replyReady() };
   }
@@ -237,7 +237,7 @@ export function createPostbox(deps) {
       cd = Math.max(0, cd - dt);
       passCd = Math.max(0, passCd - dt);
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 180;
       const flag = group.getObjectByName?.('postbox-flag');
       if (flag) flag.rotation.z = replyReady() ? 0 : 1.35;

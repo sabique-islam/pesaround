@@ -1,7 +1,7 @@
 // Student interactions and campus security attention ("wanted"-lite, campus-appropriate:
 // warning -> fine -> escorted to the gate; no weapons, no violence systems).
 // F near a student opens the interaction menu; friendship is per named student and persisted.
-import { esc } from './util.js';
+import { esc, metresTo } from './util.js';
 
 const LINES = {
   greet: [
@@ -70,7 +70,7 @@ export function createSocial(deps) {
     if (hit) {
       const p = hit.p ?? hit;
       // Vendors belong to the shop menu (F opens that first); never offer them as a chat.
-      if (p && !p.down && !p.vendor && !p.zombie) return { p: identity(p), dist: hit.dist ?? Math.hypot(p.x - player.pos.x, p.z - player.pos.z) };
+      if (p && !p.down && !p.vendor && !p.zombie) return { p: identity(p), dist: hit.dist ?? metresTo(player, p) };
     } else if (crowd.nearest) return null; // nobody talkable in reach (poseKind riders/eaters excluded by crowd.nearest)
     // Fallback: nearest hit was a vendor/zombie, so find the next student
     // past them (rare — only beside a stall or in the horde). Axis-reject
@@ -164,7 +164,7 @@ export function createSocial(deps) {
       for (const name of spots) {
         const at = place(name);
         if (!at) continue;
-        const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+        const d = metresTo(player, at);
         if (!best || d < best.d) best = { ...at, d };
       }
       if (best) {

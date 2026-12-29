@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
-import { changeNeeds, clamp, dayKeyOf, dayNumber, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, dayNumber, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // Telescope, board, stools and lantern: [x, z, radius] each.
 const FEET = [[0, 0, 0.75], [1.7, 0.5, 0.45], [-1.1, 0.9, 0.32], [-0.4, 1.35, 0.32], [1.15, 1, 0.18]]
@@ -146,7 +146,7 @@ export function createStars(deps) {
   function nearest() {
     if (!at || cd > 0 || !night() || isDrizzling(api) || busy() || spent() ||
         !isOnFoot(player)) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 4.2 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'stars', d, 'stall') ? null : { d, kind: 'stars' };
   }
@@ -259,7 +259,7 @@ export function createStars(deps) {
       cd = Math.max(0, cd - dt);
       refuse.tick(dt);
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 180;
       if (mode === 'play' && night() && !isDrizzling(api) && d < 18 && d > 7.5 &&
           Math.abs(at.y - player.pos.y) < 4 &&

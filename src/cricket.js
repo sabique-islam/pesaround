@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { hint, touchMode } from './touch.js';
 import { blockedBy, busyWorld, isOnFoot } from './interplay.js';
-import { changeNeeds } from './util.js';
+import { changeNeeds, metresTo } from './util.js';
 
 // Playable cricket at the campus ground (Ivy's god-mode licence, run 24): a
 // two-over chase at the real pitch the props already draw — stumps, creases,
@@ -76,7 +76,7 @@ export function createCricket(deps) {
     // a mission timer (or a photo objective at the ground) would run on while
     // the student is pinned to the crease.
     if (phase !== 'idle' || !isOnFoot(player) || busyWorld(api, 'cricket', 'adda')) return null;
-    const d = Math.hypot(player.pos.x - ground.x, player.pos.z - ground.z);
+    const d = metresTo(player, ground);
     return d < 16 ? { dist: d } : null;
   }
 

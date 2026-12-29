@@ -1,4 +1,4 @@
-import { randomFrom } from '../util.js';
+import { metresTo, randomFrom } from '../util.js';
 import * as THREE from 'three';
 import { MODELS, lowGeometry, pushOutOfBox } from '../vehicles.js';
 import { detailMaterial } from '../surface.js';
@@ -468,7 +468,7 @@ export class StudentTraffic {
       a.heading += dh * Math.min(1, dt * 3.5 + (dt === 0 ? 1 : 0));
       a.lean = a.isCar ? 0 : Math.max(-0.32, Math.min(0.32, dh * Math.min(1, a.v / 6) * 0.8));
       // --- draw (distance-gated) ---
-      const far = player?.pos && Math.hypot(player.pos.x - a.x, player.pos.z - a.z) > 340;
+      const far = player?.pos && metresTo(player, a) > 340;
       this._e.set(0, a.heading, a.lean, 'YXZ'); this._q.setFromEuler(this._e);
       this._m.compose(this._p.set(a.x + (a.shoveX ?? 0), a.y, a.z + (a.shoveZ ?? 0)), this._q, far ? this._zero : this._one);
       a.im.setMatrixAt(0, this._m); a.im.instanceMatrix.needsUpdate = true;

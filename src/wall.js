@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, panelDigits, isOnFoot } from './interplay.js';
-import { clamp, hash, dayKeyOf, savedCount, esc } from './util.js';
+import { clamp, dayKeyOf, esc, hash, metresTo, savedCount } from './util.js';
 
 // The Chalk Wall (run 88, god mandate) — the campus keeps its own diary
 // now, in chalk, by the plaza (the lawn at RR). Students write the day
@@ -218,7 +218,7 @@ export function createWall(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !isOnFoot(player) || busy()) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     return d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4 ? { d } : null;
   }
 
@@ -302,7 +302,7 @@ export function createWall(deps) {
       if (sig !== wall._sig) { wall._sig = sig; drawBoard(); }
       campusWrites(mode);
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 180;
       // Passing by, you catch somebody reading it — the wall being a place.
       if (mode === 'play' && d < 8 && d > 3.8 && readCd <= 0 &&

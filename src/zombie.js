@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { blockedBy } from './interplay.js';
+import { metresTo } from './util.js';
 
 // Zombie mode (Ivy's god-mode licence, run 30): type ZOMBIEPES (or tap it in
 // the phone cheats) and the outbreak starts — the nearest students turn,
@@ -42,7 +43,7 @@ export function createZombie(deps) {
       api.setObjective(`<b>ZOMBIE WAVE ${wave} CLEARED</b> ${tags}<br>Next wave in ${Math.ceil(restT)}s — breathe.`);
       return;
     }
-    const d = antidote ? Math.round(Math.hypot(antidote.x - player.pos.x, antidote.z - player.pos.z)) : 0;
+    const d = antidote ? Math.round(metresTo(player, antidote)) : 0;
     api.setObjective(`<b>ZOMBIE WAVE ${wave}</b> ${tags} · ${horde.size} shambling<br>` +
       `Antidote coffee ${ANTIDOTES - antidotesLeft + 1}/${ANTIDOTES} at ${antidote?.name ?? '…'} · ${d} m<br>` +
       `<small>Outrun them — a tag costs a heart. Driving works. ZOMBIEPES ends it.</small>`);
@@ -126,7 +127,7 @@ export function createZombie(deps) {
     const places = (world?.places ?? [])
       .map(p => ({ ...api.place(p.name), rank: p.rank }))
       .filter(p => p.x != null && (p.rank ?? 9) <= 3)
-      .map(p => ({ ...p, d: Math.hypot(p.x - player.pos.x, p.z - player.pos.z) }))
+      .map(p => ({ ...p, d: metresTo(player, p) }))
       .filter(p => p.d > 40 && p.d < 240)
       .sort(() => Math.random() - 0.5);
     for (const p of places.slice(0, 8)) {
@@ -214,7 +215,7 @@ export function createZombie(deps) {
     }
     // Each coffee cures the nearest third of the horde; the rest keep coming.
     const sorted = [...horde].sort((a, b) =>
-      Math.hypot(a.x - player.pos.x, a.z - player.pos.z) - Math.hypot(b.x - player.pos.x, b.z - player.pos.z));
+      metresTo(player, a) - metresTo(player, b));
     const n = Math.min(sorted.length, Math.ceil(targetCount() / ANTIDOTES));
     for (let i = 0; i < n; i++) cureOne(sorted[i]);
     dialogue('Antidote coffee', `${n} cured. ${horde.size} still shambling — next coffee marked.`, 3.5);
@@ -287,7 +288,7 @@ export function createZombie(deps) {
       // so a zombie under the flyover cannot tag you on it. A bench is not
       // sanctuary (run 34): sitting used to make the horde harmless forever.
       if (invulnT > 0 || player.vehicle || player.flying) continue;
-      const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+      const d = metresTo(player, p);
       if (d < 1.15 && Math.abs(p.y - player.pos.y) < 2) {
         hearts--; invulnT = 2.5;
         p._zStumble = 1.6;

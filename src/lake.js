@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { panelDigits, isOnFoot } from './interplay.js';
 import { roadClearance } from './world/placement.js';
-import { clamp, esc, lerpAngle, randomFrom } from './util.js';
+import { clamp, esc, lerpAngle, metresTo, randomFrom } from './util.js';
 import { insideAny, insideOutline } from './world/outline.js';
 
 // Lake life (run 69, god mandate: world expansion + animals as residents).
@@ -277,7 +277,7 @@ export function createLake(deps) {
     if (!isOnFoot(player)) return null;
     const h = hour();
     if (kind !== 'shore' && watcher && h >= 5.5 && h < 19.5 &&
-        Math.hypot(watcher.x - player.pos.x, watcher.z - player.pos.z) < 3.4 &&
+        metresTo(player, watcher) < 3.4 &&
         Math.abs(watcher.y - player.pos.y) < 2.5) return { kind: 'watcher', d: 0 };
     if (kind !== 'watcher' && watchCd <= 0 && speciesNow().length && !player.swimming) {
       const lake = nearLake();

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, movedOn, greetingLane, museBeside, outbid, panelDigits, refuser, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
-import { clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 
 // Parakeets (run 98, god mandate) — the parakeet hour. Mithu and her
 // seventeen rose-ringed cousins keep the campus's green hours: out at
@@ -101,7 +101,7 @@ export function createParakeets(deps) {
     if (s.lastFeed === t && s.lastWatch === t) return null; // spent: yield F (run 99)
     if (!at || cd > 0 || !phase() || isDrizzling(api) || busy() ||
         !isOnFoot(player)) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 4.5 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'parakeets', d, 'stall') ? null : { d, phase: phase() };
   }
@@ -201,7 +201,7 @@ export function createParakeets(deps) {
       burstGoal = Math.max(0, burstGoal - dt * 0.4);
       burst += (burstGoal - burst) * Math.min(1, dt * 3);
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 180;
       const awake = !!phase() && !isDrizzling(api) && !api.zombie?.active;
       // Trust is altitude: a known person gets a lower, closer flock.

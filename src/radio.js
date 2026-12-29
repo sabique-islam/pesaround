@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { busyWorld, panelDigits, timelineSwap, isOnFoot } from './interplay.js';
-import { clamp, dayKeyOf, savedCount, esc } from './util.js';
+import { clamp, dayKeyOf, esc, metresTo, savedCount } from './util.js';
 
 // Campus Radio (run 90, god mandate) — a little booth by MRD with an
 // ON AIR sign that glows at golden hour. Once a day you request a song
@@ -125,7 +125,7 @@ export function createRadio(deps) {
 
   function nearest() {
     if (!at || cd > 0 || !isOnFoot(player) || busy()) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     return d < 3.6 && Math.abs(at.y - player.pos.y) < 2.4 ? { d } : null;
   }
 
@@ -220,7 +220,7 @@ export function createRadio(deps) {
       // Recheck the world at the moment the choice lands (run 91): an
       // outbreak/adda/mission that started behind the panel, or being
       // escorted/teleported away from the booth, cancels cleanly.
-      const far = !at || Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > 6 ||
+      const far = !at || metresTo(player, at) > 6 ||
         Math.abs(at.y - player.pos.y) > 3;
       if (busyWorld(api) || far || !isOnFoot(player)) {
         say('The RJ holds the request — the moment has moved on. Come back to the booth when it settles; today is not spent.');
@@ -268,7 +268,7 @@ export function createRadio(deps) {
       passCd = Math.max(0, passCd - dt);
       if (mode && mode !== 'play' && mode !== 'title') return;
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 180;
       const hour = getHour?.() ?? 10;
       const golden = (hour >= 16.5 && hour < 20) || hour >= 20 || hour < 5;

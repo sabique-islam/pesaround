@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clearSpot, ring, stallsSoFar } from './world/spot.js';
 import { busyWorld, movedOn, diaryNow, greetingLane, outbid, stallSolids, panelDigits, refuser, timelineSwap, isOnFoot } from './interplay.js';
-import { changeNeeds, clamp, dayKeyOf, holdDays, savedCount, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, holdDays, metresTo, savedCount, savedDay } from './util.js';
 import { stallKit } from './stallkit.js';
 
 // Puncture Point (run 128, god mandate) — Salim the cycle doctor
@@ -180,7 +180,7 @@ export function createPuncture(deps) {
   function nearest() {
     if (!at || cd > 0 || !openHours() || busy() || spentAll() ||
         !isOnFoot(player)) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 4.8 && Math.abs(at.y - player.pos.y) < 3)) return null;
     return outbid(api, 'puncture', d) ? null : { d, kind: 'puncture' };
   }
@@ -314,7 +314,7 @@ export function createPuncture(deps) {
       cd = Math.max(0, cd - dt);
       refuse.tick(dt);
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       const awake = openHours() && !api.zombie?.active;
       // Bench, tyres, rail, pump and sign are fixtures — they stay
       // at night; only Salim, the customer and the spanner keep hours.

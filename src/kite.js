@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clearSpot } from './world/spot.js';
 import { touchMode } from './touch.js';
 import { busyWorld, outbid, timelineSwap, isOnFoot, isDrizzling } from './interplay.js';
-import { changeNeeds, clamp, dayKeyOf, savedDay } from './util.js';
+import { changeNeeds, clamp, dayKeyOf, metresTo, savedDay } from './util.js';
 
 // The campus kite (run 94, god mandate) — Muse keeps a kite crate at the
 // open ground (cricket-ground edge at EC, the lawn at RR) because a world
@@ -121,7 +121,7 @@ export function createKite(deps) {
   function nearest() {
     syncTimeline();
     if (!at || phase !== 'idle' || cd > 0 || !isOnFoot(player) || api.panelOpen || busyWorld(api, 'kite')) return null;
-    const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+    const d = metresTo(player, at);
     if (!(d < 3.8 && Math.abs(at.y - player.pos.y) < 2.4)) return null;
     return outbid(api, 'kite', d, 'stall') ? null : { d, night: night(), drizzle: isDrizzling(api) };
   }
@@ -335,7 +335,7 @@ export function createKite(deps) {
       cd = Math.max(0, cd - dt); sayCd = Math.max(0, sayCd - dt);
       passCd = Math.max(0, passCd - dt);
       if (!at || !group) return;
-      const d = Math.hypot(at.x - player.pos.x, at.z - player.pos.z);
+      const d = metresTo(player, at);
       group.visible = d < 190;
       kiteMesh.visible = phase === 'flying' || d < 60;
       // Windsock streams with the wind, idle or flying.
@@ -358,7 +358,7 @@ export function createKite(deps) {
         endFlight(true, 'You leave the string — she drifts down over the grass.'); return;
       }
       if (busyWorld(api, 'kite')) { endFlight(true, 'Something came up — you reel her in fast.'); return; }
-      if (pin && Math.hypot(player.pos.x - pin.x, player.pos.z - pin.z) > 3) {
+      if (pin && metresTo(player, pin) > 3) {
         endFlight(true, 'You walk off mid-flight; the string slips and she settles.'); return;
       }
       // Fixed substeps: the same hands fly the same kite at any frame rate.

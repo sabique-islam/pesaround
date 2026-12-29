@@ -46,6 +46,9 @@ export const holdDays = (saved, today, ...keys) => {
 export const savedCount = v => clamp(Math.floor(+v || 0), 0, 99999);
 export const savedDay = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
 
+/** Metres over the ground from the player to a spot. */
+export const metresTo = (player, spot) => Math.hypot(spot.x - player.pos.x, spot.z - player.pos.z);
+
 /** Raise or lower the player's needs, each kept between 0 and 100: changeNeeds(state, { energy: 6, thirst: -3 }). */
 export const changeNeeds = (state, by) => {
   for (const k in by) state[k] = clamp((+state[k] || 0) + by[k], 0, 100);

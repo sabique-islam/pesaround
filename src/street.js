@@ -3,7 +3,7 @@ import { panelDigits, isOnFoot } from './interplay.js';
 import { ITEMS } from './shops.js';
 import { roadClearance } from './world/placement.js';
 import { clearSpot } from './world/spot.js';
-import { changeNeeds, clamp, esc, lerpAngle, randomFrom } from './util.js';
+import { changeNeeds, clamp, esc, lerpAngle, metresTo, randomFrom } from './util.js';
 import { alongPiece } from './world/outline.js';
 
 // Street life beyond the gate (run 63, god mandate: world expansion —
@@ -279,11 +279,11 @@ export function createStreet(deps) {
   function nearest() {
     if (!isOnFoot(player)) return null;
     if (cow && cow.petCd <= 0) {
-      const d = Math.hypot(cow.x - player.pos.x, cow.z - player.pos.z);
+      const d = metresTo(player, cow);
       if (d < 3.2 && Math.abs(cow.y - player.pos.y) < 2.5) return { kind: 'cow', d };
     }
     if (stall) {
-      const d = Math.hypot(stall.front.x - player.pos.x, stall.front.z - player.pos.z);
+      const d = metresTo(player, stall.front);
       if (d < 3.4 && Math.abs(stall.centre.y - player.pos.y) < 2.5) return { kind: 'stall', d };
     }
     return null;
