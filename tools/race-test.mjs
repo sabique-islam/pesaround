@@ -15,6 +15,20 @@ const check = (name, ok, extra = '') => {
 };
 const { total: LAP } = circuitLengths();
 
+// A race with the player stopped on the start line. What the race does comes back beside it; pass what a check needs different.
+const newRace = ({ vehicle = {}, garage = {}, api = {}, state = {} } = {}) => {
+  const [x, z] = CIRCUIT.points[0], player = { vehicle: { x, z, v: 0, heading: 0, ...vehicle } };
+  const spawned = [], inputs = [], parked = [], despawned = [], earned = [], banners = [], objectives = [];
+  if (!(garage instanceof Garage)) garage = { // a stand-in whose vehicles never move by themselves
+    spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
+    drive: (v, dt, inp) => inputs.push({ v, inp }), park: v => parked.push(v), despawn: v => despawned.push(v),
+    traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [], ...garage };
+  Object.assign(api, { setMarker() {}, setObjective: t => objectives.push(t), earn: a => earned.push(a), gainXp() {}, ...api });
+  const race = createRace({ api, state, player, garage, sound: {}, banner: (t, s, d) => banners.push(`${s} ${d ?? ''}`), say() {}, dialogue() {} });
+  const run = (steps, dt = 0.1) => { for (let i = 0; i < steps; i++) race.update(dt, 'play'); };
+  return { race, player, garage, api, state, run, spawned, inputs, parked, despawned, earned, banners, objectives };
+};
+
 // Projection: a point on the loop projects back to its own arc-length.
 for (const s of [0, 300, 900, 1500, 2200]) {
   const at = circuitPointAt(s);
@@ -72,20 +86,13 @@ check('unfinished mate ahead on arc-length counts',
 // Countdown false start: driving off during the countdown must hold it
 // (pre-fix the player got a free head start while mates were braked).
 {
-  const start = CIRCUIT.points[0];
-  const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-  const race = createRace({
-    api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {} },
-    state: {}, player,
-    garage: { spawn: (m, x, z, heading) => ({ x, z, heading, v: 0, fuel: 0 }), drive() {}, park() {}, despawn() {} },
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const { race, player, run } = newRace(), start = CIRCUIT.points[0];
   check('race starts at HP break', race.startRace() === true);
   player.vehicle.x += 25; player.vehicle.v = 8; // drive off during countdown
-  for (let i = 0; i < 50; i++) race.update(0.1, 'play');
+  run(50);
   check('countdown held on false start', race.phase === 'countdown', race.phase);
   player.vehicle.x = start[0]; player.vehicle.z = start[1]; player.vehicle.v = 0;
-  for (let i = 0; i < 40; i++) race.update(0.1, 'play');
+  run(40);
   check('countdown completes once stopped at line', race.phase === 'racing', race.phase);
 }
 
@@ -123,24 +130,13 @@ check('unfinished mate ahead on arc-length counts',
 // Wiring: a mate whose vehicle never moves (wedged) gets reverse inputs
 // through garage.drive, then is reset onto the line behind its progress.
 {
-  const start = CIRCUIT.points[0];
-  const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-  const spawned = [], inputs = [];
-  const race = createRace({
-    api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {} },
-    state: {}, player,
-    garage: {
-      spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
-      drive: (v, dt, inp) => inputs.push(inp), park() {}, despawn() {},
-    },
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const { race, run, spawned, inputs } = newRace();
   race.startRace();
   const gridX = spawned[0].x, gridZ = spawned[0].z;
-  for (let i = 0; i < 40; i++) race.update(0.1, 'play'); // countdown
+  run(40); // countdown
   inputs.length = 0;
-  for (let i = 0; i < 80; i++) race.update(0.1, 'play'); // wedged mates
-  check('wedged mate gets reverse inputs', inputs.some(i => i.brk >= 0.8 && !i.thr));
+  run(80); // wedged mates
+  check('wedged mate gets reverse inputs', inputs.some(({ inp }) => inp.brk >= 0.8 && !inp.thr));
   check('wedged mate reset onto line', Math.hypot(spawned[0].x - gridX, spawned[0].z - gridZ) > 3,
     `moved ${Math.hypot(spawned[0].x - gridX, spawned[0].z - gridZ).toFixed(1)} m`);
 }
@@ -174,48 +170,25 @@ check('unfinished mate ahead on arc-length counts',
 // Wiring: a mate closing on slow traffic through garage.traffic gets
 // brake, not throttle, from driveMate.
 {
-  const start = CIRCUIT.points[0];
-  const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-  const spawned = [], inputs = [];
-  const garage = {
-    spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
-    drive: (v, dt, inp) => inputs.push({ v, inp }), park() {}, despawn() {},
-    traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [],
-  };
-  const race = createRace({
-    api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {} },
-    state: {}, player, garage,
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const { race, run, garage, spawned, inputs } = newRace();
   race.startRace();
-  for (let i = 0; i < 40; i++) race.update(0.1, 'play'); // countdown
-  // Arjun at full pace, slow traffic 16 m dead ahead of him.
-  const a = spawned[0];
-  a.v = 25;
-  garage.traffic.cars = [{ x: a.x + Math.sin(a.heading) * 16, z: a.z + Math.cos(a.heading) * 16, y: a.y ?? 0, heading: a.heading, v: 12 }];
-  inputs.length = 0;
-  race.update(0.1, 'play');
-  const arjun = inputs.find(i => i.v === a)?.inp;
-  check('mate brakes for slow traffic ahead', !!arjun && arjun.brk > 0 && !arjun.thr, JSON.stringify(arjun));
+  run(40); // countdown
+  // At a pace he would add to on a clear road (25 m/s braked for the first corner with no traffic at all).
+  const a = spawned[0], ask = cars => {
+    a.v = 8; garage.traffic.cars = cars; inputs.length = 0;
+    race.update(0.1, 'play');
+    return inputs.find(i => i.v === a)?.inp;
+  };
+  const clear = ask([]), behind = ask([{ x: a.x + Math.sin(a.heading) * 16, z: a.z + Math.cos(a.heading) * 16, y: a.y ?? 0, heading: a.heading, v: 0 }]);
+  check('mate brakes for slow traffic ahead, and only for it', clear?.thr === 1 && !clear.brk && behind?.brk > 0 && !behind.thr, JSON.stringify({ clear, behind }));
 }
 
 // Lap-line oscillation must not farm a tiny best lap: cross, reverse
 // back, cross again — only the first crossing counts.
 {
-  const start = CIRCUIT.points[0];
-  const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-  const banners = [];
-  const race = createRace({
-    api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {} },
-    state: {}, player,
-    garage: {
-      spawn: (m, x, z, heading) => ({ x, z, heading, v: 0, fuel: 0, sync() {} }),
-      drive() {}, park() {}, despawn() {}, traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [],
-    },
-    sound: {}, banner: (t, s) => banners.push(s), say() {}, dialogue() {},
-  });
+  const { race, run, player, banners } = newRace();
   race.startRace();
-  for (let i = 0; i < 40; i++) race.update(0.1, 'play'); // countdown -> racing
+  run(40); // countdown -> racing
   const put = s => { const at = circuitPointAt(s); player.vehicle.x = at.x; player.vehicle.z = at.z; player.vehicle.v = 20; };
   // Walk progress up to just before the line at driving pace (run 206:
   // progress only accepts plausible per-frame steps, so probes drive
@@ -234,20 +207,10 @@ check('unfinished mate ahead on arc-length counts',
 // promises 'get out to leave it'); pre-fix the countdown held forever
 // with mates braked on the grid in a live carriageway.
 {
-  const start = CIRCUIT.points[0];
-  const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-  const race = createRace({
-    api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {} },
-    state: {}, player,
-    garage: {
-      spawn: (m, x, z, heading) => ({ x, z, heading, v: 0, fuel: 0, sync() {} }),
-      drive() {}, park() {}, despawn() {}, traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [],
-    },
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const { race, run, player } = newRace();
   race.startRace();
   player.vehicle = null; // get out during countdown
-  for (let i = 0; i < 80; i++) race.update(0.1, 'play');
+  run(80);
   check('getting out during countdown leaves race', race.phase === 'cooling' && !race.active, race.phase);
 }
 
@@ -260,23 +223,11 @@ check('unfinished mate ahead on arc-length counts',
 // the grid indefinitely. The fake garage above cannot see this, so
 // this probe drives the real Garage/Vehicle through createRace.
 {
-  const { Garage } = await import('../src/vehicles.js');
-  const THREE = await import('three');
   const spatial = {
     groundAt: () => 0, slopeAt: () => null, gripAt: () => 1,
     cw: { add: () => ({}), remove() {} }, collide: () => 0,
   };
-  const mkRace = () => {
-    const garage = new Garage(new THREE.Scene(), { vehicles: [] }, spatial);
-    const start = CIRCUIT.points[0];
-    const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-    const race = createRace({
-      api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {} },
-      state: {}, player, garage,
-      sound: {}, banner() {}, say() {}, dialogue() {},
-    });
-    return { garage, player, race };
-  };
+  const mkRace = () => newRace({ garage: new Garage(new THREE.Scene(), { vehicles: [] }, spatial) });
   { // Countdown: mates stay on their grid slots until GO.
     const { garage, race } = mkRace();
     check('real-garage race starts', race.startRace() === true);
@@ -311,18 +262,7 @@ check('unfinished mate ahead on arc-length counts',
 // grid is the carriageway at/behind the line.
 {
   const start = CIRCUIT.points[0];
-  const mk = (x, z) => {
-    const player = { vehicle: { x, z, v: 0, heading: 0 } };
-    return createRace({
-      api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {} },
-      state: {}, player,
-      garage: {
-        spawn: (m, sx, sz, heading) => ({ x: sx, z: sz, heading, v: 0, fuel: 0, sync() {} }),
-        drive() {}, park() {}, despawn() {}, traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
-      },
-      sound: {}, banner() {}, say() {}, dialogue() {},
-    });
-  };
+  const mk = (x, z) => newRace({ vehicle: { x, z } }).race;
   const at = s => { const p = circuitPointAt(s); return mk(p.x, p.z); };
   check('no start 30 m ahead of the line', at(30).startRace() === false);
   check('no start 60 m behind the grid', at(-60).startRace() === false);
@@ -336,25 +276,12 @@ check('unfinished mate ahead on arc-length counts',
 // spawn inside a student car sitting on his slot. The grid slot must
 // shift back along the circuit to a clear spot instead.
 {
-  const start = CIRCUIT.points[0];
-  const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
   const arjunAt = circuitPointAt(-14);
   const slot = {
     x: arjunAt.x + Math.cos(arjunAt.heading) * RACERS[0].lane,
     z: arjunAt.z - Math.sin(arjunAt.heading) * RACERS[0].lane,
   };
-  const spawned = [];
-  const race = createRace({
-    api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {} },
-    state: {}, player,
-    garage: {
-      spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
-      drive() {}, park() {}, despawn() {},
-      traffic: { cars: [] }, studentTraffic: { agents: [{ ...slot, y: 0, heading: 0, v: 0 }] },
-      live: [], parked: [],
-    },
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const { race, spawned } = newRace({ garage: { studentTraffic: { agents: [{ ...slot, y: 0, heading: 0, v: 0 }] } } });
   check('race starts with student car on Arjun slot', race.startRace() === true);
   const p = projectS(spawned[0].x, spawned[0].z, -14);
   check('Arjun grid slot shifts back clear of student car',
@@ -376,31 +303,15 @@ check('same-tick mate finish counts ahead',
   racePosition(7100, [{ s: 7110, finished: 300 }], 300) === 2);
 {
   const mkFinishRace = () => {
-    const start = CIRCUIT.points[0];
-    const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-    const spawned = [], inputs = [], earned = [], banners = [], objectives = [], parked = [], despawned = [];
-    const state = {};
     const flags = { rewardsOff: false };
-    const race = createRace({
-      api: {
-        setMarker() {}, setObjective: t => objectives.push(t),
-        earn: a => earned.push(a), gainXp() {}, rewardsOff: () => flags.rewardsOff,
-      },
-      state, player,
-      garage: {
-        spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
-        drive: (v, dt, inp) => inputs.push({ v, inp }), park: v => parked.push(v), despawn: v => despawned.push(v),
-        traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
-      },
-      sound: {}, banner: (t, s, d) => banners.push(`${s} ${d ?? ''}`), say() {}, dialogue() {},
-    });
+    const made = newRace({ api: { rewardsOff: () => flags.rewardsOff } }), { race, player, run } = made;
     const put = (veh, s) => { const at = circuitPointAt(s); veh.x = at.x; veh.z = at.z; veh.heading = at.heading; veh.v = 20; };
-    const go = () => { race.startRace(); for (let i = 0; i < 40; i++) race.update(0.1, 'play'); };
+    const go = () => { race.startRace(); run(40); };
     const drivePlayerTo = toS => { // at driving pace, not teleports (run 206)
       for (let s = 4; s <= toS; s += 4) { put(player.vehicle, s); race.update(0.1, 'play'); }
       put(player.vehicle, toS); race.update(0.1, 'play');
     };
-    return { race, player, spawned, inputs, earned, banners, objectives, parked, despawned, state, flags, put, go, drivePlayerTo };
+    return { ...made, flags, put, go, drivePlayerTo };
   };
   { // Clean win: records, reward once, mates cool down (run 204), no re-earn.
     const r = mkFinishRace(); r.go();
@@ -410,7 +321,7 @@ check('same-tick mate finish counts ahead',
       r.state.race.races === 1 && r.state.race.wins === 1 && r.earned.length === 1 && r.earned[0] === 1500,
       JSON.stringify({ race: r.state.race, earned: r.earned }));
     check('mates not parked dead at finish', r.parked.length === 0, `${r.parked.length} parked`);
-    for (let i = 0; i < 20; i++) r.race.update(0.1, 'play');
+    r.run(20);
     check('no double reward after finish', r.earned.length === 1 && r.state.race.races === 1);
   }
   { // Cheats on mid-race, off again before the line: records stay clean.
@@ -462,31 +373,19 @@ check('same-tick mate finish counts ahead',
 // wall when it drove off, and a mate ragdolling a student charged the
 // player 0.8 security attention.
 {
-  const start = CIRCUIT.points[0];
-  const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-  const spawned = [], inputs = [], parked = [], despawned = [];
-  const api = { panelOpen: false, setMarker() {}, setObjective() {}, earn() {}, gainXp() {} };
-  const race = createRace({
-    api, state: {}, player,
-    garage: {
-      spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
-      drive: (v, dt, inp) => inputs.push({ v, inp }), park: v => parked.push(v), despawn: v => despawned.push(v),
-      traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
-    },
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const { race, run, api, spawned, inputs, parked, despawned } = newRace({ api: { panelOpen: false } });
   check('interplay race starts', race.startRace() === true);
   check('mate vehicles marked AI-driven', spawned.length === 3 && spawned.every(v => v.aiDriven),
     JSON.stringify(spawned.map(v => v.aiDriven ?? null)));
   api.panelOpen = true;
-  for (let i = 0; i < 100; i++) race.update(0.1, 'play');
+  run(100);
   check('panel open freezes countdown', race.phase === 'countdown', race.phase);
   api.panelOpen = false;
-  for (let i = 0; i < 40; i++) race.update(0.1, 'play');
+  run(40);
   check('countdown completes after panel closes', race.phase === 'racing', race.phase);
   inputs.length = 0;
   api.panelOpen = true;
-  for (let i = 0; i < 100; i++) race.update(0.1, 'play');
+  run(100);
   check('panel open freezes mates mid-race', inputs.length === 0, `${inputs.length} mate inputs`);
   api.panelOpen = false;
   race.cancel();
@@ -567,22 +466,10 @@ check('same-tick mate finish counts ahead',
     `attention=${state.attention.toFixed(2)}`);
 }
 {
-  const start = CIRCUIT.points[0];
-  const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-  const spawned = [], inputs = [], earned = [];
-  const race = createRace({
-    api: { setMarker() {}, setObjective() {}, earn: a => earned.push(a), gainXp() {} },
-    state: {}, player,
-    garage: {
-      spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
-      drive: (v, dt, inp) => inputs.push({ v, inp }), park() {}, despawn() {},
-      traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
-    },
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const { race, player, run, spawned, inputs } = newRace();
   const put = (veh, s) => { const at = circuitPointAt(s); veh.x = at.x; veh.z = at.z; veh.heading = at.heading; veh.v = 20; };
   race.startRace();
-  for (let i = 0; i < 40; i++) race.update(0.1, 'play');
+  run(40);
   put(player.vehicle, 100); race.update(0.1, 'play');
   for (let s = 100; s <= CIRCUIT.laps * LAP + 500; s += 100) {
     for (const v of spawned) put(v, s);
@@ -590,30 +477,17 @@ check('same-tick mate finish counts ahead',
   }
   // Arjun finished, then wedges nose-first on the median at a standstill.
   spawned[0].v = 0; inputs.length = 0;
-  for (let i = 0; i < 40; i++) race.update(0.1, 'play');
+  run(40);
   const rev = inputs.filter(i => i.v === spawned[0] && i.inp.brk >= 0.8 && !i.inp.thr);
   check('finished wedged mate reverses out instead of blocking the circuit', rev.length > 0,
     `${inputs.filter(i => i.v === spawned[0]).length} inputs, ${rev.length} reverse`);
   race.cancel();
 }
 {
-  const start = CIRCUIT.points[0];
-  const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-  const earned = [];
-  const race = createRace({
-    api: { setMarker() {}, setObjective() {}, earn: a => earned.push(a), gainXp() {},
-      rewardsOff: () => !!player.vehicle.fly },
-    state: {}, player,
-    garage: {
-      spawn: (m, x, z, heading) => ({ x, z, heading, v: 0, fuel: 0, sync() {} }),
-      drive() {}, park() {}, despawn() {},
-      traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
-    },
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const made = newRace({ api: { rewardsOff: () => !!made.player.vehicle.fly } }), { race, player, run, earned } = made;
   const put = s => { const at = circuitPointAt(s); player.vehicle.x = at.x; player.vehicle.z = at.z; player.vehicle.v = 25; };
   race.startRace();
-  for (let i = 0; i < 40; i++) race.update(0.1, 'play');
+  run(40);
   player.vehicle.fly = true; // cheat vehicle flown around the whole loop
   for (let s = 100; s <= CIRCUIT.laps * LAP + 10; s += 100) { put(s); race.update(0.1, 'play'); }
   put(CIRCUIT.laps * LAP + 10); race.update(0.1, 'play');
@@ -710,13 +584,7 @@ check('same-tick mate finish counts ahead',
     cw: { add: () => ({}), remove() {} }, collide: () => 0,
   };
   const garage = new Garage(new THREE.Scene(), { vehicles: [] }, spatial);
-  const start = CIRCUIT.points[0];
-  const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-  const race = createRace({
-    api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {} },
-    state: {}, player, garage,
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const { race } = newRace({ garage });
   check('reset probe race starts', race.startRace() === true);
   for (let i = 0; i < 60 * 6 && race.phase === 'countdown'; i++) race.update(1 / 60, 'play');
   check('reset probe reaches racing', race.phase === 'racing', race.phase);
@@ -747,24 +615,11 @@ check('same-tick mate finish counts ahead',
 // new game) despawns at once; a rematch during cooldown clears them.
 {
   const mk = () => {
-    const start = CIRCUIT.points[0];
-    const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-    const spawned = [], inputs = [], parked = [], despawned = [];
-    const race = createRace({
-      api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {}, rewardsOff: () => false },
-      state: {}, player,
-      garage: {
-        spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
-        drive: (v, dt, inp) => inputs.push({ v, inp }),
-        park: v => parked.push(v), despawn: v => despawned.push(v),
-        traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
-      },
-      sound: {}, banner() {}, say() {}, dialogue() {},
-    });
+    const made = newRace({ api: { rewardsOff: () => false } }), { race, player, run } = made;
     const put = (veh, s, v = 20) => { const at = circuitPointAt(s); veh.x = at.x; veh.z = at.z; veh.heading = at.heading; veh.v = v; };
-    const go = () => { race.startRace(); for (let i = 0; i < 40; i++) race.update(0.1, 'play'); };
+    const go = () => { race.startRace(); run(40); };
     const finishPlayer = () => { for (let s = 4; s <= CIRCUIT.laps * LAP; s += 4) { put(player.vehicle, s); race.update(0.1, 'play'); } put(player.vehicle, CIRCUIT.laps * LAP + 2); race.update(0.1, 'play'); };
-    return { race, player, spawned, inputs, parked, despawned, put, go, finishPlayer };
+    return { ...made, put, go, finishPlayer };
   };
   { // Finish with mates still at race pace behind: no instant park.
     const r = mk(); r.go();
@@ -811,7 +666,7 @@ check('same-tick mate finish counts ahead',
   { // Abandoning the countdown: mates drive off, not parked on the grid.
     const r = mk(); r.race.startRace();
     r.player.vehicle = null;
-    for (let i = 0; i < 60; i++) r.race.update(0.1, 'play');
+    r.run(60);
     check('countdown abandon sends mates off, none parked on grid',
       r.parked.length === 0 && r.race.phase === 'cooling',
       `${r.parked.length} parked phase=${r.race.phase}`);
@@ -848,27 +703,15 @@ check('same-tick mate finish counts ahead',
 // off course holds progress and the HUD says to return to the marker.
 {
   const mk = () => {
-    const start = CIRCUIT.points[0];
-    const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-    const earned = [], objectives = [];
-    const race = createRace({
-      api: { setMarker() {}, setObjective: t => objectives.push(t), earn: a => earned.push(a), gainXp() {}, rewardsOff: () => false },
-      state: {}, player,
-      garage: {
-        spawn: (m, x, z, heading) => ({ x, z, heading, v: 0, fuel: 0, sync() {} }),
-        drive() {}, park() {}, despawn() {},
-        traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
-      },
-      sound: {}, banner() {}, say() {}, dialogue() {},
-    });
+    const made = newRace({ api: { rewardsOff: () => false } }), { race, player, run } = made;
     const put = (s, lane = 0) => {
       const at = circuitPointAt(s);
       player.vehicle.x = at.x + Math.cos(at.heading) * lane;
       player.vehicle.z = at.z - Math.sin(at.heading) * lane;
       player.vehicle.heading = at.heading; player.vehicle.v = 20;
     };
-    const go = () => { race.startRace(); for (let i = 0; i < 40; i++) race.update(0.1, 'play'); };
-    return { race, player, earned, objectives, put, go };
+    const go = () => { race.startRace(); run(40); };
+    return { ...made, put, go };
   };
   { // Parallel road 40 m off the line: no laps, no finish, no pay.
     const r = mk(); r.go();

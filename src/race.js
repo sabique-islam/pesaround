@@ -176,6 +176,9 @@ export function createRace(deps) {
   let mates = []; // { def, v, s, finished }
   let me = null; // { s, lap, bestLap }
 
+  /** Everything that moves on the road beside the player, asked afresh each time: the lists change as cars stream in. */
+  const onTheRoad = () => [...(garage.traffic?.cars ?? []), ...(garage.studentTraffic?.agents ?? []), ...(garage.live ?? [])];
+
   const distToStart = () => {
     const v = player.vehicle;
     return v ? Math.hypot(v.x - start[0], v.z - start[1]) : Infinity;
@@ -250,9 +253,7 @@ export function createRace(deps) {
     // claimed the slot. Shift the slot back along the circuit to the
     // first clear spot instead; a mate with no clear slot sits out.
     const obstacles = [
-      ...(garage.traffic?.cars ?? []),
-      ...(garage.studentTraffic?.agents ?? []),
-      ...(garage.live ?? []),
+      ...onTheRoad(),
       ...(garage.parked ?? []).filter(p => !p.taken),
       player.vehicle,
     ];
@@ -307,11 +308,7 @@ export function createRace(deps) {
     // shift lane to pass (run 189). The capped want also feeds the
     // recovery gate, so queueing behind stopped traffic never reads
     // as wedged. Effective lane stays on the carriageway.
-    const traffic = mateTraffic(v, [
-      ...(garage.traffic?.cars ?? []),
-      ...(garage.studentTraffic?.agents ?? []),
-      ...(garage.live ?? []),
-    ]);
+    const traffic = mateTraffic(v, onTheRoad());
     // A finished mate cools down instead of lapping at race pace
     // into the still-racing player forever (run 193).
     const want = Math.min(targetSpeed(m.s, top), traffic.cap, m.finished ? 8 : Infinity);

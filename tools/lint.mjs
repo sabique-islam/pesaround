@@ -382,6 +382,14 @@ const RULES = [
     was: 'if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;',
   },
   {
+    id: 'race-by-hand',
+    in: /^tools\/race-test\.mjs$/,
+    // Ten checks each built the whole race by hand, so a new thing the race needs had to be added ten times.
+    bad: /createRace\(\{\n/g,
+    fix: 'start from newRace({ ... }) at the top of this file and pass only what this check needs different',
+    was: 'const race = createRace({\n    api: { setMarker() {}, setObjective() {}, earn() {}, gainXp() {} },',
+  },
+  {
     id: 'fixed-switch',
     in: /^(?:src|tools)\//,
     // The gate kept its removed dashes and visitor bays behind switches that nothing could ever turn on.
