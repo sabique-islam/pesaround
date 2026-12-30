@@ -115,7 +115,10 @@ export function mateRecovery(m, dt, speed, want, down = false) {
   m.stuckT = m.stuckT ?? 0; m.revT = m.revT ?? 0; m.revCool = m.revCool ?? 0;
   if (m.revCool > 0) m.revCool = Math.max(0, m.revCool - dt);
   if (m.revT > 0) { m.revT -= dt; return 'reverse'; }
-  const wedged = want >= 6 && Math.abs(speed) < 0.8;
+  // A fallen bike resets even when traffic caps want under the gate
+  // (run 215): it cannot reverse upright, and queueing mates behind
+  // it kept the cap low forever once mates actually stayed on line.
+  const wedged = (want >= 6 || down) && Math.abs(speed) < 0.8;
   m.stuckT = wedged ? m.stuckT + dt : Math.max(0, m.stuckT - dt * 2);
   if (m.stuckT < 2.5) return 'drive';
   m.stuckT = 0;
@@ -129,14 +132,29 @@ export function mateRecovery(m, dt, speed, want, down = false) {
  *  rear-ended traffic all race and recovery reversed it into the next
  *  car. Scan obstacles (traffic cars, student agents, live vehicles —
  *  all {x,z,y,heading,v} or {vx,vz}) in the mate's heading frame:
- *  cap pace behind anything slower in the path, easing to its speed
- *  at a 7 m gap, and shift the target lane away from the nearest one
- *  so the mate passes instead of queueing. Flyover traffic above and
- *  the opposite carriageway are ignored. Returns {cap, shift} with
- *  cap Infinity / shift 0 on a clear road. */
-export function mateTraffic(v, obstacles) {
+ *  cap pace behind anything slower in the path, closing in
+ *  proportion to the gap (run 219: the old 0.55 slope made mates
+ *  brake to queue speed long before reaching the car). Flyover traffic above and the opposite carriageway
+ *  are ignored. Returns {cap, shift} with cap Infinity / shift 0 on
+ *  a clear road.
+ *
+ *  Passing is a lane choice, not a nudge (run 219): the old shift
+ *  maxed at 2.2 m — less than the 2.4 m cap threshold, and the
+ *  +-3.4 lane clamp ate most of it for the outer-lane mates — so
+ *  the cap never lifted and mates queued behind 12 m/s traffic all
+ *  race (66-85% of the run-217 traffic race under 13 m/s, 778 s
+ *  for 3 laps + DNF grace against 534 s with no traffic). Now, when something slower
+ *  blocks the path, the mate picks the clearest carriageway lane
+ *  (separation >= 1.95 m from every slow obstacle beside or ahead —
+ *  the +-2 gaps between the -4/0/+4 traffic lanes qualify,
+ *  so the cap really lifts once it gets there) nearest its own
+ *  lane, and queues in lane only when no lane is clear. laneNow is
+ *  the mate's measured lateral offset, baseLane its home lane;
+ *  shift is relative to baseLane. */
+export function mateTraffic(v, obstacles, laneNow = 0, baseLane = laneNow) {
   const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
-  let cap = Infinity, shift = 0, nearest = Infinity;
+  let cap = Infinity, blocked = false;
+  const near = [];
   for (const o of obstacles ?? []) {
     if (!o || o === v) continue;
     const rx = (o.x + (o.shoveX ?? 0)) - v.x, rz = (o.z + (o.shoveZ ?? 0)) - v.z;
@@ -144,17 +162,32 @@ export function mateTraffic(v, obstacles) {
     if (Number.isFinite(o.y) && Number.isFinite(v.y) && Math.abs(o.y - v.y) > 3.5) continue;
     const fwd = rx * sh + rz * ch;
     const side = rx * ch - rz * sh; // + toward +lane offset direction
-    if (fwd < 1 || fwd > 38 || Math.abs(side) > 2.4) continue;
+    if (fwd < -6 || fwd > 38 || Math.abs(side) > 8) continue;
     const along = Number.isFinite(o.vx) && Number.isFinite(o.vz)
       ? o.vx * sh + o.vz * ch
       : (o.v ?? 0) * Math.cos((o.heading ?? v.heading) - v.heading);
-    cap = Math.min(cap, Math.max(0, along) + Math.max(0, fwd - 7) * 0.55);
-    if (fwd < nearest) {
-      nearest = fwd;
-      shift = (side >= 0 ? -1 : 1) * clamp((30 - fwd) / 8, 0, 2.2);
+    near.push({ fwd, side, along, lane: laneNow + side });
+    if (fwd >= 1 && Math.abs(side) <= 1.9) {
+      // Lateral overlap sets the cap: dead ahead is a full queue,
+      // threading past at 1.7 m separation (bike 0.8 m, car 1.73 m
+      // wide) only eases off. The old flat 2.4 m threshold capped a
+      // mate for cars in the next lane over (traffic lanes sit at
+      // lateral -4/0/+4, mates at +-2.6 — 1.4 m from a lane).
+      cap = Math.min(cap, Math.max(0, along) + Math.max(0, fwd - 5.5) * 0.85
+        + Math.max(0, Math.abs(side) - 1.2) * 8);
+      if ((along < 20 || fwd < 14) && cap < 23) blocked = true;
     }
   }
-  return { cap, shift };
+  if (!blocked) return { cap, shift: 0 };
+  let best = null, bestScore = Infinity;
+  for (const cand of [-3.4, -2, 0, 2, 3.4]) {
+    const clear = near.every(o => o.fwd > 24 || (o.along >= 20 && o.fwd >= 16)
+      || Math.abs(cand - o.lane) >= 1.95);
+    if (!clear) continue;
+    const score = Math.abs(cand - laneNow) + Math.abs(cand - baseLane) * 0.6;
+    if (score < bestScore) { bestScore = score; best = cand; }
+  }
+  return { cap, shift: best == null ? 0 : best - baseLane };
 }
 
 /** Hold a mate on the grid (run 191): brk at a standstill is reverse —
@@ -329,27 +362,75 @@ export function createRace(deps) {
     // shift lane to pass (run 189). The capped want also feeds the
     // recovery gate, so queueing behind stopped traffic never reads
     // as wedged. Effective lane stays on the carriageway.
-    const traffic = mateTraffic(v, onTheRoad());
-    // A finished mate cools down instead of lapping at race pace
-    // into the still-racing player forever (run 193).
-    const want = Math.min(targetSpeed(m.s, top), traffic.cap, m.finished ? 8 : Infinity);
+    const atS = circuitPointAt(m.s);
+    const laneNow = clamp((v.x - atS.x) * Math.cos(atS.heading)
+      - (v.z - atS.z) * Math.sin(atS.heading), -6, 6);
+    const traffic = mateTraffic(v, onTheRoad(), laneNow, m.def.lane);
     const lane = clamp(m.def.lane + traffic.shift, -3.4, 3.4);
-    const look = 9 + Math.abs(v.v ?? 0) * 0.85;
+    // Short lookahead (run 215): the old 9 + 0.85|v| target sat past
+    // both HP-break turns at once, so mates cut the junction, their
+    // progress froze, and they orbited the fixed target point at
+    // corner speed forever — moving, so stuck recovery never fired.
+    // 3 + 0.5|v| keeps the target on the segment the mate is actually
+    // driving; measured on real Garage vehicles, all three mates lap
+    // in 1:54-2:03 with it and none lap without it.
+    const look = 3 + Math.abs(v.v ?? 0) * 0.5;
     const at = circuitPointAt(m.s + look);
     const tx = at.x + Math.cos(at.heading) * lane;
     const tz = at.z - Math.sin(at.heading) * lane;
     const wantH = Math.atan2(tx - v.x, tz - v.z);
     const dh = Math.atan2(Math.sin(wantH - v.heading), Math.cos(wantH - v.heading));
+    // A finished mate cools down instead of lapping at race pace
+    // into the still-racing player forever (run 193). Pace also caps
+    // by heading error: pointing across the road at full corner
+    // speed is what fed the orbit; nose off the line means slow
+    // until it swings back (run 215).
+    const paceWant = Math.min(targetSpeed(m.s, top), traffic.cap, m.finished ? 8 : Infinity);
+    const want = Math.min(paceWant, 3 + 40 * Math.max(0, Math.cos(dh)) ** 4);
     const speed = v.v ?? 0;
+    // Progress watchdog (run 215): a mate can be moving yet going
+    // nowhere — orbiting a target, circling a junction — which the
+    // wedged recovery below cannot see. Wanting pace for 14 s with
+    // under 4 m of progress resets it onto the line like a wedge.
+    // Queueing behind traffic caps want under the gate, so queues
+    // never trip it.
+    m.progT = (m.progT ?? 0) + dt;
+    if (m.s - (m.progS ?? m.s) > 4) { m.progS = m.s; m.progT = 0; }
+    const orbiting = m.progT > 14 && paceWant >= 6;
+    if (orbiting) { m.progS = m.s; m.progT = 0; }
+    // Traffic deadlock (run 217): a mate stopped nose-to-nose with a
+    // traffic car whose driver is braking for the mate never clears —
+    // the traffic cap holds paceWant under the wedged gate, so recovery
+    // and the orbit watchdog both stay silent forever (measured on the
+    // grid once EC actually had traffic). A sustained full stop under a
+    // traffic cap resets onto the line behind progress, like a wedge;
+    // a genuine jam just re-queues it 6 m back.
+    m.stopT = Math.abs(speed) < 0.8 && paceWant < 6
+      ? (m.stopT ?? 0) + dt : Math.max(0, (m.stopT ?? 0) - dt * 2);
+    const deadlocked = m.stopT > 10;
+    if (deadlocked) m.stopT = 0;
     // Finished mates recover too (run 197): skipping recovery left a
     // mate wedged on the median after the line at full throttle on the
     // circuit, blocking the still-racing player until the DNF clock.
     // The capped want (8, or less behind traffic) keeps queues safe.
-    const act = mateRecovery(m, dt, speed, want, !!v.down);
+    const act = orbiting || deadlocked ? 'reset' : mateRecovery(m, dt, speed, paceWant, !!v.down);
     if (act === 'reset') {
       // Last resort: back on the racing line a few metres behind the
-      // wedge point, upright and stopped — never ahead of progress.
-      const at2 = circuitPointAt(m.s - 6);
+      // wedge point, upright and stopped — never ahead of progress,
+      // and never inside another vehicle (run 219: the fixed 6 m
+      // spot could land in a mate or traffic car, whose collision
+      // shoved the reset mate straight back into motion). Shift
+      // further back to the first clear spot, like the grid does.
+      let at2 = circuitPointAt(m.s - 6);
+      for (let back = 6; back <= 36; back += 6) {
+        const cand = circuitPointAt(m.s - back);
+        const px = cand.x + Math.cos(cand.heading) * m.def.lane;
+        const pz = cand.z - Math.sin(cand.heading) * m.def.lane;
+        at2 = cand;
+        if (!onTheRoad().some(o => o && o !== v
+          && Math.hypot(o.x - px, o.z - pz) < 4.5
+          && !(Number.isFinite(o.y) && Number.isFinite(v.y) && Math.abs(o.y - v.y) > 3.5))) break;
+      }
       v.x = at2.x + Math.cos(at2.heading) * m.def.lane;
       v.z = at2.z - Math.sin(at2.heading) * m.def.lane;
       v.heading = at2.heading;
@@ -361,20 +442,39 @@ export function createRace(deps) {
       v.vx = 0; v.vz = 0; v.vy = 0; v.w = 0;
       v.down = false; v.roll = 0; v.lean = 0; v.gear = 1;
       v.sync?.();
+      m.prevH = v.heading; m.yaw = 0;
       return;
     }
+    // Steer +1 is right, and right DECREASES heading here (forward =
+    // sin/cos heading; verified on real Garage vehicles run 215), so
+    // closing a positive heading error takes negative steer. The old
+    // +dh steered mates away from the racing line from the first
+    // corner — no mate ever completed a lap on real physics, the DNF
+    // clock could never start, and every fake/kinematic probe passed.
     if (act === 'reverse') {
       // brk is reverse gear in a car and the paddle-reverse on a bike;
-      // steering flips in reverse, so steer against the heading error
-      // to swing the nose back toward the line.
-      garage.drive(v, dt, { brk: 0.85, steer: clamp(-dh * 1.9, -1, 1) });
+      // yaw flips in reverse, so the sign flips back to swing the
+      // nose toward the line while backing out.
+      garage.drive(v, dt, { brk: 0.85, steer: clamp(dh * 1.9, -1, 1) });
+      m.prevH = v.heading;
       return;
     }
+    // A fallen bike never throttles (run 219): with the traffic cap
+    // no longer holding its want down, full throttle righted the
+    // bike by driving it on its side before the stuck timer reset
+    // it. Hold still; recovery resets it upright.
+    if (v.down) { garage.drive(v, dt, { thr: 0, brk: 0, rear: 1, steer: 0 }); return; }
+    // PD steering (run 215): proportional-only saturated steer plus
+    // bike lean lag limit-cycled around the target point. Steer for
+    // the yaw rate that closes dh in ~0.6 s, damped by measured yaw.
+    const yaw = m.yaw ?? 0;
     garage.drive(v, dt, {
       thr: speed < want - 0.4 ? 1 : 0,
       brk: speed > want + 1.2 ? clamp((speed - want) / 8, 0.25, 1) : 0,
-      steer: clamp(dh * 1.9, -1, 1),
+      steer: clamp(-(dh / 0.6 - yaw) * 0.7, -1, 1),
     });
+    m.yaw = yaw * 0.7 + ((v.heading - (m.prevH ?? v.heading)) / Math.max(dt, 1e-4)) * 0.3;
+    m.prevH = v.heading;
   }
 
   function position() {

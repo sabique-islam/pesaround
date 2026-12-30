@@ -52,3 +52,18 @@ export const EC_PEDESTRIAN = {
   cctv: { pole: [-57.0, 658.1], rot: 2.62 },
   zebra: { id: 11941563826, at: [110.6, 754.3], rot: -0.91, width: 7.6 },
 };
+
+// Roadside leftovers from the whole-bounds class sweep (run 218): the
+// only historic=memorial, emergency=phone and traffic_sign=maxspeed
+// nodes in the baked bounds, none of them built. The SOS phone node
+// 1597659987 is a vertex of the Electronic City Flyover way, so the box
+// stands on the baked expressway deck's left verge at deck height
+// (y=14), front to the carriageway. The 50 km/h sign node 265508856
+// sits on the oneway NICE link centreline, so its pole is authored on
+// the left verge facing oncoming traffic, like the signals. The
+// memorial stone has no OSM orientation; its facing is authored.
+export const EC_ROADSIDE = {
+  memorial: { id: 13072783963, at: [-320.1, 607.7], rot: 0.6 },
+  sosPhone: { id: 1597659987, node: [-388.3, 152.9], at: [-391.9, 155.7], rot: 2.24, y: 14 },
+  maxspeed: { id: 265508856, node: [-286.4, 416.6], at: [-285.2, 420.9], rot: 1.85, limit: 50 },
+};

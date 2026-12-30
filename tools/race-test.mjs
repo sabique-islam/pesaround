@@ -7,6 +7,8 @@ import { CORNER, RACERS, createRace, formatTime, mateRecovery, mateTraffic, proj
 import { Garage, Vehicle } from '../src/vehicles.js';
 import { createSocial } from '../src/social.js';
 import * as THREE from 'three';
+import { readFileSync } from 'node:fs';
+import { Traffic } from '../src/world/traffic.js';
 
 let fails = 0;
 const check = (name, ok, extra = '') => {
@@ -152,10 +154,10 @@ check('unfinished mate ahead on arc-length counts',
   const mate = { x: 0, z: 0, y: 0, heading: 0, v: 25 }; // forward = +z
   const slow = { x: 0, z: 18, y: 0, heading: 0, v: 12 }; // traffic car shape
   const t1 = mateTraffic(mate, [slow]);
-  check('mate caps pace behind slow traffic', t1.cap > 12 && t1.cap < 20, `cap=${t1.cap.toFixed(1)}`);
+  check('mate caps pace behind slow traffic', t1.cap > 12 && t1.cap < 23.5, `cap=${t1.cap.toFixed(1)}`);
   check('mate shifts lane to pass', Math.abs(t1.shift) > 1, `shift=${t1.shift.toFixed(1)}`);
   const close = mateTraffic(mate, [{ ...slow, z: 7 }]);
-  check('mate matches traffic speed at close gap', close.cap <= 12.5, `cap=${close.cap.toFixed(1)}`);
+  check('mate matches traffic speed at close gap', close.cap <= 13.5, `cap=${close.cap.toFixed(1)}`);
   const queue = mateTraffic(mate, [{ ...slow, z: 6, v: 0 }]);
   check('stopped queue drops want under recovery gate', queue.cap < 6, `cap=${queue.cap.toFixed(1)}`);
   check('flyover traffic above is ignored', mateTraffic(mate, [{ ...slow, y: 9 }]).cap === Infinity);
@@ -164,7 +166,36 @@ check('unfinished mate ahead on arc-length counts',
   check('clear road is uncapped', mateTraffic(mate, []).cap === Infinity && mateTraffic(mate, []).shift === 0);
   // Live-vehicle shape (vx/vz, e.g. the player or another mate ahead).
   const live = mateTraffic(mate, [{ x: 0.5, z: 15, y: 0, heading: 0, vx: 0, vz: 9 }]);
-  check('live vehicle ahead caps pace', live.cap > 9 && live.cap < 17, `cap=${live.cap.toFixed(1)}`);
+  check('live vehicle ahead caps pace', live.cap > 9 && live.cap < 18, `cap=${live.cap.toFixed(1)}`);
+}
+
+// Run 219 overtaking: the run-189 shift maxed at 2.2 m, less than its
+// own 2.4 m cap threshold, and lane clamp +-3.4 ate most of it for the
+// outer-lane mates — so the cap never lifted and mates queued behind
+// 12 m/s traffic all race (measured run 217 traffic: 66-85% of the
+// race under 13 m/s, 778 s for 3 laps vs ~360 s alone). A mate must
+// pick a genuinely clear lane (separation past the cap threshold),
+// take the other side when that lane is occupied, and queue only when
+// both sides are blocked.
+{
+  const mate = { x: 0, z: 0, y: 0, heading: 0, v: 25 };
+  const slow = { x: 0, z: 18, y: 0, heading: 0, v: 12 };
+  // Arjun's base lane -2.6, slow car dead ahead in it (side 0).
+  const pass = mateTraffic(mate, [slow], -2.6, -2.6);
+  check('mate picks a lane clear of the cap threshold', Math.abs(-2.6 + pass.shift - -2.6) >= 2.4,
+    `shift=${pass.shift.toFixed(1)} target=${(-2.6 + pass.shift).toFixed(1)}`);
+  check('pass target stays on the carriageway', Math.abs(-2.6 + pass.shift) <= 3.4,
+    `target=${(-2.6 + pass.shift).toFixed(1)}`);
+  // A car alongside in the +lane candidate blocks that side; the mate
+  // must still find the other clear lane rather than queue.
+  const both = mateTraffic(mate, [slow, { x: 3.4, z: 10, y: 0, heading: 0, v: 12 }], -2.6, -2.6);
+  check('occupied pass lane sends mate to the far clear lane', -2.6 + both.shift >= 3,
+    `target=${(-2.6 + both.shift).toFixed(1)}`);
+  // Cars ahead across the whole carriageway: no clear lane, queue.
+  const wall = [-3.4, -1.2, 1.2, 3.4].map(x => ({ x: x + 2.6, z: 20, y: 0, heading: 0, v: 0 }));
+  const queued = mateTraffic(mate, wall, -2.6, -2.6);
+  check('full-width queue keeps mate in lane, capped', queued.shift === 0 && queued.cap < 14,
+    `shift=${queued.shift} cap=${queued.cap.toFixed(1)}`);
 }
 
 // Wiring: a mate closing on slow traffic through garage.traffic gets
@@ -179,7 +210,7 @@ check('unfinished mate ahead on arc-length counts',
     race.update(0.1, 'play');
     return inputs.find(i => i.v === a)?.inp;
   };
-  const clear = ask([]), behind = ask([{ x: a.x + Math.sin(a.heading) * 16, z: a.z + Math.cos(a.heading) * 16, y: a.y ?? 0, heading: a.heading, v: 0 }]);
+  const clear = ask([]), behind = ask([{ x: a.x + Math.sin(a.heading) * 10, z: a.z + Math.cos(a.heading) * 10, y: a.y ?? 0, heading: a.heading, v: 0 }]);
   check('mate brakes for slow traffic ahead, and only for it', clear?.thr === 1 && !clear.brk && behind?.brk > 0 && !behind.thr, JSON.stringify({ clear, behind }));
 }
 
@@ -889,6 +920,74 @@ check('same-tick mate finish counts ahead',
   check('mates shoved on the grid still count progress and finish',
     objectives.some(t => /DNF/.test(t)),
     `${race.phase} last=${objectives[objectives.length - 1] ?? ''}`);
+  race.cancel();
+}
+
+// Run 215 real-vehicle mate lap: every earlier mate probe was fake or
+// kinematic, so nobody had ever watched a mate drive the loop through
+// real Garage physics. Steer +1 (right) DECREASES heading in this
+// codebase (forward = sin/cos heading), but driveMate steered +dh —
+// mates steered away from the racing line from the first corner, drove
+// off across Electronic City, never lapped, and the DNF clock could
+// never start. Player parked on the line; mates must finish 3 laps
+// through real handling and DNF the player inside a sane time.
+{
+  const spatial = {
+    groundAt: () => 0, slopeAt: () => null, gripAt: () => 1,
+    cw: { add: () => ({}), remove() {} }, collide: () => 0,
+  };
+  const garage = new Garage(new THREE.Scene(), { vehicles: [] }, spatial);
+  const { race, objectives } = newRace({ garage, api: { rewardsOff: () => false } });
+  check('real-lap probe race starts', race.startRace() === true);
+  let t = 0;
+  while (t < 800 && race.phase !== 'cooling' && race.phase !== 'idle') {
+    race.update(1 / 30, 'play'); t += 1 / 30;
+  }
+  check('mates drive the loop on real physics and finish',
+    objectives.some(o => /DNF/.test(o)) && race.phase === 'cooling',
+    `t=${t.toFixed(0)}s phase=${race.phase}`);
+  check('mate race time sane (3 laps + DNF grace)',
+    t > 200 && t < 800, `t=${t.toFixed(0)}s`);
+  race.cancel();
+}
+
+// Run 217 mates vs real traffic: EC had no ambient traffic lanes at all,
+// so run 189's mate-traffic code never met a car and Hosur Road was
+// empty. With lanes baked, mates must still finish 3 laps through real
+// Traffic + Garage collision (player pulls off after GO so the DNF
+// clock is what ends it), not gridlock nose-to-nose with a stopped
+// scooter whose driver is braking for the mate (traffic cap suppresses
+// wedged recovery, so that deadlock never cleared).
+{
+  const world = JSON.parse(readFileSync(new URL('../public/data/ec/world.json', import.meta.url)));
+  const spatial = {
+    groundAt: () => 0, slopeAt: () => null, gripAt: () => 1,
+    cw: { add: () => ({}), remove() {} }, collide: () => 0,
+  };
+  const scene = new THREE.Scene();
+  const garage = new Garage(scene, { vehicles: [] }, spatial);
+  const traffic = world.traffic ? new Traffic(scene, world, () => 0) : null;
+  garage.traffic = traffic;
+  if (traffic) traffic.liveVehicles = garage.live;
+  check('EC traffic cars on the road', (traffic?.cars.length ?? 0) >= 200, `${traffic?.cars.length ?? 0} cars`);
+  const { race, player, objectives } = newRace({ garage, api: { rewardsOff: () => false } });
+  check('traffic race starts', race.startRace() === true);
+  const [sx, sz] = CIRCUIT.points[0];
+  let t = 0;
+  while (t < 1000 && race.phase !== 'cooling' && race.phase !== 'idle') {
+    const lead = garage.live[0] ?? { x: sx, z: sz };
+    traffic?.update(1 / 20, { x: lead.x, z: lead.z },
+      [{ x: player.vehicle.x, z: player.vehicle.z, y: 0 }]);
+    race.update(1 / 20, 'play');
+    t += 1 / 20;
+    if (t > 10) { player.vehicle.x = sx + 18; player.vehicle.z = sz + 18; } // pulled off the carriageway
+  }
+  check('mates finish 3 laps through real traffic', race.phase === 'cooling'
+    && objectives.some(o => /DNF/.test(o)), `t=${t.toFixed(0)}s phase=${race.phase}`);
+  // Run 219: finishing is not racing — mates queued behind 12 m/s
+  // traffic took 778 s. Overtaking mates must hold something like
+  // race pace through the same traffic (alone: ~552 s incl. DNF).
+  check('mates hold race pace through traffic, not queue', t < 640, `t=${t.toFixed(0)}s`);
   race.cancel();
 }
 

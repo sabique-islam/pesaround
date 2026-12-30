@@ -14,13 +14,33 @@ const r1 = v => Math.round(v * 10) / 10;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const dir = (a, b) => { const l = dist(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
 
+// Clip by segment, interpolating the circle crossing (run 217): the old
+// point-sampling dropped a whole carriageway when it was one long segment
+// crossing the boundary — EC's NW Hosur trunk is a single 1,087 m segment
+// from PESU to the map corner, so no traffic lane existed past PESU.
 function clipToCircle(pts, c, r) {
   const parts = []; let cur = [];
-  for (const p of pts) {
-    if (dist(p, c) <= r) cur.push(p);
-    else { if (cur.length > 1) parts.push(cur); cur = []; }
+  const push = p => { if (!cur.length || dist(cur.at(-1), p) > 0.01) cur.push(p); };
+  const flush = () => { if (cur.length > 1) parts.push(cur); cur = []; };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const dx = b[0] - a[0], dz = b[1] - a[1], fx = a[0] - c[0], fz = a[1] - c[1];
+    const A = dx * dx + dz * dz, B = 2 * (fx * dx + fz * dz), C = fx * fx + fz * fz - r * r;
+    const disc = B * B - 4 * A * C;
+    // Parameter interval of this segment inside the circle, if any.
+    let t0 = 0, t1 = 1;
+    if (disc < 0) { if (C > 0) { flush(); continue; } }
+    else {
+      const sq = Math.sqrt(disc);
+      t0 = Math.max(0, (-B - sq) / (2 * A)); t1 = Math.min(1, (-B + sq) / (2 * A));
+      if (t1 <= t0) { flush(); continue; }
+    }
+    if (t0 > 0) flush(); // entered the circle mid-segment: new part
+    push([a[0] + dx * t0, a[1] + dz * t0]);
+    push([a[0] + dx * t1, a[1] + dz * t1]);
+    if (t1 < 1) flush(); // left the circle mid-segment
   }
-  if (cur.length > 1) parts.push(cur);
+  flush();
   return parts;
 }
 

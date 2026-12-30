@@ -8,8 +8,9 @@ import { detailMaterial } from '../surface.js';
 import { ENV } from '../env.js';
 import { pushOffRoad, roadClearance } from './placement.js';
 import { FOB_PATH, FOB_STAIRS } from './fob.js';
-import { EC_SIGNALS, EC_FURNITURE, EC_PEDESTRIAN } from './signals.js';
+import { EC_SIGNALS, EC_FURNITURE, EC_PEDESTRIAN, EC_ROADSIDE } from './signals.js';
 import { NICE_TOLLS } from './toll.js';
+import { HIGH_MASTS, HIGH_MAST_HEIGHT } from './highmast.js';
 import { POWER_LINES } from './power.js';
 import { AMPHITHEATRE } from './amphitheatre.js';
 import { EAST_GATE, AD_COLUMN, GATES } from './gates.js';
@@ -459,8 +460,8 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     signs.push({ text, sub, x, z, rot, w, h, y: 0.55, ground, double: true, noFrame: true, small: w < 3 });
   };
   // Local frame: u across the front, v out of the front (front direction is (sin rot, cos rot)).
-  const frame = (x, z, rot) => {
-    const c = Math.cos(rot), s = Math.sin(rot), y = heightAt(x, z);
+  const frame = (x, z, rot, y0) => {
+    const c = Math.cos(rot), s = Math.sin(rot), y = y0 ?? heightAt(x, z);
     return { y, at: (u, v) => [x + u * c + v * s, z - u * s + v * c],
       box(u, v, dy, w, h, d, col, isSolid = false) { const [px, pz] = this.at(u, v); solid(isSolid); box(batch, px, y + dy, pz, w, h, d, col, rot); solid(true); } };
   };
@@ -804,6 +805,60 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
         solid(true);
       }
     }
+  };
+  // Roadside leftovers (signals.js EC_ROADSIDE, run 218): memorial
+  // stone in Doddathogur Park, SOS phone on the expressway deck verge
+  // (recorded allow — it stands over the ground trunk, on the deck),
+  // and the 50 km/h sign on the NICE link verge.
+  const roadside = () => {
+    { const { at: [x0, z0], rot } = EC_ROADSIDE.memorial;
+      const [x, z] = clear('memorial-stone', x0, z0, rot, 0.55, 0.35);
+      const f = frame(x, z, rot);
+      f.box(0, 0, 0, 1.3, 0.25, 0.8, '#8a8578', true); // plinth
+      f.box(0, 0, 0.25, 0.95, 1.15, 0.28, '#6e6a60', true); // stone slab
+      f.box(0, 0.16, 0.62, 0.7, 0.55, 0.03, '#3a3d40'); // plaque
+      f.box(0, 0, 1.4, 1.05, 0.09, 0.38, '#7d786c'); // cap
+    }
+    { const { at: [x, z], rot, y } = EC_ROADSIDE.sosPhone;
+      record('sos-phone', x, z, rot, 0.3, 0.3,
+        'SOS phone on the Elevated Expressway deck verge (OSM emergency=phone), over the ground trunk');
+      const f = frame(x, z, rot, y);
+      f.box(0, 0, 0, 0.12, 1.15, 0.12, '#5a6066', true); // post
+      f.box(0, 0, 1.15, 0.55, 0.75, 0.32, '#d86a1e', true); // SOS cabinet
+      f.box(0, 0.18, 1.42, 0.4, 0.34, 0.03, '#f4f2ee'); // face plate
+      f.box(0, 0.2, 1.28, 0.16, 0.2, 0.03, '#22252a'); // handset recess
+      f.box(0, 0, 1.92, 0.62, 0.07, 0.4, '#b3541a'); // hood
+    }
+    { const { at: [x0, z0], rot, limit } = EC_ROADSIDE.maxspeed;
+      const [x, z] = clear('maxspeed-sign', x0, z0, rot, 0.35, 0.15);
+      const f = frame(x, z, rot);
+      solid(true); cyl(batch, x, f.y, z, 0.05, 2.6, '#7c8288', 8); solid(true);
+      f.box(0, 0, 1.95, 0.78, 0.78, 0.05, '#c22e24', true); // red ring plate
+      signs.push({ text: String(limit), x, z, rot, w: 0.62, h: 0.62, y: 2.03,
+        ground: f.y, bg: '#f4f2ee', fg: '#1d262e', double: false, noFrame: true, small: true });
+    }
+  };
+  // NICE Road high-mast lamps (highmast.js, run 216): tapered pole on a
+  // concrete plinth, crown ring of floodlights at the standard 25 m.
+  // Base solid; crown detail is not.
+  const highMast = m => {
+    const [x, z] = clear('high-mast', m.at[0], m.at[1], 0, 0.55, 0.55);
+    const y = heightAt(x, z), H = HIGH_MAST_HEIGHT;
+    solid(true); cyl(batch, x, y, z, 0.85, 0.5, '#9a948a', 10); solid(true);
+    const segs = 5;
+    for (let i = 0; i < segs; i++) {
+      const r = 0.34 - i * 0.045;
+      solid(i === 0); cyl(batch, x, y + 0.5 + (H - 0.5) * i / segs, z, r, (H - 0.5) / segs + 0.02, '#7c8288', 10); solid(true);
+    }
+    solid(false);
+    cyl(batch, x, y + H - 0.35, z, 1.7, 0.18, '#5e6266', 16); // crown ring deck
+    cyl(batch, x, y + H - 0.17, z, 0.3, 0.5, '#7c8288', 8); // crown hub
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2, px = x + Math.sin(a) * 1.45, pz = z + Math.cos(a) * 1.45;
+      box(batch, px, y + H - 0.62, pz, 0.55, 0.28, 0.4, '#3c4043', a); // floodlight housing
+      box(batch, px, y + H - 0.68, pz, 0.45, 0.06, 0.3, '#e8e4d8', a); // lens underside
+    }
+    solid(true);
   };
   const shelter = (x, z, rot) => { [x, z] = clear('shelter', x, z, rot, 2.7, 1.05); const f = frame(x, z, rot);
     for (const u of [-2.3, 2.3]) { f.box(u, 0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); f.box(u, -0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); }
@@ -1224,9 +1279,12 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // junction is signalised in real life and had no signals in game.
     for (const s of EC_SIGNALS) trafficSignal(s);
     ecPedestrian();
+    roadside();
     // NICE Road toll booths south-west of Beratena Agrahara (toll.js, OSM
     // run 171/203): cabins under the baked canopies, which stood empty.
     for (const t of NICE_TOLLS) tollBooth(t);
+    // NICE Road high-mast lamps at their OSM nodes (highmast.js, run 216).
+    for (const m of HIGH_MASTS) highMast(m);
     // Transmission lines over the campus (power.js, OSM run 171/205):
     // 220 kV across PESU EC, 66 kV across the north — neither existed.
     powerLines();

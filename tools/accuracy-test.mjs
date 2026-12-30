@@ -790,5 +790,102 @@ for (const [name, nx, nz, bid] of [
   near('props builds EC pedestrian furniture', /EC_PEDESTRIAN/.test(propsSrc) ? 1 : 0, 1, 0);
 }
 
+// NICE Road high-mast lamps (run 216, OSM run-171 tiles): the only four
+// highway=street_lamp nodes in the baked bounds, all lamp_mount=
+// high_mast on the NICE corridor — none existed in game.
+{
+  const mod = await import('../src/world/highmast.js').catch(() => ({}));
+  const M = mod.HIGH_MASTS ?? [];
+  const roadClear = (x, z) => Math.min(...world.roads.flatMap(r =>
+    r.pts.slice(1).map((b, i) => toPiece(x, z, r.pts[i], b) - r.w / 2)));
+  const want = [
+    [11942790479, -425.8, 397.9], [11942790622, -699.7, 391.5],
+    [11942790636, -877.3, 365.7], [11944017981, -786.2, 314.4],
+  ];
+  near('high-mast count', M.length, 4, 0);
+  for (const [id, x, z] of want) {
+    const m = M.find(e => e.id === id);
+    near(`high-mast ${id} x`, m?.at[0] ?? 0, x, 0.6);
+    near(`high-mast ${id} z`, m?.at[1] ?? 0, z, 0.6);
+    near(`high-mast ${id} clear of carriageways`, m && roadClear(m.at[0], m.at[1]) > 4 ? 1 : 0, 1, 0);
+  }
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds high-masts', /HIGH_MASTS/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+
+// EC ambient traffic (run 217): the EC pack had NO traffic lanes at all
+// (campus.json had no `traffic` config; only RR did), so Hosur Road was
+// empty and the run-189 mate-traffic code never met a car. Lanes must
+// exist, cover both Hosur carriageways end to end (HP break to Beratena
+// turnaround), and stay on baked carriageways.
+{
+  const lanes = world.traffic?.lanes ?? [];
+  near('EC traffic lanes exist', lanes.length >= 40 ? 1 : 0, 1, 0);
+  const cars = lanes.reduce((n, l) => n + Math.max(1, Math.floor(l.len / l.every)), 0);
+  near('EC traffic car count sane', cars >= 200 && cars <= 550 ? 1 : 0, 1, 0);
+  near('campus.json carries traffic config', campus.traffic?.r > 0 ? 1 : 0, 1, 0);
+  // Ground trunk lanes near each circuit checkpoint on both carriageways
+  // (turnaround crossing itself has no through lane; checkpoints 0..7 NW
+  // and 8..13 SE, sampled at the named points).
+  const trunk = lanes.filter(l => l.kind === 'trunk' && !l.y);
+  for (const [i, label] of [[3, 'NW EC station'], [5, 'NW PESU'], [6, 'NW Beratena leg'],
+      [9, 'SE Beratena station'], [10, 'SE PESU'], [12, 'SE EC station']]) {
+    const [x, z] = CIRCUIT.points[i];
+    const d = Math.min(...trunk.flatMap(l => l.pts.map(q => Math.hypot(q[0] - x, q[1] - z))), 999);
+    near(`trunk traffic lane at ${label}`, d <= 6 ? 1 : 0, 1, 0);
+  }
+  // Every lane point sits on/near a baked road or deck centreline.
+  const centrelines = [...world.roads, ...world.decks];
+  let worst = 0;
+  for (const l of lanes) for (let k = 0; k < l.pts.length; k += 5) {
+    const [x, z] = l.pts[k];
+    let best = 999;
+    for (const r of centrelines) for (let j = 1; j < r.pts.length; j++)
+      best = Math.min(best, toPiece(x, z, r.pts[j - 1], r.pts[j]) - r.w / 2);
+    worst = Math.max(worst, best);
+  }
+  near('traffic lanes on carriageways (worst overshoot m)', worst <= 1.5 ? 1 : 0, 1, 0);
+}
+
+// Roadside leftovers (run 218, whole-bounds class sweep of run-171 OSM
+// tiles): memorial stone in Doddathogur Park, SOS emergency phone on
+// the Elevated Expressway deck, 50 km/h sign on the NICE link, and
+// four named places the earlier radius sweeps missed.
+{
+  const R = signalsMod.EC_ROADSIDE ?? {};
+  const roadClear = (x, z) => Math.min(...world.roads.flatMap(r =>
+    r.pts.slice(1).map((b, i) => toPiece(x, z, r.pts[i], b) - r.w / 2)));
+  near('memorial stone x', R.memorial?.at[0] ?? 0, -320.1, 0.6);
+  near('memorial stone z', R.memorial?.at[1] ?? 0, 607.7, 0.6);
+  near('memorial clear of carriageways', R.memorial && roadClear(...R.memorial.at) > 0 ? 1 : 0, 1, 0);
+  // SOS phone: OSM node is a vertex of the baked expressway deck; the
+  // box stands on its left verge at deck height, not on the road below.
+  const deck = world.decks.find(d => d.name === 'Electronic City Elevated Expressway');
+  near('expressway deck exists', deck ? 1 : 0, 1, 0);
+  const deckOff = R.sosPhone && deck ? Math.min(...deck.pts.slice(1).map((b, i) =>
+    toPiece(R.sosPhone.at[0], R.sosPhone.at[1], deck.pts[i], b))) : 0;
+  near('SOS phone on deck verge (offset from centreline)', deckOff > deck.w / 2 && deckOff < deck.w / 2 + 1.5 ? 1 : 0, 1, 0);
+  near('SOS phone at deck height', R.sosPhone?.y ?? 0, deck?.y ?? -1, 0.1);
+  near('maxspeed sign limit', R.maxspeed?.limit ?? 0, 50, 0);
+  near('maxspeed sign near its OSM node', R.maxspeed &&
+    Math.hypot(R.maxspeed.at[0] + 286.4, R.maxspeed.at[1] - 416.6) < 7 ? 1 : 0, 1, 0);
+  near('maxspeed sign clear of carriageways', R.maxspeed && roadClear(...R.maxspeed.at) > 0 ? 1 : 0, 1, 0);
+  for (const [name, nx, nz] of [
+    ['Delhivery Courier and Cargo', 300.6, 659.0],
+    ['Wow! Momo', -393.3, 17.0],
+    ['Looking Good Furniture', -991.1, -572.4],
+    ['Mme Sch Konnappana Agrahara', -572.2, 770.7],
+  ]) {
+    const place = world.places.find(p => p.name === name && p.rank === 2);
+    const [cx, cz] = place ? centroid(place.pts) : [0, 0];
+    near(`place ${name} within 25m of OSM node`, place && Math.hypot(cx - nx, cz - nz) <= 25 ? 1 : 0, 1, 0);
+    near(`campus.json carries ${name}`, campus.places.some(p => p.name === name) ? 1 : 0, 1, 0);
+  }
+  near('Metro building keeps its name', world.buildings.find(b => b.id === 'osm250070608')?.name === 'Metro' ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds roadside furniture', /EC_ROADSIDE/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

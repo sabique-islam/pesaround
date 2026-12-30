@@ -4911,7 +4911,18 @@
         ]
       ]
     }
-  ],
+  ,
+  {"name": "Delhivery Courier and Cargo", "rank": 2, "pts": [[285.14, 644.64], [298.42, 647.22], [295.6, 661.62], [282.33, 659.02]]},
+  {"name": "Wow! Momo", "rank": 2, "pts": [[-396.3, 14.0], [-390.3, 14.0], [-390.3, 20.0], [-396.3, 20.0]]},
+  {"name": "Looking Good Furniture", "rank": 2, "pts": [[-995, -567.61], [-981.55, -565.01], [-987.72, -532.98], [-1001.18, -535.57]]},
+  {"name": "Mme Sch Konnappana Agrahara", "rank": 2, "pts": [[-577.07, 740.64], [-578.22, 766.18], [-573.02, 766.42], [-573.33, 773.48], [-583.72, 773.01], [-582.24, 740.41]]}
+ ],
+  "traffic": {
+    "_about": "Ambient traffic circle over the Hosur Road corridor (run 217): centre between the HP Avenue break and the Beratena turnaround so both carriageways carry lanes end to end. Spacing is 1.5x the bake defaults (~490 cars after the clip fix, RR runs ~277): at default density the mates gridlock nose-to-nose with stopped traffic at the grid.",
+    "c": [-370, 175],
+    "r": 620,
+    "spacing": { "motorway": 45, "trunk": 39, "primary": 51, "secondary": 60, "tertiary": 75, "motorway_link": 68, "trunk_link": 68, "tertiary_link": 90, "unclassified": 105, "service": 90, "deck": 51 }
+  },
   "spawn": {
     "x": 44.5,
     "z": -65.5,
