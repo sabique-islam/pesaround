@@ -664,21 +664,14 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       }
     }
   };
-// VRR Nest Amphitheater (amphitheatre.js, OSM way 1558911793, run 208):
+  // VRR Nest Amphitheater (amphitheatre.js, OSM way 1558911793, run 208):
   // stepped seating tiers following the measured fan polygon, scaled
   // toward the stage apex and rising away from it. Radial edges (into
   // the apex) carry no row; segments landing inside a building footprint
   // (the polygon's south edge overlaps traced block tr-g22-4) are skipped.
   const amphitheatre = () => {
     const [sx, sz] = AMPHITHEATRE.stage;
-    const inBuilding = (x, z) => (world.buildings ?? []).some(b => {
-      let inside = false; const pts = b.pts;
-      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const [xi, zi] = pts[i], [xj, zj] = pts[j];
-        if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
-      }
-      return inside;
-    });
+    const inBuilding = insideAny(world.buildings);
     AMPHITHEATRE.tiers.forEach((tier, ti) => {
       const ring = AMPHITHEATRE.pts.map(([x, z]) => [sx + (x - sx) * tier.scale, sz + (z - sz) * tier.scale]);
       for (let i = 0; i < ring.length; i++) {
