@@ -153,7 +153,7 @@ export function mateRecovery(m, dt, speed, want, down = false) {
  *  shift is relative to baseLane. */
 export function mateTraffic(v, obstacles, laneNow = 0, baseLane = laneNow) {
   const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
-  let cap = Infinity, blocked = false;
+  let cap = Infinity, blocked = false, faceOff = false, blockFwd = Infinity;
   const near = [];
   for (const o of obstacles ?? []) {
     if (!o || o === v) continue;
@@ -176,18 +176,34 @@ export function mateTraffic(v, obstacles, laneNow = 0, baseLane = laneNow) {
       cap = Math.min(cap, Math.max(0, along) + Math.max(0, fwd - 5.5) * 0.85
         + Math.max(0, Math.abs(side) - 1.2) * 8);
       if ((along < 20 || fwd < 14) && cap < 23) blocked = true;
+      // A blocker facing the mate is a face-off, not a queue (run
+      // 221): only a face-off can deadlock, because a same-direction
+      // queue moves when its leader does.
+      if (Math.cos((o.heading ?? v.heading) - v.heading) < -0.5) faceOff = true;
+      blockFwd = Math.min(blockFwd, fwd);
     }
   }
-  if (!blocked) return { cap, shift: 0 };
+  if (!blocked) return { cap, shift: 0, faceOff };
+  // Two clearance tiers (run 221): prefer a lane clear for 24 m, but
+  // trunk traffic runs every ~26 m per lane, so demanding 24 m made
+  // a passing lane rare in a platoon and mates queued at traffic
+  // pace (62% of the race under 13 m/s once queue teleports stopped
+  // masking it). When no lane is 24 m clear, a lane clear for 12 m
+  // is a merge the mate re-decides every frame as it closes.
   let best = null, bestScore = Infinity;
-  for (const cand of [-3.4, -2, 0, 2, 3.4]) {
-    const clear = near.every(o => o.fwd > 24 || (o.along >= 20 && o.fwd >= 16)
-      || Math.abs(cand - o.lane) >= 1.95);
-    if (!clear) continue;
-    const score = Math.abs(cand - laneNow) + Math.abs(cand - baseLane) * 0.6;
-    if (score < bestScore) { bestScore = score; best = cand; }
+  // The short tier only engages with the blocker close; a wall 20 m
+  // ahead is still a queue, not a merge.
+  for (const horizon of blockFwd <= 12 ? [24, 12] : [24]) {
+    for (const cand of [-3.4, -2, 0, 2, 3.4]) {
+      const clear = near.every(o => o.fwd > horizon || (o.along >= 20 && o.fwd >= 16)
+        || Math.abs(cand - o.lane) >= 1.95);
+      if (!clear) continue;
+      const score = Math.abs(cand - laneNow) + Math.abs(cand - baseLane) * 0.6;
+      if (score < bestScore) { bestScore = score; best = cand; }
+    }
+    if (best != null) break;
   }
-  return { cap, shift: best == null ? 0 : best - baseLane };
+  return { cap, shift: best == null ? 0 : best - baseLane, faceOff };
 }
 
 /** Hold a mate on the grid (run 191): brk at a standstill is reverse —
@@ -392,20 +408,26 @@ export function createRace(deps) {
     // nowhere — orbiting a target, circling a junction — which the
     // wedged recovery below cannot see. Wanting pace for 14 s with
     // under 4 m of progress resets it onto the line like a wedge.
-    // Queueing behind traffic caps want under the gate, so queues
-    // never trip it.
-    m.progT = (m.progT ?? 0) + dt;
-    if (m.s - (m.progS ?? m.s) > 4) { m.progS = m.s; m.progT = 0; }
-    const orbiting = m.progT > 14 && paceWant >= 6;
+    // Only wanting-pace time counts (run 221): the old clock ran
+    // through queues too and only gated the trigger, so a mate
+    // crawling in traffic for 15 s was teleported the frame the cap
+    // lifted. Queueing re-anchors the window instead.
+    if (paceWant >= 6) {
+      m.progT = (m.progT ?? 0) + dt;
+      if (m.s - (m.progS ?? m.s) > 4) { m.progS = m.s; m.progT = 0; }
+    } else { m.progS = m.s; m.progT = 0; }
+    const orbiting = m.progT > 14;
     if (orbiting) { m.progS = m.s; m.progT = 0; }
     // Traffic deadlock (run 217): a mate stopped nose-to-nose with a
     // traffic car whose driver is braking for the mate never clears —
     // the traffic cap holds paceWant under the wedged gate, so recovery
     // and the orbit watchdog both stay silent forever (measured on the
-    // grid once EC actually had traffic). A sustained full stop under a
-    // traffic cap resets onto the line behind progress, like a wedge;
-    // a genuine jam just re-queues it 6 m back.
-    m.stopT = Math.abs(speed) < 0.8 && paceWant < 6
+    // grid once EC actually had traffic). A sustained full stop in a
+    // face-off resets onto the line behind progress, like a wedge.
+    // A same-direction jam is a queue, not a deadlock (run 221): it
+    // moves when its leader does, and resetting into it every 10 s
+    // only teleported the mate around the queue.
+    m.stopT = Math.abs(speed) < 0.8 && paceWant < 6 && traffic.faceOff
       ? (m.stopT ?? 0) + dt : Math.max(0, (m.stopT ?? 0) - dt * 2);
     const deadlocked = m.stopT > 10;
     if (deadlocked) m.stopT = 0;
@@ -413,7 +435,22 @@ export function createRace(deps) {
     // mate wedged on the median after the line at full throttle on the
     // circuit, blocking the still-racing player until the DNF clock.
     // The capped want (8, or less behind traffic) keeps queues safe.
-    const act = orbiting || deadlocked ? 'reset' : mateRecovery(m, dt, speed, paceWant, !!v.down);
+    let act = orbiting || deadlocked ? 'reset' : mateRecovery(m, dt, speed, paceWant, !!v.down);
+    // Never reverse into a follower (run 221): a mate wedged on the
+    // median with traffic queued behind it reversed straight into
+    // the queue, wedging the next vehicle in turn. A blocked tail
+    // turns the reverse into a reset.
+    if (act === 'reverse') {
+      const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
+      const tailBlocked = onTheRoad().some(o => {
+        if (!o || o === v) return false;
+        if (Number.isFinite(o.y) && Number.isFinite(v.y) && Math.abs(o.y - v.y) > 3.5) return false;
+        const rx = o.x - v.x, rz = o.z - v.z;
+        const fwd = rx * sh + rz * ch, side = rx * ch - rz * sh;
+        return fwd < -1 && fwd > -8 && Math.abs(side) < 2;
+      });
+      if (tailBlocked) { act = 'reset'; m.revT = 0; m.revCool = 0; }
+    }
     if (act === 'reset') {
       // Last resort: back on the racing line a few metres behind the
       // wedge point, upright and stopped — never ahead of progress,
@@ -421,16 +458,38 @@ export function createRace(deps) {
       // spot could land in a mate or traffic car, whose collision
       // shoved the reset mate straight back into motion). Shift
       // further back to the first clear spot, like the grid does.
-      let at2 = circuitPointAt(m.s - 6);
-      for (let back = 6; back <= 36; back += 6) {
+      // Parked cars count too, the search runs past the old 36 m,
+      // and if every candidate is blocked the least-bad spot wins
+      // instead of the last one (run 221: the old search landed
+      // inside a parked car, and inside traffic at the 36 m spot).
+      const obstacles = [...onTheRoad(), ...(garage.parked ?? []).filter(p => !p.taken)];
+      let at2 = circuitPointAt(m.s - 6), bestClear = -1;
+      for (let back = 6; back <= 72; back += 6) {
         const cand = circuitPointAt(m.s - back);
         const px = cand.x + Math.cos(cand.heading) * m.def.lane;
         const pz = cand.z - Math.sin(cand.heading) * m.def.lane;
-        at2 = cand;
-        if (!onTheRoad().some(o => o && o !== v
-          && Math.hypot(o.x - px, o.z - pz) < 4.5
-          && !(Number.isFinite(o.y) && Number.isFinite(v.y) && Math.abs(o.y - v.y) > 3.5))) break;
+        // Footprint clearance, not a 4.5 m circle: a spot beside a
+        // queued car in the next lane (1.4 m lateral) is usable, and
+        // demanding a circle sent resets up to 72 m back through
+        // traffic, costing more race than the wedge did. Blocked is
+        // overlapping in both axes; the score is the worse axis.
+        const sh = Math.sin(cand.heading), ch = Math.cos(cand.heading);
+        let clear = Infinity;
+        for (const o of obstacles) {
+          if (!o || o === v) continue;
+          if (Number.isFinite(o.y) && Number.isFinite(v.y) && Math.abs(o.y - v.y) > 3.5) continue;
+          const rx = o.x - px, rz = o.z - pz;
+          const fwd = Math.abs(rx * sh + rz * ch), side = Math.abs(rx * ch - rz * sh);
+          clear = Math.min(clear, Math.max(side / 1.9, fwd / 5.2));
+        }
+        if (clear >= 1) { at2 = cand; break; }
+        if (clear > bestClear) { bestClear = clear; at2 = cand; }
       }
+      // A reset re-anchors every recovery clock (run 221): stale
+      // timers from before the teleport re-fired recovery on the
+      // drive back to progress, cascading one reset into the next.
+      m.progS = m.s; m.progT = 0; m.stopT = 0;
+      m.stuckT = 0; m.revT = 0; m.revCool = 0;
       v.x = at2.x + Math.cos(at2.heading) * m.def.lane;
       v.z = at2.z - Math.sin(at2.heading) * m.def.lane;
       v.heading = at2.heading;

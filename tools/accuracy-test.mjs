@@ -17,6 +17,7 @@ import { centroid } from './geo.mjs';
 import { EAST_GATE, AD_COLUMN } from '../src/world/gates.js';
 import * as gatesMod from '../src/world/gates.js';
 import * as signalsMod from '../src/world/signals.js';
+import * as landmarksMod from '../src/world/landmarks.js';
 
 const world = JSON.parse(readFileSync(new URL('../public/data/ec/world.json', import.meta.url)));
 const campus = JSON.parse(readFileSync(new URL('../data/ec/campus.json', import.meta.url)));
@@ -882,9 +883,245 @@ for (const [name, nx, nz, bid] of [
     near(`place ${name} within 25m of OSM node`, place && Math.hypot(cx - nx, cz - nz) <= 25 ? 1 : 0, 1, 0);
     near(`campus.json carries ${name}`, campus.places.some(p => p.name === name) ? 1 : 0, 1, 0);
   }
+  // EC named-node sweep (run 229): every named non-highway way was
+  // already labelled; these 6 named nodes stood unlabelled (3
+  // hospitals, locksmith, spa, Suzuki). Station/entrance nodes and
+  // the campus's old PESIT name are duplicates of standing places.
+  for (const [name, nx, nz] of [
+    ['Swamy Hospital', -29.0, 724.8],
+    ['Computerised Keys Locksmith', 8.5, 701.4],
+    ['Oxford Hospital', 86.2, 353.3],
+    ['Ramakrishna Hospital', -223.5, 829.1],
+    ['Felicity Spa', 180.4, 806.5],
+    ['Suzuki', -1008.1, -720.5],
+  ]) {
+    const place = world.places.find(p => p.name === name && p.rank === 2);
+    const [cx, cz] = place ? centroid(place.pts) : [0, 0];
+    near(`place ${name} within 25m of OSM node`, place && Math.hypot(cx - nx, cz - nz) <= 25 ? 1 : 0, 1, 0);
+    near(`campus.json carries ${name}`, campus.places.some(p => p.name === name) ? 1 : 0, 1, 0);
+  }
   near('Metro building keeps its name', world.buildings.find(b => b.id === 'osm250070608')?.name === 'Metro' ? 1 : 0, 1, 0);
   const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
   near('props builds roadside furniture', /EC_ROADSIDE/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// Landmark leftovers (run 220, from the run-218 sheet): the only
+// in-bounds water tower, five playgrounds baked as bare grass, the
+// metal fence along the trunk verge, three rooftop solar plants whose
+// hosts had no solar rows, and the two campus parking entrances
+// (vertices of the already-baked private parking aisle — no separate
+// geometry, recorded so the class is closed).
+{
+  const roadClear = (x, z) => Math.min(...world.roads.flatMap(r =>
+    r.pts.slice(1).map((b, i) => toPiece(x, z, r.pts[i], b) - r.w / 2)));
+  const WT = landmarksMod.EC_WATER_TOWER;
+  near('water tower x', WT?.at[0] ?? 0, -829.2, 0.6);
+  near('water tower z', WT?.at[1] ?? 0, 739.9, 0.6);
+  near('water tower tank radius (7.5m footprint)', WT?.r ?? 0, 3.75, 0.3);
+  near('water tower clear of carriageways', WT && roadClear(...WT.at) > 5 ? 1 : 0, 1, 0);
+  const PG = landmarksMod.EC_PLAYGROUNDS ?? [];
+  near('playgrounds in bounds', PG.length, 5, 0);
+  for (const [id, cx, cz] of [
+    [1150351162, 208.3, -541.2], [1327760568, -474.4, -693.3],
+    [1433506084, -866.4, -198.4], [1433506088, -914.3, -268.5],
+    [1422502690, -267.9, 686.6],
+  ]) {
+    const pg = PG.find(p => p.id === id);
+    near(`playground ${id} centre`, pg && Math.hypot(pg.at[0] - cx, pg.at[1] - cz) < 2 ? 1 : 0, 1, 0);
+    near(`playground ${id} equipment inside its polygon`,
+      pg && pg.kit.every(([u, v]) => {
+        const c = Math.cos(pg.rot), s = Math.sin(pg.rot);
+        return insideOutline(pg.at[0] + u * c + v * s, pg.at[1] - u * s + v * c, pg.pts);
+      }) ? 1 : 0, 1, 0);
+    near(`playground ${id} clear of carriageways`, pg && roadClear(...pg.at) > 3 ? 1 : 0, 1, 0);
+  }
+  const F = landmarksMod.EC_FENCE;
+  near('fence polyline points', F?.pts.length ?? 0, 6, 0);
+  near('fence starts at OSM vertex', F && Math.hypot(F.pts[0][0] - 114.0, F.pts[0][1] - 771.5) < 0.6 ? 1 : 0, 1, 0);
+  near('fence length ~140m', F ? F.pts.slice(1).reduce((a, p, i) =>
+    a + Math.hypot(p[0] - F.pts[i][0], p[1] - F.pts[i][1]), 0) : 0, 140, 8);
+  for (const id of ['osm345018272', 'osm345018273', 'osm1267842326']) {
+    near(`solar host ${id} has solar rows`, world.buildings.find(b => b.id === id)?.solar ? 1 : 0, 1, 0);
+    near(`campus.json override solar ${id}`, campus.osm[id.slice(3)]?.solar ? 1 : 0, 1, 0);
+  }
+  const PE = landmarksMod.EC_PARKING_ENTRANCES ?? [];
+  near('parking entrances recorded', PE.length, 2, 0);
+  for (const [x, z] of [[69.4, 68.4], [72.9, 75.4]])
+    near(`parking entrance (${x},${z}) on baked aisle`,
+      PE.some(p => Math.hypot(p[0] - x, p[1] - z) < 0.6) && roadClear(x, z) < 0 ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds landmarks', /EC_WATER_TOWER/.test(propsSrc) && /EC_PLAYGROUNDS/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// RR compound gates (run 222, OSM barrier=gate sweep of data/rr/raw/osm.json,
+// the RR bake source): 28 gate nodes in baked bounds stood as nothing —
+// private compounds/layouts read as open shortcuts, the EC run-212 class on
+// the RR map. 27 private + 1 untagged; the 4 at the campus entrance cluster
+// (165,-44)/(166,-39) service + footway pair, on the entrance road from the
+// tertiary at (196,-50)) stay open like EC's main pair, the other 24 shut.
+{
+  const rr = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const G = gatesMod.RR_GATES ?? [];
+  near('RR compound gates count', G.length, 28, 0);
+  near('RR entrance gates open', G.filter(g => g[5]).length, 4, 0);
+  const byId = id => G.find(g => g[0] === id);
+  const ent = byId(6484944133);
+  near('RR entrance gate x', ent?.[1] ?? 0, 165.6, 0.6);
+  near('RR entrance gate z', ent?.[2] ?? 0, -44.2, 0.6);
+  near('RR entrance gates span the 5.5 m campus road open',
+    [6484944133, 6484944169].every(id => { const g = byId(id); return g && g[4] === 5.5 && g[5]; }) ? 1 : 0, 1, 0);
+  const shut = byId(6484944151);
+  near('RR untagged campus-stub gate shut at its node',
+    shut && Math.abs(shut[1] - 130.2) < 0.6 && Math.abs(shut[2] - 10) < 0.6 && !shut[5] ? 1 : 0, 1, 0);
+  const roadDist = (x, z) => Math.min(...rr.roads.flatMap(r =>
+    r.pts.slice(1).map((b, i) => toPiece(x, z, r.pts[i], b))));
+  // On-road gates sit on their centreline (measured d <= 0.44 m); the
+  // pedestrian entrance node 6484950574 measures 1.62 m off the footway
+  // centreline and stays at its node.
+  near('RR gates on road centrelines',
+    G.filter(g => g[0] !== 6484950574).every(g => roadDist(g[1], g[2]) <= 0.6) ? 1 : 0, 1, 0);
+  const ped = byId(6484950574);
+  near('RR pedestrian gate node distance as measured',
+    ped ? roadDist(ped[1], ped[2]) : 0, 1.62, 0.3);
+  near('no shut RR gate inside campus entrance road',
+    G.filter(g => !g[5] && Math.hypot(g[1] - 165, g[2] + 41) < 15).length, 0, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds RR gates', /RR_GATES/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// RR road barriers (run 224, OSM barrier sweep of data/rr/raw/osm.json):
+// 8 guard_rail ways (2008 m in bounds) + 5 jersey_barrier ways (310 m)
+// stood as nothing — the NICE Expressway edges, the ORR/NICE interchange
+// loops and the Outer Ring Road median read as open grass. Ways clipped
+// to the baked bounds (z ±640); endpoints/lengths below are the OSM
+// polylines projected with the RR origin, measured run 224.
+{
+  const mod = await import('../src/world/rr-barriers.js').catch(() => ({}));
+  const rails = mod.RR_GUARD_RAILS ?? [], jersey = mod.RR_JERSEY ?? [];
+  const len = pts => pts.reduce((a, p, i) => i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
+  near('RR guard rail ways', rails.length, 8, 0);
+  near('RR jersey barrier ways', jersey.length, 5, 0);
+  near('RR guard rail length in bounds (m)', rails.reduce((a, [, pts]) => a + len(pts), 0), 2008, 6);
+  near('RR jersey length in bounds (m)', jersey.reduce((a, [, pts]) => a + len(pts), 0), 310, 4);
+  const byId = (rows, id) => rows.find(r => r[0] === id)?.[1] ?? [];
+  const east = byId(rails, 1287465047), orr = byId(jersey, 1365868051);
+  near('NICE east guard rail north end x', east[0]?.[0] ?? 0, -315.2, 0.6);
+  near('NICE east guard rail north end z', east[0]?.[1] ?? 0, -91.4, 0.6);
+  near('ORR median jersey east end x', orr[0]?.[0] ?? 0, 533.7, 0.6);
+  near('ORR median jersey west end x', orr.at(-1)?.[0] ?? 0, 415.3, 0.6);
+  near('barriers clipped to baked bounds',
+    [...rails, ...jersey].every(([, pts]) => pts.every(p => Math.abs(p[1]) <= 640.1)) ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds RR barriers', /RR_GUARD_RAILS/.test(propsSrc) && /RR_JERSEY/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// RR campus features (run 225, OSM sweep of data/rr/raw/osm.json):
+// 3 fountains (incl. Pi R Cube), PES Globe sculpture, 2 mural walls,
+// 2 park gazebos and the 24.6 x 24.5 m shelter way stood as nothing.
+// Motorcycle parking already bakes to parking areas; pitches to
+// field/court areas. Positions below are the OSM nodes/polygons
+// projected with the RR origin, measured run 225.
+{
+  const mod = await import('../src/world/rr-features.js').catch(() => ({}));
+  const fountains = mod.RR_FOUNTAINS ?? [], shelter = mod.RR_SHELTER ?? [];
+  const bbox = pts => [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])),
+    Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
+  near('RR fountain basins', fountains.length, 2, 0);
+  const big = bbox(fountains.find(f => f[0] === 691142527)?.[1] ?? [[0, 0]]);
+  near('big fountain width (m)', big[2] - big[0], 11.0, 0.3);
+  near('big fountain depth (m)', big[3] - big[1], 18.1, 0.3);
+  const sh = bbox(shelter.length ? shelter : [[0, 0]]);
+  near('RR shelter width (m)', sh[2] - sh[0], 24.6, 0.3);
+  near('RR shelter depth (m)', sh[3] - sh[1], 24.5, 0.3);
+  near('Pi R Cube x', mod.RR_PI_R_CUBE?.[0] ?? 0, 4.6, 0.3);
+  near('PES Globe x', mod.RR_GLOBE?.[0] ?? 0, 95.8, 0.3);
+  near('PES Globe z', mod.RR_GLOBE?.[1] ?? 0, -48.9, 0.3);
+  near('RR mural walls', (mod.RR_MURALS ?? []).length, 2, 0);
+  near('RR gazebos', (mod.RR_GAZEBOS ?? []).length, 2, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds RR features', /RR_FOUNTAINS/.test(propsSrc) && /RR_GLOBE/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// RR boundary leftovers (run 226, OSM sweep of data/rr/raw/osm.json):
+// barrier=wall 86.7 m, barrier=fence chain_link 114 m and 2 NICE
+// barrier=toll_booth nodes under canopy osm172851181 stood as nothing.
+// Positions are the OSM ways/nodes projected with the RR origin.
+{
+  const mod = await import('../src/world/rr-boundary.js').catch(() => ({}));
+  const len = pts => pts.reduce((a, p, i) => i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
+  near('RR boundary wall length (m)', len(mod.RR_WALL?.[1] ?? []), 86.7, 0.5);
+  near('RR chain-link fence length (m)', len(mod.RR_CHAIN_LINK?.[1] ?? []), 114, 0.5);
+  near('RR wall north end x', mod.RR_WALL?.[1]?.[0]?.[0] ?? 0, -273.1, 0.3);
+  near('RR fence south end z', mod.RR_CHAIN_LINK?.[1]?.at(-1)?.[1] ?? 0, -173.2, 0.3);
+  const tolls = mod.RR_TOLLS ?? [];
+  near('RR toll booths', tolls.length, 2, 0);
+  near('RR toll node 1 x', tolls[0]?.node?.[0] ?? 0, -364.7, 0.3);
+  near('RR toll node 2 x', tolls[1]?.node?.[0] ?? 0, -307, 0.3);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds RR boundary', /RR_WALL/.test(propsSrc) && /RR_TOLLS/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// RR named nodes (run 227, last run-222 sweep class): 23 OSM named
+// nodes in the RR bounds carried no place label — campus shops,
+// libraries, mess, gym, artwork built in run 225, off-campus shops.
+// Each must be a rank-2 place containing its OSM node (8x8 m square
+// on the node, or the host footprint for Krishna Cake Palace /
+// Coffee House, whose buildings also carry the name). The campus
+// Union Bank branch node shares its name with the existing place
+// and gets no duplicate.
+{
+  const rrCampus = JSON.parse(readFileSync(new URL('../data/rr/campus.json', import.meta.url)));
+  for (const [name, nx, nz] of [
+    ['Cafe Coffee Day Express', -7.62, 129.81], ['PES South Indian Mess', 50.44, 155.35],
+    ['Shapes Gym', 623.42, 157.18], ['Castrol Bike Repairs', 627.65, 429.85],
+    ['PESU Sports Center', -29.42, 62.09], ['Celestial Heights', -8.97, 78.14],
+    ['Lending Library', 115.70, 144.08], ['Krishna Cake Palace', 41.69, 564.91],
+    ['Nandini', 50.14, 567.24], ['Ba Guru Thindi Madona', 75.02, 584.47],
+    ['Sundar Mahal', 507.55, -460.13], ['Campus Mart', 0.14, -107.84],
+    ['Nescafe', -2.08, -90.68], ['Food Corner', -6.03, -95.42],
+    ['Fruit Juice Shop', -3.81, -82.44], ['Reference Library', 61.27, -66.67],
+    ['Nandini Parlour', 227.82, -25.48], ['Coffee House', 240.19, -18.63],
+    ['HDFC Bank', 234.00, -24.10], ['Pi R Cube', 4.59, 124.71],
+    ['PES Globe', 95.81, -48.92], ['PES Wall Art - 1', 108.81, 83.62],
+    ['PES Wall Art 2', 199.36, -36.19],
+  ]) {
+    const place = rr.places.find(p => p.name === name && p.rank === 2);
+    near(`RR place ${name} contains its OSM node`,
+      place && insideOutline(nx, nz, place.pts) ? 1 : 0, 1, 0);
+    near(`RR campus.json carries ${name}`,
+      rrCampus.places.some(p => p.name === name) ? 1 : 0, 1, 0);
+  }
+  for (const [name, id] of [['Krishna Cake Palace', 'ob-1370'], ['Coffee House', 'osm347044166']]) {
+    const b = rr.buildings.find(b => b.id === id);
+    near(`RR building ${id} named ${name}`, b?.name === name ? 1 : 0, 1, 0);
+  }
+}
+
+// RR named ways (run 228): 9 OSM named ways in the RR bounds carried
+// no place label — the NICE toll canopy, two fuel polygons, the Open
+// Air Theatre on campus, Pase Sports Arena, and four residential /
+// religious landuse polygons. Each must be a rank-2 place on its OSM
+// polygon (bbox below, projected with the RR origin). Name variants
+// already labelled (G-Block/G Block, F-Block/F Block, Prof.MRD
+// Block/MRD Block, South Thindies (Food Point)/South Thindies,
+// Golden Jubilee Block (GJBC)) and the descriptive 'former football
+// ground' (now the turf) get no duplicate.
+{
+  const rrCampus = JSON.parse(readFileSync(new URL('../data/rr/campus.json', import.meta.url)));
+  for (const [name, w, d] of [
+    ['NICE Tollgate', 115.1, 29.9], ['Skyline Apartments', 138.5, 141.5],
+    ['Kalabhyraveshwara Service Station', 41.2, 71.4], ['Go Gas', 25.2, 19.5],
+    ['Pase Sports Arena', 226.0, 265.3], ['Open Air Theatre', 27.8, 29.9],
+    ['Vasundhara Krithika', 74.9, 117.3], ['Sri Ramakrishna Seva Trust', 157.6, 234.6],
+    ['Sobha Royal Crest', 130.0, 295.4],
+  ]) {
+    const place = rr.places.find(p => p.name === name && p.rank === 2);
+    const xs = place?.pts.map(p => p[0]) ?? [0], zs = place?.pts.map(p => p[1]) ?? [0];
+    near(`RR place ${name} width (m)`, Math.max(...xs) - Math.min(...xs), w, 0.3);
+    near(`RR place ${name} depth (m)`, Math.max(...zs) - Math.min(...zs), d, 0.3);
+    near(`RR campus.json carries ${name}`,
+      rrCampus.places.some(p => p.name === name) ? 1 : 0, 1, 0);
+  }
 }
 
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);

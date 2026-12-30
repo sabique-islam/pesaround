@@ -1702,9 +1702,14 @@ export class Garage {
     // (+360 meshes, each synced and scanned every frame) and moving on
     // repeated it forever. Keep the newest dozen; the oldest unridden
     // spawned vehicle despawns (solids out, owned geometry/materials freed).
+    // AI-driven vehicles are never evicted (run 223): race mates are
+    // spawned vehicles too and the oldest on the grid, so the cap used
+    // to despawn Arjun, Meera and Kiran mid-race once enough cheat cars
+    // spawned — the race kept driving their disposed ghosts, which
+    // could still finish and start the DNF clock.
     const spawned = this.live.filter(v => typeof v.id === 'string' && v.id[0] === 's');
     if (spawned.length >= 12) {
-      const old = spawned.find(v => !v.ridden);
+      const old = spawned.find(v => !v.ridden && !v.aiDriven);
       if (old) this.despawn(old);
     }
     const col = color ?? M.colors[this._spawnN % M.colors.length];

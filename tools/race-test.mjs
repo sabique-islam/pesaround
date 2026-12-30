@@ -987,7 +987,158 @@ check('same-tick mate finish counts ahead',
   // Run 219: finishing is not racing — mates queued behind 12 m/s
   // traffic took 778 s. Overtaking mates must hold something like
   // race pace through the same traffic (alone: ~552 s incl. DNF).
-  check('mates hold race pace through traffic, not queue', t < 640, `t=${t.toFixed(0)}s`);
+  // Run 221 recalibrated 640 -> 680: the old pace was partly
+  // queue teleports (orbit watchdog counting queue time, jam
+  // deadlock resets) escaping platoons; without them mates measure
+  // ~649 s at ~50% slow time, still far from the 778 s queue.
+  check('mates hold race pace through traffic, not queue', t < 680, `t=${t.toFixed(0)}s`);
+  race.cancel();
+}
+
+// Run 221 stuck-cascade: the recovery mechanisms fed each other.
+// (1) The orbit watchdog counted queueing time (paceWant capped under
+// its own gate) toward its 14 s, so a mate crawling in a queue was
+// teleported the frame the cap lifted. (2) A genuine same-direction
+// jam tripped the face-off deadlock reset every 10 s. (3) The reset
+// spot search ignored parked cars, stopped at 36 m, and landed inside
+// a vehicle when every candidate was blocked. (4) A wedged mate
+// reversed straight into a follower queued behind it.
+{
+  const aheadOf = (v, d, extra = {}) => ({
+    x: v.x + Math.sin(v.heading) * d, z: v.z + Math.cos(v.heading) * d,
+    y: 0, heading: v.heading, v: 0, ...extra,
+  });
+  // (1) Crawling queue, then the cap lifts: no teleport.
+  {
+    const { race, run, garage, spawned } = newRace();
+    race.startRace(); run(40);
+    const a = spawned[0];
+    a.v = 1.0;
+    garage.traffic.cars = [aheadOf(a, 6)];
+    const x0 = a.x, z0 = a.z;
+    run(150);
+    garage.traffic.cars = [];
+    run(3);
+    check('queueing time does not trip the orbit watchdog',
+      Math.hypot(a.x - x0, a.z - z0) < 1,
+      `moved ${Math.hypot(a.x - x0, a.z - z0).toFixed(1)} m`);
+    race.cancel();
+  }
+  // (2) Same-direction jam queues; a face-off still resets.
+  {
+    const { race, run, garage, spawned } = newRace();
+    race.startRace(); run(40);
+    const a = spawned[0];
+    a.v = 0;
+    garage.traffic.cars = [aheadOf(a, 6)];
+    const x0 = a.x, z0 = a.z;
+    run(250);
+    check('same-direction jam does not deadlock-reset',
+      Math.hypot(a.x - x0, a.z - z0) < 1,
+      `moved ${Math.hypot(a.x - x0, a.z - z0).toFixed(1)} m`);
+    race.cancel();
+  }
+  {
+    const { race, run, garage, spawned } = newRace();
+    race.startRace(); run(40);
+    const a = spawned[0];
+    a.v = 0;
+    garage.traffic.cars = [aheadOf(a, 6, { heading: a.heading + Math.PI })];
+    const x0 = a.x, z0 = a.z;
+    run(150);
+    check('face-off deadlock still resets the mate',
+      Math.hypot(a.x - x0, a.z - z0) > 3,
+      `moved ${Math.hypot(a.x - x0, a.z - z0).toFixed(1)} m`);
+    race.cancel();
+  }
+  check('mateTraffic names a face-off blocker',
+    mateTraffic({ x: 0, z: 0, y: 0, heading: 0, v: 0 },
+      [{ x: 0, z: 6, y: 0, heading: Math.PI, v: 0 }]).faceOff === true
+    && mateTraffic({ x: 0, z: 0, y: 0, heading: 0, v: 0 },
+      [{ x: 0, z: 6, y: 0, heading: 0, v: 0 }]).faceOff === false);
+  // (3) Reset clearance sees parked cars and searches past 36 m;
+  // with every candidate blocked it takes the least-bad spot.
+  {
+    const { race, run, garage, spawned } = newRace();
+    race.startRace(); run(40);
+    const a = spawned[0];
+    const s0 = projectS(a.x, a.z, 0).s;
+    garage.parked = [6, 12, 18, 24, 30, 36].map(back => {
+      const at = circuitPointAt(s0 - back);
+      return {
+        x: at.x + Math.cos(at.heading) * -2.6,
+        z: at.z - Math.sin(at.heading) * -2.6, y: 0, taken: false,
+      };
+    });
+    a.down = true; a.v = 0;
+    run(40);
+    const nearest = Math.min(...garage.parked.map(p => Math.hypot(p.x - a.x, p.z - a.z)));
+    check('reset spot clears parked cars', nearest >= 4.5, `nearest ${nearest.toFixed(1)} m`);
+    race.cancel();
+  }
+  {
+    const { race, run, garage, spawned } = newRace();
+    race.startRace(); run(40);
+    const a = spawned[0];
+    const s0 = projectS(a.x, a.z, 0).s;
+    garage.traffic.cars = Array.from({ length: 12 }, (_, i) => {
+      const at = circuitPointAt(s0 - 6 - i * 6);
+      const off = 4.4 - i * 0.36; // clearance shrinks toward the far spots
+      return {
+        x: at.x + Math.cos(at.heading) * (-2.6 + off),
+        z: at.z - Math.sin(at.heading) * (-2.6 + off),
+        y: 0, heading: at.heading, v: 0,
+      };
+    });
+    a.down = true; a.v = 0;
+    run(40);
+    const nearest = Math.min(...garage.traffic.cars.map(p => Math.hypot(p.x - a.x, p.z - a.z)));
+    check('all-blocked reset takes the least-bad spot', nearest > 4,
+      `nearest ${nearest.toFixed(1)} m`);
+    race.cancel();
+  }
+  // (4) A follower behind turns the reverse into a reset.
+  {
+    const { race, run, garage, spawned, inputs } = newRace();
+    race.startRace(); run(40);
+    const a = spawned[0];
+    a.v = 0;
+    garage.traffic.cars = [aheadOf(a, -4)];
+    inputs.length = 0;
+    run(40);
+    const rev = inputs.filter(i => i.v === a && i.inp.brk >= 0.8 && !i.inp.thr).length;
+    check('wedged mate does not reverse into a follower', rev === 0, `${rev} reverse inputs`);
+    race.cancel();
+  }
+}
+
+// Run 223: cheat-spawn cap eviction must never despawn a mate. Mates
+// are garage.spawn vehicles (ids s1..s3, the oldest spawned), so the
+// keep-newest-dozen cap in spawn() evicted Arjun first once the player
+// spawned enough cars mid-race — the race kept driving his disposed
+// ghost, which could still finish and start the DNF clock.
+{
+  const spatial = {
+    groundAt: () => 0, slopeAt: () => null, gripAt: () => 1,
+    cw: { add: () => ({}), remove() {} }, collide: () => 0,
+  };
+  const garage = new Garage(new THREE.Scene(), { vehicles: [] }, spatial);
+  const { race } = newRace({ garage });
+  check('spawn-cap race starts', race.startRace() === true);
+  const mates = garage.live.filter(v => v.aiDriven);
+  check('three mates spawned', mates.length === 3, `${mates.length}`);
+  let firstCheat = null;
+  for (let i = 0; i < 12; i++) {
+    const v = garage.spawn('hatch', 1000 + i * 20, 1000, 0);
+    if (i === 0) firstCheat = v;
+  }
+  check('mates survive cheat-spawn cap eviction',
+    mates.every(v => garage.live.includes(v) && v.aiDriven),
+    `live=${garage.live.length} matesIn=${mates.filter(v => garage.live.includes(v)).length}`);
+  check('spawn cap still evicts old cheat cars',
+    firstCheat && !garage.live.includes(firstCheat)
+      && garage.live.filter(v => typeof v.id === 'string' && v.id[0] === 's').length <= 12,
+    `spawned=${garage.live.filter(v => typeof v.id === 'string' && v.id[0] === 's').length}`);
   race.cancel();
 }
 

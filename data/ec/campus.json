@@ -124,6 +124,18 @@
     1240080114
   ],
   "osm": {
+    "345018272": {
+      "solar": true,
+      "_note": "Rooftop solar plant in OSM (power=plant way 1457696787, plant:source=solar; run 220)."
+    },
+    "345018273": {
+      "solar": true,
+      "_note": "Rooftop solar plant in OSM (power=plant way 1457696787, plant:source=solar; run 220)."
+    },
+    "1267842326": {
+      "solar": true,
+      "_note": "Rooftop solar plant in OSM (power=plant way 1457696786, plant:source=solar; run 220)."
+    },
     "1349913932": {
       "name": "MRD Student Center",
       "levels": 5,
@@ -4915,7 +4927,13 @@
   {"name": "Delhivery Courier and Cargo", "rank": 2, "pts": [[285.14, 644.64], [298.42, 647.22], [295.6, 661.62], [282.33, 659.02]]},
   {"name": "Wow! Momo", "rank": 2, "pts": [[-396.3, 14.0], [-390.3, 14.0], [-390.3, 20.0], [-396.3, 20.0]]},
   {"name": "Looking Good Furniture", "rank": 2, "pts": [[-995, -567.61], [-981.55, -565.01], [-987.72, -532.98], [-1001.18, -535.57]]},
-  {"name": "Mme Sch Konnappana Agrahara", "rank": 2, "pts": [[-577.07, 740.64], [-578.22, 766.18], [-573.02, 766.42], [-573.33, 773.48], [-583.72, 773.01], [-582.24, 740.41]]}
+  {"name": "Mme Sch Konnappana Agrahara", "rank": 2, "pts": [[-577.07, 740.64], [-578.22, 766.18], [-573.02, 766.42], [-573.33, 773.48], [-583.72, 773.01], [-582.24, 740.41]]},
+  {"name": "Swamy Hospital", "rank": 2, "pts": [[-33.0, 720.8], [-25.0, 720.8], [-25.0, 728.8], [-33.0, 728.8]]},
+  {"name": "Computerised Keys Locksmith", "rank": 2, "pts": [[4.5, 697.4], [12.5, 697.4], [12.5, 705.4], [4.5, 705.4]]},
+  {"name": "Oxford Hospital", "rank": 2, "pts": [[82.2, 349.3], [90.2, 349.3], [90.2, 357.3], [82.2, 357.3]]},
+  {"name": "Ramakrishna Hospital", "rank": 2, "pts": [[-227.5, 825.1], [-219.5, 825.1], [-219.5, 833.1], [-227.5, 833.1]]},
+  {"name": "Felicity Spa", "rank": 2, "pts": [[176.4, 802.5], [184.4, 802.5], [184.4, 810.5], [176.4, 810.5]]},
+  {"name": "Suzuki", "rank": 2, "pts": [[-1012.1, -724.5], [-1004.1, -724.5], [-1004.1, -716.5], [-1012.1, -716.5]]}
  ],
   "traffic": {
     "_about": "Ambient traffic circle over the Hosur Road corridor (run 217): centre between the HP Avenue break and the Beratena turnaround so both carriageways carry lanes end to end. Spacing is 1.5x the bake defaults (~490 cars after the clip fix, RR runs ~277): at default density the mates gridlock nose-to-nose with stopped traffic at the grid.",

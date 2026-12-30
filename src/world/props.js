@@ -11,12 +11,16 @@ import { FOB_PATH, FOB_STAIRS } from './fob.js';
 import { EC_SIGNALS, EC_FURNITURE, EC_PEDESTRIAN, EC_ROADSIDE } from './signals.js';
 import { NICE_TOLLS } from './toll.js';
 import { HIGH_MASTS, HIGH_MAST_HEIGHT } from './highmast.js';
+import { EC_WATER_TOWER, EC_PLAYGROUNDS, EC_FENCE } from './landmarks.js';
 import { POWER_LINES } from './power.js';
 import { AMPHITHEATRE } from './amphitheatre.js';
-import { EAST_GATE, AD_COLUMN, GATES } from './gates.js';
+import { EAST_GATE, AD_COLUMN, GATES, RR_GATES } from './gates.js';
+import { RR_GUARD_RAILS, RR_JERSEY } from './rr-barriers.js';
+import { RR_FOUNTAINS, RR_PI_R_CUBE, RR_GLOBE, RR_MURALS, RR_GAZEBOS, RR_SHELTER } from './rr-features.js';
+import { RR_WALL, RR_CHAIN_LINK, RR_TOLLS } from './rr-boundary.js';
 import { ENTRANCE } from './entrance.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { insideAny } from './outline.js';
+import { insideAny, toPiece } from './outline.js';
 
 let PHYS = null; // collision collector for the current build
 
@@ -860,6 +864,295 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     }
     solid(true);
   };
+  // Landmark leftovers (landmarks.js, run 220): overhead water tower,
+  // playground equipment inside the five measured polygons, and the
+  // metal fence along the trunk verge.
+  const waterTower = () => {
+    const { at: [x0, z0], r, h } = EC_WATER_TOWER;
+    const [x, z] = clear('water-tower', x0, z0, 0, r, r);
+    const y = heightAt(x, z), tankY = y + h - 4.2;
+    solid(true); cyl(batch, x, y, z, r - 0.6, 0.4, '#9a948a', 16); solid(true); // plinth
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2, px = x + Math.sin(a) * (r - 1.1), pz = z + Math.cos(a) * (r - 1.1);
+      solid(true); cyl(batch, px, y, pz, 0.32, h - 4.2, '#a39d92', 8); solid(true); // columns
+      const b = (i + 1) / 6 * Math.PI * 2;
+      const mx = x + Math.sin((a + b) / 2) * (r - 1.1), mz = z + Math.cos((a + b) / 2) * (r - 1.1);
+      solid(false); box(batch, mx, y + (h - 4.2) / 2, mz, 2.9, 0.28, 0.28, '#8f897e', (a + b) / 2); solid(true); // brace ring
+    }
+    solid(false);
+    cyl(batch, x, tankY - 0.5, z, r - 0.7, 0.5, '#8f897e', 16); // ring beam
+    cyl(batch, x, tankY, z, r, 3.4, '#b5afa2', 20); // tank, Ø7.5 m measured
+    cyl(batch, x, tankY + 3.4, z, r + 0.15, 0.25, '#9a948a', 20); // rim
+    cyl(batch, x, tankY + 3.65, z, r - 0.9, 0.55, '#a39d92', 16); // roof steps
+    cyl(batch, x, tankY + 4.2, z, r - 2.0, 0.5, '#9a948a', 12);
+    cyl(batch, x, tankY + 4.7, z, 0.5, 0.45, '#8f897e', 8); // vent
+    box(batch, x + r - 1.1, y, z, 0.4, h - 4.2, 0.08, '#5e6266'); // ladder
+    solid(true);
+  };
+  const playground = pg => {
+    const [slide, swings, seesaw, roundabout, climber] = pg.kit.map(([u, v]) => {
+      const c = Math.cos(pg.rot), s = Math.sin(pg.rot);
+      return [pg.at[0] + u * c + v * s, pg.at[1] - u * s + v * c];
+    });
+    { const [x, z] = clear('pg-slide', slide[0], slide[1], pg.rot, 1.9, 0.6);
+      const f = frame(x, z, pg.rot);
+      f.box(-1.2, 0, 0, 0.9, 1.7, 0.9, '#c23a2e', true); // tower
+      f.box(-1.2, 0, 1.7, 1.1, 0.12, 1.1, '#8a2a20');
+      f.box(0.5, 0, 0.55, 2.6, 0.1, 0.55, '#e8c33a', true); // chute (stepped)
+      f.box(-0.3, 0, 1.05, 1.0, 0.1, 0.55, '#e8c33a');
+      for (let i = 0; i < 4; i++) f.box(-1.95, 0, 0.25 + i * 0.42, 0.5, 0.07, 0.6, '#5e6266', true); // steps
+    }
+    { const [x, z] = clear('pg-swings', swings[0], swings[1], pg.rot, 1.9, 0.7);
+      const f = frame(x, z, pg.rot);
+      for (const u of [-1.7, 1.7]) for (const v of [-0.55, 0.55])
+        f.box(u, v, 0, 0.09, 2.3, 0.09, '#2b5f8a', true); // A-frame legs
+      f.box(0, 0, 2.25, 3.7, 0.1, 0.1, '#2b5f8a'); // top bar
+      for (const u of [-0.85, 0.85]) {
+        f.box(u - 0.22, 0, 0.85, 0.04, 1.4, 0.04, '#3c4043'); // chains
+        f.box(u + 0.22, 0, 0.85, 0.04, 1.4, 0.04, '#3c4043');
+        f.box(u, 0, 0.78, 0.55, 0.07, 0.28, '#22252a', true); // seat
+      }
+    }
+    { const [x, z] = clear('pg-seesaw', seesaw[0], seesaw[1], pg.rot, 1.6, 0.35);
+      const f = frame(x, z, pg.rot);
+      f.box(0, 0, 0, 0.35, 0.62, 0.35, '#5e6266', true); // fulcrum
+      f.box(0, 0, 0.66, 3.1, 0.09, 0.3, '#2b7a4a', true); // plank
+      for (const u of [-1.35, 1.35]) f.box(u, 0, 0.75, 0.45, 0.08, 0.34, '#1f5c36');
+    }
+    { const [x, z] = clear('pg-roundabout', roundabout[0], roundabout[1], 0, 1.15, 1.15);
+      const y = heightAt(x, z);
+      solid(true); cyl(batch, x, y, z, 0.16, 0.75, '#5e6266', 8); solid(true);
+      solid(false); cyl(batch, x, y + 0.32, z, 1.1, 0.09, '#c4673f', 16); solid(true); // deck
+      for (let i = 0; i < 4; i++) {
+        const a = i / 4 * Math.PI * 2 + 0.4;
+        solid(false); cyl(batch, x + Math.sin(a) * 0.85, y + 0.41, z + Math.cos(a) * 0.85, 0.035, 0.62, '#3c4043', 6); solid(true);
+      }
+    }
+    { const [x, z] = clear('pg-climber', climber[0], climber[1], pg.rot, 1.3, 1.3);
+      const f = frame(x, z, pg.rot);
+      for (let i = 0; i < 3; i++) { // dome rings, shrinking with height
+        const rr = 1.25 - i * 0.38, dy = 0.55 + i * 0.55;
+        for (let j = 0; j < 8; j++) {
+          const a = j / 8 * Math.PI * 2;
+          f.box(Math.sin(a) * rr, Math.cos(a) * rr, dy, 0.85 - i * 0.22, 0.06, 0.06, '#7a3a8a', j === 0);
+        }
+      }
+      for (let j = 0; j < 4; j++) {
+        const a = j / 4 * Math.PI * 2 + 0.4;
+        f.box(Math.sin(a) * 1.25, Math.cos(a) * 1.25, 0, 0.07, 1.7, 0.07, '#7a3a8a', true); // legs
+      }
+    }
+  };
+  const trunkFence = () => {
+    const pts = EC_FENCE.pts;
+    let prev = null;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+      const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 3));
+      for (let k = i === 0 ? 0 : 1; k <= n; k++) {
+        const t = k / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+        const [x, z] = clear('fence-post', px, pz, 0, 0.12, 0.12);
+        const y = heightAt(x, z);
+        solid(true); cyl(batch, x, y, z, 0.055, 2.0, '#6e747a', 6); solid(true);
+        if (prev) {
+          const mx = (prev[0] + x) / 2, mz = (prev[1] + z) / 2;
+          const segL = Math.hypot(x - prev[0], z - prev[1]);
+          const rot = Math.atan2(-(z - prev[1]), x - prev[0]);
+          record('fence-rail', mx, mz, rot, segL / 2, 0.06,
+            'metal fence rail on the trunk verge between clear posts (OSM barrier=fence)');
+          const my = (prev[2] + y) / 2;
+          solid(false);
+          box(batch, mx, my + 1.92, mz, segL, 0.07, 0.05, '#6e747a', rot); // top rail
+          box(batch, mx, my + 1.0, mz, segL, 0.05, 0.04, '#7c8288', rot); // mid rail
+          box(batch, mx, my + 0.12, mz, segL, 0.05, 0.04, '#7c8288', rot); // bottom rail
+          solid(true);
+          phys?.push([boxPts(mx, mz, segL, 0.12, rot), my, my + 2.0]); // mesh stops you
+        }
+        prev = [x, z, y];
+      }
+    }
+  };
+  // RR road barriers (rr-barriers.js, run 224): guard rails and jersey
+  // barriers along their OSM polylines, subdivided to ~6 m. A segment
+  // beside an elevated deck stands on the deck (the NICE bridge jerseys),
+  // the rest on the terrain. One collision prism per segment, so the
+  // expressway edge and the ORR median stop a car like the real thing.
+  const rrBarriers = () => {
+    const deckY = (x, z) => {
+      let y = -Infinity;
+      for (const d of world.decks ?? [])
+        for (let i = 1; i < d.pts.length; i++)
+          if (toPiece(x, z, d.pts[i - 1], d.pts[i]) < d.w / 2 + 2.5) y = Math.max(y, d.y);
+      return y;
+    };
+    const baseAt = (x, z) => Math.max(heightAt(x, z), deckY(x, z));
+    const run = (rows, kind, build) => {
+      for (const [, pts] of rows) {
+        for (let i = 1; i < pts.length; i++) {
+          const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
+          const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 6));
+          for (let k = 0; k < n; k++) {
+            const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n;
+            const x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n;
+            const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, segL = L / n;
+            const rot = Math.atan2(-(z1 - z0), x1 - x0);
+            const y0 = baseAt(x0, z0), y1 = baseAt(x1, z1);
+            const yb = Math.min(y0, y1) - 0.15, rise = Math.abs(y1 - y0);
+            record(kind, mx, mz, rot, segL / 2, 0.3,
+              'road barrier on its OSM line at the carriageway edge/median (OSM barrier)');
+            build(mx, mz, rot, segL, yb, rise);
+            phys?.push([boxPts(mx, mz, segL, 0.6, rot), yb, yb + rise + (kind === 'jersey' ? 0.9 : 0.75)]);
+          }
+        }
+      }
+    };
+    run(RR_GUARD_RAILS, 'guard-rail', (mx, mz, rot, segL, yb, rise) => {
+      solid(false);
+      box(batch, mx, yb + rise + 0.42, mz, segL, 0.33, 0.08, '#9aa0a4', rot); // W-beam band
+      box(batch, mx, yb + rise + 0.2, mz, segL, 0.1, 0.06, '#7c8288', rot);
+      const c = Math.cos(rot), s = Math.sin(rot);
+      for (const u of [-segL / 2 + 0.4, segL / 2 - 0.4])
+        box(batch, mx + u * c, yb, mz - u * s, 0.14, rise + 0.72, 0.14, '#6e747a', rot); // posts
+      solid(true);
+    });
+    run(RR_JERSEY, 'jersey', (mx, mz, rot, segL, yb, rise) => {
+      solid(false);
+      box(batch, mx, yb, mz, segL, rise + 0.55, 0.6, '#9a968e', rot); // concrete base
+      box(batch, mx, yb + rise + 0.55, mz, segL, 0.35, 0.28, '#b0aca2', rot); // stepped top
+      solid(true);
+    });
+  };
+
+  // RR boundary leftovers (rr-boundary.js, run 226): the 86.7 m
+  // barrier=wall and 114 m chain-link fence east of NICE, subdivided
+  // to ~6 m on the terrain, one collision prism per segment.
+  const rrBoundary = () => {
+    const run = ([, pts], kind, height, build) => {
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
+        const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 6));
+        for (let k = 0; k < n; k++) {
+          const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n;
+          const x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n;
+          const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, segL = L / n;
+          const rot = Math.atan2(-(z1 - z0), x1 - x0);
+          const y0 = heightAt(x0, z0), y1 = heightAt(x1, z1);
+          const yb = Math.min(y0, y1) - 0.15, rise = Math.abs(y1 - y0);
+          record(kind, mx, mz, rot, segL / 2, 0.15,
+            'boundary on its OSM line east of the NICE carriageway (OSM barrier)');
+          build(mx, mz, rot, segL, yb, rise);
+          phys?.push([boxPts(mx, mz, segL, 0.3, rot), yb, yb + rise + height]);
+        }
+      }
+    };
+    run(RR_WALL, 'boundary-wall', 2.2, (mx, mz, rot, segL, yb, rise) => {
+      solid(false);
+      box(batch, mx, yb, mz, segL, rise + 2.2, 0.25, '#a89a86', rot); // masonry
+      box(batch, mx, yb + rise + 2.2, mz, segL, 0.12, 0.35, '#8d7f6c', rot); // coping
+      solid(true);
+    });
+    run(RR_CHAIN_LINK, 'chain-link-fence', 2.0, (mx, mz, rot, segL, yb, rise) => {
+      solid(false);
+      const c = Math.cos(rot), s = Math.sin(rot);
+      for (const u of [-segL / 2 + 0.3, segL / 2 - 0.3])
+        box(batch, mx + u * c, yb, mz - u * s, 0.09, rise + 2.0, 0.09, '#6e747a', rot); // posts
+      box(batch, mx, yb + rise + 1.92, mz, segL, 0.06, 0.05, '#8a9096', rot); // top rail
+      box(batch, mx, yb + rise + 1.0, mz, segL, 0.04, 0.03, '#7c8288', rot); // mid wire
+      box(batch, mx, yb + rise + 0.15, mz, segL, 0.04, 0.03, '#7c8288', rot); // bottom wire
+      solid(true);
+    });
+  };
+  // RR campus features (rr-features.js, run 225): fountains on their
+  // OSM outlines, Pi R Cube, PES Globe, mural walls facing their
+  // footways, park gazebos, and the 24.6 x 24.5 m open shelter the
+  // bake never emitted. Heights OSM does not carry are typical.
+  const rrFeatures = () => {
+    const centroid = pts => [pts.reduce((s, p) => s + p[0], 0) / pts.length,
+      pts.reduce((s, p) => s + p[1], 0) / pts.length];
+    for (const [, pts] of RR_FOUNTAINS) {
+      const [cx, cz] = centroid(pts), y = heightAt(cx, cz);
+      const hw = (Math.max(...pts.map(p => p[0])) - Math.min(...pts.map(p => p[0]))) / 2;
+      const hd = (Math.max(...pts.map(p => p[1])) - Math.min(...pts.map(p => p[1]))) / 2;
+      record('fountain', cx, cz, 0, hw, hd, 'fountain basin on its OSM outline (OSM amenity=fountain)');
+      solid(true); prism(batch, pts, y - 0.1, y + 0.45, '#9a948a'); // stone basin
+      solid(false);
+      prism(batch, pts.map(([x, z]) => [cx + (x - cx) * 0.9, cz + (z - cz) * 0.9]), y + 0.3, y + 0.38, '#3f7f9f'); // water
+      cyl(batch, cx, y + 0.38, cz, 0.35, 0.3, '#8a8478', 10); // centre stone
+      cyl(batch, cx, y + 0.68, cz, 0.07, 0.85, '#cfe8f2', 6); // jet
+      solid(true);
+    }
+    { // Pi R Cube: cube on a plinth in a round basin
+      const [x, z] = RR_PI_R_CUBE, y = heightAt(x, z);
+      record('fountain', x, z, 0, 2.3, 2.3, 'Pi R Cube fountain at its OSM node (OSM amenity=fountain)');
+      solid(true); cyl(batch, x, y - 0.1, z, 2.3, 0.55, '#9a948a', 18);
+      solid(false); cyl(batch, x, y + 0.32, z, 2.05, 0.08, '#3f7f9f', 18);
+      solid(true); box(batch, x, y + 0.4, z, 0.7, 0.8, 0.7, '#8a8478');
+      solid(false); box(batch, x, y + 1.2, z, 1.5, 1.5, 1.5, '#b0563a', 0.4); // the cube
+      solid(true);
+    }
+    { // PES Globe: sphere on a plinth, procedural land/sea shading
+      const [x, z] = RR_GLOBE, y = heightAt(x, z);
+      record('globe', x, z, 0, 1.1, 1.1, 'PES Globe sculpture at its OSM node (OSM tourism=artwork)');
+      solid(true); cyl(batch, x, y - 0.1, z, 1.1, 1.0, '#9a948a', 14);
+      solid(false);
+      const R = 1.35, cy = y + 0.9 + R, seg = 14, rings = 9;
+      const pt = (i, j) => {
+        const th = (i / seg) * Math.PI * 2, ph = (j / rings) * Math.PI;
+        return [x + R * Math.sin(ph) * Math.cos(th), cy + R * Math.cos(ph), z + R * Math.sin(ph) * Math.sin(th)];
+      };
+      for (let i = 0; i < seg; i++) for (let j = 0; j < rings; j++) {
+        const land = ((i * 7 + j * 13) % 5) < 2;
+        const col = C(land ? '#4a7a4a' : '#2b5f8a');
+        const [a, b, c, d] = [pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1)];
+        const nrm = p => [(p[0] - x) / R, (p[1] - cy) / R, (p[2] - z) / R];
+        batch.tri(a, d, c, nrm(a), col); batch.tri(a, c, b, nrm(a), col);
+      }
+      solid(true);
+    }
+    for (const [, x, z, rot] of RR_MURALS) {
+      record('mural', x, z, rot, 3.2, 0.2, 'mural wall at its OSM node facing the footway (OSM tourism=artwork)');
+      const f = frame(x, z, rot);
+      f.box(0, 0, 0, 6.4, 2.6, 0.25, '#e8e2d4', true); // wall
+      f.box(0, 0, 2.6, 6.6, 0.12, 0.4, '#c4673f'); // coping
+      const cols = ['#c4673f', '#e8c33a', '#2b7a4a', '#2b5f8a', '#c23a6e', '#3f7f9f'];
+      cols.forEach((col, i) => f.box(-2.5 + i, 0.14, 0.45, 0.92, 1.7, 0.03, col)); // painted panels
+    }
+    for (const [, x, z] of RR_GAZEBOS) {
+      const y = heightAt(x, z);
+      record('gazebo', x, z, 0, 2.2, 2.2, 'park gazebo at its OSM node (OSM amenity=shelter)');
+      solid(true); cyl(batch, x, y - 0.05, z, 2.2, 0.12, '#b7ae9c', 6); // slab
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.26;
+        box(batch, x + Math.cos(a) * 1.9, y, z + Math.sin(a) * 1.9, 0.14, 2.5, 0.14, '#6b4a2a');
+      }
+      solid(false);
+      const apex = [x, y + 3.6, z];
+      for (let i = 0; i < 6; i++) {
+        const a0 = (i / 6) * Math.PI * 2 + 0.26, a1 = ((i + 1) / 6) * Math.PI * 2 + 0.26;
+        batch.tri([x + Math.cos(a0) * 2.5, y + 2.5, z + Math.sin(a0) * 2.5],
+          [x + Math.cos(a1) * 2.5, y + 2.5, z + Math.sin(a1) * 2.5], apex, [0, 1, 0], C('#8a4a3a'));
+      }
+      solid(true);
+      bench(benchBatch, x, y + 0.07, z, 0); benches.push([x, y + 0.07, z, 0]);
+    }
+    { // Open shelter on its OSM outline: posts + flat roof, no walls
+      const [cx, cz] = centroid(RR_SHELTER), y = heightAt(cx, cz);
+      record('shelter-big', cx, cz, 0, 12.3, 12.3, 'open shelter on its OSM outline (OSM amenity=shelter)');
+      solid(true);
+      for (let i = 0; i < RR_SHELTER.length; i++) {
+        const a = RR_SHELTER[i], b = RR_SHELTER[(i + 1) % RR_SHELTER.length];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 6));
+        for (let k = 0; k < n; k++) {
+          const px = a[0] + (b[0] - a[0]) * k / n, pz = a[1] + (b[1] - a[1]) * k / n;
+          const ix = px + (cx - px) * 0.02, iz = pz + (cz - pz) * 0.02;
+          box(batch, ix, heightAt(ix, iz) - 0.1, iz, 0.28, 3.3, 0.28, '#7c8288');
+        }
+      }
+      solid(false);
+      prism(batch, RR_SHELTER, y + 3.2, y + 3.42, '#5c7a8a'); // roof slab
+      solid(true);
+    }
+  };
   const shelter = (x, z, rot) => { [x, z] = clear('shelter', x, z, rot, 2.7, 1.05); const f = frame(x, z, rot);
     for (const u of [-2.3, 2.3]) { f.box(u, 0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); f.box(u, -0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); }
     f.box(0, 0, 2.55, 5.3, 0.1, 2.0, '#5c7a8a'); f.box(0, 0.98, 2.32, 5.3, 0.26, 0.05, '#3b5566');
@@ -1285,6 +1578,10 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     for (const t of NICE_TOLLS) tollBooth(t);
     // NICE Road high-mast lamps at their OSM nodes (highmast.js, run 216).
     for (const m of HIGH_MASTS) highMast(m);
+    // Landmark leftovers (landmarks.js, run 220).
+    waterTower();
+    for (const pg of EC_PLAYGROUNDS) playground(pg);
+    trunkFence();
     // Transmission lines over the campus (power.js, OSM run 171/205):
     // 220 kV across PESU EC, 66 kV across the north — neither existed.
     powerLines();
@@ -1345,6 +1642,17 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     shelter(150, -44, Math.PI);
     // Lawn-corner bollards, nudged out: (104,-56) is a baked bench's exact spot.
     for (const [x, z] of [[102.8, -54.8], [133.2, -54.8], [102.8, -77.2], [133.2, -77.2]]) bollard(x, z);
+    // Every OSM barrier=gate node in the RR bounds (gates.js RR_GATES,
+    // run 222): entrance cluster open, private leaves shut.
+    for (const g of RR_GATES) compoundGate(g);
+    // Guard rails + jersey barriers on their OSM lines (rr-barriers.js).
+    rrBarriers();
+    // Fountains, globe, murals, gazebos, big shelter (rr-features.js).
+    rrFeatures();
+    // Boundary wall + chain-link fence east of NICE, and the two toll
+    // cabins under the baked NICE canopy (rr-boundary.js, run 226).
+    rrBoundary();
+    for (const t of RR_TOLLS) tollBooth(t);
   }
   PHYS = phys;
   return { signs, bulbs, wires, flag, glow, lamps: extraLamps };
