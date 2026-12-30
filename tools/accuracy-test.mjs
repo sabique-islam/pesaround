@@ -713,16 +713,11 @@ for (const [name, nx, nz, bid] of [
 // 14183361816): gate on the 5.5 m campus-road centreline at the boundary,
 // column inside the SW boundary near the main entrance.
 {
-  const segDist = (x, z, a, b) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
-  };
   const roadDist = (x, z) => Math.min(...world.roads.flatMap(r =>
-    r.pts.slice(1).map((b, i) => segDist(x, z, r.pts[i], b) - r.w / 2)));
+    r.pts.slice(1).map((b, i) => toPiece(x, z, r.pts[i], b) - r.w / 2)));
   near('east gate node on campus road centreline', roadDist(...EAST_GATE.node), -EAST_GATE.roadW / 2, 0.3);
   const boundDist = Math.min(...world.campus.map((a, i) =>
-    segDist(...EAST_GATE.node, a, world.campus[(i + 1) % world.campus.length])));
+    toPiece(...EAST_GATE.node, a, world.campus[(i + 1) % world.campus.length])));
   near('east gate at campus boundary', boundDist, 2.7, 0.6);
   near('advertising column clear of carriageways', roadDist(...AD_COLUMN.node) > 20 ? 1 : 0, 1, 0);
   const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
@@ -747,20 +742,10 @@ for (const [name, nx, nz, bid] of [
   const gate1 = byId(14181321211);
   near('Gate 1 layout gate shut on its road',
     gate1 && Math.abs(gate1[1] + 158.3) < 0.6 && Math.abs(gate1[2] + 270.4) < 0.6 && !gate1[5] ? 1 : 0, 1, 0);
-  const inPoly = (x, z, pts) => { let c = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, zi] = pts[i], [xj, zj] = pts[j];
-      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
-    } return c; };
   near('no compound gate inside campus polygon',
-    GATES.some(g => inPoly(g[1], g[2], world.campus)) ? 1 : 0, 0, 0);
-  const segDist = (x, z, a, b) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
-  };
+    GATES.some(g => insideOutline(g[1], g[2], world.campus)) ? 1 : 0, 0, 0);
   const roadDist = (x, z) => Math.min(...world.roads.flatMap(r =>
-    r.pts.slice(1).map((b, i) => segDist(x, z, r.pts[i], b))));
+    r.pts.slice(1).map((b, i) => toPiece(x, z, r.pts[i], b))));
   // On-road gates sit on their centreline; the two standalone driveway gates
   // (11010107060/61) sit 9.2/9.8 m off the main road by measurement.
   const offRoad = new Set([11010107060, 11010107061]);
@@ -784,13 +769,8 @@ for (const [name, nx, nz, bid] of [
 // the Service Road zebra — none existed in game.
 {
   const P = signalsMod.EC_PEDESTRIAN ?? {};
-  const segDist = (x, z, a, b) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
-  };
   const roadClear = (x, z) => Math.min(...world.roads.flatMap(r =>
-    r.pts.slice(1).map((b, i) => segDist(x, z, r.pts[i], b) - r.w / 2)));
+    r.pts.slice(1).map((b, i) => toPiece(x, z, r.pts[i], b) - r.w / 2)));
   near('turnstiles count', (P.turnstiles ?? []).length, 2, 0);
   near('turnstile 1 x', P.turnstiles?.[0]?.at[0] ?? 0, -333.7, 0.6);
   near('turnstile 1 z', P.turnstiles?.[0]?.at[1] ?? 0, 638.6, 0.6);

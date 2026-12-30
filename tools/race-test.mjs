@@ -761,27 +761,15 @@ check('same-tick mate finish counts ahead',
 // driving the loop backwards at pace showed no wrong-way warning.
 {
   const mk = () => {
-    const start = CIRCUIT.points[0];
-    const player = { vehicle: { x: start[0], z: start[1], v: 0, heading: 0 } };
-    const spawned = [], earned = [], objectives = [];
-    const race = createRace({
-      api: { setMarker() {}, setObjective: t => objectives.push(t), earn: a => earned.push(a), gainXp() {}, rewardsOff: () => false },
-      state: {}, player,
-      garage: {
-        spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
-        drive() {}, park() {}, despawn() {},
-        traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
-      },
-      sound: {}, banner() {}, say() {}, dialogue() {},
-    });
+    const made = newRace({ api: { rewardsOff: () => false } });
     const put = (veh, s, lane = 0) => {
       const at = circuitPointAt(s);
       veh.x = at.x + Math.cos(at.heading) * lane;
       veh.z = at.z - Math.sin(at.heading) * lane;
       veh.heading = at.heading; veh.v = 20;
     };
-    const go = () => { race.startRace(); for (let i = 0; i < 40; i++) race.update(0.1, 'play'); };
-    return { race, player, spawned, earned, objectives, put, go };
+    const go = () => { made.race.startRace(); made.run(40); };
+    return { ...made, put, go };
   };
   { // Mates hopped 100 m at a time past the line: no finish, no DNF clock.
     const r = mk(); r.go();
@@ -847,19 +835,8 @@ check('same-tick mate finish counts ahead',
 // then runs a creep's length behind all race and the finish needs
 // that much extra road past the line.
 {
-  const objectives = [], earned = [];
-  const at0 = circuitPointAt(-20);
-  const player = { vehicle: { x: at0.x, z: at0.z, v: 0, heading: at0.heading } };
-  const race = createRace({
-    api: { setMarker() {}, setObjective: t => objectives.push(t), earn: a => earned.push(a), gainXp() {}, rewardsOff: () => false },
-    state: {}, player,
-    garage: {
-      spawn: (m, x, z, heading) => ({ x, z, heading, v: 0, fuel: 0, sync() {} }),
-      drive() {}, park() {}, despawn() {},
-      traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
-    },
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const { x, z, heading } = circuitPointAt(-20); // back on the grid
+  const { race, player, earned, objectives } = newRace({ vehicle: { x, z, heading }, api: { rewardsOff: () => false } });
   const put = s => {
     const at = circuitPointAt(s);
     player.vehicle.x = at.x; player.vehicle.z = at.z;
@@ -886,19 +863,8 @@ check('same-tick mate finish counts ahead',
 // stays frozen — the mate can never finish and the DNF clock never
 // starts. Same stale-anchor class as the player's creep (run 211).
 {
-  const objectives = [], spawned = [];
-  const at0 = circuitPointAt(-20);
-  const player = { vehicle: { x: at0.x, z: at0.z, v: 0, heading: at0.heading } };
-  const race = createRace({
-    api: { setMarker() {}, setObjective: t => objectives.push(t), earn() {}, gainXp() {}, rewardsOff: () => false },
-    state: {}, player,
-    garage: {
-      spawn: (m, x, z, heading) => { const v = { x, z, heading, v: 0, fuel: 0, sync() {} }; spawned.push(v); return v; },
-      drive() {}, park() {}, despawn() {},
-      traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [],
-    },
-    sound: {}, banner() {}, say() {}, dialogue() {},
-  });
+  const { x, z, heading } = circuitPointAt(-20); // back on the grid
+  const { race, player, run, spawned, objectives } = newRace({ vehicle: { x, z, heading }, api: { rewardsOff: () => false } });
   const put = (v, s) => {
     const at = circuitPointAt(s);
     v.x = at.x; v.z = at.z; v.heading = at.heading;
@@ -908,7 +874,7 @@ check('same-tick mate finish counts ahead',
   // ahead of their slots while the countdown is held, then the player
   // stops back on the line and the countdown runs to GO.
   player.vehicle.v = 8;
-  for (let i = 0; i < 5; i++) race.update(0.1, 'play');
+  run(5);
   const slots = spawned.map(v => projectS(v.x, v.z, 0).s);
   spawned.forEach((v, i) => put(v, slots[i] + 30));
   player.vehicle.v = 0;
