@@ -132,6 +132,7 @@ export function createMissions(deps) {
   }
   function refreshObjective() {
     if (busyWorld(api, 'missions', 'adda', 'washroom')) return; // the innings / outbreak / lunch / books / talk own the objective HUD
+    if (api.race?.inviting) return; // stopped at the Hosur Road Loop line: the race invitation owns HUD + marker (run 230)
     if (!active) {
       api.setMarker(null);
       const next = nextStory();

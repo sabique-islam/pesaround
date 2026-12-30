@@ -7,7 +7,7 @@ import { basketballLines } from './ground.js';
 import { detailMaterial } from '../surface.js';
 import { ENV } from '../env.js';
 import { pushOffRoad, roadClearance } from './placement.js';
-import { FOB_PATH, FOB_STAIRS } from './fob.js';
+import { FOB_PATH, FOB_STAIRS, EC_EAST_FOB } from './fob.js';
 import { EC_SIGNALS, EC_FURNITURE, EC_PEDESTRIAN, EC_ROADSIDE } from './signals.js';
 import { NICE_TOLLS } from './toll.js';
 import { HIGH_MASTS, HIGH_MAST_HEIGHT } from './highmast.js';
@@ -16,6 +16,9 @@ import { POWER_LINES } from './power.js';
 import { AMPHITHEATRE } from './amphitheatre.js';
 import { EAST_GATE, AD_COLUMN, GATES, RR_GATES } from './gates.js';
 import { RR_GUARD_RAILS, RR_JERSEY } from './rr-barriers.js';
+import { EC_GUARD_RAILS, EC_JERSEY } from './ec-barriers.js';
+import { EC_CALMING } from './ec-calming.js';
+import { EC_WALLS, EC_RETAINING } from './ec-walls.js';
 import { RR_FOUNTAINS, RR_PI_R_CUBE, RR_GLOBE, RR_MURALS, RR_GAZEBOS, RR_SHELTER } from './rr-features.js';
 import { RR_WALL, RR_CHAIN_LINK, RR_TOLLS } from './rr-boundary.js';
 import { ENTRANCE } from './entrance.js';
@@ -972,12 +975,13 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       }
     }
   };
-  // RR road barriers (rr-barriers.js, run 224): guard rails and jersey
-  // barriers along their OSM polylines, subdivided to ~6 m. A segment
-  // beside an elevated deck stands on the deck (the NICE bridge jerseys),
-  // the rest on the terrain. One collision prism per segment, so the
-  // expressway edge and the ORR median stop a car like the real thing.
-  const rrBarriers = () => {
+  // Road barriers (rr-barriers.js run 224, ec-barriers.js run 231):
+  // guard rails and jersey barriers along their OSM polylines, subdivided
+  // to ~6 m. A segment of a deck kind beside an elevated deck stands on
+  // the deck (the NICE bridge jerseys), the rest on the terrain. One
+  // collision prism per segment, so the expressway edge and the median
+  // stop a car like the real thing.
+  const roadBarriers = (rails, jersey, deckKinds) => {
     const deckY = (x, z) => {
       let y = -Infinity;
       for (const d of world.decks ?? [])
@@ -985,7 +989,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
           if (toPiece(x, z, d.pts[i - 1], d.pts[i]) < d.w / 2 + 2.5) y = Math.max(y, d.y);
       return y;
     };
-    const baseAt = (x, z) => Math.max(heightAt(x, z), deckY(x, z));
+    const baseAt = (x, z, kind) => deckKinds.includes(kind) ? Math.max(heightAt(x, z), deckY(x, z)) : heightAt(x, z);
     const run = (rows, kind, build) => {
       for (const [, pts] of rows) {
         for (let i = 1; i < pts.length; i++) {
@@ -996,7 +1000,12 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
             const x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n;
             const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, segL = L / n;
             const rot = Math.atan2(-(z1 - z0), x1 - x0);
-            const y0 = baseAt(x0, z0), y1 = baseAt(x1, z1);
+            let y0 = baseAt(x0, z0, kind), y1 = baseAt(x1, z1, kind);
+            // A deck segment whose far end steps off the deck edge would
+            // otherwise rise the whole deck height as a wall from the
+            // ground (run 231 audit: prism y -0.9..15.8 over the link
+            // below). The barrier is on the deck for its whole length.
+            if (deckKinds.includes(kind) && Math.abs(y1 - y0) > 3) y0 = y1 = Math.max(y0, y1);
             const yb = Math.min(y0, y1) - 0.15, rise = Math.abs(y1 - y0);
             record(kind, mx, mz, rot, segL / 2, 0.3,
               'road barrier on its OSM line at the carriageway edge/median (OSM barrier)');
@@ -1006,7 +1015,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
         }
       }
     };
-    run(RR_GUARD_RAILS, 'guard-rail', (mx, mz, rot, segL, yb, rise) => {
+    run(rails, 'guard-rail', (mx, mz, rot, segL, yb, rise) => {
       solid(false);
       box(batch, mx, yb + rise + 0.42, mz, segL, 0.33, 0.08, '#9aa0a4', rot); // W-beam band
       box(batch, mx, yb + rise + 0.2, mz, segL, 0.1, 0.06, '#7c8288', rot);
@@ -1015,7 +1024,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
         box(batch, mx + u * c, yb, mz - u * s, 0.14, rise + 0.72, 0.14, '#6e747a', rot); // posts
       solid(true);
     });
-    run(RR_JERSEY, 'jersey', (mx, mz, rot, segL, yb, rise) => {
+    run(jersey, 'jersey', (mx, mz, rot, segL, yb, rise) => {
       solid(false);
       box(batch, mx, yb, mz, segL, rise + 0.55, 0.6, '#9a968e', rot); // concrete base
       box(batch, mx, yb + rise + 0.55, mz, segL, 0.35, 0.28, '#b0aca2', rot); // stepped top
@@ -1023,11 +1032,48 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     });
   };
 
-  // RR boundary leftovers (rr-boundary.js, run 226): the 86.7 m
-  // barrier=wall and 114 m chain-link fence east of NICE, subdivided
-  // to ~6 m on the terrain, one collision prism per segment.
-  const rrBoundary = () => {
-    const run = ([, pts], kind, height, build) => {
+  // EC traffic calming (ec-calming.js, run 232): rumble strips, humps,
+  // a bump and a speed table across their real carriageways at their
+  // OSM nodes. Segmented across the width so each piece sits on the
+  // terrain; visual only, drive-over like the roads.js breakers.
+  const ecCalming = () => {
+    for (const [, kind, x, z, tx, tz, w] of EC_CALMING) {
+      const rot = Math.atan2(-tx, -tz); // box x-axis across the carriageway
+      const span = w - 0.6, n = Math.max(2, Math.round(span / 1.7)), seg = span / n;
+      record('traffic-calming', x, z, rot, span / 2, 2.4,
+        'traffic calming across its carriageway at its OSM node (OSM traffic_calming)');
+      const piece = (along, depth, h, col) => {
+        solid(false);
+        for (let i = 0; i < n; i++) {
+          const v = -span / 2 + seg * (i + 0.5);
+          const px = x + tx * along - tz * v, pz = z + tz * along + tx * v;
+          const c = kind === 'hump' || kind === 'bump' ? (i % 2 ? '#2c2c2c' : '#e8c33a') : col;
+          box(batch, px, heightAt(px, pz) + 0.04, pz, seg, h, depth, c, rot);
+        }
+        solid(true);
+      };
+      if (kind === 'rumble_strip') for (let k = -2; k <= 2; k++) piece(k * 0.9, 0.35, 0.025, '#d8d4c8');
+      else if (kind === 'hump') piece(0, 0.9, 0.09);
+      else if (kind === 'bump') piece(0, 0.4, 0.07);
+      else { // table: plateau with stepped ramps and white edge lines
+        piece(0, 3.6, 0.1, '#4a4a4c');
+        for (const sgn of [-1, 1]) {
+          piece(sgn * 2.05, 0.5, 0.065, '#4a4a4c');
+          piece(sgn * 2.5, 0.4, 0.035, '#4a4a4c');
+          piece(sgn * 1.72, 0.16, 0.105, '#e8e4d8');
+        }
+      }
+    }
+  };
+  // Boundary lines on their OSM polylines, subdivided to ~6 m on the
+  // terrain, one collision prism per segment: RR's 86.7 m
+  // barrier=wall and 114 m chain-link fence east of NICE
+  // (rr-boundary.js, run 226), EC's 452 m of barrier=wall and 36 m of
+  // concrete retaining wall around the NICE/Hosur interchange
+  // (ec-walls.js, run 233).
+  const boundaryLines = (walls, chainLink, retaining) => {
+    const run = (rows, kind, height, build) => {
+     for (const [, pts] of rows) {
       for (let i = 1; i < pts.length; i++) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
         const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 6));
@@ -1044,14 +1090,15 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
           phys?.push([boxPts(mx, mz, segL, 0.3, rot), yb, yb + rise + height]);
         }
       }
+     }
     };
-    run(RR_WALL, 'boundary-wall', 2.2, (mx, mz, rot, segL, yb, rise) => {
+    run(walls, 'boundary-wall', 2.2, (mx, mz, rot, segL, yb, rise) => {
       solid(false);
       box(batch, mx, yb, mz, segL, rise + 2.2, 0.25, '#a89a86', rot); // masonry
       box(batch, mx, yb + rise + 2.2, mz, segL, 0.12, 0.35, '#8d7f6c', rot); // coping
       solid(true);
     });
-    run(RR_CHAIN_LINK, 'chain-link-fence', 2.0, (mx, mz, rot, segL, yb, rise) => {
+    if (chainLink) run(chainLink, 'chain-link-fence', 2.0, (mx, mz, rot, segL, yb, rise) => {
       solid(false);
       const c = Math.cos(rot), s = Math.sin(rot);
       for (const u of [-segL / 2 + 0.3, segL / 2 - 0.3])
@@ -1059,6 +1106,12 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       box(batch, mx, yb + rise + 1.92, mz, segL, 0.06, 0.05, '#8a9096', rot); // top rail
       box(batch, mx, yb + rise + 1.0, mz, segL, 0.04, 0.03, '#7c8288', rot); // mid wire
       box(batch, mx, yb + rise + 0.15, mz, segL, 0.04, 0.03, '#7c8288', rot); // bottom wire
+      solid(true);
+    });
+    if (retaining) run(retaining, 'retaining-wall', 1.2, (mx, mz, rot, segL, yb, rise) => {
+      solid(false);
+      box(batch, mx, yb, mz, segL, rise + 1.2, 0.35, '#9a968e', rot); // concrete
+      box(batch, mx, yb + rise + 1.2, mz, segL, 0.1, 0.45, '#b0aca2', rot); // coping
       solid(true);
     });
   };
@@ -1240,6 +1293,51 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       record('foot-overbridge-stairs', (top[0] + foot[0]) / 2, (top[1] + foot[1]) / 2,
         Math.atan2(-dz, dx), L / 2, 1.3);
     }
+  };
+
+  // Electronic City station east footbridge (fob.js, run 234): the OSM
+  // bridge segment across the Hosur/HP Avenue junction joining the
+  // B-bridge (metro.js) to the east footway steps. Level deck at
+  // concourse height, railings, piers only where they clear the
+  // carriageway, and the mapped east stair flight down to the footway.
+  const ecEastFob = () => {
+    const { deck, steps, deckY } = EC_EAST_FOB;
+    const [a, b] = deck;
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+    const rot = Math.atan2(-dz, dx), nx = dz / L, nz = -dx / L;
+    solid(true);
+    box(batch, (a[0] + b[0]) / 2, deckY - 0.5, (a[1] + b[1]) / 2, L + 0.4, 0.5, 3.2, '#b8b2a6', rot);
+    solid(false);
+    box(batch, (a[0] + b[0]) / 2, deckY, (a[1] + b[1]) / 2, L + 0.4, 0.08, 2.8, '#8f897d', rot);
+    for (const sgn of [-1, 1]) {
+      const o = sgn * 1.55, ox = nx * o, oz = nz * o;
+      box(batch, (a[0] + b[0]) / 2 + ox, deckY + 1.0, (a[1] + b[1]) / 2 + oz, L + 0.4, 0.08, 0.08, '#5a6068', rot);
+      box(batch, (a[0] + b[0]) / 2 + ox, deckY + 0.5, (a[1] + b[1]) / 2 + oz, L + 0.4, 0.05, 0.05, '#5a6068', rot);
+      for (let d = 1; d < L; d += 2.2)
+        box(batch, a[0] + dx * d / L + ox, deckY, a[1] + dz * d / L + oz, 0.06, 1.05, 0.06, '#79828c');
+    }
+    solid(true);
+    for (let d = 9; d < L; d += 18) {
+      const px = a[0] + dx * d / L, pz = a[1] + dz * d / L;
+      if (roadClearance(world, px, pz).clearance < 0.35) continue;
+      const py = heightAt(px, pz);
+      box(batch, px, py, pz, 1.1, deckY - 0.5 - py, 2.6, '#c4bdb1', rot);
+      record('ec-east-fob-pier', px, pz, rot, 0.55, 1.3);
+    }
+    record('ec-east-fob-deck', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, rot, L / 2, 1.7,
+      'deck spans the junction overhead');
+    const [foot, top] = steps;
+    const sx = top[0] - foot[0], sz = top[1] - foot[1], sL = Math.hypot(sx, sz);
+    const gy = heightAt(foot[0], foot[1]), n = 30;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      box(batch, foot[0] + sx * t, gy + (deckY - gy) * t - 0.18, foot[1] + sz * t,
+        sL / n + 0.08, 0.36, 2.6, '#a8a29a', Math.atan2(-sz, sx));
+    }
+    // Mid-flight the mapped stair line crosses the residential road
+    // edge, but ~4.5 m above it there — an elevated flight, recorded.
+    record('ec-east-fob-stairs', (foot[0] + top[0]) / 2, (foot[1] + top[1]) / 2,
+      Math.atan2(-sz, sx), sL / 2, 1.3, 'mapped stair flight elevated over the road edge');
   };
   // Main entrance dressing: arch + bilingual board over the gate, security cabin
   // detail, entry/exit lane arrows, median kerb, zebra, speed breaker.
@@ -1544,6 +1642,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // No FOB at the PES gate in sources — none built there. (Electronic City
     // station's B-entrance footway bridge is built in metro.js, run 172.)
     footOverbridge();
+    ecEastFob();
     // Beratena Agrahara bus stops (OSM stop nodes 13046007563 west side,
     // 13046007558 east side by the HP pump): shelters on the real spots,
     // clear-searched onto the verge, long axis along Hosur Road.
@@ -1625,6 +1724,14 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       for (const u of [-2.5, -1.25, 0, 1.25, 2.5]) f.box(u, 0, 0.2, 0.06, 1.95, 0.06, '#4a4440'); }
     for (let k = 0; k < 6; k++) bollard(70, -24 + k * 10); // parking shed west edge
     cycleStand(72, 66, 0);
+    // Guard rails + deck jersey barriers on their OSM lines around the
+    // NICE/Hosur interchange (ec-barriers.js, run 231); only the jerseys
+    // are layer=1, so only they stand on the deck.
+    roadBarriers(EC_GUARD_RAILS, EC_JERSEY, ['jersey']);
+    // Rumble strips/humps/table at their OSM nodes (ec-calming.js, run 232).
+    ecCalming();
+    // Boundary + retaining walls on their OSM lines (ec-walls.js, run 233).
+    boundaryLines(EC_WALLS, null, EC_RETAINING);
   }
   if (has('PES Lawn')) { // ---- Ring Road ----
     sign('PES FOOD COURT', -19.3, 106, Math.PI, 4.6);
@@ -1646,12 +1753,12 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // run 222): entrance cluster open, private leaves shut.
     for (const g of RR_GATES) compoundGate(g);
     // Guard rails + jersey barriers on their OSM lines (rr-barriers.js).
-    rrBarriers();
+    roadBarriers(RR_GUARD_RAILS, RR_JERSEY, ['guard-rail', 'jersey']);
     // Fountains, globe, murals, gazebos, big shelter (rr-features.js).
     rrFeatures();
     // Boundary wall + chain-link fence east of NICE, and the two toll
     // cabins under the baked NICE canopy (rr-boundary.js, run 226).
-    rrBoundary();
+    boundaryLines([RR_WALL], [RR_CHAIN_LINK], null);
     for (const t of RR_TOLLS) tollBooth(t);
   }
   PHYS = phys;

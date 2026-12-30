@@ -266,6 +266,26 @@ export function createRace(deps) {
     return gridProj() && Math.abs(player.vehicle.v ?? 0) < 3 ? { d: distToStart() } : null;
   }
 
+  /** The grid invitation (or the stop-on-the-line hint beside it) is
+   *  showing: the race owns the objective and the marker while it is
+   *  up, so missions' next-mission refresher yields instead of
+   *  pointing the diamond at the mission giver (run 230). */
+  function inviting() {
+    if (phase !== 'idle' && phase !== 'cooling') return false;
+    if (nearest()) return true;
+    return !!player.vehicle && !player.vehicle.fly && !busyWorld(api, 'race')
+      && distToStart() < 55 && Math.abs(player.vehicle.v ?? 0) < 3;
+  }
+  let inviteHtml = '';
+  function showInvite(html) {
+    if (html !== inviteHtml) {
+      inviteHtml = html;
+      api.setMarker(start[0], start[1], CIRCUIT.name);
+    }
+    api.setObjective(html);
+    hudT = 0.5;
+  }
+
   /** End the race without freezing mates dead on the carriageway
    *  (run 204): garage.park zeroes velocity instantly and solidifies,
    *  so the old cleanup stopped mates doing up to 27 m/s dead on Hosur
@@ -278,6 +298,7 @@ export function createRace(deps) {
   function cleanup(how = 'cool') {
     api.setMarker(null);
     api.setObjective('');
+    inviteHtml = '';
     me = null;
     if (how === 'despawn' || !mates.length) {
       for (const m of mates) {
@@ -572,13 +593,15 @@ export function createRace(deps) {
       // stopped near the break but off the grid gets pointed at the line
       // instead of silence (run 191 grid eligibility).
       if (mode === 'play' && nearest()) {
-        api.setObjective(`<b>${CIRCUIT.name}</b> · ${CIRCUIT.laps} laps vs Arjun, Meera &amp; Kiran — ${hint('F', '· Start race')}`);
-        hudT = 0.5;
-      } else if (mode === 'play' && player.vehicle && !player.vehicle.fly && !busyWorld(api, 'race')
-        && distToStart() < 55 && Math.abs(player.vehicle.v ?? 0) < 3) {
-        api.setObjective(`<b>${CIRCUIT.name}</b> · stop on the start line at the Hewlett Packard Avenue break to race Arjun, Meera &amp; Kiran`);
-        hudT = 0.5;
-      } else if (hudT > 0 && (hudT -= dt) <= 0) api.setObjective('');
+        showInvite(`<b>${CIRCUIT.name}</b> · ${CIRCUIT.laps} laps vs Arjun, Meera &amp; Kiran — ${hint('F', '· Start race')}`);
+      } else if (mode === 'play' && inviting()) {
+        showInvite(`<b>${CIRCUIT.name}</b> · stop on the start line at the Hewlett Packard Avenue break to race Arjun, Meera &amp; Kiran`);
+      } else if (hudT > 0 && (hudT -= dt) <= 0) {
+        // Only clear our own invitation: missions may already have
+        // reclaimed the objective in the half-second since it ended.
+        if (api.objective === inviteHtml) api.setObjective('');
+        inviteHtml = '';
+      }
       // Cooling mates keep driving off (frozen behind a panel / out of
       // play mode like the race itself); the invitation above is how a
       // rematch starts before they have left.
@@ -743,6 +766,7 @@ export function createRace(deps) {
     // Cooling is not racing: security settle and attention accrual
     // resume, and other activities may start while mates drive off.
     get active() { return phase === 'countdown' || phase === 'racing'; },
+    get inviting() { return inviting(); },
     get phase() { return phase; },
     cancel: () => cleanup('despawn'),
   };

@@ -9,6 +9,7 @@ import { createSocial } from '../src/social.js';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { Traffic } from '../src/world/traffic.js';
+import { createMissions } from '../src/missions.js';
 
 let fails = 0;
 const check = (name, ok, extra = '') => {
@@ -26,6 +27,11 @@ const newRace = ({ vehicle = {}, garage = {}, api = {}, state = {} } = {}) => {
     drive: (v, dt, inp) => inputs.push({ v, inp }), park: v => parked.push(v), despawn: v => despawned.push(v),
     traffic: { cars: [] }, studentTraffic: { agents: [] }, live: [], parked: [], ...garage };
   Object.assign(api, { setMarker() {}, setObjective: t => objectives.push(t), earn: a => earned.push(a), gainXp() {}, ...api });
+  // Mirror the real api: objective reads back the last string written.
+  let objectiveHtml = '';
+  const writeObjective = api.setObjective;
+  api.setObjective = t => { objectiveHtml = t ?? ''; writeObjective(t); };
+  Object.defineProperty(api, 'objective', { get: () => objectiveHtml });
   const race = createRace({ api, state, player, garage, sound: {}, banner: (t, s, d) => banners.push(`${s} ${d ?? ''}`), say() {}, dialogue() {} });
   const run = (steps, dt = 0.1) => { for (let i = 0; i < steps; i++) race.update(dt, 'play'); };
   return { race, player, garage, api, state, run, spawned, inputs, parked, despawned, earned, banners, objectives };
@@ -1140,6 +1146,49 @@ check('same-tick mate finish counts ahead',
       && garage.live.filter(v => typeof v.id === 'string' && v.id[0] === 's').length <= 12,
     `spawned=${garage.live.filter(v => typeof v.id === 'string' && v.id[0] === 's').length}`);
   race.cancel();
+}
+
+// Run 230: the grid invitation owned the objective text but never the
+// marker — missions' 1 s next-mission refresher kept the diamond on the
+// mission giver while the player sat on the start line reading the race
+// invitation, and the off-grid "stop on the start line" hint pointed at
+// the giver too. The invitation now marks the line and missions yield.
+{
+  const [sx, sz] = CIRCUIT.points[0];
+  const markers = [];
+  const onGrid = newRace({ api: { setMarker: (x, z, l) => markers.push([x, z, l]) } });
+  onGrid.run(2);
+  check('grid invitation marks the start line',
+    markers.some(([x, z]) => x === sx && z === sz), JSON.stringify(markers));
+  check('race reports inviting on the grid', onGrid.race.inviting === true);
+  markers.length = 0;
+  const offGrid = newRace({ vehicle: { x: sx + 30, z: sz },
+    api: { setMarker: (x, z, l) => markers.push([x, z, l]) } });
+  offGrid.run(2);
+  check('off-grid hint marks the start line',
+    markers.some(([x, z]) => x === sx && z === sz), JSON.stringify(markers));
+  check('race reports inviting near the line', offGrid.race.inviting === true);
+  const far = newRace({ vehicle: { x: sx + 400, z: sz } });
+  far.run(2);
+  check('race not inviting far from the line', far.race.inviting === false);
+  // Missions yield the objective/marker while the invitation is up,
+  // and take them back once it ends.
+  const writes = [];
+  const mapi = { campus: 'ec', rewardsOff: () => false, earn() {}, gainXp() {},
+    race: { inviting: true },
+    setMarker: (x, z, l) => writes.push(['marker', x, z, l]),
+    setObjective: t => writes.push(['objective', t]) };
+  const mis = createMissions({ api: mapi, state: { missionsDone: [], best: {}, talks: 0 },
+    save() {}, say() {}, dialogue() {}, banner() {},
+    player: { pos: { x: 0, z: 0, y: 0 }, vel: { x: 0, z: 0 } },
+    sound: { blip() {}, sting() {} },
+    place: n => ({ x: 10, z: 10, name: n }), world: { places: [] } });
+  writes.length = 0; // construction refresh is not the refresher under test
+  mis.update(0.1, 'play');
+  check('missions yield HUD while race invites', writes.length === 0, JSON.stringify(writes));
+  mapi.race.inviting = false;
+  mis.update(1.1, 'play');
+  check('missions reclaim HUD after invitation', writes.length > 0, JSON.stringify(writes));
 }
 
 console.log(fails ? `${fails} FAILURES` : 'all race checks passed');

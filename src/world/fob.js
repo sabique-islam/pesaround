@@ -29,3 +29,16 @@ export const FOB_STAIRS = [
   ['east', [-588.13, -171.58], [-576.48, -180.68]],
   ['north', [-645.29, -127.04], [-639.12, -118.43]],
 ];
+
+// Electronic City station east footbridge (run 234): OSM footway bridge
+// way 1240101176 (bridge=yes, layer=1) runs 73.7 m from the station B
+// bridge's west node (-63.7,630.8) north-east across the Hosur Road /
+// Hewlett Packard Avenue junction to (-7.7,582.9), where steps way
+// 1240101173 descends to the east footway at (-23.0,565.0). The deck
+// sits at concourse level like the B bridge it joins: station baseY
+// (terrain at slab centre (-112,570.5) = 7.96) + 8.05 = 16.0.
+export const EC_EAST_FOB = {
+  deck: [[-7.69, 582.93], [-63.74, 630.77]],
+  steps: [[-22.98, 565.03], [-7.69, 582.93]],
+  deckY: 16.0,
+};

@@ -1124,5 +1124,102 @@ for (const [name, nx, nz, bid] of [
   }
 }
 
+// EC road barriers (run 231, OSM barrier sweep of data/ec/raw/osm.json):
+// 11 guard_rail ways (1606 m) + 3 jersey_barrier ways (335 m, layer=1)
+// around the NICE/Hosur interchange south-west of Beratena Agrahara stood
+// as nothing — RR got its barriers in run 224, EC never did. Endpoints/
+// lengths are the OSM polylines projected with the EC origin, run 231.
+{
+  const mod = await import('../src/world/ec-barriers.js').catch(() => ({}));
+  const rails = mod.EC_GUARD_RAILS ?? [], jersey = mod.EC_JERSEY ?? [];
+  const len = pts => pts.reduce((a, p, i) => i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
+  near('EC guard rail ways', rails.length, 11, 0);
+  near('EC jersey barrier ways', jersey.length, 3, 0);
+  near('EC guard rail length (m)', rails.reduce((a, [, pts]) => a + len(pts), 0), 1606, 6);
+  near('EC jersey length (m)', jersey.reduce((a, [, pts]) => a + len(pts), 0), 335, 4);
+  const byId = (rows, id) => rows.find(r => r[0] === id)?.[1] ?? [];
+  const west = byId(rails, 1287763839), deck = byId(jersey, 1287763849);
+  near('NICE west guard rail west end x', west[0]?.[0] ?? 0, -454.4, 0.6);
+  near('NICE west guard rail west end z', west[0]?.[1] ?? 0, 406.8, 0.6);
+  near('deck jersey west end x', deck[0]?.[0] ?? 0, -272.6, 0.6);
+  near('deck jersey east end x', deck.at(-1)?.[0] ?? 0, -156.4, 0.6);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds EC barriers', /EC_GUARD_RAILS/.test(propsSrc) && /EC_JERSEY/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// EC traffic calming (run 232, OSM traffic_calming sweep of
+// data/ec/raw/osm.json): 23 nodes, 18 inside the baked bounds — 7
+// rumble strips and a speed table on the Hosur Road trunk, a bump on
+// the tertiary link, 9 humps on the NICE motorway/links — stood as
+// nothing; the only breakers in game were invented side-street ones.
+// 5 nodes sit outside the bounds; 5 traffic_calming ways are road
+// segments duplicating the hump nodes, no separate geometry.
+{
+  const mod = await import('../src/world/ec-calming.js').catch(() => ({}));
+  const rows = mod.EC_CALMING ?? [];
+  const count = k => rows.filter(r => r[1] === k).length;
+  near('EC traffic calming nodes', rows.length, 18, 0);
+  near('EC rumble strips', count('rumble_strip'), 7, 0);
+  near('EC speed humps', count('hump'), 9, 0);
+  near('EC speed table', count('table'), 1, 0);
+  near('EC speed bump', count('bump'), 1, 0);
+  const byId = id => rows.find(r => r[0] === id) ?? [];
+  near('Hosur table x', byId(11665582365)[2] ?? 0, -265.4, 0.6);
+  near('Hosur table z', byId(11665582365)[3] ?? 0, 290.2, 0.6);
+  near('NICE hump x', byId(11942790635)[2] ?? 0, -780.9, 0.6);
+  near('rumble strip carriageway width', byId(11941563850)[6] ?? 0, 8.5, 0.1);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds EC calming', /EC_CALMING/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// EC boundary/retaining walls (run 233, OSM barrier sweep of
+// data/ec/raw/osm.json): 5 barrier=wall ways (452 m) and 4 concrete
+// barrier=retaining_wall ways (36 m) west/south-west of Beratena
+// Agrahara around the NICE interchange stood as nothing — the EC
+// mirror of RR's run-226 wall. All inside the baked bounds, every
+// point clear of carriageway edges (min 0.67 m from a track edge).
+{
+  const mod = await import('../src/world/ec-walls.js').catch(() => ({}));
+  const walls = mod.EC_WALLS ?? [], retaining = mod.EC_RETAINING ?? [];
+  const len = rows => rows.reduce((s, [, pts]) => s + pts.reduce((a, p, i) =>
+    i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : a, 0), 0);
+  near('EC barrier wall ways', walls.length, 5, 0);
+  near('EC retaining wall ways', retaining.length, 4, 0);
+  near('EC barrier wall length', len(walls), 452, 3);
+  near('EC retaining wall length', len(retaining), 36, 2);
+  const byId = (rows, id) => rows.find(r => r[0] === id)?.[1] ?? [];
+  const long = byId(walls, 1287763867);
+  near('EC long wall west end x', long[0]?.[0] ?? 0, -885.7, 0.6);
+  near('EC long wall east end x', long.at(-1)?.[0] ?? 0, -716.2, 0.6);
+  near('EC long wall east end z', long.at(-1)?.[1] ?? 0, 403.2, 0.6);
+  const ret = byId(retaining, 1287763862);
+  near('EC retaining wall start x', ret[0]?.[0] ?? 0, -656, 0.6);
+  near('EC retaining wall start z', ret[0]?.[1] ?? 0, 404.9, 0.6);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds EC walls', /EC_WALLS/.test(propsSrc) && /EC_RETAINING/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// EC station east footbridge (run 234, OSM footway-bridge sweep of
+// data/ec/raw/osm.json): bridge way 1240101176 (73.7 m across the
+// Hosur/HP Avenue junction) and its east steps 1240101173 stood as
+// nothing; the B-bridge segment it joins is built in metro.js.
+{
+  const mod = await import('../src/world/fob.js').catch(() => ({}));
+  const fob = mod.EC_EAST_FOB ?? {};
+  const deck = fob.deck ?? [], steps = fob.steps ?? [];
+  near('EC east FOB deck points', deck.length, 2, 0);
+  near('EC east FOB deck east x', deck[0]?.[0] ?? 0, -7.7, 0.6);
+  near('EC east FOB deck east z', deck[0]?.[1] ?? 0, 582.9, 0.6);
+  near('EC east FOB deck west x', deck[1]?.[0] ?? 0, -63.7, 0.6);
+  near('EC east FOB deck west z', deck[1]?.[1] ?? 0, 630.8, 0.6);
+  near('EC east FOB deck length', deck.length === 2
+    ? Math.hypot(deck[1][0] - deck[0][0], deck[1][1] - deck[0][1]) : 0, 73.7, 1);
+  near('EC east FOB steps foot x', steps[0]?.[0] ?? 0, -23.0, 0.6);
+  near('EC east FOB steps foot z', steps[0]?.[1] ?? 0, 565.0, 0.6);
+  near('EC east FOB deck height', fob.deckY ?? 0, 16.0, 0.3);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds EC east FOB', /EC_EAST_FOB/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
