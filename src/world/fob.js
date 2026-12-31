@@ -42,3 +42,25 @@ export const EC_EAST_FOB = {
   steps: [[-22.98, 565.03], [-7.69, 582.93]],
   deckY: 16.0,
 };
+
+// Covered footbridge over the Hosur Road motorway link by the Electronic
+// City PESIT College bus stop (run 241): OSM bridge way 1287929296
+// (covered=yes, layer=1) runs 11.6 m east-west at z 270 across the 7 m
+// link at x -357; mapped covered stair flights descend south both ends
+// (east way 1287929295, 11.2 m to (-351.6,258.9); west way 1287929297,
+// 17.1 m to (-362.9,253.2)), handrails tagged. Run 243 imagery: the
+// west flight roof band sits x~-364.5..-362 (centre ~-363.2, ~2.3 m
+// wide), 0.7-1.4 m west of the OSM steps line, which lies on the
+// nominal w7 link edge — so the built west foot shifts to the roof
+// centre line (-363.8,253.2) and treads take the measured 2.0 m.
+// Deck roof measures ~2.7 m. It baked as flat
+// footway/steps paint — the last unbuilt footway bridge in the EC bounds.
+// Deck height is the typical 5.6 m over the link (OSM has no height tag;
+// satellite reference fetch failed this run, so no second source).
+export const LINK_FOB = {
+  deck: [[-350.08, 269.99], [-361.66, 270.22]],
+  eastFoot: [-351.55, 258.86],
+  westFoot: [-363.8, 253.19],
+  stairW: 2.0,
+  covered: true,
+};

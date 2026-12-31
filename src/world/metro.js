@@ -4,6 +4,7 @@ import { detailMaterial } from '../surface.js';
 import { partGeometry } from '../character.js';
 import { roadClearance } from './placement.js';
 import { EC_FOB } from './fob.js';
+import { A_ENTRIES, A_ENTRY_DEFAULT } from './station-entries.js';
 import { alongPiece, toPiece } from './outline.js';
 import { groundFlight, spanToGround } from './station-ground.js';
 
@@ -786,10 +787,12 @@ export function buildMetro(world, heightAt, phys) {
       }
     }
     // Street entrances where OSM puts them (run 172): A mid-west face, twin
-    // stair flights descending NW and SE along the face (EC steps ways
-    // 1422247349/1422247348, feet at local x -44.7/+45.4, z ~10); B at the
-    // SE end of the box. The old four symmetric towers at x=+-42 both sides
-    // were invented. Totems carry the real entrance names.
+    // stair flights descending NW and SE along the face; B at the SE end of
+    // the box. The old four symmetric towers at x=+-42 both sides were
+    // invented. Totems carry the real entrance names. Flight feet/tops/z
+    // are each station's measured OSM steps ways (run 237,
+    // station-entries.js) — the old one-template run overshot the centre
+    // gap by 4-8 m and sat ~2.5 m too far out across the face.
     const entryTotem = (x, z, label, ry = 0) => {
       const gy = groundLocal(x, z);
       b.cyl(0.16, 0.16, 5.5, x, gy + 2.45, z, STEEL, 8);
@@ -798,15 +801,17 @@ export function buildMetro(world, heightAt, phys) {
       g.add(board);
       solid(st, x - 0.25, x + 0.25, z - 0.25, z + 0.25, st.baseY + gy - 0.3, st.baseY + gy + 5.2);
     };
-    for (const dir of [-1, 1]) { // A flights: local ground at |x|=45 up to concourse at centre
-      const run = 42, zc = HW - 1.9, gy = groundLocal(dir * 45, zc);
+    const aEntry = A_ENTRIES[st.info.name] ?? A_ENTRY_DEFAULT;
+    for (const [foot, top] of aEntry.flights) { // A flights: street foot up to concourse top
+      const run = Math.abs(foot - top), zc = aEntry.z, gy = groundLocal(foot, zc);
       const { steps } = groundFlight(gy, CONC);
       for (let i = 0; i < steps; i++) {
-        const x = dir * (45 - (i / steps) * run), y = gy + (CONC - gy) * ((i + 0.5) / steps);
+        const x = foot + (top - foot) * ((i + 0.5) / steps), y = gy + (CONC - gy) * ((i + 0.5) / steps);
         b.box(run / steps + 0.06, 0.34, 2.6, x, y, zc, '#a8a29a');
         solid(st, x - 0.72, x + 0.72, zc - 1.3, zc + 1.3, st.baseY + y - 0.55, st.baseY + y + 0.17);
       }
-      b.box(run, 0.09, 0.09, dir * 24, (gy + CONC) / 2 + 1.0, zc + 1.35, '#c8ccd0', 0, -dir * Math.atan2(CONC - gy, run));
+      b.box(run, 0.09, 0.09, (foot + top) / 2, (gy + CONC) / 2 + 1.0, zc + 1.35, '#c8ccd0', 0,
+        Math.atan2(CONC - gy, top - foot) + (top < foot ? Math.PI : 0));
     }
     if (footClear(0, HW + 1.9, 0.4, 0.4)) entryTotem(0, HW + 1.9, st.info.entryA);
     if (st.info.fob) {

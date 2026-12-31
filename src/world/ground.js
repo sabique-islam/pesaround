@@ -65,7 +65,7 @@ export function paintGround(world, size, opts = {}) {
       }
       g.restore();
     }
-    if (!map && (a.kind === 'field' || a.kind === 'grass')) {
+    if (!map && (a.kind === 'field' || a.kind === 'grass' || a.kind === 'cemetery' || a.kind === 'religious')) {
       // Mowing stripes / tonal variation clipped to the area.
       g.save(); poly(a.pts); g.clip();
       const [x0, z0] = P([Math.min(...a.pts.map(p => p[0])), Math.min(...a.pts.map(p => p[1]))]);
@@ -130,11 +130,11 @@ export function paintGround(world, size, opts = {}) {
       g.strokeStyle = 'rgba(250,250,245,0.3)'; g.lineWidth = 0.1 * sx; g.stroke();
       g.restore();
     }
-    if (!map && (a.kind === 'pave' || a.kind === 'scrub' || a.kind === 'wood' || a.kind === 'farm')) {
+    if (!map && (a.kind === 'pave' || a.kind === 'garages' || a.kind === 'scrub' || a.kind === 'wood' || a.kind === 'farm')) {
       g.save(); poly(a.pts); g.clip();
       const [x0, z0] = P([Math.min(...a.pts.map(p => p[0])), Math.min(...a.pts.map(p => p[1]))]), [x1, z1] = P([Math.max(...a.pts.map(p => p[0])), Math.max(...a.pts.map(p => p[1]))]);
       const areaM = ((x1 - x0) * (z1 - z0)) / (sx * sx);
-      if (a.kind === 'pave') {
+      if (a.kind === 'pave' || a.kind === 'garages') { // garages plots are hardstanding slabs (run 242)
         for (let i = 0, m = Math.min(60, areaM / 40); i < m; i++) { const x = x0 + rnd() * (x1 - x0), y = z0 + rnd() * (z1 - z0), r = (2 + rnd() * 6) * sx; g.fillStyle = rnd() > 0.5 ? 'rgba(255,244,226,0.08)' : 'rgba(72,58,44,0.09)'; g.beginPath(); g.ellipse(x, y, r, r * 0.65, rnd() * 3, 0, 7); g.fill(); }
         g.strokeStyle = 'rgba(84,70,56,0.22)'; g.lineWidth = 0.05 * sx; g.beginPath();
         for (let x = x0; x < x1; x += 1.5 * sx) { g.moveTo(x, z0); g.lineTo(x, z1); }

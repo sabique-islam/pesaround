@@ -4,7 +4,7 @@
 // drive with) lands in a sane band with the faster mate ahead.
 import { CIRCUIT, circuitLengths, circuitPointAt } from '../src/race-circuit.js';
 import { CORNER, RACERS, createRace, formatTime, mateRecovery, mateTraffic, projectS, racePosition, sanitizeRace, targetSpeed } from '../src/race.js';
-import { Garage, Vehicle } from '../src/vehicles.js';
+import { Garage, MODELS, Vehicle } from '../src/vehicles.js';
 import { createSocial } from '../src/social.js';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
@@ -81,8 +81,23 @@ RACERS.forEach((d, i) => check(`${d.name} AI lap sane`, times[i] > 85 && times[i
 check('faster mate laps faster', times[0] < times[2], `${formatTime(times[0])} vs ${formatTime(times[2])}`);
 
 check('formatTime', formatTime(125.34) === '2:05.3' && formatTime(0) === '—');
+// Run 244: a time just under a minute boundary rounds its seconds up
+// to 60.0 — the HUD/banner read "1:60.0" for a 1:59.97 lap.
+check('formatTime rolls 59.97 up to the next minute',
+  formatTime(59.97) === '1:00.0' && formatTime(119.96) === '2:00.0' && formatTime(59.94) === '0:59.9',
+  `${formatTime(59.97)} ${formatTime(119.96)} ${formatTime(59.94)}`);
 const bad = sanitizeRace({ races: -3, wins: 'x', bestLap: 1e9, bestTotal: null });
 check('sanitizeRace clamps junk', bad.races === 0 && bad.wins === 0 && bad.bestLap === 3600 && bad.bestTotal === 0);
+// Run 244: wins cannot exceed races, and a best lap/total faster than
+// the fastest vehicle could drive the loop flat-out is junk that no
+// real race could ever beat — it must not stick in the diary forever.
+const impossible = sanitizeRace({ races: 2, wins: 9, bestLap: 5, bestTotal: 20 });
+check('sanitizeRace drops impossible records',
+  impossible.wins === 2 && impossible.bestLap === 0 && impossible.bestTotal === 0,
+  JSON.stringify(impossible));
+const legit = sanitizeRace({ races: 4, wins: 1, bestLap: 95.5, bestTotal: 301.2 });
+check('sanitizeRace keeps legit records',
+  legit.races === 4 && legit.wins === 1 && legit.bestLap === 95.5 && legit.bestTotal === 301.2);
 
 // Run 179 hardening: a mate who finished earlier stays ahead even if
 // they crash after the line and the player passes their arc-length.
@@ -102,6 +117,27 @@ check('unfinished mate ahead on arc-length counts',
   player.vehicle.x = start[0]; player.vehicle.z = start[1]; player.vehicle.v = 0;
   run(40);
   check('countdown completes once stopped at line', race.phase === 'racing', race.phase);
+}
+
+// Run 244 countdown display: countT started at 3.2 and the objective
+// showed ceil(countT), so the grid read "4" for 0.2 s, then "GO!" for
+// the last 0.2 s while the phase was still countdown — moving on that
+// GO was punished as a false start and reset the count.
+{
+  const r = newRace();
+  r.race.startRace();
+  const seen = [];
+  for (let i = 0; i < 60 * 6 && r.race.phase === 'countdown'; i++) {
+    r.race.update(1 / 60, 'play');
+    seen.push({ phase: r.race.phase, obj: r.objectives[r.objectives.length - 1] ?? '' });
+  }
+  check('countdown never shows 4', !seen.some(s => /· 4$/.test(s.obj)),
+    seen.find(s => /· 4$/.test(s.obj))?.obj ?? '');
+  check('countdown shows 3, 2, 1',
+    [3, 2, 1].every(n => seen.some(s => s.obj.endsWith(`· ${n}`))));
+  check('GO only once racing', !seen.some(s => s.phase === 'countdown' && s.obj.includes('GO!')),
+    seen.find(s => s.phase === 'countdown' && s.obj.includes('GO!'))?.obj ?? '');
+  check('countdown still reaches racing', r.race.phase === 'racing', r.race.phase);
 }
 
 // Run 182 stuck recovery: a mate wedged on traffic/barrier must not sit
@@ -881,9 +917,11 @@ check('same-tick mate finish counts ahead',
   };
   check('creep probe race starts back on grid', race.startRace() === true);
   let s = -20;
-  player.vehicle.v = 2.4; // creeping, under the 2.5 false-start speed
-  for (let i = 0; i < 40 && race.phase === 'countdown'; i++) { s += 0.24; put(s); race.update(0.1, 'play'); }
-  check('creeping during countdown reaches GO', race.phase === 'racing', `${race.phase} s=${s.toFixed(1)}`);
+  player.vehicle.v = 2.4; // creeping up to reposition (holds the count, run 238)
+  for (let i = 0; i < 33; i++) { s += 0.24; put(s); race.update(0.1, 'play'); }
+  player.vehicle.v = 0; // stop on the grid: the count runs from here
+  for (let i = 0; i < 40 && race.phase === 'countdown'; i++) race.update(0.1, 'play');
+  check('creep then stop during countdown reaches GO', race.phase === 'racing', `${race.phase} s=${s.toFixed(1)}`);
   player.vehicle.v = 20;
   for (s += 4; s <= CIRCUIT.laps * LAP + 4; s += 4) { put(s); race.update(0.1, 'play'); }
   check('creep start still counts progress and finishes',
@@ -1189,6 +1227,87 @@ check('same-tick mate finish counts ahead',
   mapi.race.inviting = false;
   mis.update(1.1, 'play');
   check('missions reclaim HUD after invitation', writes.length > 0, JSON.stringify(writes));
+}
+
+// Run 238 rolling start: mates are held stopped on the handbrake
+// through the countdown, but the player's countdown ticked at any
+// speed under the 2.5 m/s false-start gate and anywhere up to s=+5 —
+// creep at 2.4 m/s and GO arrives rolling, past the line, against a
+// stopped grid 14 m back. The countdown must only tick while the
+// player is stopped on the grid (creeping to reposition still works,
+// it just holds the count), and the grid's s<=+3 bound applies
+// through the countdown too.
+{
+  const put = (player, s) => {
+    const at = circuitPointAt(s);
+    player.vehicle.x = at.x; player.vehicle.z = at.z; player.vehicle.heading = at.heading;
+  };
+  const roll = newRace({ api: { rewardsOff: () => false } });
+  put(roll.player, -8);
+  check('rolling-start probe race starts', roll.race.startRace() === true);
+  roll.player.vehicle.v = 2.4; // under the old 2.5 false-start gate
+  let s = -8;
+  for (let i = 0; i < 40; i++) { s += 0.24; put(roll.player, s); roll.race.update(0.1, 'play'); }
+  check('countdown holds while creeping (no rolling start)',
+    roll.race.phase === 'countdown', `${roll.race.phase} s=${s.toFixed(1)} v=2.4`);
+  roll.player.vehicle.v = 0; // stop on the line: the count runs
+  roll.run(40);
+  check('countdown completes once stopped on the line', roll.race.phase === 'racing', roll.race.phase);
+  const past = newRace({ api: { rewardsOff: () => false } });
+  put(past.player, 0);
+  check('past-line probe race starts', past.race.startRace() === true);
+  put(past.player, 4.5); past.player.vehicle.v = 0; // stopped past the grid bound
+  past.run(40);
+  check('countdown holds stopped past the line (s>+3)',
+    past.race.phase === 'countdown', past.race.phase);
+  put(past.player, 2); // back on the grid
+  past.run(40);
+  check('countdown completes back on the grid', past.race.phase === 'racing', past.race.phase);
+}
+
+// Run 240 pace gate vs the real roster: advanceS capped progress at
+// 50 m/s + 0.35 m/frame, calibrated when the sedan (175 km/h) was the
+// fastest thing in the game. The roster now parks a Panigale (299),
+// S 1000 RR (303), stock car (320) and Formula car (350) in the world,
+// so a player racing one at full chat down the Hosur straight moved
+// ~1.4 m/frame at 60 fps against a 1.18 m gate — every projection
+// rejected, progress frozen at the anchor, HUD "off course", and once
+// the gap passed the 160 m projection window it never resumed. The
+// gate must clear the fastest model's real top speed at any frame
+// rate, while hops well past that speed still read as teleports.
+{
+  const topMs = Math.max(...Object.values(MODELS).map(m => m.top)) / 3.6;
+  for (const fps of [30, 60, 120]) {
+    const r = newRace({ api: { rewardsOff: () => false } });
+    const put = s => {
+      const at = circuitPointAt(s);
+      r.player.vehicle.x = at.x; r.player.vehicle.z = at.z;
+      r.player.vehicle.heading = at.heading; r.player.vehicle.v = topMs;
+    };
+    r.race.startRace(); r.run(40);
+    for (let s = topMs / fps; s <= CIRCUIT.laps * LAP + topMs / fps; s += topMs / fps) {
+      put(s); r.race.update(1 / fps, 'play');
+    }
+    check(`fastest model at full speed counts progress at ${fps} fps`,
+      r.race.phase === 'cooling' && r.earned.length === 1
+        && !r.objectives.some(t => /off course/i.test(t)),
+      `${r.race.phase} earned=${JSON.stringify(r.earned)} top=${topMs.toFixed(1)} m/s`);
+  }
+  { // Hops at 1.6x the fastest top speed are still teleports.
+    const r = newRace({ api: { rewardsOff: () => false } });
+    const put = s => {
+      const at = circuitPointAt(s);
+      r.player.vehicle.x = at.x; r.player.vehicle.z = at.z;
+      r.player.vehicle.heading = at.heading; r.player.vehicle.v = topMs;
+    };
+    r.race.startRace(); r.run(40);
+    const hop = topMs * 1.6 / 60;
+    for (let s = hop; s <= CIRCUIT.laps * LAP + hop; s += hop) { put(s); r.race.update(1 / 60, 'play'); }
+    check('hops past the fastest top speed do not finish the race',
+      r.race.phase === 'racing' && r.earned.length === 0,
+      `${r.race.phase} earned=${JSON.stringify(r.earned)}`);
+    r.race.cancel();
+  }
 }
 
 console.log(fails ? `${fails} FAILURES` : 'all race checks passed');

@@ -7,7 +7,7 @@ import { basketballLines } from './ground.js';
 import { detailMaterial } from '../surface.js';
 import { ENV } from '../env.js';
 import { pushOffRoad, roadClearance } from './placement.js';
-import { FOB_PATH, FOB_STAIRS, EC_EAST_FOB } from './fob.js';
+import { FOB_PATH, FOB_STAIRS, EC_EAST_FOB, LINK_FOB } from './fob.js';
 import { EC_SIGNALS, EC_FURNITURE, EC_PEDESTRIAN, EC_ROADSIDE } from './signals.js';
 import { NICE_TOLLS } from './toll.js';
 import { HIGH_MASTS, HIGH_MAST_HEIGHT } from './highmast.js';
@@ -19,8 +19,11 @@ import { RR_GUARD_RAILS, RR_JERSEY } from './rr-barriers.js';
 import { EC_GUARD_RAILS, EC_JERSEY } from './ec-barriers.js';
 import { EC_CALMING } from './ec-calming.js';
 import { EC_WALLS, EC_RETAINING } from './ec-walls.js';
+import { EC_PITCHES } from './ec-pitches.js';
 import { RR_FOUNTAINS, RR_PI_R_CUBE, RR_GLOBE, RR_MURALS, RR_GAZEBOS, RR_SHELTER } from './rr-features.js';
 import { RR_WALL, RR_CHAIN_LINK, RR_TOLLS } from './rr-boundary.js';
+import { RR_STEPS } from './rr-steps.js';
+import { RR_OAT } from './rr-oat.js';
 import { ENTRANCE } from './entrance.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { insideAny, toPiece } from './outline.js';
@@ -1115,6 +1118,39 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       solid(true);
     });
   };
+  // EC pitch equipment (ec-pitches.js, run 239): tennis nets, single
+  // basketball hoops and football goals on their OSM pitch polygons,
+  // which baked as flat court colour. Frame v runs along the court.
+  const ecPitches = () => {
+    for (const [, sport, [cx, cz], rot, len, wid] of EC_PITCHES) {
+      record(`pitch-${sport}`, cx, cz, rot, wid / 2, len / 2,
+        'pitch equipment on its OSM polygon (OSM leisure=pitch)');
+      const f = frame(cx, cz, rot);
+      if (sport === 'tennis') {
+        const span = Math.min(wid, 12.8); // posts at doubles sideline + 0.91
+        for (const u of [-span / 2, span / 2]) f.box(u, 0, -0.1, 0.12, 1.17, 0.12, '#3c4043', true);
+        f.box(0, 0, 0.12, span, 0.88, 0.03, '#2e3236', true); // net mesh
+        f.box(0, 0, 1.0, span, 0.07, 0.05, '#f4f2ee'); // top tape
+      } else if (sport === 'basketball') {
+        const v = -len / 2 + 0.7; // single hoop at the far end (typical)
+        f.box(0, v, -0.1, 0.18, 3.9, 0.18, '#3c4043', true); // post
+        f.box(0, v + 0.55, 3.72, 0.12, 0.12, 1.3, '#3c4043'); // arm
+        f.box(0, v + 1.15, 2.9, 1.8, 1.05, 0.06, '#e8e4d8', true); // backboard
+        f.box(0, v + 1.19, 3.08, 0.59, 0.45, 0.02, '#c4502e'); // square
+        for (const [du, dv, w, d] of [[0, 0.22, 0.45, 0.04], [0, -0.22, 0.45, 0.04],
+          [-0.22, 0, 0.04, 0.45], [0.22, 0, 0.04, 0.45]])
+          f.box(du, v + 1.42 + dv, 3.03, w, 0.04, d, '#c4502e'); // rim
+      } else { // football: small-sided goals at both ends
+        for (const sgn of [-1, 1]) {
+          const v = sgn * (len / 2 - 1.0);
+          for (const u of [-2.5, 2.5]) f.box(u, v, -0.05, 0.12, 2.05, 0.12, '#f4f2ee', true);
+          f.box(0, v, 2.0, 5.12, 0.12, 0.12, '#f4f2ee'); // crossbar
+          for (const u of [-2.5, 2.5]) f.box(u, v + sgn * 0.7, 0.9, 0.06, 0.06, 1.5, '#c9cdd0'); // back stays
+          f.box(0, v + sgn * 1.35, 0.05, 5.0, 1.9, 0.03, '#d8dcd8'); // net back
+        }
+      }
+    }
+  };
   // RR campus features (rr-features.js, run 225): fountains on their
   // OSM outlines, Pi R Cube, PES Globe, mural walls facing their
   // footways, park gazebos, and the 24.6 x 24.5 m open shelter the
@@ -1205,6 +1241,66 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       prism(batch, RR_SHELTER, y + 3.2, y + 3.42, '#5c7a8a'); // roof slab
       solid(true);
     }
+  };
+  // RR campus steps (rr-steps.js, run 235): treads on the 9 mapped
+  // highway=steps lines, clustered at the entrance (top) end — the
+  // rest of each OSM line is the approach path the bake already
+  // paints. 0.45 m going, ~0.15 m riser, 2 m wide (bake steps
+  // width); handrail only where OSM tags it (MRD flight). Treads are
+  // solid so the player climbs them like the FOB stairs.
+  const rrSteps = () => {
+    for (const [, a, b, rise, handrail, topAtA] of RR_STEPS) {
+      const top = topAtA ? a : b, foot = topAtA ? b : a;
+      const dx = top[0] - foot[0], dz = top[1] - foot[1], L = Math.hypot(dx, dz);
+      const ux = dx / L, uz = dz / L, rot = Math.atan2(-dz, dx);
+      const n = Math.max(2, Math.round(rise / 0.15)), going = 0.45;
+      const flight = Math.min(L, n * going), base = heightAt(foot[0], foot[1]);
+      solid(true);
+      for (let i = 0; i < n; i++) {
+        const d = L - flight + (i + 0.5) * (flight / n);
+        const px = foot[0] + ux * d, pz = foot[1] + uz * d;
+        const treadY = base + rise * (i + 1) / n;
+        box(batch, px, base - 0.15, pz, flight / n + 0.04, treadY - base + 0.15, 2.0,
+          i % 2 ? '#a8a29a' : '#b3aa9c', rot);
+        if (handrail) {
+          solid(false);
+          for (const sgn of [-1, 1]) {
+            const ox = -uz * sgn * 0.95, oz = ux * sgn * 0.95;
+            box(batch, px + ox, treadY, pz + oz, 0.06, 0.9, 0.06, '#5a6068', rot); // post
+            box(batch, px + ox, treadY + 0.88, pz + oz, flight / n + 0.1, 0.06, 0.06, '#79828c', rot); // rail
+          }
+          solid(true);
+        }
+      }
+      const mx = foot[0] + ux * (L - flight / 2), mz = foot[1] + uz * (L - flight / 2);
+      record('rr-steps', mx, mz, rot, flight / 2, 1.0,
+        'mapped entrance steps on their OSM line over the approach path (OSM highway=steps)');
+    }
+  };
+// RR Open Air Theatre (rr-oat.js, run 236): concentric stepped
+  // tiers on the measured circular polygon, rising away from a flat
+  // centre floor. No stage side is sourced, so none is invented.
+  const rrOat = () => {
+    const [cx, cz] = RR_OAT.centre, gy = heightAt(cx, cz);
+    record('rr-oat', cx, cz, 0, 14, 15,
+      'open air theatre tiers on their OSM polygon (OSM amenity=theatre)');
+    solid(true);
+    prism(batch, RR_OAT.pts.map(([x, z]) => [cx + (x - cx) * 0.5, cz + (z - cz) * 0.5]),
+      gy - 0.1, gy + 0.12, '#b7ae9c'); // centre floor
+    RR_OAT.tiers.forEach((tier, ti) => {
+      const ring = RR_OAT.pts.map(([x, z]) => [cx + (x - cx) * tier.scale, cz + (z - cz) * tier.scale]);
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+        const segs = Math.max(1, Math.round(L / 1.8));
+        for (let k = 0; k < segs; k++) {
+          const t = (k + 0.5) / segs, px = a[0] + dx * t, pz = a[1] + dz * t;
+          box(batch, px, gy - 0.15, pz, L / segs + 0.06, tier.h + 0.15, 1.7,
+            ti % 2 ? '#b3aa9c' : '#c0b8a8', Math.atan2(-dz, dx));
+        }
+      }
+    });
+    solid(true);
   };
   const shelter = (x, z, rot) => { [x, z] = clear('shelter', x, z, rot, 2.7, 1.05); const f = frame(x, z, rot);
     for (const u of [-2.3, 2.3]) { f.box(u, 0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); f.box(u, -0.75, 0, 0.09, 2.55, 0.09, '#4a6a7a', true); }
@@ -1338,6 +1434,63 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // edge, but ~4.5 m above it there — an elevated flight, recorded.
     record('ec-east-fob-stairs', (foot[0] + top[0]) / 2, (foot[1] + top[1]) / 2,
       Math.atan2(-sz, sx), sL / 2, 1.3, 'mapped stair flight elevated over the road edge');
+  };
+
+  // Covered footbridge over the Hosur Road motorway link by the PESIT
+  // College bus stop (fob.js, run 241): 11.6 m deck across the 7 m link,
+  // covered stair flights down south both ends, roof over deck and
+  // flights (OSM covered=yes), abutments at the deck ends clear of the
+  // link carriageway. Deck height typical 5.6 m over the link.
+  const linkFob = () => {
+    const { deck, eastFoot, westFoot, stairW } = LINK_FOB;
+    const [a, b] = deck;
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+    const rot = Math.atan2(-dz, dx), nx = dz / L, nz = -dx / L;
+    const deckY = heightAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) + 5.6;
+    solid(true);
+    box(batch, (a[0] + b[0]) / 2, deckY - 0.5, (a[1] + b[1]) / 2, L + 0.4, 0.5, 2.6, '#b8b2a6', rot);
+    solid(false);
+    box(batch, (a[0] + b[0]) / 2, deckY, (a[1] + b[1]) / 2, L + 0.4, 0.08, 2.3, '#8f897d', rot);
+    for (const sgn of [-1, 1]) {
+      const o = sgn * 1.25, ox = nx * o, oz = nz * o;
+      box(batch, (a[0] + b[0]) / 2 + ox, deckY + 1.0, (a[1] + b[1]) / 2 + oz, L + 0.4, 0.08, 0.08, '#5a6068', rot);
+      box(batch, (a[0] + b[0]) / 2 + ox, deckY + 0.5, (a[1] + b[1]) / 2 + oz, L + 0.4, 0.05, 0.05, '#5a6068', rot);
+      for (let d = 1; d < L; d += 2.2)
+        box(batch, a[0] + dx * d / L + ox, deckY, a[1] + dz * d / L + oz, 0.06, 1.05, 0.06, '#79828c');
+    }
+    // Roof over the deck on posts at both ends (clear of the link).
+    box(batch, (a[0] + b[0]) / 2, deckY + 2.55, (a[1] + b[1]) / 2, L + 0.8, 0.12, 2.8, '#7a6a58', rot);
+    solid(true);
+    for (const end of [a, b]) {
+      const gy = heightAt(end[0], end[1]);
+      box(batch, end[0], gy, end[1], 1.1, deckY - 0.5 - gy, 2.4, '#c4bdb1', rot);
+      record('link-fob-abutment', end[0], end[1], rot, 0.55, 1.2);
+      for (const sgn of [-1, 1])
+        box(batch, end[0] + nx * sgn * 1.25, deckY, end[1] + nz * sgn * 1.25, 0.09, 2.55, 0.09, '#5a6068');
+    }
+    record('link-fob-deck', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, rot, L / 2, 1.6,
+      'deck spans the motorway link overhead');
+    // Mapped covered stair flights down from each deck end.
+    for (const [top, foot] of [[a, eastFoot], [b, westFoot]]) {
+      const sx = foot[0] - top[0], sz = foot[1] - top[1], sL = Math.hypot(sx, sz);
+      const gy = heightAt(foot[0], foot[1]), n = Math.max(12, Math.round(sL / 0.55));
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n;
+        box(batch, top[0] + sx * t, deckY + (gy - deckY) * t - 0.18, top[1] + sz * t,
+          sL / n + 0.08, 0.36, stairW, '#a8a29a', Math.atan2(-sz, sx));
+      }
+      // Sloped roof following the flight (covered=yes), in segments.
+      solid(false);
+      const m = 4;
+      for (let i = 0; i < m; i++) {
+        const t = (i + 0.5) / m;
+        box(batch, top[0] + sx * t, deckY + (gy - deckY) * t + 2.45, top[1] + sz * t,
+          sL / m + 0.3, 0.1, 2.4, '#7a6a58', Math.atan2(-sz, sx));
+      }
+      solid(true);
+      record('link-fob-stairs', (top[0] + foot[0]) / 2, (top[1] + foot[1]) / 2,
+        Math.atan2(-sz, sx), sL / 2, stairW / 2);
+    }
   };
   // Main entrance dressing: arch + bilingual board over the gate, security cabin
   // detail, entry/exit lane arrows, median kerb, zebra, speed breaker.
@@ -1643,6 +1796,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // station's B-entrance footway bridge is built in metro.js, run 172.)
     footOverbridge();
     ecEastFob();
+    linkFob();
     // Beratena Agrahara bus stops (OSM stop nodes 13046007563 west side,
     // 13046007558 east side by the HP pump): shelters on the real spots,
     // clear-searched onto the verge, long axis along Hosur Road.
@@ -1732,6 +1886,8 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     ecCalming();
     // Boundary + retaining walls on their OSM lines (ec-walls.js, run 233).
     boundaryLines(EC_WALLS, null, EC_RETAINING);
+    // Pitch nets/hoops/goals on their OSM polygons (ec-pitches.js, run 239).
+    ecPitches();
   }
   if (has('PES Lawn')) { // ---- Ring Road ----
     sign('PES FOOD COURT', -19.3, 106, Math.PI, 4.6);
@@ -1760,6 +1916,10 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // cabins under the baked NICE canopy (rr-boundary.js, run 226).
     boundaryLines([RR_WALL], [RR_CHAIN_LINK], null);
     for (const t of RR_TOLLS) tollBooth(t);
+    // Entrance steps on their OSM lines (rr-steps.js, run 235).
+    rrSteps();
+    // Open Air Theatre tiers on their OSM polygon (rr-oat.js, run 236).
+    rrOat();
   }
   PHYS = phys;
   return { signs, bulbs, wires, flag, glow, lamps: extraLamps };

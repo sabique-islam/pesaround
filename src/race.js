@@ -12,6 +12,7 @@ import { CIRCUIT, circuitLengths, circuitPointAt } from './race-circuit.js';
 import { busyWorld } from './interplay.js';
 import { hint } from './touch.js';
 import { clamp, esc, savedRecord } from './util.js';
+import { MODELS } from './vehicles.js';
 import { alongPiece, toPiece } from './world/outline.js';
 
 const { seg, total: LAP } = circuitLengths();
@@ -68,27 +69,43 @@ export function projectS(x, z, nearS = null) {
   return best;
 }
 
+/** Fastest pace progress may move at, derived from the roster so a
+ *  faster model can never silently outrun the gate (run 240: the old
+ *  flat 50 m/s was calibrated on the 175 km/h sedan, but the world
+ *  parks a 299 km/h Panigale and a 350 km/h Formula car — racing one
+ *  at full chat rejected every projection, froze progress at the
+ *  anchor and read "off course" down the Hosur straight). The 12%
+ *  margin covers nitro boost and downhill overspeed past the spec
+ *  top speed. */
+const PACE_CAP = Math.max(...Object.values(MODELS).map(m => m.top)) / 3.6 * 1.12;
+
 /** Accept a progress projection only on the carriageway at driving
  *  pace (runs 206/209): within 14 m of the racing line (road plus
  *  verge; the carriageway is ~12 m wide) and moving no faster per
- *  frame than the fastest vehicle (~49 m/s) allows, plus a small
- *  projection-geometry epsilon. The epsilon must stay small and the
- *  pace term dt-scaled: run 206's +3 m slack let 3 m hops at 60 fps
- *  (180 m/s) count as driving, and mates had no bound at all — any
- *  jump inside the projection window counted, a mate knocked onto a
- *  parallel road 40 m away kept gaining, and the old backward ratchet
- *  (max(m.s - 2, proj.s)) lost progress per FRAME, twice as fast at
- *  60 fps as at 30. Returns the accepted s, or null to hold progress
- *  where it was until the racer rejoins near it. Shared by player and
- *  mates so the two cannot drift apart again. */
+ *  frame than the fastest vehicle allows (PACE_CAP), plus a small
+ *  projection-geometry epsilon. The epsilon is dt-scaled too (full
+ *  0.35 m only at 30 fps and below): a flat per-frame epsilon is
+ *  free distance that grows with frame rate — run 206's +3 m slack
+ *  let 3 m hops at 60 fps (180 m/s) count as driving, and mates had
+ *  no bound at all — any jump inside the projection window counted,
+ *  a mate knocked onto a parallel road 40 m away kept gaining, and
+ *  the old backward ratchet (max(m.s - 2, proj.s)) lost progress per
+ *  FRAME, twice as fast at 60 fps as at 30. Returns the accepted s,
+ *  or null to hold progress where it was until the racer rejoins
+ *  near it. Shared by player and mates so the two cannot drift
+ *  apart again. */
 function advanceS(prevS, proj, dt) {
   if (!proj || proj.dist > 14) return null;
-  return Math.abs(proj.s - prevS) <= 50 * dt + 0.35 ? proj.s : null;
+  return Math.abs(proj.s - prevS) <= PACE_CAP * dt + 0.35 * Math.min(1, dt * 30) ? proj.s : null;
 }
 
 export const formatTime = sec => {
   if (!Number.isFinite(sec) || sec <= 0) return '—';
-  const m = Math.floor(sec / 60), s = sec - m * 60;
+  // Round to tenths before splitting (run 244): 59.97 split first gave
+  // m=0, s=59.97, which toFixed(1) rounds to "60.0" — a 1:59.97 lap
+  // read "1:60.0" in the HUD and banner.
+  const t = Math.round(sec * 10) / 10;
+  const m = Math.floor(t / 60), s = t - m * 60;
   return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 };
 
@@ -226,9 +243,16 @@ function holdInput(v) {
 export function sanitizeRace(raw) {
   const r = savedRecord(raw);
   const num = (v, max) => (Number.isFinite(+v) ? clamp(+v, 0, max) : 0);
+  const races = Math.floor(num(r.races, 9999));
+  // Impossible records are junk, not records (run 244): wins cannot
+  // exceed races, and a best lap/total faster than the fastest roster
+  // vehicle could drive the loop flat-out (LAP / PACE_CAP) could never
+  // be beaten, so it would stick in the diary forever.
+  const bestLap = num(r.bestLap, 3600), bestTotal = num(r.bestTotal, 7200);
   return {
-    races: Math.floor(num(r.races, 9999)), wins: Math.floor(num(r.wins, 9999)),
-    bestLap: num(r.bestLap, 3600), bestTotal: num(r.bestTotal, 7200),
+    races, wins: Math.min(Math.floor(num(r.wins, 9999)), races),
+    bestLap: bestLap >= LAP / PACE_CAP ? bestLap : 0,
+    bestTotal: bestTotal >= CIRCUIT.laps * LAP / PACE_CAP ? bestTotal : 0,
   };
 }
 
@@ -375,7 +399,7 @@ export function createRace(deps) {
     if (!mates.length) { say('Your mates could not get their rides out — try again'); return false; }
     const proj = projectS(player.vehicle.x, player.vehicle.z, 0);
     me = { s: proj ? Math.min(proj.s, 0) : 0, lap: 1, bestLap: 0, counted: 0 };
-    phase = 'countdown'; countT = 3.2; raceT = 0; offT = 0;
+    phase = 'countdown'; countT = 3; raceT = 0; offT = 0;
     tainted = !!api.rewardsOff?.(); dnfAt = 0;
     dialogue('Arjun', `${CIRCUIT.laps} laps of the Hosur Road Loop — HP break to Beratena and back. No cutting the median, it is concrete.`, 4);
     sound?.blip?.('cheatOn');
@@ -642,13 +666,18 @@ export function createRace(deps) {
         return;
       }
       offT = 0;
-      // False start is leaving the grid, not moving at all (run 191):
-      // creeping up to the line is fine, crossing it or leaving the
-      // carriageway holds the countdown until back on the grid.
+      // False start is leaving the grid (run 191): creeping up to the
+      // line to reposition is fine, but the count only ticks while
+      // stopped on the grid (run 238): mates are held stopped on the
+      // handbrake, and the old 2.5 m/s gate let the player creep at
+      // 2.4 m/s through the whole countdown and take GO rolling past
+      // the line (s up to +5, past the grid's own +3 bound) against a
+      // stopped grid. Moving or past the line holds the count until
+      // stopped back on the grid.
       const proj = projectS(pv.x, pv.z, 0);
-      const offGrid = pv.fly || !proj || proj.dist > 10 || proj.s > 5 || proj.s < -55;
-      if (offGrid || Math.abs(pv.v ?? 0) > 2.5) {
-        countT = 3.2;
+      const offGrid = pv.fly || !proj || proj.dist > 10 || proj.s > 3 || proj.s < -55;
+      if (offGrid || Math.abs(pv.v ?? 0) > 0.5) {
+        countT = 3;
         api.setObjective(`<b>${CIRCUIT.name}</b> · false start — stop on the line`);
         return;
       }
@@ -661,9 +690,18 @@ export function createRace(deps) {
       // road past the line.
       if (proj) me.s = proj.s;
       countT -= dt;
-      const n = Math.ceil(countT);
-      api.setObjective(`<b>${CIRCUIT.name}</b> · ${countT > 0.2 ? n : 'GO!'}`);
-      if (countT <= 0) { phase = 'racing'; raceT = 0; lapStart = 0; sound?.blip?.('cash'); }
+      // The display is the count (run 244): countT started at 3.2 and
+      // showed ceil(countT), so the grid read "4" for 0.2 s, then
+      // "GO!" for the last 0.2 s while the phase was still countdown
+      // — moving on that GO was punished as a false start. 3-2-1,
+      // and GO only in the frame the race actually starts.
+      if (countT <= 0) {
+        phase = 'racing'; raceT = 0; lapStart = 0; hudT = 0.2;
+        api.setObjective(`<b>${CIRCUIT.name}</b> · GO!`);
+        sound?.blip?.('cash');
+      } else {
+        api.setObjective(`<b>${CIRCUIT.name}</b> · ${Math.ceil(countT)}`);
+      }
       return;
     }
     raceT += dt;
@@ -691,9 +729,10 @@ export function createRace(deps) {
     // so a parallel campus/service road ran the whole race off-circuit,
     // and any jump inside the +-160 m window counted, so 150 m hops
     // finished in seconds. The carriageway is ~12 m wide (run 188), so
-    // 14 m from the racing line is road plus verge; the fastest vehicle
-    // tops out at 175 km/h (~49 m/s), so a bigger per-frame step is a
-    // teleport/shortcut rejoin, not driving. Off course holds progress
+    // 14 m from the racing line is road plus verge; PACE_CAP is the
+    // fastest roster model's top speed plus margin (run 240), so a
+    // bigger per-frame step is a teleport/shortcut rejoin, not
+    // driving. Off course holds progress
     // where it was — return to the marker and it resumes.
     const proj = player.vehicle.fly ? null : projectS(player.vehicle.x, player.vehicle.z, me.s);
     const adv = advanceS(me.s, proj, dt);

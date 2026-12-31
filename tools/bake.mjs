@@ -306,9 +306,15 @@ function areaKind(t) {
   if (t.landuse === 'farmland') return 'farm';
   if (/construction|brownfield|landfill/.test(t.landuse ?? '') || /bare_rock|sand/.test(t.natural ?? '')) return 'bare';
   if (/residential|commercial|retail|industrial/.test(t.landuse ?? '')) return 'urban';
+  // Run 242: these three stood as bare base ground — the EC cemetery
+  // (9,155 m²), five RR garages plots (41,994 m², buildings on
+  // unpainted ground) and the RR religious plot (30,525 m²).
+  if (t.landuse === 'cemetery') return 'cemetery';
+  if (t.landuse === 'garages') return 'garages';
+  if (t.landuse === 'religious') return 'religious';
   return null;
 }
-const ORDER = { urban: 0, farm: 1, bare: 1, spoil: 6, scrub: 2, wood: 3, grass: 4, wetland: 5, parking: 6, pave: 6, field: 7, court: 8, bball: 8, plaza: 9, water: 9, pool: 10 };
+const ORDER = { urban: 0, farm: 1, bare: 1, spoil: 6, scrub: 2, wood: 3, grass: 4, cemetery: 4, religious: 4, wetland: 5, parking: 6, pave: 6, garages: 6, field: 7, court: 8, bball: 8, plaza: 9, water: 9, pool: 10 };
 const areas = [];
 for (const w of ways) {
   const k = areaKind(w.tags); if (!k) continue;

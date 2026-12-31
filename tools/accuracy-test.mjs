@@ -1221,5 +1221,167 @@ for (const [name, nx, nz, bid] of [
   near('props builds EC east FOB', /EC_EAST_FOB/.test(propsSrc) ? 1 : 0, 1, 0);
 }
 
+// RR campus steps (run 235, OSM steps/drain sweep of
+// data/rr/raw/osm.json): 9 highway=steps ways in bounds stood as flat
+// paint (6 baked as 2 m steps paths, the South Thindies pair and the
+// G Block flight as footway/service). The 5 waterway=drain ways are
+// layer=-1 culverts (V300/V304) or out of bounds — correctly absent.
+{
+  const mod = await import('../src/world/rr-steps.js').catch(() => ({}));
+  const rows = mod.RR_STEPS ?? [];
+  near('RR steps ways', rows.length, 9, 0);
+  const byId = id => rows.find(r => r[0] === id) ?? [];
+  const len = r => r.length ? Math.hypot(r[2][0] - r[1][0], r[2][1] - r[1][1]) : 0;
+  near('MRD steps length', len(byId(691141393)), 12.3, 0.6);
+  near('MRD steps entrance x', byId(691141393)[2]?.[0] ?? 0, 66.6, 0.6);
+  near('MRD steps entrance z', byId(691141393)[2]?.[1] ?? 0, -65.1, 0.6);
+  near('MRD steps handrail', byId(691141393)[4] ? 1 : 0, 1, 0);
+  near('F Block steps length', len(byId(691141373)), 11.7, 0.6);
+  near('hostel steps rise', byId(691141374)[3] ?? 0, 0.6, 0.05);
+  near('Thindies east steps rise', byId(687921108)[3] ?? 0, 0.91, 0.1);
+  near('Thindies return steps top at a', byId(687921110)[5] ?? 0, 1, 0);
+  near('food court steps length', len(byId(691141377)), 7.9, 0.6);
+  near('east steps rise', byId(1182453235)[3] ?? 0, 0.29, 0.1);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds RR steps', /RR_STEPS/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+// RR Open Air Theatre (run 236, OSM way 687910157): named rank-2 place
+// since run 228 but no structure stood on the 27.8 x 29.9 m polygon.
+// Its 7 points sit 13-15 m from centre (17.5,-50) — a circular arena,
+// so tiers ring the centre; no stage side is sourced, none invented.
+{
+  const mod = await import('../src/world/rr-oat.js').catch(() => ({}));
+  const oat = mod.RR_OAT ?? {};
+  const pts = oat.pts ?? [];
+  near('RR OAT way', oat.way ?? 0, 687910157, 0);
+  near('RR OAT points', pts.length, 7, 0);
+  near('RR OAT centre x', oat.centre?.[0] ?? 0, 17.5, 0.6);
+  near('RR OAT centre z', oat.centre?.[1] ?? 0, -50, 0.6);
+  near('RR OAT width', pts.length ? Math.max(...pts.map(p => p[0])) - Math.min(...pts.map(p => p[0])) : 0, 27.8, 0.6);
+  near('RR OAT depth', pts.length ? Math.max(...pts.map(p => p[1])) - Math.min(...pts.map(p => p[1])) : 0, 29.9, 0.6);
+  near('RR OAT tiers', (oat.tiers ?? []).length, 6, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds RR OAT', /RR_OAT/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// Station A entrance flights (run 237, OSM ways 1422247341/42 Beratena,
+// 1422247348/49 EC, fetched 2026-12-31): twin flights on the west face,
+// feet |x| 41-45, tops |x| 7-11 leaving a centre gap, z 9.1-9.8. The old
+// template ran 42 m to tops |x|=3 at z ~11.8 for every station.
+{
+  const mod = await import('../src/world/station-entries.js').catch(() => ({}));
+  const ber = mod.A_ENTRIES?.['Beratena Agrahara'] ?? {};
+  const ec = mod.A_ENTRIES?.['Electronic City'] ?? {};
+  near('Beratena A flight z', ber.z ?? 0, 9.8, 0.3);
+  near('Beratena A SE foot', ber.flights?.[0]?.[0] ?? 0, 43.8, 0.6);
+  near('Beratena A SE top', ber.flights?.[0]?.[1] ?? 0, 11.4, 0.6);
+  near('Beratena A NW foot', ber.flights?.[1]?.[0] ?? 0, -41.0, 0.6);
+  near('Beratena A NW top', ber.flights?.[1]?.[1] ?? 0, -6.9, 0.6);
+  near('EC A flight z', ec.z ?? 0, 9.1, 0.3);
+  near('EC A SE foot', ec.flights?.[0]?.[0] ?? 0, 44.7, 0.6);
+  near('EC A SE top', ec.flights?.[0]?.[1] ?? 0, 9.5, 0.6);
+  near('EC A NW foot', ec.flights?.[1]?.[0] ?? 0, -45.1, 0.6);
+  near('EC A NW top', ec.flights?.[1]?.[1] ?? 0, -10.9, 0.6);
+  const metro = readFileSync(new URL('../src/world/metro.js', import.meta.url), 'utf8');
+  near('metro builds A flights from measured entries', /A_ENTRIES/.test(metro) ? 1 : 0, 1, 0);
+}
+
+// EC pitch equipment (run 239, OSM leisure=pitch sweep + Esri z19
+// reference): the two non-campus tennis courts, two single-hoop
+// basketball courts and the FootLife football pitch baked as flat
+// court colour with no nets, hoops or goals. Campus cricket/basketball
+// already built; badminton polygon is parking in imagery, volleyball
+// net axis unsettleable, Sobha basketball mostly out of bounds.
+{
+  const mod = await import('../src/world/ec-pitches.js').catch(() => ({}));
+  const rows = mod.EC_PITCHES ?? [];
+  near('EC pitch equipment rows', rows.length, 5, 0);
+  const byId = id => rows.find(r => r[0] === id) ?? [];
+  near('Salarpuria tennis centre x', byId(236976151)[2]?.[0] ?? 0, -803.0, 0.6);
+  near('Salarpuria tennis length', byId(236976151)[4] ?? 0, 24.4, 0.6);
+  near('Keerthi tennis centre z', byId(1327760574)[2]?.[1] ?? 0, -283.3, 0.6);
+  near('Keerthi tennis width', byId(1327760574)[5] ?? 0, 20.7, 0.6);
+  near('Salarpuria basketball length', byId(1101688820)[4] ?? 0, 13.4, 0.6);
+  near('Keerthi basketball hoops', byId(1434903999)[6] ?? 0, 1, 0);
+  near('FootLife football length', byId(1559139787)[4] ?? 0, 31.3, 0.6);
+  near('FootLife football width', byId(1559139787)[5] ?? 0, 16.6, 0.6);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds EC pitch equipment', /EC_PITCHES/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// Covered footbridge over the Hosur Road motorway link by the PESIT
+// College bus stop (run 241, OSM bridge way 1287929296 covered=yes
+// layer=1, steps 1287929295 east / 1287929297 west covered+handrail):
+// 11.6 m deck east-west at z 270 crossing the 7 m link at x -357, east
+// flight 11.2 m down to (-351.6,258.9), west flight 17.1 m down to
+// (-362.9,253.2). It baked as flat footway/steps paint with no deck —
+// the last unbuilt footway bridge in the EC bounds (Beratena run 176,
+// EC B run 172/177, EC east run 234).
+{
+  const mod = await import('../src/world/fob.js').catch(() => ({}));
+  const f = mod.LINK_FOB ?? {};
+  near('link FOB deck east x', f.deck?.[0]?.[0] ?? 0, -350.1, 0.6);
+  near('link FOB deck east z', f.deck?.[0]?.[1] ?? 0, 270.0, 0.6);
+  near('link FOB deck west x', f.deck?.[1]?.[0] ?? 0, -361.7, 0.6);
+  near('link FOB deck length', f.deck ? Math.hypot(f.deck[1][0] - f.deck[0][0], f.deck[1][1] - f.deck[0][1]) : 0, 11.6, 0.6);
+  near('link FOB east foot x', f.eastFoot?.[0] ?? 0, -351.6, 0.6);
+  near('link FOB east foot z', f.eastFoot?.[1] ?? 0, 258.9, 0.6);
+  near('link FOB west foot x', f.westFoot?.[0] ?? 0, -363.8, 0.6);
+  near('link FOB west foot z', f.westFoot?.[1] ?? 0, 253.2, 0.6);
+  near('link FOB covered', f.covered ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds link FOB', /LINK_FOB/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// Link FOB west flight vs imagery (run 243): Esri z19 roof band
+// x~-364.5..-362 (centre ~-363.2, ~2.3 m wide) at z256-268, while the
+// OSM steps line sits 0.7-1.4 m east of that centre, on the nominal
+// w7 link edge (centreline clearance 0.1-1.0 m). Authored 2.6 m treads
+// put the east edge ~1.2 m over the carriageway (run-242 audit, 4
+// violations). Deck roof measures ~2.7 m (bright z268.5-271).
+{
+  const mod = await import('../src/world/fob.js').catch(() => ({}));
+  const f = mod.LINK_FOB ?? {};
+  near('link FOB stair width', f.stairW ?? 0, 2.0, 0.1);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props treads use measured stair width', /stairW/.test(propsSrc) ? 1 : 0, 1, 0);
+  const steps = world.roads.find(r => r.kind === 'steps' &&
+    r.pts.some(p => Math.abs(p[1] - 253.2) < 1 && p[0] < -360));
+  near('baked west steps foot x', steps?.pts.at(-1)?.[0] ?? 0, -363.8, 0.6);
+}
+
+// Dropped landuse polygons (run 242): bake areaKind returned null for
+// landuse=cemetery/garages/religious, so the EC cemetery (way
+// 1419964493, 9,155 m² at (-841,546)), five RR garages plots
+// (41,994 m² total, buildings standing on bare base ground) and the RR
+// Sri Ramakrishna Seva Trust religious plot (way 1157397996,
+// 30,525 m²) stood as unpainted base ground — 100% uncovered by any
+// baked area on a 5 m grid sample.
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const areaOf = pts => Math.abs(pts.reduce((a, p, i) => {
+    const q = pts[(i + 1) % pts.length]; return a + p[0] * q[1] - q[0] * p[1];
+  }, 0) / 2);
+  const sum = (w, kind) => w.areas.filter(a => a.kind === kind)
+    .reduce((t, a) => t + areaOf(a.pts), 0);
+  const count = (w, kind) => w.areas.filter(a => a.kind === kind).length;
+  near('EC cemetery areas', count(world, 'cemetery'), 1, 0);
+  near('EC cemetery m2', sum(world, 'cemetery'), 9155, 900);
+  near('EC cemetery holds its centre', world.areas.some(a => a.kind === 'cemetery'
+    && insideOutline(-840.9, 545.8, a.pts)) ? 1 : 0, 1, 0);
+  near('RR garages areas', count(rrW, 'garages'), 5, 0);
+  near('RR garages m2', sum(rrW, 'garages'), 41994, 4000);
+  near('RR religious areas', count(rrW, 'religious'), 1, 0);
+  near('RR religious m2', sum(rrW, 'religious'), 30525, 3000);
+  near('RR religious holds its centre', rrW.areas.some(a => a.kind === 'religious'
+    && insideOutline(363.0, -408.5, a.pts)) ? 1 : 0, 1, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake maps cemetery/garages/religious landuse',
+    /cemetery/.test(bakeSrc) && /garages/.test(bakeSrc) && /religious/.test(bakeSrc) ? 1 : 0, 1, 0);
+  const palSrc = readFileSync(new URL('../src/palette.js', import.meta.url), 'utf8');
+  near('palette paints cemetery/garages/religious',
+    /cemetery:/.test(palSrc) && /garages:/.test(palSrc) && /religious:/.test(palSrc) ? 1 : 0, 1, 0);
+}
+
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
