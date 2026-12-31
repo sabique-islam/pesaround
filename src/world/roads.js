@@ -14,7 +14,7 @@ import { insideOutline, toPiece } from './outline.js';
 // All of it is visual: cars and people still move on the terrain, which the surfaces follow within a few cm.
 
 const STEP = 2;                       // metres between cross-sections along a road
-const KIND = { minor: 0, major: 1, campus: 2, footway: 3, kerb: 4, footpath: 5 };
+const KIND = { minor: 0, major: 1, campus: 2, footway: 3, kerb: 4, footpath: 5, concrete: 6 };
 const MAJOR = /^(trunk|primary|secondary|tertiary)(_link)?$/;
 const SIDE = /^(residential|service|unclassified|living_street)$/;
 const PAVER = new THREE.Color('#a8a198');
@@ -173,6 +173,27 @@ function roadMaterial(noise) {
         * step(0.0, across * jside) * (1.0 - smoothstep(hw - 0.55, hw - 0.3, aa));
       c = mix(c, vec3(0.88, 0.87, 0.82), max(zebra, stop) * wear * 0.92);
     }
+  } else if (kind > 5.5) {
+    // Concrete carriageway (OSM surface=concrete, run 250): pale slabs with
+    // sawn joints across every 4.5 m, tyre polish, worn lane paint on the
+    // wide ones. Not asphalt patches/cracks/oil.
+    vec2 bay = vec2(floor(along / 4.5), floor(across / 3.5));
+    float bt = texelFetch(uNoise, ivec2(mod(bay * vec2(53.0, 149.0), 256.0)), 0).r;
+    c *= (0.92 + 0.12 * bt) * (0.96 + 0.07 * n2);
+    float lane = hw > 4.5 ? hw * 0.5 : hw;
+    float laneOff = mod(across + hw, lane) - lane * 0.5;
+    float track = 1.0 - smoothstep(0.0, 0.5, abs(abs(laneOff) - 0.9));
+    c *= 1.0 - 0.07 * track * (0.6 + 0.4 * n3);
+    float joint = min(step(fract(along / 4.5), 0.01) + step(fract(across / 3.5), 0.012), 1.0);
+    c *= 1.0 - 0.28 * joint;
+    c = mix(c, vec3(0.55, 0.47, 0.38), smoothstep(hw - 1.0, hw, aa) * (0.15 + 0.25 * n1));
+    float wear = 0.5 + 0.5 * smoothstep(0.2, 0.65, n2 * 0.7 + n1 * 0.3);
+    float rag = (n2 - 0.5) * 0.07;
+    if (hw >= 3.4) {
+      float paint = (1.0 - smoothstep(0.045, 0.1, aa + rag)) * step(fract(along / 9.0), 0.33);
+      if (hw > 4.0) paint += 1.0 - smoothstep(0.045, 0.1, abs(aa - (hw - 0.4)) + rag);
+      c = mix(c, vec3(0.86, 0.85, 0.8), min(paint, 1.0) * mark * wear);
+    }
   } else if (kind < 2.5) {
     // Campus drive: concrete bays, each poured a slightly different tone, sawn joints every 4.5 m
     // and down the middle, tyre-polished wheel lines and dirt creeping in from the edges.
@@ -285,8 +306,8 @@ export function buildRoads(world, heightAt, noise, phys) {
   all.forEach(r => {
     if (r.unpaved || r.kind === 'track' || r.kind === 'steps' || orphan.has(r)) return;
     const ri = cars.indexOf(r), foot = ri < 0;
-    const kind = foot ? KIND.footway : r.campus ? KIND.campus : MAJOR.test(r.kind) ? KIND.major : KIND.minor;
-    const col = new THREE.Color(foot ? PAL.footway : r.campus ? PAL.campusRoad : PAL.asphalt);
+    const kind = foot ? KIND.footway : r.surface === 'concrete' ? KIND.concrete : r.campus ? KIND.campus : MAJOR.test(r.kind) ? KIND.major : KIND.minor;
+    const col = new THREE.Color(foot ? PAL.footway : r.surface === 'concrete' ? PAL.concreteRoad : r.campus ? PAL.campusRoad : PAL.asphalt);
     const hw = r.w / 2, S = resample(r.pts), lift = 0.035 + (RANK[r.kind] ?? 5) * 0.004 + (ri >= 0 ? (ri % 5) * 0.0015 : 0);
     const cols = Math.max(1, Math.ceil(r.w / 3.5));
     const total = S[S.length - 1].s;

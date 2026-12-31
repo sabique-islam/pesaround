@@ -64,12 +64,16 @@ export class Batch {
   }
 }
 
-/** A flat polygon at height y facing up (or down). With a style, aFac carries world x/z for the roof shader. */
-export function cap(batch, pts, y, color, up = true, style = -1) {
-  const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
+/** A flat polygon at height y facing up (or down). With a style, aFac carries world x/z for the roof shader.
+ *  holes: courtyard rings cut out of the cap (run 245). */
+export function cap(batch, pts, y, color, up = true, style = -1, holes = []) {
+  const flat = [pts, ...holes].flat();
+  const tris = THREE.ShapeUtils.triangulateShape(
+    pts.map(([x, z]) => new THREE.Vector2(x, z)),
+    holes.map(h => h.map(([x, z]) => new THREE.Vector2(x, z))));
   const fac = (...P) => style < 0 ? undefined : P.flatMap(p => [p[0], p[2], style, 0]);
   for (const [i, j, k] of tris) {
-    const a = pts[i], b = pts[j], c = pts[k];
+    const a = flat[i], b = flat[j], c = flat[k];
     const ny = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
     const flip = (ny < 0) === up;
     const A = [a[0], y, a[1]], B = [b[0], y, b[1]], C = [c[0], y, c[1]];
@@ -252,15 +256,17 @@ function addBuilding(batch, b, phys, courts = []) {
   // Faces that look into a campus courtyard get the cream corridor facade instead of the terracotta skin.
   const intoCourt = (p, q, n) => pesLike && courts.some(c => inside([(p[0] + q[0]) / 2 + n[0] * 1.5, (p[1] + q[1]) / 2 + n[2] * 1.5], c));
   // Walls, split around door openings (with a lintel above and reveals through the wall's thickness).
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i], q = pts[(i + 1) % pts.length];
+  // Courtyard hole rings (run 245) traverse the other way so their faces look into the courtyard.
+  const rings = [pts, ...(b.holes ?? []).map(h => [...orient(h)].reverse())];
+  for (const [ringIdx, ring] of rings.entries()) for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], q = ring[(i + 1) % ring.length];
     const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
     const n = [dz / L, 0, -dx / L], half = L / 2, ux = dx / L, uz = dz / L;
     const court = intoCourt(p, q, n), est = court ? STYLE.court : style, ecol = court ? cream : wall;
     const f = (u, y) => [u - half, y - yOff, est + (parapet ? 0.25 : 0), winTop];
     const at = (u, y) => [p[0] + ux * u, y, p[1] + uz * u];
     const piece = (ua, ub, ya, yb) => { if (ub - ua > 0.01 && yb - ya > 0.01) batch.quad(at(ua, ya), at(ua, yb), at(ub, yb), at(ub, ya), n, ecol, [f(ua, ya - y0), f(ua, yb - y0), f(ub, yb - y0), f(ub, ya - y0)], half); };
-    const gaps = (b.doors ?? []).filter(d => d[0] === i).sort((a, c) => a[1] - c[1]);
+    const gaps = ringIdx === 0 ? (b.doors ?? []).filter(d => d[0] === i).sort((a, c) => a[1] - c[1]) : [];
     // Buildings you can walk into collide as 0.28 m wall slabs (outer face to the inner skin) around the open floor.
     const wallSolid = (ua, ub, ya, yb) => { if (phys && b.open && ub - ua > 0.01) phys.push([slabPts([p[0] + ux * ua, p[1] + uz * ua], [p[0] + ux * ub, p[1] + uz * ub], 0.28, -1), ya, yb]); };
     let u = 0;
@@ -332,7 +338,7 @@ function addBuilding(batch, b, phys, courts = []) {
   }
   // The building's volume: everything above the open ground floor, or all of it, up to the roof surface.
   const roofY = b.roofShape === 'hip' ? y1 : y1 - parapet;
-  if (phys) phys.push([pts, b.open ?? y0, roofY]);
+  if (phys) phys.push([pts, b.open ?? y0, roofY, undefined, b.holes]);
   if (b.roofShape === 'hip' && pts.length === 4) {
     // A grid of small hip roofs (the food court's row of clay-tile peaks), or one over the whole block.
     const [nu, nv] = b.peaks ?? [1, 1], [A, B, C, D] = pts;
@@ -352,12 +358,27 @@ function addBuilding(batch, b, phys, courts = []) {
         [[0, 0, STYLE.trim, 1], [0, 0.35, STYLE.trim, 1], [L, 0.35, STYLE.trim, 1], [L, 0, STYLE.trim, 1]]);
       if (phys) phys.push([[P, Q, q, p], yr, y1]); // parapet ring, edge by edge
     }
-    cap(batch, inner, yr, col.set(b.roof ?? '#9a948a').clone(), true, STYLE.roof);
+    // Courtyard parapets mirror the outer one: coping on the hole edge, terrace face 0.35 m back into the roof.
+    const holeCaps = [];
+    for (const hole of b.holes ?? []) {
+      const ring = orient(hole), back = inset(ring, -0.35);
+      holeCaps.push(back);
+      for (let i = 0; i < ring.length; i++) {
+        const P = ring[i], Q = ring[(i + 1) % ring.length], p = back[i], q = back[(i + 1) % back.length];
+        const dx = Q[0] - P[0], dz = Q[1] - P[1], L = Math.hypot(dx, dz) || 1;
+        batch.quad([q[0], yr, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], [p[0], yr, p[1]], [-dz / L, 0, dx / L], trim,
+          [[L, 0, STYLE.trim, 0], [L, parapet, STYLE.trim, 0], [0, parapet, STYLE.trim, 0], [0, 0, STYLE.trim, 0]]);
+        batch.quad([P[0], y1, P[1]], [Q[0], y1, Q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], [0, 1, 0], trim,
+          [[0, 0, STYLE.trim, 1], [L, 0, STYLE.trim, 1], [L, 0.35, STYLE.trim, 1], [0, 0.35, STYLE.trim, 1]]);
+        if (phys) phys.push([[P, Q, q, p], yr, y1]);
+      }
+    }
+    cap(batch, inner, yr, col.set(b.roof ?? '#9a948a').clone(), true, STYLE.roof, holeCaps);
     const skips = b.campus ? roofClutter(batch, phys, b, inner, yr) : [];
     if (b.solar) solarRows(batch, inner, yr, phys, [...(b.solarSkip ?? []), ...skips]);
   } else {
     cap(batch, pts, y1, col.set(b.style === 'shed' ? (b.roof ?? '#8d9499') : b.roof ?? '#9a948a').clone(), true,
-      b.style === 'shed' ? STYLE.sheet : STYLE.roof);
+      b.style === 'shed' ? STYLE.sheet : STYLE.roof, b.holes ?? []);
   }
 }
 
@@ -832,7 +853,7 @@ export function buildBuildings(world, material, phys) {
   }
   const group = new THREE.Group(); group.name = 'buildings';
   let linked = null, onMesh = () => {};
-  const sink = { push(item) { if (linked) linked.addSolid(item[0], item[1], item[2]); else phys?.push(item); } };
+  const sink = { push(item) { if (linked) linked.addSolid(item[0], item[1], item[2], undefined, item[4]); else phys?.push(item); } };
   // Sunshades, balconies and roof clutter from the Blender kit (town.js), drawn within DETAIL_FAR of the camera.
   // Chunks that mount before the kit arrives get theirs when it does.
   // Chajjas, balconies, tanks and AC units: procedural grain and a slight sky sheen over the kit colours.
@@ -905,16 +926,43 @@ export function buildCanopies(world, material, phys, heightAt = null) {
       if (phys) phys.push([P, ya, yb]);
       for (let i = 0; i < 4; i++) { const p = P[i], q = P[(i + 1) % 4]; const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); batch.quad([p[0], ya, p[1]], [p[0], yb, p[1]], [q[0], yb, q[1]], [q[0], ya, q[1]], [dz / L, 0, -dx / L], cl); }
     };
-    if (c.ridge === 'hip') {
-      for (const [x, z] of pts) { const px = x + Math.sign((x0 + x1) / 2 - x) * 0.6, pz = z + Math.sign((z0 + z1) / 2 - z) * 0.6; if (!postInRoad(world.roads, px, pz)) box(px, pz, 0.3, 0.3, Math.min(y0, (heightAt?.(px, pz) ?? y0) - 0.3), y0 + h, post); }
-      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, apex = [cx, y0 + h + 1.3, cz];
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i], q = pts[(i + 1) % pts.length];
-        const A = [p[0], y0 + h, p[1]], B = [q[0], y0 + h, q[1]];
-        const n = new THREE.Vector3().crossVectors(new THREE.Vector3(...apex).sub(new THREE.Vector3(...A)), new THREE.Vector3(...B).sub(new THREE.Vector3(...A))).normalize();
-        batch.tri(A, apex, B, [n.x, n.y, n.z], color);
-        batch.tri(A, B, apex, [-n.x, -n.y, -n.z], color.clone().multiplyScalar(0.85));
+    if (c.ridge === 'hip' && pts.length === 4) {
+      // Ridge hip (run 248): the NICE toll canopies are long hipped roofs —
+      // a ridge along the long axis inset by half the span, hipped ends —
+      // not a centre-apex pyramid. Posts follow the long edges.
+      const seg = i => { const a = pts[i], b = pts[(i + 1) % 4]; return { a, b, dx: b[0] - a[0], dz: b[1] - a[1], L: Math.hypot(b[0] - a[0], b[1] - a[1]) }; };
+      let li = 0; for (let i = 1; i < 4; i++) if (seg(i).L > seg(li).L) li = i;
+      const eA = seg(li), eB = seg((li + 2) % 4);
+      let b0 = eB.a, b1 = eB.b;
+      if (eA.dx * (b1[0] - b0[0]) + eA.dz * (b1[1] - b0[1]) < 0) { const t = b0; b0 = b1; b1 = t; }
+      const len = eA.L || 1, ux = eA.dx / len, uz = eA.dz / len;
+      const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const mA = mid(eA.a, eA.b), mB = mid(b0, b1);
+      let ix = mB[0] - mA[0], iz = mB[1] - mA[1]; const span = Math.hypot(ix, iz) || 1; ix /= span; iz /= span;
+      const nPost = Math.max(1, Math.round(len / 8));
+      for (let i = 0; i <= nPost; i++) {
+        const t = (0.5 + ((len - 1) * i) / nPost) / len;
+        const ax = eA.a[0] + eA.dx * t + ix * 0.5, az = eA.a[1] + eA.dz * t + iz * 0.5;
+        const bx = b0[0] + (b1[0] - b0[0]) * t - ix * 0.5, bz = b0[1] + (b1[1] - b0[1]) * t - iz * 0.5;
+        if (!postInRoad(world.roads, ax, az)) box(ax, az, 0.18, 0.18, Math.min(y0, (heightAt?.(ax, az) ?? y0) - 0.3), y0 + h, post);
+        if (!postInRoad(world.roads, bx, bz)) box(bx, bz, 0.18, 0.18, Math.min(y0, (heightAt?.(bx, bz) ?? y0) - 0.3), y0 + h, post);
       }
+      const top = y0 + h, rise = Math.min(2, span * 0.16), inset = Math.min(span / 2, len / 2 - 0.5);
+      const cx = (mA[0] + mB[0]) / 2, cz = (mA[1] + mB[1]) / 2, half = Math.max(0, len / 2 - inset);
+      const r0 = [cx - ux * half, top + rise, cz - uz * half], r1 = [cx + ux * half, top + rise, cz + uz * half];
+      const E = p => [p[0], top, p[1]];
+      const tri = (A, B, C) => {
+        const n = new THREE.Vector3().crossVectors(new THREE.Vector3(...B).sub(new THREE.Vector3(...A)), new THREE.Vector3(...C).sub(new THREE.Vector3(...A))).normalize();
+        const under = color.clone().multiplyScalar(0.85);
+        if (n.y >= 0) { batch.tri(A, B, C, [n.x, n.y, n.z], color); batch.tri(A, C, B, [-n.x, -n.y, -n.z], under); }
+        else { batch.tri(A, C, B, [-n.x, -n.y, -n.z], color); batch.tri(A, B, C, [n.x, n.y, n.z], under); }
+      };
+      // Long slopes are trapezoids eave->ridge; ends are hip triangles.
+      tri(E(eA.a), E(eA.b), r1); tri(E(eA.a), r1, r0);
+      tri(E(b1), E(b0), r0); tri(E(b1), r0, r1);
+      tri(E(eA.b), E(b1), r1);
+      tri(E(b0), E(eA.a), r0);
+      if (phys) phys.push([pts, top - 0.1, top + rise * 0.5 + 0.02]);
       continue;
     }
     // A rotated shed follows its own long edges. The axis-aligned box around that quad

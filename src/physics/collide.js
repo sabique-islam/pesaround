@@ -18,15 +18,20 @@ export function circlePts(x, z, r, seg = 8) {
   return out;
 }
 
-function makeSolid(pts, y0, y1, kind, data) {
+function makeSolid(pts, y0, y1, kind, data, holes) {
   // Counter-clockwise in the shoelace sense used everywhere else, so (dz, -dx) of each edge points outward.
-  let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
-  if (a < 0) pts = [...pts].reverse();
-  const n = pts.length, e = new Float64Array(n * 6);
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  for (let i = 0; i < n; i++) {
-    const p = pts[i], q = pts[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1e-9;
-    e.set([p[0], p[1], q[0], q[1], dz / L, -dx / L], i * 6);
+  // Hole rings (a courtyard inside the outline, run 245) run the other way, so their edge normals point
+  // into the courtyard — outward from the solid — and probe's even-odd count leaves the courtyard open.
+  const orientRing = (ring, flip) => {
+    let a = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+    return (a < 0) !== flip ? [...ring].reverse() : ring;
+  };
+  const rings = [orientRing(pts, false), ...(holes ?? []).filter(h => h.length > 2).map(h => orientRing(h, true))];
+  const n = rings.reduce((s, r) => s + r.length, 0), e = new Float64Array(n * 6);
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, k = 0;
+  for (const ring of rings) for (let i = 0; i < ring.length; i++, k++) {
+    const p = ring[i], q = ring[(i + 1) % ring.length], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1e-9;
+    e.set([p[0], p[1], q[0], q[1], dz / L, -dx / L], k * 6);
     if (p[0] < x0) x0 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[0] > x1) x1 = p[0]; if (p[1] > z1) z1 = p[1];
   }
   return { e, n, y0: Math.min(y0, y1), y1: Math.max(y0, y1), bb: [x0, z0, x1, z1], kind, data, keys: null };
@@ -53,7 +58,7 @@ export class CollisionWorld {
   /** heightAt: terrain height; cell: grid size; margin: largest query radius served by a single cell lookup. */
   constructor(heightAt, cell = 8, margin = 1.3) { this.heightAt = heightAt; this.cell = cell; this.margin = margin; this.grid = new Map(); this.count = 0; }
   #key(gx, gz) { return gx * 100003 + gz; }
-  add(pts, y0, y1, kind = 'solid', data) { const s = makeSolid(pts, y0, y1, kind, data); this.#insert(s); return s; }
+  add(pts, y0, y1, kind = 'solid', data, holes) { const s = makeSolid(pts, y0, y1, kind, data, holes); this.#insert(s); return s; }
   #insert(s) {
     const c = this.cell, m = this.margin, [x0, z0, x1, z1] = s.bb; s.keys = [];
     for (let gz = Math.floor((z0 - m) / c); gz <= Math.floor((z1 + m) / c); gz++) for (let gx = Math.floor((x0 - m) / c); gx <= Math.floor((x1 + m) / c); gx++) {

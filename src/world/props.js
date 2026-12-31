@@ -20,6 +20,7 @@ import { EC_GUARD_RAILS, EC_JERSEY } from './ec-barriers.js';
 import { EC_CALMING } from './ec-calming.js';
 import { EC_WALLS, EC_RETAINING } from './ec-walls.js';
 import { EC_PITCHES } from './ec-pitches.js';
+import { RR_PITCHES } from './rr-pitches.js';
 import { RR_FOUNTAINS, RR_PI_R_CUBE, RR_GLOBE, RR_MURALS, RR_GAZEBOS, RR_SHELTER } from './rr-features.js';
 import { RR_WALL, RR_CHAIN_LINK, RR_TOLLS } from './rr-boundary.js';
 import { RR_STEPS } from './rr-steps.js';
@@ -1121,8 +1122,8 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
   // EC pitch equipment (ec-pitches.js, run 239): tennis nets, single
   // basketball hoops and football goals on their OSM pitch polygons,
   // which baked as flat court colour. Frame v runs along the court.
-  const ecPitches = () => {
-    for (const [, sport, [cx, cz], rot, len, wid] of EC_PITCHES) {
+  const pitchEquipment = rows => {
+    for (const [, sport, [cx, cz], rot, len, wid] of rows) {
       record(`pitch-${sport}`, cx, cz, rot, wid / 2, len / 2,
         'pitch equipment on its OSM polygon (OSM leisure=pitch)');
       const f = frame(cx, cz, rot);
@@ -1887,7 +1888,7 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     // Boundary + retaining walls on their OSM lines (ec-walls.js, run 233).
     boundaryLines(EC_WALLS, null, EC_RETAINING);
     // Pitch nets/hoops/goals on their OSM polygons (ec-pitches.js, run 239).
-    ecPitches();
+    pitchEquipment(EC_PITCHES);
   }
   if (has('PES Lawn')) { // ---- Ring Road ----
     sign('PES FOOD COURT', -19.3, 106, Math.PI, 4.6);
@@ -1920,6 +1921,8 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
     rrSteps();
     // Open Air Theatre tiers on their OSM polygon (rr-oat.js, run 236).
     rrOat();
+    // Pase soccer goals on their OSM pitch polygon (rr-pitches.js, run 246).
+    pitchEquipment(RR_PITCHES);
   }
   PHYS = phys;
   return { signs, bulbs, wires, flag, glow, lamps: extraLamps };

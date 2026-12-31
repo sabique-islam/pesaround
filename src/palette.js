@@ -10,7 +10,7 @@ export const PAL = {
     wetland: '#55803c', spoil: '#a3967a', parking: '#8f8a83', field: '#888650', court: '#9d9283', bball: '#ad5a43', water: '#466f52', pool: '#3f96ad',
     plaza: '#b4605a', pave: '#a59d8f', cemetery: '#6d7a4a', religious: '#7d8148', garages: '#948b7c',
   },
-  asphalt: '#4d4c4c', campusRoad: '#6b6864', kerb: '#a19a8d', footway: '#b8a98e', dirt: '#b68660', dirtEdge: '#a07450',
+  asphalt: '#4d4c4c', concreteRoad: '#8d8a84', campusRoad: '#6b6864', kerb: '#a19a8d', footway: '#b8a98e', dirt: '#b68660', dirtEdge: '#a07450',
 
   // Buildings
   pes: '#bd7757', pesShade: '#a2644a', pesTrim: '#d19877', pesLight: '#cfa184', pesCream: '#ecdfc2',

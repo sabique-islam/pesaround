@@ -73,7 +73,7 @@ export function buildDecks(world, heightAt, phys) {
     if (d.pts.length < 2) continue;
     if (d.kind === 'rail' && deckLen(d) < 90) continue;
     const rail = d.kind === 'rail', hw = d.w / 2, depth = rail ? 2.2 : 1.7, ph = rail ? 1.4 : 0.9, t = 0.25;
-    const top = rail ? '#8e8b86' : '#575656', side = '#bdb6aa', under = '#8f897f';
+    const top = rail ? '#8e8b86' : d.surface === 'concrete' ? '#8d8a84' : '#575656', side = '#bdb6aa', under = '#8f897f';
     const lanes = Math.max(1, Math.round(d.w / 3.7)), laneW = d.w / lanes;
     // Subdivide so gradients (ramps) and curves are smooth, not two-point slabs.
     const pts = [];

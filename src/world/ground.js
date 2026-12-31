@@ -216,7 +216,7 @@ export function paintGround(world, size, opts = {}) {
       g.strokeStyle = r.unpaved ? PAL.dirtEdge : PAL.kerb; g.lineWidth = (r.w + 1.0) * sx;
     } else {
       if (map) g.strokeStyle = foot ? PAL.mapFoot : PAL.mapRoad;
-      else g.strokeStyle = r.unpaved ? PAL.dirt : foot ? PAL.footway : r.campus ? PAL.campusRoad : PAL.asphalt;
+      else g.strokeStyle = r.unpaved ? PAL.dirt : foot ? PAL.footway : r.surface === 'concrete' ? PAL.concreteRoad : r.campus ? PAL.campusRoad : PAL.asphalt;
       g.lineWidth = (map ? Math.max(r.w, 3) : r.w) * sx;
     }
     g.stroke();
@@ -234,7 +234,11 @@ export function paintGround(world, size, opts = {}) {
 
   // Buildings on the map only (the 3D world has real ones).
   if (map) {
-    for (const b of world.buildings) { poly(b.pts); g.fillStyle = b.campus ? PAL.mapCampusBuilding : PAL.mapBuilding; g.fill(); }
+    for (const b of world.buildings) {
+      poly(b.pts);
+      for (const h of b.holes ?? []) { h.forEach((p, i) => { const [a, c] = P(p); i ? g.lineTo(a, c) : g.moveTo(a, c); }); g.closePath(); }
+      g.fillStyle = b.campus ? PAL.mapCampusBuilding : PAL.mapBuilding; g.fill('evenodd');
+    }
     for (const c of world.canopies) { poly(c.pts); g.fillStyle = PAL.mapCanopy; g.fill(); }
     // Campus edge.
     poly(world.campus); g.strokeStyle = PAL.mapEdge; g.lineWidth = 2; g.setLineDash([6, 5]); g.stroke(); g.setLineDash([]);

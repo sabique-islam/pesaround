@@ -7,11 +7,11 @@ const polyArea = pts => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts
 const bbox = pts => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of pts) { if (x < x0) x0 = x; if (z < z0) z0 = z; if (x > x1) x1 = x; if (z > z1) z1 = z; } return [x0, z0, x1, z1]; };
 
 export class Spatial {
-  /** phys: [[pts | [x, z, r], y0, y1], ...] collected from the renderers. */
+  /** phys: [[pts | [x, z, r], y0, y1, kind?, holes?], ...] collected from the renderers. */
   constructor(world, heightAt, phys) {
     this.world = world; this.heightAt = heightAt;
     this.cw = new CollisionWorld(heightAt);
-    for (const [shape, y0, y1, kind] of phys) this.addSolid(shape, y0, y1, kind);
+    for (const [shape, y0, y1, kind, holes] of phys) this.addSolid(shape, y0, y1, kind, Array.isArray(holes) ? holes : undefined);
     this.#grip(world);
     this.places = new Map();
     this.placeArea = world.places.map(p => polyArea(p.pts));
@@ -23,9 +23,9 @@ export class Spatial {
     });
   }
   /** A solid that arrived after construction (a building, tree or room streamed in as the player approaches). */
-  addSolid(shape, y0, y1, kind) {
+  addSolid(shape, y0, y1, kind, holes) {
     const pts = typeof shape[0] === 'number' ? circlePts(shape[0], shape[1], shape[2], 8) : shape;
-    return pts.length >= 3 && y1 > y0 ? this.cw.add(pts, y0, y1, kind ?? 'solid') : null;
+    return pts.length >= 3 && y1 > y0 ? this.cw.add(pts, y0, y1, kind ?? 'solid', undefined, holes) : null;
   }
   /** Re-shape / drop a solid handed out by addSolid (a growing tree trunk). */
   updateSolid(handle, shape, y0, y1) {

@@ -600,10 +600,18 @@ export function createRace(deps) {
       if (!dnf && (!state.race.bestTotal || raceT < state.race.bestTotal)) state.race.bestTotal = raceT;
     }
     deps.save?.(true);
+    // A DNF pays only once the player has raced to the final lap
+    // (run 249): the last-place reward + XP used to land on any DNF,
+    // including sitting on the grid while the mates lapped — start,
+    // idle in the vehicle, collect 300 when the grace expired,
+    // repeat. A genuine final-lap DNF still pays last place; an
+    // earlier one records the race and pays nothing, so finishing
+    // last is always at least as good and quicker than farming it.
+    const pays = !dnf || me.s >= (CIRCUIT.laps - 1) * LAP;
     banner('HOSUR ROAD LOOP',
       dnf ? `DNF — P${pos} of ${mates.length + 1}` : pos === 1 ? 'You win!' : `Finished P${pos} of ${mates.length + 1}`,
-      `${dnf ? 'mates all finished' : formatTime(raceT)} · best lap ${formatTime(me.bestLap)}${tainted ? ' · rewards paused (cheats/creative)' : ''}`);
-    if (!tainted) {
+      `${dnf ? 'mates all finished' : formatTime(raceT)} · best lap ${formatTime(me.bestLap)}${tainted ? ' · rewards paused (cheats/creative)' : pays ? '' : ' · no reward — DNF before the final lap'}`);
+    if (!tainted && pays) {
       api.earn(reward, 'Hosur Road Loop');
       api.gainXp(pos === 1 ? 60 : 30, 'Hosur Road Loop');
     }
@@ -708,10 +716,12 @@ export function createRace(deps) {
     for (const m of mates) driveMate(m, dt);
     // Once every mate is home the player gets 90 s to finish, then a
     // DNF result — pre-fix the race ran forever with no result and
-    // finished mates lapping at full pace (run 193).
-    if (mates.length && mates.every(m => m.finished)) {
-      if (!dnfAt) { dnfAt = raceT + 90; say('All your mates are home — 90 seconds to finish or it is a DNF'); }
-      if (raceT >= dnfAt && player.vehicle) { finish(true); return; }
+    // finished mates lapping at full pace (run 193). The deadline is
+    // only armed here; it is enforced after the player's progress
+    // below, so crossing the line in the update the grace expires
+    // finishes instead of DNFing (run 247).
+    if (mates.length && mates.every(m => m.finished) && !dnfAt) {
+      dnfAt = raceT + 90; say('All your mates are home — 90 seconds to finish or it is a DNF');
     }
     // Leaving the vehicle abandons the race after a grace period.
     if (!player.vehicle) {
@@ -757,6 +767,11 @@ export function createRace(deps) {
       finish();
       return;
     }
+    // DNF deadline, enforced only once this update's crossing has had
+    // its chance (run 247). Out of the vehicle the abandon grace
+    // above returns first, so the deadline waits for re-entry as
+    // before.
+    if (dnfAt && raceT >= dnfAt) { finish(true); return; }
     // Next checkpoint marker + HUD, refreshed a few times a second.
     hudT -= dt;
     if (hudT <= 0) {
@@ -770,8 +785,16 @@ export function createRace(deps) {
       // before the line on every lap (run 189 probe).
       const idx = nextIdx === -1 || nextIdx >= CIRCUIT.points.length ? 0 : nextIdx;
       const cp = CIRCUIT.points[idx];
-      api.setMarker(cp[0], cp[1], cp[2]);
-      const cpDist = Math.round(Math.hypot(cp[0] - player.vehicle.x, cp[1] - player.vehicle.z));
+      // Off course, the marker is the rejoin anchor, not the next
+      // checkpoint (run 251): segments run ~330 m, so the checkpoint
+      // could sit far ahead of the held progress, and arriving there
+      // still read off course — the pace gate only resumes near the
+      // anchor. Point at the anchor until progress moves again.
+      const target = onCourse
+        ? { x: cp[0], z: cp[1], label: cp[2] }
+        : { ...circuitPointAt(me.s), label: 'Rejoin the circuit here' };
+      api.setMarker(target.x, target.z, target.label);
+      const cpDist = Math.round(Math.hypot(target.x - player.vehicle.x, target.z - player.vehicle.z));
       const leader = mates.reduce((a, m) => (m.s > (a?.s ?? -Infinity) ? m : a), null);
       // Wrong way (run 209): nose pointing back down the loop at pace
       // on the carriageway — reversing out of a crash is slow and
@@ -788,7 +811,7 @@ export function createRace(deps) {
         // ahead (run 179) — "0 m behind" named the wrong gap.
         : (leader?.s ?? 0) <= me.s ? 'a mate is already home'
         : `${Math.round(leader.s - me.s)} m behind ${esc(leader.def.name)}`;
-      api.setObjective(`<b>${CIRCUIT.name}</b> · P${position()}/${mates.length + 1} · lap ${lap}/${CIRCUIT.laps} · ${formatTime(raceT)} · best ${formatTime(me.bestLap)}<br>next: ${esc(cp[2])} · ${cpDist} m · ${gapTxt}`);
+      api.setObjective(`<b>${CIRCUIT.name}</b> · P${position()}/${mates.length + 1} · lap ${lap}/${CIRCUIT.laps} · ${formatTime(raceT)} · best ${formatTime(me.bestLap)}<br>next: ${esc(target.label)} · ${cpDist} m · ${gapTxt}`);
     }
   }
 

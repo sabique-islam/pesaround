@@ -1383,5 +1383,127 @@ for (const [name, nx, nz, bid] of [
     /cemetery:/.test(palSrc) && /garages:/.test(palSrc) && /religious:/.test(palSrc) ? 1 : 0, 1, 0);
 }
 
+// Multipolygon buildings (run 245): the bake only read building WAYS, so
+// every building mapped as a multipolygon relation stood missing unless a
+// hand trace covered it. EC relation 3188402 is a 13-level apartment block
+// (outer 92x103 m at (-905,-260), courtyard inner ring) and 19652583 a
+// 44x74 m apartment block west of it with two light-well inners — both 0%
+// covered by baked buildings on a 1 m grid, both plainly standing in Esri
+// z19 imagery. RR relations are already covered by hand traces (college
+// 66%, E-Block 86%, Clematis 71%, Microsoft Lab 65%) and the RR parking
+// relation (9604126) bakes as parking paint, so none may duplicate.
+{
+  const apt = world.buildings.find(b => b.id === 'osm3188402');
+  near('EC 13-level multipolygon apartments present', apt ? 1 : 0, 1, 0);
+  near('EC apartments levels', apt?.levels ?? 0, 13, 0);
+  const ab = apt ? bbox(apt.pts) : { w: 0, d: 0, cx: 0, cz: 0 };
+  near('EC apartments bbox width', ab.w, 92.4, 2);
+  near('EC apartments bbox depth', ab.d, 103.3, 2);
+  near('EC apartments courtyard hole kept', apt?.holes?.length ?? 0, 1, 0);
+  near('EC apartments band point inside outer', apt && insideOutline(-880, -290, apt.pts) ? 1 : 0, 1, 0);
+  near('EC apartments courtyard point in hole', apt?.holes?.some(h => insideOutline(-905, -260, h)) ? 1 : 0, 1, 0);
+  const west = world.buildings.find(b => b.id === 'osm19652583');
+  near('EC west multipolygon apartments present', west ? 1 : 0, 1, 0);
+  near('EC west apartments light wells kept', west?.holes?.length ?? 0, 2, 0);
+  // Collision: the courtyard is open ground, the ring band is solid.
+  const { CollisionWorld } = await import('../src/physics/collide.js');
+  const cw = new CollisionWorld(() => 0);
+  if (apt) cw.add(apt.pts, apt.base, apt.base + apt.h, 'solid', undefined, apt.holes);
+  near('courtyard point not solid', cw.solidAt(-905, (apt?.base ?? 0) + 2, -260) ? 1 : 0, 0, 0);
+  near('ring band point solid', cw.solidAt(-880, (apt?.base ?? 0) + 2, -290) ? 1 : 0, 1, 0);
+  const pos = { x: -905, z: -260 };
+  cw.collideCircle(pos, 0.35, (apt?.base ?? 0) + 0.2, (apt?.base ?? 0) + 1.8);
+  near('courtyard centre not pushed out', Math.hypot(pos.x + 905, pos.z + 260), 0, 0.01);
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  for (const id of ['osm9604205', 'osm9604204', 'osm9996607', 'osm9604127', 'osm9604126'])
+    near(`RR multipolygon ${id} not duplicated as building`, rrW.buildings.some(b => b.id === id) ? 1 : 0, 0, 0);
+  near('RR parking relation still parking paint', rrW.areas.some(a => a.kind === 'parking'
+    && insideOutline(124, 40, a.pts)) ? 1 : 0, 1, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake reads multipolygon buildings', /multipolygon/.test(bakeSrc) && /holes/.test(bakeSrc) ? 1 : 0, 1, 0);
+}
+
+// RR class-sweep leftovers (run 246, amenity/leisure/man_made sweep of
+// data/rr/raw/osm.json vs bake + props): the Pase Sports Arena soccer
+// pitch (way 1449386785, 58.8 x 36.1 m striped turf in Esri z19) baked
+// as flat field paint with no goals — EC pitches got equipment in run
+// 239, RR never did. Shri Venugopala Swami Devasthana (way 347044129,
+// amenity=place_of_worship building=yes, 29.4 x 15.6 m) stands named on
+// its footprint but carried no place label; run 228's named-way sweep
+// missed it. The wastewater plant polygon already has its traced tank
+// buildings inside it, and the east toilets node's footprint is not
+// settleable in imagery, so neither is built on a guess.
+{
+  const mod = await import('../src/world/rr-pitches.js').catch(() => ({}));
+  const rows = mod.RR_PITCHES ?? [];
+  near('RR pitch equipment rows', rows.length, 1, 0);
+  const pase = rows.find(r => r[0] === 1449386785) ?? [];
+  near('Pase soccer centre x', pase[2]?.[0] ?? 0, -466.5, 0.6);
+  near('Pase soccer centre z', pase[2]?.[1] ?? 0, -206.7, 0.6);
+  near('Pase soccer length', pase[4] ?? 0, 58.8, 0.6);
+  near('Pase soccer width', pase[5] ?? 0, 36.1, 0.6);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds RR pitch equipment', /RR_PITCHES/.test(propsSrc) ? 1 : 0, 1, 0);
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const temple = rrW.places.find(p => p.name === 'Shri Venugopala Swami Devasthana' && p.rank === 2);
+  near('RR temple place label present', temple ? 1 : 0, 1, 0);
+  const tb = temple ? bbox(temple.pts) : { w: 0, d: 0 };
+  near('RR temple place width (m)', tb.w, 29.4, 0.3);
+  near('RR temple place depth (m)', tb.d, 15.6, 0.3);
+  const rrCampus = JSON.parse(readFileSync(new URL('../data/rr/campus.json', import.meta.url)));
+  near('RR campus.json carries temple place',
+    rrCampus.places.some(p => p.name === 'Shri Venugopala Swami Devasthana') ? 1 : 0, 1, 0);
+}
+
+// NICE toll canopy roofs (run 248): OSM tags both canopy ways
+// roof:shape=hipped (372785868 "NICE Toll booth", 82 x 11.5 m;
+// 723548056 "NICE Toll Booth - Hosur Road Exit", ~30 x 17 m) and Esri
+// z19 shows a ridge along the long axis with hipped ends, terracotta.
+// The bake hardcoded ridge 'flat' for every OSM building=roof canopy,
+// so both stood as flat slabs. Bake must map roof:shape, and the
+// renderer hip must be a ridge hip, not a centre-apex pyramid (an
+// 82 m pyramid is not the real roof).
+{
+  for (const [id, len, span] of [['osm372785868', 82, 11.5], ['osm723548056', 30, 17]]) {
+    const c = world.canopies.find(q => q.id === id);
+    near(`toll canopy ${id} ridge hip`, c?.ridge === 'hip' ? 1 : 0, 1, 0);
+    const edges = (c?.pts ?? []).map((p, i, a) => Math.hypot(a[(i + 1) % a.length][0] - p[0], a[(i + 1) % a.length][1] - p[1])).sort((x, y) => y - x);
+    near(`toll canopy ${id} long edge (m)`, edges[0] ?? 0, len, 3);
+    near(`toll canopy ${id} short edge (m)`, edges.at(-1) ?? 0, span, 3);
+  }
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake maps roof:shape to canopy ridge', /roof:shape/.test(bakeSrc) ? 1 : 0, 1, 0);
+  const buildingsSrc = readFileSync(new URL('../src/world/buildings.js', import.meta.url), 'utf8');
+  near('canopy hip is a ridge hip', /ridge hip/i.test(buildingsSrc) ? 1 : 0, 1, 0);
+}
+
+// Road surface tags (run 250): bake dropped surface=concrete/paving_stones,
+// so the pale concrete NICE ramps (EC 6 motorway_link, 637 m), RR NICE
+// carriageways (12 roads, 2,358 m + 2 decks, 139 m) and RR concrete
+// service/tertiary/residential all rendered asphalt-dark. OSM ways:
+// EC 24430008/24437492/1287763846/53/54/1433511975; RR 70537554 etc.
+// Paving-stone footways: EC 5 (1,862 m), RR 2.
+{
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const sum = (rows, s) => rows.filter(r => r.surface === s);
+  near('EC concrete roads', sum(world.roads, 'concrete').length, 6, 0);
+  near('EC concrete road length (m)', sum(world.roads, 'concrete').reduce((a, r) => a + len(r), 0), 637, 5);
+  near('EC paving-stone footways', sum(world.roads, 'paving_stones').length, 5, 0);
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  near('RR concrete roads', sum(rrW.roads, 'concrete').length, 12, 0);
+  near('RR concrete road length (m)', sum(rrW.roads, 'concrete').reduce((a, r) => a + len(r), 0), 2358, 5);
+  near('RR concrete decks', sum(rrW.decks, 'concrete').length, 2, 0);
+  near('RR concrete deck length (m)', sum(rrW.decks, 'concrete').reduce((a, r) => a + len(r), 0), 139, 5);
+  near('RR paving-stone footways', sum(rrW.roads, 'paving_stones').length, 2, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps concrete/paving surface', /surface.*concrete.*paving_stones|concrete.*paving_stones.*surface/.test(bakeSrc) ? 1 : 0, 1, 0);
+  const roadsSrc = readFileSync(new URL('../src/world/roads.js', import.meta.url), 'utf8');
+  near('roads render concrete surface', /surface === 'concrete'/.test(roadsSrc) ? 1 : 0, 1, 0);
+  const groundSrc = readFileSync(new URL('../src/world/ground.js', import.meta.url), 'utf8');
+  near('ground paint renders concrete surface', /concreteRoad/.test(groundSrc) ? 1 : 0, 1, 0);
+  const decksSrc = readFileSync(new URL('../src/world/decks.js', import.meta.url), 'utf8');
+  near('decks render concrete surface', /surface === 'concrete'|surface.*concrete/.test(decksSrc) ? 1 : 0, 1, 0);
+}
+
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

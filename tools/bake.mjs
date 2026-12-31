@@ -114,7 +114,8 @@ for (const w of ways) {
   if (!t.building || t['building:part'] || removed.has(w.id)) continue;
   const o = campus.osm[w.id] ?? {};
   const pts = o.pts ? orient(o.pts) : ring(w.geometry); if (!pts || Math.abs(area(pts)) < 12) continue;
-  if (t.building === 'roof') { canopies.push({ id: `osm${w.id}`, pts, h: 4, ridge: 'flat', color: sampleColor(pts, 1.2, `osm${w.id}`) ?? '#9aa3a8' }); continue; }
+  // roof:shape is real data (run 248): the NICE toll canopies are hipped, not flat slabs.
+  if (t.building === 'roof') { canopies.push({ id: `osm${w.id}`, pts, h: 4, ridge: t['roof:shape'] === 'hipped' ? 'hip' : 'flat', color: sampleColor(pts, 1.2, `osm${w.id}`) ?? '#9aa3a8' }); continue; }
   const levels = o.levels ?? guessLevels(t, w.id);
   const height = o.height ?? (parseFloat(t.height) || levels * LEVEL + 1.2);
   const padY = o.pad ? pads[o.pad] : undefined;
@@ -150,6 +151,44 @@ if (sur) {
       wall: s.wall ?? PALETTE[hash(i * 7919 + 13) % PALETTE.length], roof: s.roof ?? '#a9a49c', solar: false, parapet: height > 6, campus: false,
     });
   });
+}
+// Buildings mapped as multipolygon relations (run 245): the way loop above never saw them, so EC's
+// 13-level apartment block (relation 3188402, courtyard inner ring) and its western neighbour
+// (19652583, two light wells) stood missing entirely — 0% covered. Inner rings become `holes`
+// (courtyard stays open ground). A relation whose footprint is already mostly standing as hand
+// traces (RR college/E-Block/Clematis/Microsoft Lab, 65-86% covered) is skipped, and a parking
+// deck (RR 9604126) bakes as parking paint via its amenity tag, never as a solid block.
+for (const rel of rels) {
+  const t = rel.tags;
+  if (!t.building || t.building === 'roof' || t.building === 'parking' || removed.has(rel.id)) continue;
+  const outerRings = rel.members.filter(m => m.role === 'outer' && m.geometry)
+    .map(m => ring(m.geometry)).filter(p => p && Math.abs(area(p)) >= 12);
+  const innerRings = rel.members.filter(m => m.role === 'inner' && m.geometry)
+    .map(m => ring(m.geometry)).filter(p => p && Math.abs(area(p)) >= 4);
+  let added = 0;
+  for (const pts of outerRings) {
+    const holes = innerRings.filter(h => inside(centroid(h), pts));
+    // Coverage on a 2 m grid: skip footprints a hand trace already stands on.
+    const [x0, z0, x1, z1] = bboxOf(pts);
+    const near = buildings.filter(b => { const [a, c, d, e] = bboxOf(b.pts); return a < x1 && d > x0 && c < z1 && e > z0; });
+    let tot = 0, cov = 0;
+    for (let x = x0 + 1; x < x1; x += 2) for (let z = z0 + 1; z < z1; z += 2) {
+      if (!inside([x, z], pts) || holes.some(h => inside([x, z], h))) continue;
+      tot++; if (near.some(b => inside([x, z], b.pts))) cov++;
+    }
+    if (!tot || cov / tot > 0.5) continue;
+    const levels = guessLevels(t, rel.id);
+    const height = parseFloat(t.height) || levels * LEVEL + 1.2;
+    buildings.push({
+      id: added ? `osm${rel.id}-${added + 1}` : `osm${rel.id}`, name: t.name, pts,
+      ...(holes.length ? { holes } : {}), levels, h: r1(height), base: r2(minUnder(pts) - 0.3),
+      style: t.building === 'industrial' || t.building === 'warehouse' ? 'shed' : 'plain',
+      wall: PALETTE[hash(rel.id) % PALETTE.length],
+      roof: sampleColor(pts, 1.2, `osm${rel.id}`) ?? '#a9a49c', solar: false, parapet: height > 6,
+      campus: inCampus(centroid(pts)),
+    });
+    added++;
+  }
 }
 // Blender parts placed by the campus data (tools/blender/<model>.py): ['kit', model, part, x, y, z, rot, sx, sy, sz].
 // { fins: id, spacing } stands a fin on every bay of a building's walls; { part: 'bridge', from, to, level } spans two
@@ -227,11 +266,14 @@ for (const w of ways) {
       ? Math.max(ROAD_W[t.highway] * 0.6, /^(motorway|trunk)$/.test(t.highway) ? lanes * 3.5 + 1.5 : lanes * 3.3 + 1)
       : ROAD_W[t.highway];
     const layer = parseInt(t.layer ?? '0', 10);
+    // Run 250: keep the paved surface OSM names — concrete NICE carriageways
+    // and paving-stone footways stood asphalt-dark without it.
+    const surf = /^(concrete|paving_stones)$/.test(t.surface ?? '') ? t.surface : null;
     const elevated = t.bridge && layer >= 1 && /motorway|trunk|primary/.test(t.highway);
     for (const pts of clipPolylineRect(line(w.geometry), limX0 - PAD, limZ0 - PAD, limX1 + PAD, limZ1 + PAD)) {
-      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name, ...(t.oneway === 'yes' ? { oneway: true } : {}) });
+      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name, ...(surf ? { surface: surf } : {}), ...(t.oneway === 'yes' ? { oneway: true } : {}) });
       else if (!t.tunnel) {
-        const road = { kind: t.highway, w: r1(t.highway === 'service' && pts.some(inCampus) ? (pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0, 0) > 140 ? 6.5 : 5.5) : width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
+        const road = { kind: t.highway, w: r1(t.highway === 'service' && pts.some(inCampus) ? (pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0, 0) > 140 ? 6.5 : 5.5) : width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', ...(surf ? { surface: surf } : {}), name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
         // OSM maps some campus drives as one-way pairs where the ground has one carriageway; the authored cuts
         // drop the copy that runs over lawns and parking.
         const cut = (campus.roadCuts ?? []).filter(c => c.way === w.id).map(c => c.pts);

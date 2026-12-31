@@ -426,9 +426,13 @@ check('same-tick mate finish counts ahead',
       r.objectives[r.objectives.length - 1] ?? '');
     for (let i = 0; i < 240 && r.race.phase === 'racing'; i++) r.race.update(0.5, 'play');
     check('dawdling player is DNFd, race ends', r.race.phase === 'cooling' && !r.race.active, r.race.phase);
-    check('DNF records race, no win, no best total, last-place reward',
+    // Amended run 249: this player never left the grid (the put(100)
+    // hop is pace-rejected), so the DNF pays nothing — see the idle-DNF
+    // farming probe at the end of this file. It used to expect the
+    // last-place 300 here, encoding the farm as expected behaviour.
+    check('DNF records race, no win, no best total, no reward off the grid',
       r.state.race.races === 1 && r.state.race.wins === 0 && r.state.race.bestTotal === 0
-      && r.earned.length === 1 && r.earned[0] === 300 && r.banners.some(b => /DNF/.test(b)),
+      && r.earned.length === 0 && r.banners.some(b => /DNF/.test(b)),
       JSON.stringify({ race: r.state.race, earned: r.earned, banners: r.banners }));
   }
 }
@@ -1309,6 +1313,123 @@ check('same-tick mate finish counts ahead',
     r.race.cancel();
   }
 }
+
+// Run 247: the DNF deadline was enforced before the player's progress
+// was projected that update, so crossing the finish line in the very
+// update the 90 s grace expired read as a DNF — no best total, DNF
+// banner — even though the car was over the line. The deadline must
+// lose to a crossing in the same update; a player who has not crossed
+// still DNFs (run 193 check above).
+{
+  const r = newRace({ api: { rewardsOff: () => false } });
+  const put = (veh, s) => { const at = circuitPointAt(s); veh.x = at.x; veh.z = at.z; veh.heading = at.heading; veh.v = 20; };
+  r.race.startRace(); r.run(40); // countdown
+  // Mates drive home first; the DNF clock starts (HUD names it).
+  for (let s = -40; s <= CIRCUIT.laps * LAP + 40; s += 4) {
+    for (const v of r.spawned) put(v, s);
+    r.race.update(0.1, 'play');
+  }
+  check('DNF clock running once mates are home', r.race.phase === 'racing'
+    && r.objectives.some(t => /DNF/.test(t)), r.race.phase);
+  // Player drives to 2 m short of the line inside the grace
+  // (10 m steps at 0.1 s is 100 m/s, inside the pace gate).
+  for (let s = 10; s <= CIRCUIT.laps * LAP - 10; s += 10) { put(r.player.vehicle, s); r.race.update(0.1, 'play'); }
+  put(r.player.vehicle, CIRCUIT.laps * LAP - 2); r.race.update(0.1, 'play');
+  // Wait out the rest of the grace, then cross in an update that also
+  // carries raceT past the deadline.
+  for (let i = 0; i < 34; i++) r.race.update(0.5, 'play');
+  put(r.player.vehicle, CIRCUIT.laps * LAP + 2);
+  r.race.update(2.5, 'play');
+  check('crossing in the deadline update finishes, not DNFs',
+    r.race.phase === 'cooling' && !r.banners.some(b => /DNF/.test(b))
+      && r.state.race.races === 1 && r.state.race.bestTotal > 0
+      && r.earned.length === 1 && r.earned[0] === 300,
+    JSON.stringify({ phase: r.race.phase, race: r.state.race, earned: r.earned, banners: r.banners }));
+}
+
+// Run 249: idle-DNF reward farming. finish(dnf) paid the last-place
+// reward and XP to any DNF, including a player who never left the
+// grid — start the race, sit in the vehicle while the mates lap,
+// collect 300 + XP when the 90 s grace expires, repeat. A DNF only
+// pays once the player has actually raced to the final lap; a
+// genuine final-lap DNF still gets the last-place reward.
+{
+  const mk = () => {
+    const r = newRace({ api: { rewardsOff: () => false } });
+    const put = (veh, s) => { const at = circuitPointAt(s); veh.x = at.x; veh.z = at.z; veh.heading = at.heading; veh.v = 20; };
+    r.race.startRace(); r.run(40); // countdown
+    return { r, put };
+  };
+  const matesHome = ({ r, put }, fromS = -40) => {
+    for (let s = fromS; s <= CIRCUIT.laps * LAP + 40; s += 4) {
+      for (const v of r.spawned) put(v, s);
+      r.race.update(0.1, 'play');
+    }
+    for (let i = 0; i < 240 && r.race.phase === 'racing'; i++) r.race.update(0.5, 'play');
+  };
+  { // Idle on the grid: DNF, recorded, but no pay.
+    const m = mk();
+    matesHome(m);
+    check('idle grid DNF pays nothing',
+      m.r.race.phase === 'cooling' && m.r.earned.length === 0 && m.r.state.race.races === 1
+        && m.r.banners.some(b => /DNF/.test(b) && /no reward/i.test(b)),
+      JSON.stringify({ phase: m.r.race.phase, earned: m.r.earned, banners: m.r.banners }));
+  }
+  { // Raced to the final lap, then DNF: last-place reward still pays.
+    // Mates drive at half pace alongside — leaving the stand-in mates
+    // stationary for two simulated minutes wedges and reset-ratchets
+    // them backwards, which is a staging artefact, not the race.
+    const m = mk();
+    let mateS = -40;
+    for (let s = 4; s <= (CIRCUIT.laps - 1) * LAP + 100; s += 4) {
+      m.put(m.r.player.vehicle, s);
+      mateS += 2;
+      for (const v of m.r.spawned) m.put(v, mateS);
+      m.r.race.update(0.1, 'play');
+    }
+    matesHome(m, mateS);
+    check('final-lap DNF still pays last-place reward',
+      m.r.race.phase === 'cooling' && m.r.earned.length === 1 && m.r.earned[0] === 300
+        && m.r.state.race.races === 1 && m.r.state.race.bestTotal === 0,
+      JSON.stringify({ phase: m.r.race.phase, earned: m.r.earned, race: m.r.state.race }));
+  }
+}
+
+// Run 251: off-course marker pointed at the next checkpoint, up to a
+// whole segment (~330 m) ahead of the held progress anchor. A player
+// who cut across and rejoined ahead, or drifted off the line, was told
+// "return to the marker" — but arriving there still read off course,
+// because the pace gate only resumes progress near the anchor. The
+// marker must sit on the anchor (the rejoin point) while off course.
+{
+  const markers = [];
+  const r = newRace({ api: { rewardsOff: () => false, setMarker: (x, z, label) => markers.push({ x, z, label }) } });
+  const put = s => { const at = circuitPointAt(s); r.player.vehicle.x = at.x; r.player.vehicle.z = at.z; r.player.vehicle.heading = at.heading; r.player.vehicle.v = 20; };
+  r.race.startRace(); r.run(40); // countdown
+  for (let s = 4; s <= 200; s += 4) { put(s); r.race.update(0.1, 'play'); }
+  const anchor = circuitPointAt(200);
+  markers.length = 0;
+  put(600); // shortcut rejoin far ahead of held progress
+  for (let i = 0; i < 5; i++) r.race.update(0.1, 'play');
+  const m = markers[markers.length - 1];
+  check('off-course marker sits on the rejoin anchor, not the next checkpoint',
+    !!m && Math.hypot(m.x - anchor.x, m.z - anchor.z) < 5 && /rejoin/i.test(m.label ?? ''),
+    JSON.stringify(m));
+  check('off-course HUD names the rejoin point',
+    /rejoin/i.test(r.objectives[r.objectives.length - 1] ?? ''),
+    r.objectives[r.objectives.length - 1] ?? '');
+  // Control: back at the anchor, progress resumes and the marker
+  // returns to the next checkpoint ahead.
+  markers.length = 0;
+  for (let s = 204; s <= 320; s += 4) { put(s); r.race.update(0.1, 'play'); }
+  const m2 = markers[markers.length - 1];
+  const ahead = circuitPointAt(320);
+  check('on-course marker is the next checkpoint ahead again',
+    !!m2 && Math.hypot(m2.x - ahead.x, m2.z - ahead.z) > 20 && !/rejoin/i.test(m2.label ?? ''),
+    JSON.stringify(m2));
+  r.race.cancel();
+}
+
 
 console.log(fails ? `${fails} FAILURES` : 'all race checks passed');
 process.exit(fails ? 1 : 0);
