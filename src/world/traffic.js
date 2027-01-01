@@ -102,6 +102,16 @@ const MIX = {
   deck: [['bus', 0.06], ['auto', 0.06], ['scooter', 0.14], ['sedan', 0.22], ['suv', 0.2]],
   other: [['bus', 0.03], ['auto', 0.24], ['scooter', 0.26], ['sedan', 0.12], ['suv', 0.1]],
 };
+// Vehicle-class bans (run 275): auto_rickshaw=no carriageway (the NICE
+// expressway) spawns no autos; its motorcycle night ban hides scooters
+// between the tagged hours instead of removing them by day.
+export const vehicleMix = lane => (MIX[lane.kind] ?? MIX.other)
+  .filter(([key]) => !(lane.noAuto && key === 'auto'));
+export const mcBanned = (lane, hour) => {
+  if (!lane.mcNight || hour == null) return false;
+  const [from, to] = lane.mcNight;
+  return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
+};
 
 export class Traffic {
   constructor(scene, world, heightAt) {
@@ -118,9 +128,9 @@ export class Traffic {
       cx /= n; cz /= n;
       let reach = 0;
       for (const [px, pz] of pts) reach = Math.max(reach, Math.hypot(px - cx, pz - cz));
-      const lane = { pts, cum, ys, len: cum[n - 1], v: l.v, cx, cz, reach, cars: [] };
+      const lane = { pts, cum, ys, len: cum[n - 1], v: l.v, cx, cz, reach, cars: [], noAuto: l.noAuto, mcNight: l.mcNight };
       this.lanes.push(lane);
-      const count = Math.max(1, Math.floor(lane.len / l.every)), mix = MIX[l.kind] ?? MIX.other, off = rnd() * l.every;
+      const count = Math.max(1, Math.floor(lane.len / l.every)), mix = vehicleMix(l), off = rnd() * l.every;
       for (let k = 0; k < count; k++) {
         let r = rnd(), m = 'hatch';
         for (const [key, p] of mix) { if (r < p) { m = key; break; } r -= p; }
@@ -178,6 +188,7 @@ export class Traffic {
   /** On-foot solidity: nobody walks through the side of a traffic car. */
   pushOut(pos, r = 0.35) {
     for (const car of this.cars) {
+      if (car.hidden) continue; // night-banned scooter: not there, not solid
       // Centre reject first (run 35): ~277 cars every frame on foot, and
       // the hull reduce below ran for every one of them.
       const dx = pos.x - car.x, dz = pos.z - car.z;
@@ -191,7 +202,7 @@ export class Traffic {
   // obstacles: [{x, z, y}] the player (on foot or in a vehicle). Cars brake
   // for someone in their lane and queue behind a braking leader instead of
   // driving through both; far lanes just advance and recover to lane speed.
-  update(dt, cam, obstacles = []) {
+  update(dt, cam, obstacles = [], hour = null) {
     const { _m: m, _q: q, _e: e, _p: p, _one: one } = this;
     // A live vehicle sitting in the lane (parked there, shoved there, the
     // player's own) is an obstacle too: traffic used to drive through a
@@ -234,7 +245,7 @@ export class Traffic {
         // Queue behind the leader on the same lane (no wrap: lanes are open
         // polylines, the car at the start is not ahead of the car at the end).
         let gap = Infinity, leaderV = L.v;
-        for (const o of L.cars) { const g = o.s - c.s; if (g > 0.01 && g < gap) { gap = g; leaderV = o.v; } }
+        for (const o of L.cars) { if (o.hidden) continue; const g = o.s - c.s; if (g > 0.01 && g < gap) { gap = g; leaderV = o.v; } }
         // Only when the leader is actually slowing: at lane speed the baked
         // spacing is the flow, and following-braking it would slow every lane.
         if (gap < 44 && leaderV < L.v - 0.5) {
@@ -262,7 +273,10 @@ export class Traffic {
       const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, y = L.ys[lo] + (L.ys[hi] - L.ys[lo]) * t;
       c.x = x; c.y = y; c.z = z; c.heading = Math.atan2(b[0] - a[0], b[1] - a[1]);
       e.set(Math.atan2(L.ys[lo] - L.ys[hi], seg) * 0.6, c.heading, 0, 'YXZ'); q.setFromEuler(e);
-      m.compose(p.set(x + (c.shoveX ?? 0), y, z + (c.shoveZ ?? 0)), q, one); c.im.setMatrixAt(c.i, m); dirty.add(c.im);
+      c.hidden = c.m === 'scooter' && mcBanned(L, hour);
+      m.compose(p.set(x + (c.shoveX ?? 0), y, z + (c.shoveZ ?? 0)), q,
+        c.hidden ? this._zero ??= new THREE.Vector3(0, 0, 0) : one);
+      c.im.setMatrixAt(c.i, m); dirty.add(c.im);
     }
     for (const im of dirty) im.instanceMatrix.needsUpdate = true;
   }

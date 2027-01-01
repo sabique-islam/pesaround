@@ -844,7 +844,7 @@ async function boot() {
     trees.userData.updateLOD(camera.position);
     cover.userData.update(camera.position);
     garage.lod(camera.position, dt);
-    traffic?.update(dt, camera.position, mode === 'play' ? [{ x: player.pos.x, z: player.pos.z, y: player.pos.y }, ...(gameplay.street?.obstacles() ?? [])] : (gameplay.street?.obstacles() ?? [])); // traffic brakes for the cow too
+    traffic?.update(dt, camera.position, mode === 'play' ? [{ x: player.pos.x, z: player.pos.z, y: player.pos.y }, ...(gameplay.street?.obstacles() ?? [])] : (gameplay.street?.obstacles() ?? []), hour); // traffic brakes for the cow too; hour for the NICE motorcycle night ban
     studentTraffic.update(dt, mode === 'play' ? player : null, crowd);
     // On foot, traffic is solid from the side too (it already brakes head-on).
     if (mode === 'play' && !player.vehicle && !player.flying && !player.creative) {

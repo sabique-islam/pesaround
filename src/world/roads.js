@@ -30,6 +30,9 @@ export const hasPavements = r => !!r.campus || (!r.sidewalk && MAJOR.test(r.kind
  * mark + 2*code; the shader moves the edge lines to the lane/shoulder
  * boundary instead of painting symmetric shoulders. */
 export const shoulderCode = r => ({ left: 1, right: 2, both: 3, no: 4 })[r.shoulder] ?? 0;
+/** Lane paint on/off (run 271): OSM lane_markings=no carriageway (EC NICE
+ * toll links) gets no dashes or edge lines; everything else paints. */
+export const lanePaint = r => r.markings === 'no' ? 0 : 1;
 
 function resample(pts) {
   const out = [];
@@ -373,7 +376,7 @@ export function buildRoads(world, heightAt, noise, phys) {
     for (let pi = 0; pi < S.length; pi++) {
       const p = S[pi];
       const rx = p.tz, rz = -p.tx;      // to the right of the direction of travel
-      const mark = ((dn && dn[pi] < 0.6) || p.s < 4 || total - p.s < 4 ? 0 : 1) + 2 * shoulderCode(r);
+      const mark = ((dn && dn[pi] < 0.6) || p.s < 4 || total - p.s < 4 ? 0 : lanePaint(r)) + 2 * shoulderCode(r);
       const junc = juncs.length ? juncAt(p.s) : undefined;
       const row = [];
       for (let k = 0; k <= cols; k++) {

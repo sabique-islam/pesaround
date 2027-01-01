@@ -81,8 +81,8 @@ export function makeTraffic(roads, decks, opts) {
   const pieces = [];
   const add = (src, kind, y) => {
     for (const pts of clipToCircle(src.pts, c, R)) {
-      pieces.push({ pts, kind, w: src.w, y, oneway: !!src.oneway, maxspeed: src.maxspeed });
-      if (!src.oneway) pieces.push({ pts: [...pts].reverse(), kind, w: src.w, y, oneway: false, maxspeed: src.maxspeed });
+      pieces.push({ pts, kind, w: src.w, y, oneway: !!src.oneway, maxspeed: src.maxspeed, noAuto: !!src.noAuto, mcNight: src.mcNight });
+      if (!src.oneway) pieces.push({ pts: [...pts].reverse(), kind, w: src.w, y, oneway: false, maxspeed: src.maxspeed, noAuto: !!src.noAuto, mcNight: src.mcNight });
     }
   };
   // Service roads count only as the frontage roads beside a trunk road (the Outer Ring Road service lanes), not the
@@ -143,12 +143,24 @@ export function makeTraffic(roads, decks, opts) {
       cruiseSum += qLen * cruise(q.kind, q.maxspeed);
     }
     const laneCruise = cruiseSum / len;
+    // Vehicle-class bans (run 275): a chained lane carries a ban when a
+    // majority of its length is on flagged carriageway, so ambient autos
+    // never spawn on the NICE expressway and its scooters keep the night ban.
+    let noAutoLen = 0, mcNightLen = 0, mcNight;
+    for (const j of chain) {
+      const q = pieces[j];
+      let qLen = 0; for (let k = 1; k < q.pts.length; k++) qLen += dist(q.pts[k - 1], q.pts[k]);
+      if (q.noAuto) noAutoLen += qLen;
+      if (q.mcNight) { mcNightLen += qLen; mcNight = q.mcNight; }
+    }
+    const laneBans = { ...(noAutoLen > len / 2 ? { noAuto: true } : {}),
+      ...(mcNightLen > len / 2 ? { mcNight } : {}) };
     // Lanes: a one-way carriageway spreads its lanes over its width; a two-way road keeps them in its left half.
     const half = p.oneway ? p.w : p.w / 2, n = Math.max(1, Math.min(3, Math.round(half / 3.4))), lw = half / n;
     for (let k = 0; k < n; k++) {
       const off = p.w / 2 - lw * (k + 0.5); // k = 0 is the kerb-side (left) lane
       const line = resample(offset(pts, off), 4);
-      lanes.push({ kind: p.kind, y: p.y, v: r1(laneCruise * (1 - 0.1 * (n - 1 - k))), every: spacing[p.kind] * (1 + 0.3 * k), len: Math.round(len), pts: line.map(q => [r1(q[0]), r1(q[1])]) });
+      lanes.push({ kind: p.kind, ...laneBans, y: p.y, v: r1(laneCruise * (1 - 0.1 * (n - 1 - k))), every: spacing[p.kind] * (1 + 0.3 * k), len: Math.round(len), pts: line.map(q => [r1(q[0]), r1(q[1])]) });
     }
   }
   return { lanes };

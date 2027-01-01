@@ -170,6 +170,27 @@ export function mateRecovery(m, dt, speed, want, down = false) {
  *  shift is relative to baseLane. */
 export function mateTraffic(v, obstacles, laneNow = 0, baseLane = laneNow) {
   const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
+  // Footprints, not centres (run 274): every gap below used to be
+  // centre-to-centre, so a 10.4 m bus capped a mate exactly like a
+  // scooter at the same centre distance — its rear bumper sits 5.2 m
+  // behind that centre, the cap bit ~3 m of road too late, a stopped
+  // bus still read as "wanting pace" past the recovery gate, and
+  // Kiran's hatch was offered a passing lane 2.0 m from a bus centre
+  // his 1.73 m width overlaps (half-widths sum 2.12 m). Obstacles
+  // carry their model three ways — traffic m=key, student key, live
+  // m=model object, auto has no MODELS entry — and people carry
+  // none, so unknown reads as the reference car the old constants
+  // were calibrated on (half-length 2.25 m, half-width 0.9 m; the
+  // mate defaults to the reference bike, 1.0 / 0.4 m). Signed extra
+  // length keeps the bumper-gap calibration identical for that
+  // reference pair and moves only real footprints.
+  const foot = o => {
+    const m = typeof o?.m === 'object' ? o.m : MODELS[o?.m ?? o?.key];
+    if (m) return { hl: m.len / 2, hw: m.width / 2 };
+    if (o?.m === 'auto' || o?.key === 'auto') return { hl: 1.33, hw: 0.66 };
+    return null;
+  };
+  const mine = foot(v) ?? { hl: 1.0, hw: 0.4 };
   let cap = Infinity, blocked = false, faceOff = false, blockFwd = Infinity;
   const near = [];
   for (const o of obstacles ?? []) {
@@ -183,21 +204,25 @@ export function mateTraffic(v, obstacles, laneNow = 0, baseLane = laneNow) {
     const along = Number.isFinite(o.vx) && Number.isFinite(o.vz)
       ? o.vx * sh + o.vz * ch
       : (o.v ?? 0) * Math.cos((o.heading ?? v.heading) - v.heading);
-    near.push({ fwd, side, along, lane: laneNow + side });
-    if (fwd >= 1 && Math.abs(side) <= 1.9) {
+    const theirs = foot(o) ?? { hl: 2.25, hw: 0.9 };
+    const extra = (theirs.hl - 2.25) + (mine.hl - 1.0); // vs reference pair
+    const need = Math.max(1.95, mine.hw + theirs.hw + 0.3); // passing-lane clearance
+    near.push({ fwd, tail: fwd - theirs.hl, side, along, lane: laneNow + side, need });
+    const capSide = Math.max(1.9, mine.hw + theirs.hw + 0.15);
+    if (fwd >= 1 && Math.abs(side) <= capSide) {
       // Lateral overlap sets the cap: dead ahead is a full queue,
       // threading past at 1.7 m separation (bike 0.8 m, car 1.73 m
       // wide) only eases off. The old flat 2.4 m threshold capped a
       // mate for cars in the next lane over (traffic lanes sit at
       // lateral -4/0/+4, mates at +-2.6 — 1.4 m from a lane).
-      cap = Math.min(cap, Math.max(0, along) + Math.max(0, fwd - 5.5) * 0.85
-        + Math.max(0, Math.abs(side) - 1.2) * 8);
-      if ((along < 20 || fwd < 14) && cap < 23) blocked = true;
+      cap = Math.min(cap, Math.max(0, along) + Math.max(0, fwd - extra - 5.5) * 0.85
+        + Math.max(0, Math.abs(side) - (capSide - 0.7)) * 8);
+      if ((along < 20 || fwd - extra < 14) && cap < 23) blocked = true;
       // A blocker facing the mate is a face-off, not a queue (run
       // 221): only a face-off can deadlock, because a same-direction
       // queue moves when its leader does.
       if (Math.cos((o.heading ?? v.heading) - v.heading) < -0.5) faceOff = true;
-      blockFwd = Math.min(blockFwd, fwd);
+      blockFwd = Math.min(blockFwd, fwd - extra);
     }
   }
   if (!blocked) return { cap, shift: 0, faceOff };
@@ -212,8 +237,8 @@ export function mateTraffic(v, obstacles, laneNow = 0, baseLane = laneNow) {
   // ahead is still a queue, not a merge.
   for (const horizon of blockFwd <= 12 ? [24, 12] : [24]) {
     for (const cand of [-3.4, -2, 0, 2, 3.4]) {
-      const clear = near.every(o => o.fwd > horizon || (o.along >= 20 && o.fwd >= 16)
-        || Math.abs(cand - o.lane) >= 1.95);
+      const clear = near.every(o => o.tail > horizon || (o.along >= 20 && o.fwd >= 16)
+        || Math.abs(cand - o.lane) >= o.need);
       if (!clear) continue;
       const score = Math.abs(cand - laneNow) + Math.abs(cand - baseLane) * 0.6;
       if (score < bestScore) { bestScore = score; best = cand; }
@@ -257,7 +282,7 @@ export function sanitizeRace(raw) {
 }
 
 export function createRace(deps) {
-  const { api, state, player, garage, sound, banner, say, dialogue } = deps;
+  const { api, state, player, garage, crowd, sound, banner, say, dialogue } = deps;
   state.race = sanitizeRace(state.race);
   const start = CIRCUIT.points[0];
   let phase = 'idle'; // idle | countdown | racing | cooling (mates driving off)
@@ -269,6 +294,32 @@ export function createRace(deps) {
 
   /** Everything that moves on the road beside the player, asked afresh each time: the lists change as cars stream in. */
   const onTheRoad = () => [...(garage.traffic?.cars ?? []), ...(garage.studentTraffic?.agents ?? []), ...(garage.live ?? [])];
+  // The player on foot is a person on the carriageway, not empty road
+  // (run 270): ambient traffic brakes for player.pos, but mates only
+  // ever saw vehicles, so a player who came off his bike was driven
+  // at full pace and the grid restore / wedge reset teleported a
+  // mate onto a player standing on the landing spot. In a vehicle
+  // the vehicle itself is already an obstacle and player.pos carries
+  // no speed, so it must not double-count there.
+  const onFoot = () => (!player.vehicle && player.pos ? [player.pos] : []);
+  // Students on foot are people on the carriageway too (run 272):
+  // run 270 covered the player, but the crowd was still empty road
+  // to a mate — ambient/student traffic brakes for students ahead,
+  // while mates drove at full pace and could spawn, restore, reset
+  // or reverse onto one at the HP break. Same filter as traffic's
+  // threats and crowd.bump: downed, seated and pillion-pose students
+  // are not standing in the road. Radius-bounded so the per-frame
+  // mate scan stays small; spawn/reset pass a wider radius because
+  // their candidates reach further than the traffic scan.
+  const people = (x, z, r = 50) => {
+    const out = onFoot();
+    for (const p of crowd?.list ?? []) {
+      if (p.down || p.mode === 'sit' || p.poseKind) continue;
+      const dx = p.x - x, dz = p.z - z;
+      if (dx * dx + dz * dz <= r * r) out.push(p);
+    }
+    return out;
+  };
 
   const distToStart = () => {
     const v = player.vehicle;
@@ -369,6 +420,7 @@ export function createRace(deps) {
       ...onTheRoad(),
       ...(garage.parked ?? []).filter(p => !p.taken),
       player.vehicle,
+      ...people(start[0], start[1], 90),
     ];
     RACERS.forEach((def, i) => {
       // Staggered grid behind the line, each in their lane offset.
@@ -439,7 +491,7 @@ export function createRace(deps) {
     const atS = circuitPointAt(m.s);
     const laneNow = clamp((v.x - atS.x) * Math.cos(atS.heading)
       - (v.z - atS.z) * Math.sin(atS.heading), -6, 6);
-    const traffic = mateTraffic(v, onTheRoad(), laneNow, m.def.lane);
+    const traffic = mateTraffic(v, [...onTheRoad(), ...people(v.x, v.z)], laneNow, m.def.lane);
     const lane = clamp(m.def.lane + traffic.shift, -3.4, 3.4);
     // Short lookahead (run 215): the old 9 + 0.85|v| target sat past
     // both HP-break turns at once, so mates cut the junction, their
@@ -500,7 +552,7 @@ export function createRace(deps) {
     // turns the reverse into a reset.
     if (act === 'reverse') {
       const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
-      const tailBlocked = onTheRoad().some(o => {
+      const tailBlocked = [...onTheRoad(), ...people(v.x, v.z)].some(o => {
         if (!o || o === v) return false;
         if (Number.isFinite(o.y) && Number.isFinite(v.y) && Math.abs(o.y - v.y) > 3.5) return false;
         const rx = o.x - v.x, rz = o.z - v.z;
@@ -533,7 +585,7 @@ export function createRace(deps) {
       // so the pace gate does not freeze it there.
       const past = m.s - (m.resetS ?? -Infinity) < 20;
       m.resetS = m.s;
-      const obstacles = [...onTheRoad(), ...(garage.parked ?? []).filter(p => !p.taken)];
+      const obstacles = [...onTheRoad(), ...(garage.parked ?? []).filter(p => !p.taken), ...people(v.x, v.z, 90)];
       let at2 = circuitPointAt(m.s + (past ? 12 : -6)), at2S = m.s + (past ? 12 : -6), bestClear = -1;
       for (let off = past ? 12 : 6; off <= 72; off += 6) {
         const candS = m.s + (past ? off : -off);
@@ -697,7 +749,7 @@ export function createRace(deps) {
         const dh = Math.atan2(Math.sin(m.v.heading - m.slot.heading), Math.cos(m.v.heading - m.slot.heading));
         if (Math.hypot(m.v.x - m.slot.x, m.v.z - m.slot.z) <= 2.5 && Math.abs(dh) <= 0.6 && !m.v.down) continue;
         const gy = garage.spatial?.groundAt?.(m.slot.x, m.slot.z);
-        const blocked = [...onTheRoad(), ...(garage.parked ?? []).filter(p => !p.taken), player.vehicle]
+        const blocked = [...onTheRoad(), ...(garage.parked ?? []).filter(p => !p.taken), player.vehicle, ...people(m.slot.x, m.slot.z)]
           .some(o => o && o !== m.v
             && Math.hypot(o.x - m.slot.x, o.z - m.slot.z) < 4.5
             && !(Number.isFinite(gy) && Number.isFinite(o.y) && Math.abs(o.y - gy) > 3.5));

@@ -268,9 +268,13 @@ for (const w of ways) {
     const shoulderSides = t.shoulder === 'both' ? 2 : /^(left|right)$/.test(t.shoulder ?? '') ? 1 : 0;
     // NH44 trunk/motorway lanes are 3.5 m with paved shoulders (run 188 imagery
     // profiles: paved band ~2 m past the old 3.3 m-lane edges); other classes keep 3.3+1.
+    // Run 273: service/residential join the lanes formula — a 2-lane EC
+    // service road baked 4.5 m against a ~7.5 m imagery dark band, and
+    // 2-lane residential rows baked 5.5 m. Campus service drives keep
+    // their authored override below.
     const width = lanes && shoulder.shoulder
       ? lanes * 3.5 + 1.5 * shoulderSides
-      : lanes && /motorway|trunk|primary|secondary|tertiary/.test(t.highway)
+      : lanes && /motorway|trunk|primary|secondary|tertiary|service|residential/.test(t.highway)
         ? Math.max(ROAD_W[t.highway] * 0.6, /^(motorway|trunk)$/.test(t.highway) ? lanes * 3.5 + 1.5 : lanes * 3.3 + 1)
         : ROAD_W[t.highway];
     const layer = parseInt(t.layer ?? '0', 10);
@@ -286,7 +290,9 @@ for (const w of ways) {
     // Run 260: keep restrictive access — ambient traffic drove a private
     // service loop beside Hosur Road and RR students cruised a private
     // residential street without it. Public values (yes/permissive) stay off.
-    const access = /^(private|no|discouraged)$/.test(t.access ?? '') ? { access: t.access } : {};
+    // Run 271: access=emergency joins the restrictive set — the RR
+    // emergency-only motorway_link carried ambient traffic both ways.
+    const access = /^(private|no|discouraged|emergency)$/.test(t.access ?? '') ? { access: t.access } : {};
     // Run 265: keep motor_vehicle=no/private when access does not already
     // restrict — a 352 m EC residential street bans motor vehicles with no
     // access tag, and student routes could take it as an ordinary road.
@@ -295,6 +301,17 @@ for (const w of ways) {
     // generated both sides along 9.3 km of Hosur Road / campus service
     // OSM tags sidewalk=no; separate means the footway is its own way.
     const sidewalk = /^(no|separate)$/.test(t.sidewalk ?? '') ? { sidewalk: t.sidewalk } : {};
+    // Run 271: keep lane_markings=no — EC NICE toll links (311 m) painted
+    // full lane dashes and edge lines on unmarked carriageway without it.
+    const markings = t.lane_markings === 'no' ? { markings: 'no' } : {};
+    // Run 275: keep vehicle-class bans — auto_rickshaw=no (EC NICE, 20 rows)
+    // and the motorcycle night ban (EC 23 + RR 23 rows) were dropped, so
+    // ambient autos drove the NICE expressway and scooters ran it all
+    // night. Only the clock-window conditional is a current ban; the
+    // future-dated flyover conditional (2027 Sep 11) stays off.
+    const mcCond = /^no @ \((\d{1,2}):00-(\d{1,2}):00\)$/.exec(t['motorcycle:conditional'] ?? '');
+    const bans = { ...(t.auto_rickshaw === 'no' ? { noAuto: true } : {}),
+      ...(mcCond ? { mcNight: [+mcCond[1], +mcCond[2]] } : {}) };
     // Run 262: keep destination signing — the NICE interchange had no
     // direction boards because destination* tags were dropped here.
     const dest = (t.destination || t['destination:ref'] || t['destination:street'])
@@ -305,12 +322,12 @@ for (const w of ways) {
       : {};
     const elevated = t.bridge && layer >= 1 && /motorway|trunk|primary/.test(t.highway);
     for (const pts of clipPolylineRect(line(w.geometry), limX0 - PAD, limZ0 - PAD, limX1 + PAD, limZ1 + PAD)) {
-      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name, ...(surf ? { surface: surf } : {}), ...lit, ...maxspeed, ...shoulder, ...dest, ...(t.oneway === 'yes' ? { oneway: true } : {}) });
+      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name, ...(surf ? { surface: surf } : {}), ...lit, ...maxspeed, ...shoulder, ...dest, ...bans, ...(t.oneway === 'yes' ? { oneway: true } : {}) });
       // Run 265: tunnel=yes is a real at-grade underpass (RR residential
       // under the NICE Expressway) — dropping it left a 42 m gap between
       // road ends meeting its portals. building_passage/culvert stay out.
       else if (!t.tunnel || t.tunnel === 'yes') {
-        const road = { kind: t.highway, w: r1(t.highway === 'service' && pts.some(inCampus) ? (pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0, 0) > 140 ? 6.5 : 5.5) : width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', ...(surf ? { surface: surf } : {}), ...lit, ...maxspeed, ...access, ...mv, ...sidewalk, ...shoulder, ...dest, ...(t.tunnel === 'yes' ? { tunnel: true } : {}), name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
+        const road = { kind: t.highway, w: r1(t.highway === 'service' && pts.some(inCampus) ? (pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0, 0) > 140 ? 6.5 : 5.5) : width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', ...(surf ? { surface: surf } : {}), ...lit, ...maxspeed, ...access, ...mv, ...sidewalk, ...shoulder, ...markings, ...dest, ...bans, ...(t.tunnel === 'yes' ? { tunnel: true } : {}), name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
         // OSM maps some campus drives as one-way pairs where the ground has one carriageway; the authored cuts
         // drop the copy that runs over lawns and parking.
         const cut = (campus.roadCuts ?? []).filter(c => c.way === w.id).map(c => c.pts);

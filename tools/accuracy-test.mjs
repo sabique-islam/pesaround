@@ -1617,13 +1617,14 @@ for (const [name, nx, nz, bid] of [
 // Hosur Road (EC lane 32) and RR student traffic cruised a 511 m private
 // residential street. Campus roads are private in OSM too and student inside
 // routes keep them; outside routes and ambient lanes must not use private
-// roads. Matched baked rows: EC 153, RR 66 (geometry match, run 260 sheet).
+// roads. Matched baked rows: EC 153, RR 66 (geometry match, run 260 sheet);
+// RR 67 since run 271 added access=emergency to the restrictive set.
 {
   const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
   const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
   const acc = (w, kind, v) => w.roads.filter(r => r.kind === kind && r.access === v);
   near('EC roads with restrictive access', world.roads.filter(r => r.access).length, 153, 0);
-  near('RR roads with restrictive access', rrW.roads.filter(r => r.access).length, 66, 0);
+  near('RR roads with restrictive access', rrW.roads.filter(r => r.access).length, 67, 0);
   near('EC private service length (m)', acc(world, 'service', 'private').reduce((a, r) => a + len(r), 0), 10276, 5);
   near('EC private residential length (m)', acc(world, 'residential', 'private').reduce((a, r) => a + len(r), 0), 2176, 5);
   near('RR private residential length (m)', acc(rrW, 'residential', 'private').reduce((a, r) => a + len(r), 0), 1088, 5);
@@ -1782,6 +1783,92 @@ for (const [name, nx, nz, bid] of [
   const roadsSrc = readFileSync(new URL('../src/world/roads.js', import.meta.url), 'utf8');
   near('motorway paints as major', /motorway/.test(roadsSrc.match(/const kind = foot[^\n]*/)?.[0] ?? '') ? 1 : 0, 1, 0);
   near('edge lines follow shoulder', /laneHalf/.test(roadsSrc) ? 1 : 0, 1, 0);
+}
+
+// Run 271: lane_markings=no + access=emergency were dropped at bake.
+// EC NICE toll links way 96639925 (295 m @(-376,341)) + 1411140884
+// (16 m @(-379,186)) painted full lane dashes/edge lines on carriageway
+// OSM says is unmarked; RR emergency-only motorway_link way 1149669438
+// (55 m @(-356,-257)) carried ambient traffic lanes both ways. Tertiary
+// widths were re-measured the same run (Esri z19 profiles): no evidence
+// for widening past nominal 7.6/7.0 m, so widths stay (sheet run271).
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const unmarked = world.roads.filter(r => r.markings === 'no');
+  near('EC lane_markings=no rows kept', unmarked.length, 2, 0);
+  near('EC lane_markings=no length (m)', unmarked.reduce((a, r) => a + len(r), 0), 311, 5);
+  const emerg = rrW.roads.filter(r => r.access === 'emergency');
+  near('RR access=emergency rows kept', emerg.length, 1, 0);
+  near('RR access=emergency length (m)', emerg.reduce((a, r) => a + len(r), 0), 55, 3);
+  const emergRow = rrW.roads.find(r => r.kind === 'motorway_link'
+    && Math.hypot(r.pts[Math.floor(r.pts.length / 2)][0] + 356, r.pts[Math.floor(r.pts.length / 2)][1] + 257) < 3);
+  const lanesOn = rrW.traffic.lanes.filter(l => l.len < 70 && l.pts.every(p =>
+    Math.min(...emergRow.pts.slice(1).map((q, i) => toPiece(p[0], p[1], emergRow.pts[i], q))) < 3.5));
+  near('RR ambient lanes on emergency-only link', lanesOn.length, 0, 0);
+  const paint = roadsMod.lanePaint ?? (() => 1);
+  near('lane paint off where markings=no', paint({ markings: 'no' }), 0, 0);
+  near('lane paint on by default', paint({}), 1, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps lane_markings tag', /lane_markings/.test(bakeSrc) ? 1 : 0, 1, 0);
+  near('bake access regex includes emergency', /private\|no\|discouraged\|emergency/.test(bakeSrc) ? 1 : 0, 1, 0);
+}
+
+// Run 273: lanes-tagged service/residential roads were excluded from the
+// lanes width formula, so a 2-lane EC service road (way 362976262, 705 m
+// of rows) baked 4.5 m wide while its Esri z19 dark band measures ~7.5 m,
+// and 2-lane residential rows baked 5.5 m. Same 3.3 m lanes + 1 m as
+// tertiary (7.6 m for 2 lanes); the 1-lane Gate 1 residential way
+// 1558911786 narrows 5.5 -> 4.3 m. Campus service drives keep their
+// authored 5.5/6.5 m override (control row at (268,-41) stays 6.5).
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const rowAt = (w, kind, x, z) => w.roads.filter(r => r.kind === kind)
+    .map(r => ({ r, d: Math.min(...r.pts.map(p => Math.hypot(p[0] - x, p[1] - z))) }))
+    .sort((a, b) => a.d - b.d)[0]?.r;
+  near('EC 2-lane service width (m)', rowAt(world, 'service', -440, 799)?.w ?? 0, 7.6, 0);
+  near('EC 2-lane residential width (m)', rowAt(world, 'residential', -943, -287)?.w ?? 0, 7.6, 0);
+  near('EC 1-lane Gate 1 residential width (m)', rowAt(world, 'residential', -151, -267)?.w ?? 0, 4.3, 0);
+  near('RR 2-lane service width (m)', rowAt(rrW, 'service', 542, 87)?.w ?? 0, 7.6, 0);
+  near('RR 2-lane residential width (m)', rowAt(rrW, 'residential', 404, 81)?.w ?? 0, 7.6, 0);
+  near('campus service override kept (m)', rowAt(world, 'service', 268, -41)?.w ?? 0, 6.5, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake lanes formula covers service/residential', /tertiary\|service\|residential/.test(bakeSrc) ? 1 : 0, 1, 0);
+}
+
+// Run 275: vehicle-class bans were dropped at bake — auto_rickshaw=no
+// (EC NICE, 20 rows / 2,819 m) and motorcycle:conditional night ban
+// 22:00-05:00 (EC 23 rows / 3,148 m, RR 23 rows / 3,981 m) never reached
+// the traffic lanes, so autos drove the NICE expressway and scooters ran
+// it all night. Lanes on flagged carriageway: EC 17, RR 15 (night ban).
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const rows = w => [...w.roads, ...(w.decks ?? [])];
+  const ecAuto = rows(world).filter(r => r.noAuto);
+  near('EC auto_rickshaw=no rows kept', ecAuto.length, 20, 0);
+  near('EC auto_rickshaw=no length (m)', ecAuto.reduce((a, r) => a + len(r), 0), 2819, 10);
+  const ecMc = rows(world).filter(r => r.mcNight);
+  near('EC motorcycle night-ban rows kept', ecMc.length, 23, 0);
+  near('EC motorcycle night-ban length (m)', ecMc.reduce((a, r) => a + len(r), 0), 3148, 10);
+  const rrMc = rows(rrW).filter(r => r.mcNight);
+  near('RR motorcycle night-ban rows kept', rrMc.length, 23, 0);
+  near('RR motorcycle night-ban length (m)', rrMc.reduce((a, r) => a + len(r), 0), 3981, 10);
+  near('EC noAuto traffic lanes', world.traffic.lanes.filter(l => l.noAuto).length, 17, 0);
+  near('EC mcNight traffic lanes', world.traffic.lanes.filter(l => l.mcNight).length, 17, 0);
+  near('RR mcNight traffic lanes', rrW.traffic.lanes.filter(l => l.mcNight).length, 15, 0);
+  const trafficMod = await import('../src/world/traffic.js').catch(() => ({}));
+  const mix = trafficMod.vehicleMix ?? (() => [['auto', 1], ['scooter', 1]]);
+  near('no auto in mix on noAuto lane', mix({ kind: 'motorway', noAuto: true }).some(([k]) => k === 'auto') ? 1 : 0, 0, 0);
+  near('auto stays in mix on ordinary lane', mix({ kind: 'other' }).some(([k]) => k === 'auto') ? 1 : 0, 1, 0);
+  const banned = trafficMod.mcBanned ?? (() => false);
+  near('scooter banned 23:00 on mcNight lane', banned({ mcNight: [22, 5] }, 23) ? 1 : 0, 1, 0);
+  near('scooter banned 04:00 on mcNight lane', banned({ mcNight: [22, 5] }, 4) ? 1 : 0, 1, 0);
+  near('scooter allowed 12:00 on mcNight lane', banned({ mcNight: [22, 5] }, 12) ? 1 : 0, 0, 0);
+  near('scooter allowed 23:00 on ordinary lane', banned({}, 23) ? 1 : 0, 0, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps auto_rickshaw tag', /auto_rickshaw/.test(bakeSrc) ? 1 : 0, 1, 0);
+  near('bake keeps motorcycle:conditional tag', /motorcycle:conditional/.test(bakeSrc) ? 1 : 0, 1, 0);
 }
 
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);

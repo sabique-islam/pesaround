@@ -19,7 +19,7 @@ const check = (name, ok, extra = '') => {
 const { total: LAP } = circuitLengths();
 
 // A race with the player stopped on the start line. What the race does comes back beside it; pass what a check needs different.
-const newRace = ({ vehicle = {}, garage = {}, api = {}, state = {} } = {}) => {
+const newRace = ({ vehicle = {}, garage = {}, api = {}, state = {}, crowd = null } = {}) => {
   const [x, z] = CIRCUIT.points[0], player = { vehicle: { x, z, v: 0, heading: 0, ...vehicle } };
   const spawned = [], inputs = [], parked = [], despawned = [], earned = [], banners = [], objectives = [];
   if (!(garage instanceof Garage)) garage = { // a stand-in whose vehicles never move by themselves
@@ -32,7 +32,7 @@ const newRace = ({ vehicle = {}, garage = {}, api = {}, state = {} } = {}) => {
   const writeObjective = api.setObjective;
   api.setObjective = t => { objectiveHtml = t ?? ''; writeObjective(t); };
   Object.defineProperty(api, 'objective', { get: () => objectiveHtml });
-  const race = createRace({ api, state, player, garage, sound: {}, banner: (t, s, d) => banners.push(`${s} ${d ?? ''}`), say() {}, dialogue() {} });
+  const race = createRace({ api, state, player, garage, crowd, sound: {}, banner: (t, s, d) => banners.push(`${s} ${d ?? ''}`), say() {}, dialogue() {} });
   const run = (steps, dt = 0.1) => { for (let i = 0; i < steps; i++) race.update(dt, 'play'); };
   return { race, player, garage, api, state, run, spawned, inputs, parked, despawned, earned, banners, objectives };
 };
@@ -1730,6 +1730,191 @@ check('same-tick mate finish counts ahead',
   check('idle far from the line blips nothing', (r.race.blips?.() ?? [1]).length === 0);
   const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
   check('map prefers race blips over mission blips', /race\?\.blips/.test(ui));
+}
+
+// Run 270: mates treated the player on foot as empty road. Ambient
+// traffic brakes for player.pos, but mateTraffic only ever saw
+// vehicles, so a player who came off his bike on the carriageway was
+// driven at full pace; and the countdown grid restore / wedge reset
+// teleported a mate onto a player standing on the landing spot,
+// since their blocked checks listed vehicles only.
+{
+  const r = newRace();
+  r.race.startRace(); r.run(40); // GO
+  const arjun = r.spawned[0];
+  arjun.v = 8.5; // under the corner pace here, over a pedestrian cap
+  r.player.pos = { x: arjun.x + Math.sin(arjun.heading) * 12, z: arjun.z + Math.cos(arjun.heading) * 12, y: 0 };
+  r.player.vehicle = null;
+  r.inputs.length = 0; r.run(1);
+  const inp = r.inputs.find(i => i.v === arjun)?.inp;
+  check('mate brakes for the player on foot ahead', !!inp && inp.thr === 0 && inp.brk > 0,
+    JSON.stringify(inp));
+  r.player.pos = { x: arjun.x + 500, z: arjun.z + 500, y: 0 };
+  r.inputs.length = 0; r.run(1);
+  const clear = r.inputs.find(i => i.v === arjun)?.inp;
+  check('mate still drives with the player clear', !!clear && clear.thr === 1, JSON.stringify(clear));
+}
+{
+  const r = newRace();
+  r.race.startRace();
+  const arjun = r.spawned[0], slot = { x: arjun.x, z: arjun.z };
+  arjun.x += 10; // displaced from his slot during the countdown
+  const pv = r.player.vehicle;
+  r.player.pos = { x: slot.x, z: slot.z, y: 0 };
+  r.player.vehicle = null;
+  r.run(3);
+  check('countdown restore waits while the player stands on the slot',
+    Math.hypot(arjun.x - slot.x, arjun.z - slot.z) > 5, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)}`);
+  r.player.pos = { x: slot.x + 60, z: slot.z + 60, y: 0 };
+  r.player.vehicle = pv;
+  r.run(40);
+  check('mate restored and race starts once the player steps clear',
+    Math.hypot(arjun.x - slot.x, arjun.z - slot.z) < 1 && r.race.phase === 'racing', r.race.phase);
+}
+{
+  const r = newRace();
+  r.race.startRace(); r.run(40); // GO
+  const arjun = r.spawned[0];
+  arjun.down = true; arjun.v = 0; // fallen bike resets onto the line
+  const cand = circuitPointAt(-20); // first reset candidate, Arjun's lane
+  const cx = cand.x + Math.cos(cand.heading) * RACERS[0].lane;
+  const cz = cand.z - Math.sin(cand.heading) * RACERS[0].lane;
+  r.player.pos = { x: cx, z: cz, y: 0 };
+  r.player.vehicle = null;
+  r.run(35);
+  check('mate reset does not land on the player on foot',
+    Math.hypot(arjun.x - cx, arjun.z - cz) > 3, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)} vs ${cx.toFixed(1)},${cz.toFixed(1)}`);
+}
+{
+  const r = newRace();
+  r.race.startRace(); r.run(40); // GO
+  const arjun = r.spawned[0], slot = { x: arjun.x, z: arjun.z };
+  arjun.v = 0; // wedged: recovery reverses out after 2.5 s
+  r.player.pos = { x: arjun.x - Math.sin(arjun.heading) * 4, z: arjun.z - Math.cos(arjun.heading) * 4, y: 0 };
+  r.player.vehicle = null;
+  r.run(30);
+  check('mate resets instead of reversing into the player on foot',
+    Math.hypot(arjun.x - slot.x, arjun.z - slot.z) > 3, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)}`);
+}
+
+// Run 272: run 270 taught mates about the player on foot, but the
+// crowd was still empty road — ambient/student traffic brakes for
+// students ahead (world/traffic.js threats), while mateTraffic, the
+// grid spawn/restore, the wedge reset and the reverse tail check
+// listed vehicles and the player only. A student crossing at the HP
+// break was driven at full pace, and a mate could spawn, restore or
+// reset onto one, or reverse into one.
+{
+  const student = { x: 0, z: 0, y: 0, mode: 'walk' };
+  const r = newRace({ crowd: { list: [student] } });
+  r.race.startRace(); r.run(40); // GO
+  const arjun = r.spawned[0];
+  arjun.v = 8.5;
+  student.x = arjun.x + Math.sin(arjun.heading) * 12;
+  student.z = arjun.z + Math.cos(arjun.heading) * 12;
+  r.inputs.length = 0; r.run(1);
+  const inp = r.inputs.find(i => i.v === arjun)?.inp;
+  check('mate brakes for a student on foot ahead', !!inp && inp.thr === 0 && inp.brk > 0,
+    JSON.stringify(inp));
+  student.x = arjun.x + 500; student.z = arjun.z + 500;
+  r.inputs.length = 0; r.run(1);
+  const clear = r.inputs.find(i => i.v === arjun)?.inp;
+  check('mate still drives with the student clear', !!clear && clear.thr === 1, JSON.stringify(clear));
+}
+{
+  // Spawn clearance: a student standing on Arjun's grid slot shifts
+  // the slot back along the circuit, like a vehicle there does.
+  const at = circuitPointAt(-14);
+  const sx = at.x + Math.cos(at.heading) * RACERS[0].lane;
+  const sz = at.z - Math.sin(at.heading) * RACERS[0].lane;
+  const r = newRace({ crowd: { list: [{ x: sx, z: sz, y: 0, mode: 'stand' }] } });
+  r.race.startRace();
+  check('mate does not spawn on a student on his slot',
+    r.spawned.length === 3 && Math.hypot(r.spawned[0].x - sx, r.spawned[0].z - sz) > 4.5,
+    r.spawned[0] && `${r.spawned[0].x.toFixed(1)},${r.spawned[0].z.toFixed(1)} vs ${sx.toFixed(1)},${sz.toFixed(1)}`);
+}
+{
+  const student = { x: 0, z: 0, y: 0, mode: 'stand' };
+  const r = newRace({ crowd: { list: [student] } });
+  r.race.startRace();
+  const arjun = r.spawned[0], slot = { x: arjun.x, z: arjun.z };
+  arjun.x += 10; // displaced during the countdown
+  student.x = slot.x; student.z = slot.z;
+  r.run(3);
+  check('countdown restore waits while a student stands on the slot',
+    Math.hypot(arjun.x - slot.x, arjun.z - slot.z) > 5, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)}`);
+  student.x = slot.x + 60; student.z = slot.z + 60;
+  r.run(40);
+  check('mate restored and race starts once the student steps clear',
+    Math.hypot(arjun.x - slot.x, arjun.z - slot.z) < 1 && r.race.phase === 'racing', r.race.phase);
+}
+{
+  const student = { x: 0, z: 0, y: 0, mode: 'walk' };
+  const r = newRace({ crowd: { list: [student] } });
+  r.race.startRace(); r.run(40); // GO
+  const arjun = r.spawned[0];
+  arjun.down = true; arjun.v = 0; // fallen bike resets onto the line
+  const cand = circuitPointAt(-20); // first reset candidate, Arjun's lane
+  const cx = cand.x + Math.cos(cand.heading) * RACERS[0].lane;
+  const cz = cand.z - Math.sin(cand.heading) * RACERS[0].lane;
+  student.x = cx; student.z = cz;
+  r.run(35);
+  check('mate reset does not land on a student on foot',
+    Math.hypot(arjun.x - cx, arjun.z - cz) > 3, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)} vs ${cx.toFixed(1)},${cz.toFixed(1)}`);
+}
+{
+  const student = { x: 0, z: 0, y: 0, mode: 'walk' };
+  const r = newRace({ crowd: { list: [student] } });
+  r.race.startRace(); r.run(40); // GO
+  const arjun = r.spawned[0], slot = { x: arjun.x, z: arjun.z };
+  arjun.v = 0; // wedged: recovery reverses out after 2.5 s
+  student.x = arjun.x - Math.sin(arjun.heading) * 4;
+  student.z = arjun.z - Math.cos(arjun.heading) * 4;
+  r.run(30);
+  check('mate resets instead of reversing into a student on foot',
+    Math.hypot(arjun.x - slot.x, arjun.z - slot.z) > 3, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)}`);
+}
+
+// Run 274: mateTraffic measured every obstacle centre-to-centre, so a
+// 10.4 m bus (7% of trunk traffic) capped a mate exactly like a scooter
+// at the same centre distance — its rear bumper is 5.2 m behind that
+// centre, so the cap bit ~3 m of road too late, a stopped bus read as
+// "wanting pace" past the recovery gate, and Kiran's hatch was offered
+// a passing lane 2.0 m from a bus centre his 1.73 m width overlaps.
+// Obstacles carry their model three ways (traffic m=key, student key,
+// live m=model object; auto has no MODELS entry) — all must resolve.
+{
+  const bike = { x: 0, z: 0, y: 0, heading: 0, v: 25, m: MODELS.duke };
+  const hatch = { ...bike, m: MODELS.hatch };
+  const at = (m, z, v = 12, x = 0) => ({ x, z, y: 0, heading: 0, m, v });
+  const busCap = mateTraffic(bike, [at('bus', 18)]).cap;
+  const sedanCap = mateTraffic(bike, [at('sedan', 18)]).cap;
+  check('mate caps earlier behind a bus than a sedan at the same centre gap',
+    busCap < sedanCap - 2, `bus=${busCap.toFixed(1)} sedan=${sedanCap.toFixed(1)}`);
+  const autoCap = mateTraffic(bike, [at('auto', 18)]).cap;
+  check('auto-rickshaw footprint resolves (shorter than a sedan)',
+    autoCap > sedanCap, `auto=${autoCap.toFixed(1)} sedan=${sedanCap.toFixed(1)}`);
+  const liveBus = mateTraffic(bike, [{ x: 0, z: 18, y: 0, heading: 0, m: MODELS.bus, vx: 0, vz: 12 }]).cap;
+  check('live bus ahead caps like traffic bus', Math.abs(liveBus - busCap) < 0.6,
+    `live=${liveBus.toFixed(1)} traffic=${busCap.toFixed(1)}`);
+  const stoppedBus = mateTraffic(bike, [at('bus', 14, 0)]).cap;
+  check('stopped bus queue drops want under recovery gate', stoppedBus < 6,
+    `cap=${stoppedBus.toFixed(1)}`);
+  // Passing lane beside a bus: sedan blocks Arjun's lane, bus rides the
+  // 0 lane. Lane 2 is 2.0 m from the bus centre — clear for a bike
+  // (half-widths sum 1.65 m), overlapping for the hatch (2.12 m).
+  const field = [at('sedan', 18), at('bus', 10, 12, 2.6)];
+  const bikePass = mateTraffic(bike, field, -2.6, -2.6);
+  check('bike may pass a bus in the 2 m lane', Math.abs(-2.6 + bikePass.shift - 2) < 0.1,
+    `target=${(-2.6 + bikePass.shift).toFixed(1)}`);
+  const hatchPass = mateTraffic(hatch, field, -2.6, -2.6);
+  check('hatch is not offered a lane overlapping the bus',
+    -2.6 + hatchPass.shift >= 3.4, `target=${(-2.6 + hatchPass.shift).toFixed(1)}`);
+  // Lane-clear horizon measures to the rear bumper: a bus centred 27 m
+  // ahead in the 0 lane has its tail at 21.8 m, inside the 24 m tier.
+  const horizon = mateTraffic(bike, [at('sedan', 14), at('bus', 27, 12, 2.6)], -2.6, -2.6);
+  check('bus tail inside the horizon blocks its lane',
+    Math.abs(-2.6 + horizon.shift - 2) < 0.1, `target=${(-2.6 + horizon.shift).toFixed(1)}`);
 }
 
 console.log(fails ? `${fails} FAILURES` : 'all race checks passed');
