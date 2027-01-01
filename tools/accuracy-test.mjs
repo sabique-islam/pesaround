@@ -11,6 +11,7 @@ import { CIRCUIT, circuitLengths, circuitPointAt } from '../src/race-circuit.js'
 import { RACERS } from '../src/race.js';
 import { ENTRANCE } from '../src/world/entrance.js';
 import { hasPavements } from '../src/world/roads.js';
+import * as roadsMod from '../src/world/roads.js';
 import { AMPHITHEATRE } from '../src/world/amphitheatre.js';
 import { insideOutline, toPiece } from '../src/world/outline.js';
 import { centroid } from './geo.mjs';
@@ -1503,6 +1504,284 @@ for (const [name, nx, nz, bid] of [
   near('ground paint renders concrete surface', /concreteRoad/.test(groundSrc) ? 1 : 0, 1, 0);
   const decksSrc = readFileSync(new URL('../src/world/decks.js', import.meta.url), 'utf8');
   near('decks render concrete surface', /surface === 'concrete'|surface.*concrete/.test(decksSrc) ? 1 : 0, 1, 0);
+}
+
+// Lit roads (run 252): bake dropped lit=yes/no and props generated verge
+// lamps only along trunk/tertiary/secondary/residential/primary, so the
+// lit NICE motorway + ramps (EC 2,326 m, RR 1,289 m) stood pitch black at
+// night apart from the 4 high masts. RR lit=no motorway (1,218 m) must
+// stay dark; untagged motorway/link gets nothing invented. Lamp cap 620
+// bound exactly in simulation, so it rises with the new class.
+{
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const lit = (rows, kind, v) => rows.filter(r => r.kind === kind && r.lit === v);
+  near('EC lit motorway roads', lit(world.roads, 'motorway', 'yes').length, 10, 0);
+  near('EC lit motorway length (m)', lit(world.roads, 'motorway', 'yes').reduce((a, r) => a + len(r), 0), 1332, 5);
+  near('EC lit motorway_link roads', lit(world.roads, 'motorway_link', 'yes').length, 6, 0);
+  near('EC lit motorway_link length (m)', lit(world.roads, 'motorway_link', 'yes').reduce((a, r) => a + len(r), 0), 994, 5);
+  near('EC lit trunk length (m)', lit(world.roads, 'trunk', 'yes').reduce((a, r) => a + len(r), 0), 4119, 5);
+  near('EC lit decks', world.decks.filter(d => d.lit === 'yes').length, 5, 0);
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  near('RR lit motorway roads', lit(rrW.roads, 'motorway', 'yes').length, 7, 0);
+  near('RR lit motorway length (m)', lit(rrW.roads, 'motorway', 'yes').reduce((a, r) => a + len(r), 0), 1289, 5);
+  near('RR unlit motorway roads', lit(rrW.roads, 'motorway', 'no').length, 4, 0);
+  near('RR unlit motorway length (m)', lit(rrW.roads, 'motorway', 'no').reduce((a, r) => a + len(r), 0), 1218, 5);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps lit tag', /t\.lit/.test(bakeSrc) ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('lamps along lit motorway classes', /motorway/.test(propsSrc.match(/generated[\s\S]{0,400}L\.length < \d+/)?.[0] ?? '') || /lit === 'yes'/.test(propsSrc) ? 1 : 0, 1, 0);
+  near('lamps skip lit=no roads', /lit === 'no'/.test(propsSrc) ? 1 : 0, 1, 0);
+  near('lamp cap raised past 620', Math.max(...[...propsSrc.matchAll(/L\.length < (\d+)/g)].map(m => +m[1])), 800, 0);
+}
+
+// Lit deck lamps (run 254): decks.js built visual poles every 40 m on
+// narrow long road decks regardless of lit tag, but props' night system
+// (halo/glow/pool lights) only knew ground lamps, so the lit Elevated
+// Expressway (4,118 m, 106 poles) read dark at night, and RR's lit w15.5
+// NICE deck (39 m) had no pole at all. lit=no must never get poles/glow;
+// untagged decks keep poles as furniture but no invented glow.
+{
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const heads = d => { let n = 0; for (let s = 24; s < len(d) - 10; s += 40) n++; return n; };
+  const ecLit = world.decks.filter(d => d.kind === 'road' && d.lit === 'yes');
+  near('EC lit road decks', ecLit.length, 5, 0);
+  near('EC lit deck lamp heads', ecLit.reduce((a, d) => a + heads(d), 0), 106, 0);
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const rrLit = rrW.decks.filter(d => d.kind === 'road' && d.lit === 'yes');
+  near('RR lit road decks', rrLit.length, 1, 0);
+  near('RR lit deck lamp heads', rrLit.reduce((a, d) => a + heads(d), 0), 1, 0);
+  near('RR unlit decks', rrW.decks.filter(d => d.lit === 'no').length, 2, 0);
+  const decksSrc = readFileSync(new URL('../src/world/decks.js', import.meta.url), 'utf8');
+  near('deck poles lit-aware', /deckHasLamps\(d, total\)/.test(decksSrc) && /d\.lit !== 'no'/.test(decksSrc) ? 1 : 0, 1, 0);
+  near('deck profile shared', /function deckProfile/.test(decksSrc) ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props glows lit deck heads', /deckLampHeads/.test(propsSrc) && /userData\.deckLamps/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// Fetch query coverage (run 256): re-running tools/fetch-osm.mjs with its
+// old query silently stripped whole sweep classes from raw/osm.json --
+// power (209 EC elements, source for power.js), traffic_calming (28,
+// run 232), public_transport/station codes, highway nodes (crossings,
+// signals), man_made nodes (surveillance) -- because the query never
+// asked for them. The fetch must ask for every class the sweeps read,
+// and must refuse to overwrite raw data that loses a class outright.
+{
+  const fetchSrc = readFileSync(new URL('./fetch-osm.mjs', import.meta.url), 'utf8');
+  for (const clause of ['way["power"]', 'node["power"]', 'node["traffic_calming"]',
+    'way["traffic_calming"]', 'node["public_transport"]', 'way["public_transport"]',
+    'node["highway"]', 'node["man_made"]', 'node["historic"]', 'way["historic"]',
+    'relation["route"]', 'node["railway"]']) {
+    near(`fetch query asks ${clause}`, fetchSrc.includes(clause) ? 1 : 0, 1, 0);
+  }
+  near('fetch refuses class-losing overwrite', /classCounts|lostClasses/.test(fetchSrc) ? 1 : 0, 1, 0);
+  near('fetch refuses >half class drop', /after\[k\] < before\[k\] \/ 2/.test(fetchSrc) ? 1 : 0, 1, 0);
+}
+
+// Posted speed limits (run 258): bake dropped maxspeed, so ambient traffic
+// cruised at invented class speeds -- 43 km/h on 80-limit Hosur Road trunk,
+// 32 km/h on 30-limit NICE ramps. OSM EC NICE motorway says 40, which
+// contradicts the Aug 2024 Bengaluru police notification (120 cars / 100
+// buses / 80 bikes+goods on NICE Road), so expressway classes keep their
+// class speed as a floor and the limit only raises cruise; other classes
+// follow the limit. Cruise is 80% of the limit, capped at 22 m/s and at
+// 1.5x the class speed. Matched baked rows: EC 54 roads + 5 decks,
+// RR 31 roads + 4 decks (geometry match, no ambiguity).
+{
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const lim = (rows, kind, v) => rows.filter(r => r.kind === kind && r.maxspeed === v);
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  near('EC roads with maxspeed', world.roads.filter(r => r.maxspeed).length, 54, 0);
+  near('EC decks with maxspeed', world.decks.filter(d => d.maxspeed).length, 5, 0);
+  near('RR roads with maxspeed', rrW.roads.filter(r => r.maxspeed).length, 31, 0);
+  near('RR decks with maxspeed', rrW.decks.filter(d => d.maxspeed).length, 4, 0);
+  near('EC Hosur trunk 80 length (m)', lim(world.roads, 'trunk', 80).reduce((a, r) => a + len(r), 0), 3795, 5);
+  near('EC tertiary 40 length (m)', lim(world.roads, 'tertiary', 40).reduce((a, r) => a + len(r), 0), 4110, 5);
+  near('RR NICE motorway 80 length (m)', lim(rrW.roads, 'motorway', 80).reduce((a, r) => a + len(r), 0), 2424, 5);
+  near('RR ORR trunk 60 length (m)', lim(rrW.roads, 'trunk', 60).reduce((a, r) => a + len(r), 0), 1231, 5);
+  const laneV = (w, kind) => w.traffic.lanes.filter(l => l.kind === kind).map(l => l.v);
+  near('EC trunk traffic top lane cruise (m/s)', Math.max(...laneV(world, 'trunk')), 17.8, 0.3);
+  near('EC trunk traffic kerb lane cruise (m/s)', Math.min(...laneV(world, 'trunk')), 14.1, 0.3);
+  near('RR trunk traffic top lane cruise (m/s)', Math.max(...laneV(rrW, 'trunk')), 13.3, 0.3);
+  near('EC ramp traffic slowest cruise (m/s)', Math.min(...laneV(world, 'motorway_link')), 6.0, 0.3);
+  near('EC tertiary traffic top cruise (m/s)', Math.max(...laneV(world, 'tertiary')), 8.9, 0.3);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps maxspeed tag', /t\.maxspeed/.test(bakeSrc) ? 1 : 0, 1, 0);
+  const trafficSrc = readFileSync(new URL('./traffic.mjs', import.meta.url), 'utf8');
+  near('traffic lanes cruise from maxspeed', /maxspeed/.test(trafficSrc) ? 1 : 0, 1, 0);
+  const clientSrc = readFileSync(new URL('../src/world/traffic.js', import.meta.url), 'utf8');
+  near('student traffic capped by maxspeed', /maxspeed/.test(clientSrc) ? 1 : 0, 1, 0);
+}
+
+// Restrictive access tags (run 260): bake dropped access=private/no/
+// discouraged, so ambient traffic drove a 149 m private service loop beside
+// Hosur Road (EC lane 32) and RR student traffic cruised a 511 m private
+// residential street. Campus roads are private in OSM too and student inside
+// routes keep them; outside routes and ambient lanes must not use private
+// roads. Matched baked rows: EC 153, RR 66 (geometry match, run 260 sheet).
+{
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const acc = (w, kind, v) => w.roads.filter(r => r.kind === kind && r.access === v);
+  near('EC roads with restrictive access', world.roads.filter(r => r.access).length, 153, 0);
+  near('RR roads with restrictive access', rrW.roads.filter(r => r.access).length, 66, 0);
+  near('EC private service length (m)', acc(world, 'service', 'private').reduce((a, r) => a + len(r), 0), 10276, 5);
+  near('EC private residential length (m)', acc(world, 'residential', 'private').reduce((a, r) => a + len(r), 0), 2176, 5);
+  near('RR private residential length (m)', acc(rrW, 'residential', 'private').reduce((a, r) => a + len(r), 0), 1088, 5);
+  near('RR access=no roads', rrW.roads.filter(r => r.access === 'no').length, 1, 0);
+  near('EC campus private service rows kept', world.roads.filter(r => r.campus && r.access === 'private').length, 32, 0);
+  near('EC traffic lanes', world.traffic.lanes.length, 76, 0);
+  near('EC service traffic lanes', world.traffic.lanes.filter(l => l.kind === 'service').length, 6, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps access tag', /t\.access/.test(bakeSrc) ? 1 : 0, 1, 0);
+  const trafficSrc = readFileSync(new URL('./traffic.mjs', import.meta.url), 'utf8');
+  near('ambient lanes skip private roads', /r\.access/.test(trafficSrc) ? 1 : 0, 1, 0);
+  const clientSrc = readFileSync(new URL('../src/world/traffic.js', import.meta.url), 'utf8');
+  near('student outside routes skip private roads', /!r\.access/.test(clientSrc) ? 1 : 0, 1, 0);
+}
+
+// Destination direction signs (run 262): bake dropped destination /
+// destination:ref / destination:street / destination:colour, so the NICE
+// interchange had no direction boards at all. Geometry-matched baked rows:
+// EC 15 roads + 2 decks, RR 1 road; chains sharing one destination
+// signature give EC 7 gantry sites, RR 1 (run 262 sheet).
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  near('EC roads with destination', world.roads.filter(r => r.dest).length, 15, 0);
+  near('EC decks with destination', world.decks.filter(d => d.dest).length, 2, 0);
+  near('RR roads with destination', rrW.roads.filter(r => r.dest).length, 1, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps destination tags', /t\.destination/.test(bakeSrc) && /destination:ref/.test(bakeSrc) ? 1 : 0, 1, 0);
+  const mod = await import('../src/world/dest-signs.js').catch(() => ({}));
+  const ecSigns = mod.destSigns ? mod.destSigns(world) : [];
+  const rrSigns = mod.destSigns ? mod.destSigns(rrW) : [];
+  near('EC destination gantry signs', ecSigns.length, 7, 0);
+  near('RR destination gantry signs', rrSigns.length, 1, 0);
+  const lines = ecSigns.flatMap(s => s.lines);
+  near('EC sign lines name Bangalore', lines.includes('Bangalore') ? 1 : 0, 1, 0);
+  near('EC sign lines name NH 44', lines.includes('NH 44') ? 1 : 0, 1, 0);
+  near('EC sign lines name Hosur Road', lines.includes('Hosur Road') ? 1 : 0, 1, 0);
+  near('RR sign lines name Vijayanagara', rrSigns.flatMap(s => s.lines).includes('Vijayanagara') ? 1 : 0, 1, 0);
+  near('EC blue destination signs', ecSigns.filter(s => s.colour === 'blue').length, 1, 0);
+  near('EC cantilever destination signs', ecSigns.filter(s => s.posts.length === 1).length, 1, 0);
+  near('sign clearance at least 5.5 m', [...ecSigns, ...rrSigns].every(s => s.clearance >= 5.5) ? 1 : 0, 1, 0);
+  // Gantry posts stand clear of every carriageway (own road included):
+  // distance from post to each centreline minus half width stays positive.
+  const postClear = (w, s) => Math.min(...s.posts.map(p =>
+    Math.min(...w.roads.map(r => Math.min(...r.pts.slice(1).map((q, i) => toPiece(p[0], p[1], r.pts[i], q))) - r.w / 2))));
+  near('EC gantry posts clear of carriageways', ecSigns.length && ecSigns.every(s => postClear(world, s) > 0.2) ? 1 : 0, 1, 0);
+  near('RR gantry posts clear of carriageways', rrSigns.length && rrSigns.every(s => postClear(rrW, s) > 0.2) ? 1 : 0, 1, 0);
+  const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
+  near('props builds destination signs', /destSigns/.test(propsSrc) ? 1 : 0, 1, 0);
+}
+
+// Sidewalk tags (run 263): bake dropped sidewalk=no/separate, so
+// hasPavements invented kerb + paver footpath both sides along 21 EC
+// off-campus rows / 8,229 m OSM explicitly tags sidewalk=no (Hosur
+// Road trunk + tertiary) and 9 RR rows / 1,002 m (Outer Ring Road).
+// Counts are the geometry-matched baked rows from raw OSM
+// (sidewalk-match-run263); untagged roads keep typical pavements, and
+// campus drives keep theirs despite the tag — satellite shows
+// pavements on the entry pair/cricket ring OSM tags sidewalk=no.
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const ecSw = world.roads.filter(r => r.sidewalk);
+  const rrSw = rrW.roads.filter(r => r.sidewalk);
+  near('EC sidewalk=no rows kept', ecSw.filter(r => r.sidewalk === 'no').length, 52, 0);
+  near('RR sidewalk=no rows kept', rrSw.filter(r => r.sidewalk === 'no').length, 8, 0);
+  near('RR sidewalk=separate rows kept', rrSw.filter(r => r.sidewalk === 'separate').length, 2, 0);
+  near('EC off-campus tagged rows get no invented pavement', ecSw.filter(r => !r.campus && hasPavements(r)).length, 0, 0);
+  near('RR tagged rows get no invented pavement', rrSw.filter(r => hasPavements(r)).length, 0, 0);
+  const hosur = world.roads.find(r => r.kind === 'trunk' && r.pts.some(q => Math.hypot(q[0] + 345, q[1] - 188) < 5));
+  near('Hosur Road trunk carries sidewalk=no', hosur?.sidewalk === 'no' ? 1 : 0, 1, 0);
+  const orr = rrW.roads.find(r => r.kind === 'trunk' && r.pts.some(q => Math.hypot(q[0] - 15, q[1] + 157) < 5));
+  near('Outer Ring Road trunk carries sidewalk=no', orr?.sidewalk === 'no' ? 1 : 0, 1, 0);
+}
+
+// motor_vehicle + tunnel (run 265): bake dropped motor_vehicle=no where
+// no access tag backed it (EC 352 m residential @ (579,-484), RR 3
+// residential + 1 living_street), so student outside routes could take a
+// no-motor-vehicle street; and dropped the RR residential tunnel=yes
+// underpass under the NICE Expressway, leaving a 42 m gap between road
+// ends that meet its portals exactly. Geometry match run 265 sheet.
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  near('EC motor_vehicle=no rows kept', world.roads.filter(r => r.mv === 'no').length, 1, 0);
+  near('RR motor_vehicle=no rows kept', rrW.roads.filter(r => r.mv === 'no').length, 4, 0);
+  near('EC no-motor-vehicle residential length (m)', world.roads.filter(r => r.mv).reduce((a, r) => a + len(r), 0), 352, 5);
+  const tun = rrW.roads.find(r => r.tunnel);
+  near('RR tunnel underpass road kept', tun ? 1 : 0, 1, 0);
+  near('RR tunnel underpass length (m)', tun ? len(tun) : 0, 42, 2);
+  near('RR tunnel portals meet neighbour roads', tun && [tun.pts[0], tun.pts.at(-1)].every(p =>
+    rrW.roads.some(r => r !== tun && [r.pts[0], r.pts.at(-1)].some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.5))) ? 1 : 0, 1, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps motor_vehicle tag', /motor_vehicle/.test(bakeSrc) ? 1 : 0, 1, 0);
+  near('bake keeps tunnel=yes roads', /tunnel === 'yes'|tunnel=='yes'/.test(bakeSrc) ? 1 : 0, 1, 0);
+  const trafficSrc = readFileSync(new URL('./traffic.mjs', import.meta.url), 'utf8');
+  near('ambient lanes skip no-motor-vehicle roads', /r\.mv/.test(trafficSrc) ? 1 : 0, 1, 0);
+  const clientSrc = readFileSync(new URL('../src/world/traffic.js', import.meta.url), 'utf8');
+  near('student outside routes skip no-motor-vehicle roads', /!r\.mv/.test(clientSrc) ? 1 : 0, 1, 0);
+}
+
+// Waterway channels (run 267): bake dropped every waterway way, so
+// ~2,673 m of open EC ditch/stream and ~952 m of RR V300/V304 drain
+// stood as bare ground. Culvert sections (EC 253 m, RR 1,786 m in
+// bounds) are covered and must stay unpainted. Ribbon widths typical
+// (no OSM width tag): ditch 2.5 m, stream 3 m, drain 4 m, so area
+// checks carry a wide tolerance. Sheet waterway-2027-01-01-run267.md.
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const areaOf = a => Math.abs(a.pts.reduce((s, p, i, P) => s + P[(i + P.length - 1) % P.length][0] * p[1] - p[0] * P[(i + P.length - 1) % P.length][1], 0) / 2);
+  const ecCh = world.areas.filter(a => a.kind === 'channel');
+  const rrCh = rrW.areas.filter(a => a.kind === 'channel');
+  near('EC open waterway channel ribbons', ecCh.length, 3, 0);
+  near('RR open waterway channel ribbons', rrCh.length, 3, 0);
+  near('EC channel area (m2)', ecCh.reduce((s, a) => s + areaOf(a), 0), 7461, 1100);
+  near('RR channel area (m2)', rrCh.reduce((s, a) => s + areaOf(a), 0), 3924, 700);
+  near('RR V300 drain name kept', rrCh.filter(a => a.name === 'V300').length, 2, 0);
+  near('channel is not lake water (no swim/block kind)', world.areas.filter(a => a.kind === 'water').length, 8, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps waterway, skips culverts', /waterway/.test(bakeSrc) && /culvert/.test(bakeSrc) ? 1 : 0, 1, 0);
+  const palSrc = readFileSync(new URL('../src/palette.js', import.meta.url), 'utf8');
+  near('palette paints channel ground+map', (palSrc.match(/channel:/g) ?? []).length, 2, 0);
+  const coverSrc = readFileSync(new URL('../src/world/cover.js', import.meta.url), 'utf8');
+  near('no cover scatter in channel', /NONE = new Set\(\[[^\]]*'channel'/.test(coverSrc) ? 1 : 0, 1, 0);
+  const spatialSrc = readFileSync(new URL('../src/world/spatial.js', import.meta.url), 'utf8');
+  near('channel grip is muddy', /channel: 0\.45/.test(spatialSrc) ? 1 : 0, 1, 0);
+}
+
+// Shoulder tags (run 269): bake dropped shoulder=left/both/no, so the
+// NICE Road carriageways all stood at the generic lanes*3.5+1.5 width
+// with symmetric edge lines: RR shoulder=both segments (1,051 m) were
+// 8.5 m instead of 7 m lanes + two 1.5 m paved shoulders, EC
+// shoulder=no ramps (511 m) carried an invented shoulder at 7.6 m, and
+// EC shoulder=left segments (711 m) painted symmetric shoulders. The
+// asphalt EC motorway also rendered as minor kind (MAJOR excluded
+// motorway), so it had no lane paint at all. Geometry match run 269
+// sheet; shoulder width 1.5 m is the IRC paved-shoulder typical, OSM
+// carries no shoulder:width here.
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const sh = (w, v) => w.roads.filter(r => r.shoulder === v);
+  near('EC shoulder=left rows kept', sh(world, 'left').length, 6, 0);
+  near('EC shoulder=no rows kept', sh(world, 'no').length, 2, 0);
+  near('RR shoulder=both rows kept', sh(rrW, 'both').length, 2, 0);
+  near('EC shoulder=left length (m)', sh(world, 'left').reduce((a, r) => a + len(r), 0), 711, 5);
+  near('RR shoulder=both length (m)', sh(rrW, 'both').reduce((a, r) => a + len(r), 0), 1051, 5);
+  near('EC left-shoulder width lanes+1 shoulder (m)', sh(world, 'left')[0]?.w ?? 0, 8.5, 0);
+  near('EC no-shoulder ramp width lanes only (m)', sh(world, 'no')[0]?.w ?? 0, 7.0, 0);
+  near('RR both-shoulder width lanes+2 shoulders (m)', sh(rrW, 'both')[0]?.w ?? 0, 10.0, 0);
+  const code = roadsMod.shoulderCode ?? (() => 0);
+  near('shoulder code left', code({ shoulder: 'left' }), 1, 0);
+  near('shoulder code both', code({ shoulder: 'both' }), 3, 0);
+  near('shoulder code no', code({ shoulder: 'no' }), 4, 0);
+  near('motorway gets no invented pavement', world.roads.filter(r => /^motorway/.test(r.kind) && hasPavements(r)).length, 0, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps shoulder tag', /t\.shoulder/.test(bakeSrc) ? 1 : 0, 1, 0);
+  const roadsSrc = readFileSync(new URL('../src/world/roads.js', import.meta.url), 'utf8');
+  near('motorway paints as major', /motorway/.test(roadsSrc.match(/const kind = foot[^\n]*/)?.[0] ?? '') ? 1 : 0, 1, 0);
+  near('edge lines follow shoulder', /laneHalf/.test(roadsSrc) ? 1 : 0, 1, 0);
 }
 
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);

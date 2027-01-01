@@ -71,7 +71,7 @@ export class Spatial {
       if (i < 0 || j < 0 || i >= nx || j >= nz) return;
       g[j * nx + i] = mu;
     };
-    const AREA = { grass: 0.84, scrub: 0.8, wood: 0.78, wetland: 0.7, field: 0.8, farm: 0.78, bare: 0.68, spoil: 0.68, water: 0.4, pool: 0.35, parking: 0.98, pave: 0.96, court: 0.97, bball: 0.97, urban: 0.9, plaza: 0.95 };
+    const AREA = { grass: 0.84, scrub: 0.8, wood: 0.78, wetland: 0.7, field: 0.8, farm: 0.78, bare: 0.68, spoil: 0.68, water: 0.4, channel: 0.45, pool: 0.35, parking: 0.98, pave: 0.96, court: 0.97, bball: 0.97, urban: 0.9, plaza: 0.95 };
     for (const a of world.areas ?? []) {
       const mu = AREA[a.kind]; if (mu == null || !a.pts) continue;
       let ax0 = Infinity, az0 = Infinity, ax1 = -Infinity, az1 = -Infinity;

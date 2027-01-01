@@ -28,6 +28,8 @@ import { RR_OAT } from './rr-oat.js';
 import { ENTRANCE } from './entrance.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { insideAny, toPiece } from './outline.js';
+import { deckLampHeads } from './decks.js';
+import { destSigns } from './dest-signs.js';
 
 let PHYS = null; // collision collector for the current build
 
@@ -124,6 +126,8 @@ export function buildProps(world, material, heightAt, phys) {
   // Baked lamps cover campus roads; generate the same real spacing along outside
   // roads (Hosur Road, service roads, metro approaches, entrance) so night
   // routes are never pitch black. Alternating sides, verge offset, capped.
+  // Motorway classes generate only where OSM tags lit=yes (run 252: the lit
+  // NICE corridor stood pitch black); lit=no stays dark on every class.
   const L = [...(F.lamps ?? []), ...(extra.lamps ?? [])];
   // A pole must not stand inside a building or in water/on a court: generated
   // verge lamps landed inside houses all along RR's residential streets (132 of
@@ -135,12 +139,14 @@ export function buildProps(world, material, heightAt, phys) {
   {
     let side = 1;
     for (const r of world.roads ?? []) {
-      if (r.campus || !/^(trunk|tertiary|secondary|residential|primary)$/.test(r.kind)) continue;
+      if (r.campus || r.lit === 'no' || r.tunnel) continue; // run 265: no verge poles inside an underpass
+      if (!/^(trunk|tertiary|secondary|residential|primary)$/.test(r.kind)
+        && !(/^(motorway|motorway_link|trunk_link)$/.test(r.kind) && r.lit === 'yes')) continue;
       let acc = 14;
-      for (let i = 1; i < r.pts.length && L.length < 620; i++) {
+      for (let i = 1; i < r.pts.length && L.length < 800; i++) {
         const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
         const seg = Math.hypot(bx - ax, bz - az); if (!seg) continue;
-        while (acc < seg && L.length < 620) {
+        while (acc < seg && L.length < 800) {
           const t = acc / seg, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
           const nx = (bz - az) / seg, nz = -(bx - ax) / seg;
           const px = x + nx * side * (r.w / 2 + 1.3), pz = z + nz * side * (r.w / 2 + 1.3);
@@ -191,7 +197,11 @@ export function buildProps(world, material, heightAt, phys) {
   const lensMat = new THREE.MeshBasicMaterial({ color: '#cfd4d2' });
   const lenses = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.03, 0.55).translate(0, 7.755, 1.5), lensMat, L.length);
   const glowMat = new THREE.MeshBasicMaterial({ color: '#ffcf8a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, map: radialTexture() });
-  const glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), glowMat, L.length);
+  // Lit deck lamp heads (run 254): decks.js draws the poles on lit=yes
+  // decks; their halo/glow/pool light joins the ground lamps here, glow
+  // pool on the deck surface instead of the terrain far below.
+  const deckLamps = (world.decks ?? []).flatMap(d => deckLampHeads(world, d, heightAt));
+  const glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), glowMat, L.length + deckLamps.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
   // Halos, pool lights and userData.lamps must use the cleared pole position,
   // not the baked entry: clear() moves every EC lamp (mean 2.15 m, max
@@ -206,16 +216,23 @@ export function buildProps(world, material, heightAt, phys) {
     const gx = x + Math.sin(rot) * 1.5, gz = z + Math.cos(rot) * 1.5;
     glows.setMatrixAt(i, new THREE.Matrix4().makeTranslation(gx, heightAt(gx, gz) + 0.06, gz));
   });
+  deckLamps.forEach((h, i) => {
+    glows.setMatrixAt(L.length + i, new THREE.Matrix4().makeTranslation(h.x, h.deckY + 0.06, h.z));
+  });
   for (const im of [poles, heads, lenses, glows]) im.computeBoundingSphere();
   poles.castShadow = true; g.add(poles, heads, lenses, glows);
   // Halo at each head + a small pool of real point lights that follow the
   // nearest lamps to the camera, so nearby surfaces actually light up.
   const haloGeo = new THREE.BufferGeometry();
-  const haloPos = new Float32Array(L.length * 3);
+  const haloPos = new Float32Array((L.length + deckLamps.length) * 3);
   lampPts.forEach((entry, i) => {
     haloPos[i * 3] = entry[0] + Math.sin(entry[3]) * 1.5;
     haloPos[i * 3 + 1] = entry[1] + 7.8;
     haloPos[i * 3 + 2] = entry[2] + Math.cos(entry[3]) * 1.5;
+  });
+  deckLamps.forEach((h, i) => {
+    const j = L.length + i;
+    haloPos[j * 3] = h.x; haloPos[j * 3 + 1] = h.y; haloPos[j * 3 + 2] = h.z;
   });
   haloGeo.setAttribute('position', new THREE.BufferAttribute(haloPos, 3));
   const haloMat = new THREE.PointsMaterial({ color: '#ffd9a0', size: 2.6, transparent: true, opacity: 0,
@@ -227,18 +244,26 @@ export function buildProps(world, material, heightAt, phys) {
     g.add(pl); poolLights.push(pl);
   }
   g.userData.lamps = lampPts;
+  g.userData.deckLamps = deckLamps;
+  // Pooled point lights sit at lamp heads, ground and deck alike; 3D
+  // distance so a deck lamp 14 m overhead never steals a ground pool
+  // light (or the reverse) on x/z closeness alone.
+  const poolPts = [
+    ...lampPts.map(e => [e[0] + Math.sin(e[3]) * 1.5, e[1] + 7.6, e[2] + Math.cos(e[3]) * 1.5]),
+    ...deckLamps.map(h => [h.x, h.y - 0.2, h.z]),
+  ];
   let nightAmt = 0, poolT = 0;
   g.userData.updateNightLights = (camPos, dt) => {
     poolT -= dt;
     if (poolT > 0) return; poolT = 0.4;
     if (nightAmt < 0.25 || !camPos) { for (const pl of poolLights) pl.intensity = 0; return; }
-    const near = lampPts
-      .map(e => [(e[0] - camPos.x) ** 2 + (e[2] - camPos.z) ** 2, e])
+    const near = poolPts
+      .map(e => [(e[0] - camPos.x) ** 2 + (e[1] - camPos.y) ** 2 + (e[2] - camPos.z) ** 2, e])
       .sort((a, b) => a[0] - b[0]).slice(0, poolLights.length);
     poolLights.forEach((pl, i) => {
       const e = near[i]?.[1];
       if (!e) { pl.intensity = 0; return; }
-      pl.position.set(e[0] + Math.sin(e[3]) * 1.5, e[1] + 7.6, e[2] + Math.cos(e[3]) * 1.5);
+      pl.position.set(e[0], e[1], e[2]);
       pl.intensity = 55 * nightAmt;
     });
   };
@@ -317,6 +342,10 @@ export function buildProps(world, material, heightAt, phys) {
     }
     g.add(signboard(s, phys));
   }
+  // Destination direction gantries (run 262): OSM destination signing on the
+  // NICE interchange — green/blue overhead boards naming where each ramp and
+  // carriageway leads, posts clear of every carriageway by construction.
+  for (const sign of destSigns(world)) g.add(destGantry(sign, heightAt, phys, record));
   g.userData.placements = placements;
   g.userData.benches = benches;
   PHYS = null;
@@ -446,6 +475,57 @@ function signboard(s, phys) {
     phys.push([boxPts(s.x, s.z, s.w + 0.12, 0.1, s.rot), cy - (s.h + 0.12) / 2, cy + (s.h + 0.12) / 2]);
     for (const d of [-s.w * 0.35, s.w * 0.35]) { const [px, pz] = at(d, -0.06); phys.push([boxPts(px, pz, 0.14, 0.14, s.rot), (s.ground ?? 0) - 0.1, cy]); }
   }
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+/** An overhead destination gantry: two steel posts, a truss beam and the
+ *  green/blue board, face turned back along the signed direction of travel
+ *  so oncoming drivers read it. Collision matches the drawing: posts solid
+ *  to the ground, board solid only above its clearance. */
+function destGantry(sign, heightAt, phys, record) {
+  const g = new THREE.Group();
+  const ground = heightAt(sign.x, sign.z) + sign.baseY;
+  const panelH = 0.55 + sign.lines.length * 0.8;
+  const panelY = ground + sign.clearance + panelH / 2, topY = ground + sign.clearance + panelH;
+  const rot = Math.atan2(-sign.dir[0], -sign.dir[1]);
+  const steel = new THREE.MeshLambertMaterial({ color: '#6b7178' });
+  const boardCol = sign.colour === 'blue' ? '#14499e' : '#0b6e3c';
+  for (const [px, pz] of sign.posts) {
+    const foot = heightAt(px, pz) + sign.baseY;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, topY - foot, 0.35), steel);
+    post.position.set(px, (topY + foot) / 2, pz); g.add(post);
+    phys?.push([boxPts(px, pz, 0.35, 0.35, rot), foot - 0.1, topY]);
+    record('dest-sign-post', px, pz, rot, 0.18, 0.18);
+  }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(sign.span + 0.7, 0.4, 0.4), steel);
+  beam.position.set(sign.x, topY + 0.2, sign.z); beam.rotation.y = rot; g.add(beam);
+  const board = new THREE.Group();
+  board.position.set(sign.x, panelY, sign.z); board.rotation.y = rot;
+  board.add(new THREE.Mesh(new THREE.BoxGeometry(sign.span, panelH, 0.12),
+    new THREE.MeshLambertMaterial({ color: boardCol })));
+  const cv = document.createElement('canvas');
+  cv.width = 1024; cv.height = Math.round((1024 * panelH) / sign.span);
+  const x = cv.getContext('2d');
+  x.fillStyle = boardCol; x.fillRect(0, 0, cv.width, cv.height);
+  x.strokeStyle = '#fff'; x.lineWidth = 6; x.strokeRect(14, 14, cv.width - 28, cv.height - 28);
+  x.fillStyle = '#fff'; x.textBaseline = 'middle';
+  const lineH = cv.height / sign.lines.length;
+  x.font = `700 ${Math.round(lineH * 0.52)}px Arial, sans-serif`;
+  sign.lines.forEach((line, i) => x.fillText(line, 48, lineH * (i + 0.5)));
+  // Straight-on arrow at the right edge, like the real boards.
+  const ax = cv.width - 70, ay = cv.height / 2, ah = Math.min(120, cv.height * 0.4);
+  x.beginPath();
+  x.moveTo(ax, ay - ah); x.lineTo(ax + 34, ay - ah + 44); x.lineTo(ax + 13, ay - ah + 44);
+  x.lineTo(ax + 13, ay + ah); x.lineTo(ax - 13, ay + ah); x.lineTo(ax - 13, ay - ah + 44);
+  x.lineTo(ax - 34, ay - ah + 44); x.closePath(); x.fill();
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(sign.span, panelH),
+    new THREE.MeshLambertMaterial({ map: tex }));
+  face.position.z = 0.075; board.add(face);
+  g.add(board);
+  phys?.push([boxPts(sign.x, sign.z, sign.span, 0.15, rot), ground + sign.clearance, topY]);
+  record('dest-sign-board', sign.x, sign.z, rot, sign.span / 2, 0.1, 'overhead destination board');
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
 }

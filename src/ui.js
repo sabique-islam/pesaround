@@ -275,6 +275,15 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
 
   // ---------- big map ----------
   const big = $('bigmap-c'), bctx = big.getContext('2d');
+  // While the Hosur Road Loop invites or runs, its blips (mates +
+  // checkpoint) own both maps, like its objective owns the HUD
+  // (run 268); otherwise missions/shops blip as before.
+  const mapBlips = () => {
+    const race = gameplay?.race?.blips?.() ?? [];
+    return race.length ? race : (gameplay?.missions?.blips?.() ?? []);
+  };
+  const blipGlyph = b => b.kind === 'mission' ? '!' : b.kind === 'objective' ? '◆'
+    : b.kind === 'mate' ? (b.label?.[0] ?? '●') : '$';
   function toggleMap(on = $('bigmap').hidden) {
     $('bigmap').hidden = !on;
     if (on) {
@@ -324,14 +333,14 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
       bctx.lineJoin = 'round'; bctx.lineWidth = 3.5 * devicePixelRatio; bctx.strokeStyle = '#000'; bctx.strokeText(l.p.name, l.x, l.y); bctx.fillText(l.p.name, l.x, l.y);
     }
     bctx.globalAlpha = 1;
-    if (gameplay?.missions?.blips) {
+    {
       bctx.font = `700 ${12 * devicePixelRatio}px 'JetBrains Mono', ui-monospace, monospace`;
-      for (const b of gameplay.missions.blips()) {
+      for (const b of mapBlips()) {
         const bx = (b.x - crop.x0) * k, bz = (b.z - crop.z0) * k;
         if (bx < 0 || bz < 0 || bx > big.width || bz > big.height) continue;
-        const glyph = b.kind === 'mission' ? '!' : b.kind === 'objective' ? '◆' : '$';
+        const glyph = blipGlyph(b);
         bctx.lineWidth = 3.5 * devicePixelRatio; bctx.strokeStyle = '#000'; bctx.strokeText(glyph, bx, bz);
-        bctx.fillStyle = '#fff'; bctx.fillText(glyph, bx, bz);
+        bctx.fillStyle = b.kind === 'mate' ? '#f2c230' : '#fff'; bctx.fillText(glyph, bx, bz);
       }
     }
     // Yellow Line strip: all 16 real stations, built ones filled, the rest
@@ -392,10 +401,10 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     // redraw the whole 1600 px map canvas, blips and north marker every frame.
     // The map shows ~230 m across ~150 px, so sub-quarter-metre moves and
     // sub-milliradian turns are invisible: skip until something visible changes.
-    const blips = gameplay?.missions?.blips?.() ?? [];
+    const blips = mapBlips();
     const key = [Math.round(V.x * 4), Math.round(V.z * 4), Math.round(V.yaw * 500), Math.round(V.facing * 500),
       mini.clientWidth, mini.clientHeight, devicePixelRatio,
-      blips.map(b => `${b.kind}${Math.round(b.x)},${Math.round(b.z)}`).join(';')].join('|');
+      blips.map(b => `${b.kind}${b.label?.[0] ?? ''}${Math.round(b.x)},${Math.round(b.z)}`).join(';')].join('|');
     if (key === lastMiniKey) return;
     lastMiniKey = key;
     // Setting canvas width/height reallocates the backing store even at the same size; it was
@@ -412,7 +421,8 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
     const a = 7 * devicePixelRatio;
     mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(0, -a * 1.3); mctx.lineTo(a, a); mctx.lineTo(0, a * 0.45); mctx.lineTo(-a, a); mctx.closePath(); mctx.fill();
     mctx.restore();
-    // Gameplay blips: mission !, objective ◆, shop $. Edge-clamped so off-map targets still point the way.
+    // Gameplay blips: mission !, objective ◆, shop $, race mates by
+    // initial in amber. Edge-clamped so off-map targets still point the way.
     if (blips.length) {
       const k = W / 230, cy = Math.cos(V.yaw), sy = Math.sin(V.yaw), R = W / 2 - 9 * devicePixelRatio;
       mctx.font = `700 ${10 * devicePixelRatio}px 'JetBrains Mono', ui-monospace, monospace`;
@@ -422,10 +432,10 @@ export function createUI({ world, player, spectator, settings, store, applyQuali
         let sx = (dx * cy - dz * sy) * k, sz = (dx * sy + dz * cy) * k;
         const d = Math.hypot(sx, sz);
         if (d > R) { sx *= R / d; sz *= R / d; }
-        const glyph = b.kind === 'mission' ? '!' : b.kind === 'objective' ? '◆' : '$';
+        const glyph = blipGlyph(b);
         mctx.lineWidth = 3 * devicePixelRatio; mctx.strokeStyle = '#000';
         mctx.strokeText(glyph, W / 2 + sx, H / 2 + sz);
-        mctx.fillStyle = '#fff'; mctx.fillText(glyph, W / 2 + sx, H / 2 + sz);
+        mctx.fillStyle = b.kind === 'mate' ? '#f2c230' : '#fff'; mctx.fillText(glyph, W / 2 + sx, H / 2 + sz);
       }
     }
     const r = mini.clientWidth / 2 - 10;

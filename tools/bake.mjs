@@ -260,20 +260,57 @@ for (const w of ways) {
   const t = w.tags;
   if (t.highway && ROAD_W[t.highway] && t.area !== 'yes') {
     const lanes = parseFloat(t.lanes);
+    // Run 269: keep shoulder=left/right/both/no — paved width is lanes
+    // plus a 1.5 m paved shoulder (IRC typical; OSM has no shoulder:width
+    // here) per tagged side, so RR NICE shoulder=both is 10.0 m not the
+    // generic 8.5, and EC shoulder=no ramps are 7.0 m lanes only.
+    const shoulder = /^(left|right|both|no)$/.test(t.shoulder ?? '') ? { shoulder: t.shoulder } : {};
+    const shoulderSides = t.shoulder === 'both' ? 2 : /^(left|right)$/.test(t.shoulder ?? '') ? 1 : 0;
     // NH44 trunk/motorway lanes are 3.5 m with paved shoulders (run 188 imagery
     // profiles: paved band ~2 m past the old 3.3 m-lane edges); other classes keep 3.3+1.
-    const width = lanes && /motorway|trunk|primary|secondary|tertiary/.test(t.highway)
-      ? Math.max(ROAD_W[t.highway] * 0.6, /^(motorway|trunk)$/.test(t.highway) ? lanes * 3.5 + 1.5 : lanes * 3.3 + 1)
-      : ROAD_W[t.highway];
+    const width = lanes && shoulder.shoulder
+      ? lanes * 3.5 + 1.5 * shoulderSides
+      : lanes && /motorway|trunk|primary|secondary|tertiary/.test(t.highway)
+        ? Math.max(ROAD_W[t.highway] * 0.6, /^(motorway|trunk)$/.test(t.highway) ? lanes * 3.5 + 1.5 : lanes * 3.3 + 1)
+        : ROAD_W[t.highway];
     const layer = parseInt(t.layer ?? '0', 10);
     // Run 250: keep the paved surface OSM names — concrete NICE carriageways
     // and paving-stone footways stood asphalt-dark without it.
     const surf = /^(concrete|paving_stones)$/.test(t.surface ?? '') ? t.surface : null;
+    // Run 252: keep lit=yes/no — the lit NICE motorway stood pitch black
+    // because lamp generation never saw the tag; lit=no must stay dark.
+    const lit = /^(yes|no)$/.test(t.lit ?? '') ? { lit: t.lit } : {};
+    // Run 258: keep the posted limit (km/h) — traffic cruised at invented
+    // class speeds (43 km/h on 80-limit Hosur Road) without it.
+    const maxspeed = /^\d+$/.test(t.maxspeed ?? '') ? { maxspeed: +t.maxspeed } : {};
+    // Run 260: keep restrictive access — ambient traffic drove a private
+    // service loop beside Hosur Road and RR students cruised a private
+    // residential street without it. Public values (yes/permissive) stay off.
+    const access = /^(private|no|discouraged)$/.test(t.access ?? '') ? { access: t.access } : {};
+    // Run 265: keep motor_vehicle=no/private when access does not already
+    // restrict — a 352 m EC residential street bans motor vehicles with no
+    // access tag, and student routes could take it as an ordinary road.
+    const mv = !access.access && /^(no|private)$/.test(t.motor_vehicle ?? '') ? { mv: t.motor_vehicle } : {};
+    // Run 263: keep sidewalk=no/separate — kerb + paver footpath was
+    // generated both sides along 9.3 km of Hosur Road / campus service
+    // OSM tags sidewalk=no; separate means the footway is its own way.
+    const sidewalk = /^(no|separate)$/.test(t.sidewalk ?? '') ? { sidewalk: t.sidewalk } : {};
+    // Run 262: keep destination signing — the NICE interchange had no
+    // direction boards because destination* tags were dropped here.
+    const dest = (t.destination || t['destination:ref'] || t['destination:street'])
+      ? { dest: { ...(t.destination ? { to: t.destination.split(';') } : {}),
+          ...(t['destination:ref'] ? { ref: t['destination:ref'] } : {}),
+          ...(t['destination:street'] ? { street: t['destination:street'] } : {}),
+          ...(t['destination:colour'] ? { colour: t['destination:colour'] } : {}) } }
+      : {};
     const elevated = t.bridge && layer >= 1 && /motorway|trunk|primary/.test(t.highway);
     for (const pts of clipPolylineRect(line(w.geometry), limX0 - PAD, limZ0 - PAD, limX1 + PAD, limZ1 + PAD)) {
-      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name, ...(surf ? { surface: surf } : {}), ...(t.oneway === 'yes' ? { oneway: true } : {}) });
-      else if (!t.tunnel) {
-        const road = { kind: t.highway, w: r1(t.highway === 'service' && pts.some(inCampus) ? (pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0, 0) > 140 ? 6.5 : 5.5) : width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', ...(surf ? { surface: surf } : {}), name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
+      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name, ...(surf ? { surface: surf } : {}), ...lit, ...maxspeed, ...shoulder, ...dest, ...(t.oneway === 'yes' ? { oneway: true } : {}) });
+      // Run 265: tunnel=yes is a real at-grade underpass (RR residential
+      // under the NICE Expressway) — dropping it left a 42 m gap between
+      // road ends meeting its portals. building_passage/culvert stay out.
+      else if (!t.tunnel || t.tunnel === 'yes') {
+        const road = { kind: t.highway, w: r1(t.highway === 'service' && pts.some(inCampus) ? (pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0, 0) > 140 ? 6.5 : 5.5) : width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', ...(surf ? { surface: surf } : {}), ...lit, ...maxspeed, ...access, ...mv, ...sidewalk, ...shoulder, ...dest, ...(t.tunnel === 'yes' ? { tunnel: true } : {}), name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
         // OSM maps some campus drives as one-way pairs where the ground has one carriageway; the authored cuts
         // drop the copy that runs over lawns and parking.
         const cut = (campus.roadCuts ?? []).filter(c => c.way === w.id).map(c => c.pts);
@@ -356,7 +393,7 @@ function areaKind(t) {
   if (t.landuse === 'religious') return 'religious';
   return null;
 }
-const ORDER = { urban: 0, farm: 1, bare: 1, spoil: 6, scrub: 2, wood: 3, grass: 4, cemetery: 4, religious: 4, wetland: 5, parking: 6, pave: 6, garages: 6, field: 7, court: 8, bball: 8, plaza: 9, water: 9, pool: 10 };
+const ORDER = { urban: 0, farm: 1, bare: 1, spoil: 6, scrub: 2, wood: 3, grass: 4, cemetery: 4, religious: 4, wetland: 5, parking: 6, pave: 6, garages: 6, field: 7, court: 8, bball: 8, channel: 8, plaza: 9, water: 9, pool: 10 };
 const areas = [];
 for (const w of ways) {
   const k = areaKind(w.tags); if (!k) continue;
@@ -366,6 +403,29 @@ for (const w of ways) {
 for (const r of rels) {
   const k = areaKind(r.tags); if (!k) continue;
   for (const g of relRings(r)) { const pts = ring(g, 0.5); if (pts && Math.abs(area(pts)) > 20) areas.push({ kind: k, pts, name: r.tags.name }); }
+}
+
+// Run 267: open waterways are real channels, not bare ground — bake
+// dropped every waterway way (~2.7 km EC ditch/stream, ~0.95 km RR
+// V300/V304 drain in bounds). Culvert sections are covered and stay
+// unpainted. Widths typical (OSM has no width tag here): ditch 2.5 m,
+// stream 3 m, drain 4 m. Kind channel, not water: no lake surface or
+// swimming, just a muddy ribbon roads paint over at crossings.
+const CHANNEL_W = { ditch: 2.5, stream: 3, drain: 4 };
+for (const w of ways) {
+  const t = w.tags, cw = CHANNEL_W[t.waterway];
+  if (!cw || t.tunnel === 'culvert') continue;
+  for (const pts of clipPolylineRect(line(w.geometry), limX0 - PAD, limZ0 - PAD, limX1 + PAD, limZ1 + PAD)) {
+    const half = cw / 2, left = [], right = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+      const nx = -dz / l, nz = dx / l;
+      left.push([r2(pts[i][0] + nx * half), r2(pts[i][1] + nz * half)]);
+      right.push([r2(pts[i][0] - nx * half), r2(pts[i][1] - nz * half)]);
+    }
+    areas.push({ kind: 'channel', pts: orient([...left, ...right.reverse()]), ...(t.name ? { name: t.name } : {}) });
+  }
 }
 
 // ---------- campus features (theatre, plaza, pool, garden) ----------
@@ -406,7 +466,7 @@ if (img) {
   const block = (pts, pad = 0) => { const [x0, z0, x1, z1] = bboxOf(pts); for (let j = Math.max(0, Math.floor((z0 - pad - bz0) / C)); j <= Math.min(nz - 1, Math.ceil((z1 + pad - bz0) / C)); j++) for (let i = Math.max(0, Math.floor((x0 - pad - bx0) / C)); i <= Math.min(nx - 1, Math.ceil((x1 + pad - bx0) / C)); i++) if (inside([bx0 + (i + 0.5) * C, bz0 + (j + 0.5) * C], pts)) canopy[j * nx + i] = 0; };
   for (const b of buildings) block(b.pts);
   for (const p of keepClear) block(p);
-  for (const a of areas) if (/water|field|court|bball|pool|parking/.test(a.kind)) block(a.pts);
+  for (const a of areas) if (/water|channel|field|court|bball|pool|parking/.test(a.kind)) block(a.pts);
   for (const r of roads) for (let s = 1; s < r.pts.length; s++) {
     const foot = /footway|path|steps|cycleway/.test(r.kind);
     const [a, b] = [r.pts[s - 1], r.pts[s]], half = r.w / 2 + (foot ? 0.4 : 1.6);

@@ -389,7 +389,10 @@ check('same-tick mate finish counts ahead',
   { // Clean win: records, reward once, mates cool down (run 204), no re-earn.
     const r = mkFinishRace(); r.go();
     r.drivePlayerTo(CIRCUIT.laps * LAP + 10);
-    check('player finish ends race', r.race.phase === 'cooling' && !r.race.active, r.race.phase);
+    // Cooling, or already idle: stand-in mates reset-ratchet forward
+    // (run 259), so by the finish they sit >200 m from the line and
+    // cooling despawns them before this reads the phase.
+    check('player finish ends race', (r.race.phase === 'cooling' || r.race.phase === 'idle') && !r.race.active, r.race.phase);
     check('win recorded with P1 reward once',
       r.state.race.races === 1 && r.state.race.wins === 1 && r.earned.length === 1 && r.earned[0] === 1500,
       JSON.stringify({ race: r.state.race, earned: r.earned }));
@@ -959,13 +962,16 @@ check('same-tick mate finish counts ahead',
   player.vehicle.v = 0;
   for (let i = 0; i < 40 && race.phase === 'countdown'; i++) race.update(0.1, 'play');
   check('countdown reaches GO after grid shove', race.phase === 'racing', race.phase);
-  // Mates drive the loop at pace from where they were shoved to.
-  const mateS = slots.map(s => s + 30);
+  // Run 255 supersedes the shove anchor: a mate displaced 30 m is
+  // restored to his slot before GO (the anchor is the slot again), so
+  // mates drive the loop at pace from their slots, not from where
+  // they were shoved to — and progress still counts and finishes.
+  const mateS = slots.slice();
   for (let step = 0; step < (CIRCUIT.laps * LAP + 80) / 4; step++) {
     spawned.forEach((v, i) => { mateS[i] += 4; put(v, mateS[i]); });
     race.update(0.1, 'play');
   }
-  check('mates shoved on the grid still count progress and finish',
+  check('mates shoved on the grid are restored and still finish',
     objectives.some(t => /DNF/.test(t)),
     `${race.phase} last=${objectives[objectives.length - 1] ?? ''}`);
   race.cancel();
@@ -1430,6 +1436,301 @@ check('same-tick mate finish counts ahead',
   r.race.cancel();
 }
 
+
+// Run 253 partial field: the invitation and DESIGN promise three mates,
+// but startRace only refused an empty grid. When garage.spawn could not
+// place Arjun and Meera (no clear spot in its spiral — a real Garage
+// return), the race still started against Kiran alone: a win paid the
+// full P1 1500 against the slowest mate, and finishing behind him paid
+// P2's 900 for last place instead of 300. A short grid must refuse and
+// send the spawned mate back, not strand an AI-driven vehicle on the
+// carriageway that nobody drives and the player cannot mount.
+{
+  const r = newRace({ garage: {
+    spawn: (m, x, z, heading) => {
+      if (m !== 'hatch') return null; // duke/mt15 find no clear spot
+      const v = { x, z, heading, v: 0, fuel: 0, sync() {} };
+      r.spawned.push(v); return v;
+    },
+  } });
+  check('partial field refuses to start', r.race.startRace() === false && r.race.phase === 'idle',
+    `phase=${r.race.phase} spawned=${r.spawned.length}`);
+  check('partial field despawns the spawned mate, strands nothing',
+    r.spawned.length === 1 && r.despawned.length === 1 && r.despawned[0] === r.spawned[0],
+    `spawned=${r.spawned.length} despawned=${r.despawned.length}`);
+  // Control: a full grid still starts.
+  const full = newRace();
+  check('full field still starts', full.race.startRace() === true && full.spawned.length === 3,
+    `spawned=${full.spawned.length}`);
+  full.race.cancel();
+}
+
+
+// Run 255 countdown grid integrity: moving during the countdown only
+// resets the count, and mate progress anchors to wherever a held mate
+// was shoved (run 213) — so the player could ram Arjun 30 m back down
+// the road (or spin him / knock his bike over), stop back on the line,
+// and take GO against a grid he had rearranged. A mate displaced from
+// his slot during the countdown must be restored to it before GO, and
+// the count must hold while his slot is blocked (e.g. the player
+// sitting on it) instead of starting without him in place.
+{
+  const r = newRace();
+  r.race.startRace();
+  const mate = r.spawned[0], slot = { x: mate.x, z: mate.z, heading: mate.heading };
+  const back = circuitPointAt(-44); // rammed 30 m back off his slot
+  mate.x = back.x; mate.z = back.z; mate.heading = slot.heading + 2.2; mate.down = true;
+  r.run(40); // player stopped on the line the whole time
+  check('countdown restores a rammed mate to his grid slot',
+    Math.hypot(mate.x - slot.x, mate.z - slot.z) < 0.5 && !mate.down,
+    `mate at ${Math.hypot(mate.x - slot.x, mate.z - slot.z).toFixed(1)} m from slot, down=${!!mate.down}`);
+  check('restored mate faces down the circuit again',
+    Math.abs(Math.atan2(Math.sin(mate.heading - slot.heading), Math.cos(mate.heading - slot.heading))) < 0.1,
+    `heading off by ${(mate.heading - slot.heading).toFixed(2)} rad`);
+  check('race still starts once the grid is restored', r.race.phase === 'racing', r.race.phase);
+  r.race.cancel();
+  // Slot blocked: the player stops on the displaced mate's slot, so he
+  // cannot be restored — the count holds rather than starting short.
+  const r2 = newRace();
+  r2.race.startRace();
+  const mate2 = r2.spawned[0], slot2 = { x: mate2.x, z: mate2.z };
+  const back2 = circuitPointAt(-44);
+  mate2.x = back2.x; mate2.z = back2.z;
+  r2.player.vehicle.x = slot2.x; r2.player.vehicle.z = slot2.z; r2.player.vehicle.v = 0;
+  r2.run(50);
+  check('countdown holds while a mate slot is blocked', r2.race.phase === 'countdown', r2.race.phase);
+  const line = CIRCUIT.points[0];
+  r2.player.vehicle.x = line[0]; r2.player.vehicle.z = line[1];
+  r2.run(40);
+  check('mate restored and race starts once the slot clears',
+    r2.race.phase === 'racing' && Math.hypot(mate2.x - slot2.x, mate2.z - slot2.z) < 0.5,
+    `phase=${r2.race.phase} mate ${Math.hypot(mate2.x - slot2.x, mate2.z - slot2.z).toFixed(1)} m from slot`);
+  r2.race.cancel();
+}
+
+// Run 257 countdown hold budget: getting out abandons after 5 s, but
+// driving off the grid in the vehicle (false start) or sitting on a
+// displaced mate's slot held the countdown forever — mates braked on
+// Hosur Road indefinitely, race still active, other activities locked
+// out until the player came back. Held time is cumulative across the
+// countdown (ticking time does not count, a frame back on the grid
+// does not refill it); past the budget the mates head off like any
+// other abandon. Returning inside the budget still races.
+{
+  const r = newRace();
+  r.race.startRace();
+  r.player.vehicle.x += 200; r.player.vehicle.v = 8; // drove off and never came back
+  r.run(210); // 21 s held
+  check('countdown abandoned after long false-start hold',
+    r.race.phase === 'cooling' && !r.race.active, r.race.phase);
+  r.race.cancel();
+  const r2 = newRace();
+  r2.race.startRace();
+  const mate = r2.spawned[0], slot = { x: mate.x, z: mate.z };
+  const back = circuitPointAt(-44);
+  mate.x = back.x; mate.z = back.z;
+  r2.player.vehicle.x = slot.x; r2.player.vehicle.z = slot.z; r2.player.vehicle.v = 0;
+  r2.run(210); // slot blocked the whole time
+  check('countdown abandoned after long slot-blocked hold',
+    r2.race.phase === 'cooling' && !r2.race.active, r2.race.phase);
+  r2.race.cancel();
+  const r3 = newRace(), line = CIRCUIT.points[0];
+  r3.race.startRace();
+  r3.player.vehicle.x += 25; r3.player.vehicle.v = 8;
+  r3.run(100); // 10 s held, inside the budget
+  r3.player.vehicle.x = line[0]; r3.player.vehicle.z = line[1]; r3.player.vehicle.v = 0;
+  r3.run(40);
+  check('returning inside the hold budget still races', r3.race.phase === 'racing', r3.race.phase);
+  r3.race.cancel();
+}
+
+// Run 259 full blockage: a bus parked across the carriageway (or two
+// cars nose-to-tail across it) wedged every mate forever — recovery
+// always reset behind the wedge point, so mates drove back into the
+// same blockage, reversed, reset, and never finished; the DNF clock
+// never armed and a player who parked the bus won unopposed.
+// Measured pre-fix on real Garage vehicles: bus across s=400, no mate
+// crossed s=460 in 240 s (clear road: ~33 s); two cars across cost
+// Meera/Kiran ~145 s of shoving. A second consecutive reset without
+// progress must land the mate past the blockage instead.
+{
+  const spatial = {
+    groundAt: () => 0, slopeAt: () => null, gripAt: () => 1,
+    cw: { add: () => ({}), remove() {} }, collide: () => 0,
+  };
+  const garage = new Garage(new THREE.Scene(), { vehicles: [] }, spatial);
+  const at = circuitPointAt(400);
+  for (const lane of [-2.6, 2.6]) {
+    garage.park(garage.spawn('hatch',
+      at.x + Math.cos(at.heading) * lane, at.z - Math.sin(at.heading) * lane,
+      at.heading + Math.PI / 2));
+  }
+  const { race, player } = newRace({ garage, api: { rewardsOff: () => false } });
+  check('blockage race starts', race.startRace() === true);
+  const mates = garage.live.filter(v => v.aiDriven);
+  const crossed = mates.map(() => null);
+  let t = 0;
+  const prev = mates.map(() => -50);
+  const [sx, sz] = CIRCUIT.points[0];
+  while (t < 170 && crossed.some(c => c == null)) {
+    race.update(1 / 20, 'play'); t += 1 / 20;
+    if (t > 10) { player.vehicle.x = sx + 18; player.vehicle.z = sz + 18; } // pulled off
+    mates.forEach((v, i) => {
+      const p = projectS(v.x, v.z, prev[i]);
+      if (p) { prev[i] = p.s; if (crossed[i] == null && p.s > 460) crossed[i] = Math.round(t); }
+    });
+  }
+  check('mates get past a full carriageway blockage',
+    crossed.every(c => c != null && c < 150), `crossed s=460 at ${crossed}`);
+  race.cancel();
+}
+
+// Run 261 countdown get-out cycling: run 257 bounded held time in the
+// vehicle, but out-of-vehicle time never counted toward the budget and
+// climbing back in reset the 5 s grace — so out 4.9 s / in moving for
+// a frame (count resets) repeated held the countdown ~forever, mates
+// braked on Hosur Road, race active, other activities locked out.
+// Out time must count toward the same cumulative hold budget.
+{
+  const r = newRace(), veh = r.player.vehicle;
+  r.race.startRace();
+  for (let cycle = 0; cycle < 12 && r.race.phase === 'countdown'; cycle++) {
+    r.player.vehicle = null;
+    r.run(49); // 4.9 s out, inside the grace
+    r.player.vehicle = veh; veh.v = 8; // back in moving: count resets
+    r.run(1);
+    veh.v = 0;
+  }
+  check('countdown get-out cycling abandons on the hold budget',
+    r.race.phase === 'cooling' && !r.race.active, r.race.phase);
+  r.race.cancel();
+  const r2 = newRace(), veh2 = r2.player.vehicle;
+  r2.race.startRace();
+  r2.player.vehicle = null;
+  r2.run(20); // 2 s out, a brief accidental dismount
+  r2.player.vehicle = veh2; veh2.v = 0;
+  r2.run(40);
+  check('brief get-out inside the budget still races', r2.race.phase === 'racing', r2.race.phase);
+  r2.race.cancel();
+}
+
+// Run 264 racing-phase get-out cycling: run 261 bounded countdown
+// out time, but in racing the 15 s grace reset on every re-entry and
+// DNF enforcement sits after the vehicle check — out 14.9 s / in for
+// a frame repeated kept the race active forever, even with all mates
+// home and the DNF deadline long past. Out time must accumulate.
+{
+  const r = newRace(), veh = r.player.vehicle;
+  r.race.startRace();
+  r.run(40); // GO
+  for (let cycle = 0; cycle < 8 && r.race.phase === 'racing'; cycle++) {
+    r.player.vehicle = null;
+    r.run(149); // 14.9 s out, inside the grace
+    r.player.vehicle = veh;
+    r.run(1);
+  }
+  check('racing get-out cycling abandons on cumulative out time',
+    r.race.phase !== 'racing' && !r.race.active, r.race.phase);
+  r.race.cancel();
+  const r2 = newRace(), veh2 = r2.player.vehicle;
+  r2.race.startRace();
+  r2.run(40);
+  for (let cycle = 0; cycle < 2; cycle++) { // two honest 10 s dismounts
+    r2.player.vehicle = null;
+    r2.run(100);
+    r2.player.vehicle = veh2;
+    r2.run(10);
+  }
+  check('two brief racing dismounts still race', r2.race.phase === 'racing', r2.race.phase);
+  r2.race.cancel();
+}
+
+// Run 266 panel-taint hunt: the panel freeze returned before the
+// rewardsOff check, so a cheat switched on and off inside the phone
+// panel (SPAWNBIKE for a fresh ride, TOURPES teleport, CALMCAMPUS)
+// never tainted the race — instant effects kept, records and reward
+// paid clean. Same for a cheat seen only while mode !== 'play'.
+// Taint must be sampled before every freeze return.
+{
+  const mkPanelRace = () => {
+    const flags = { rewardsOff: false };
+    const made = newRace({ api: { panelOpen: false, rewardsOff: () => flags.rewardsOff } });
+    const put = s => { const at = circuitPointAt(s); made.player.vehicle.x = at.x; made.player.vehicle.z = at.z; made.player.vehicle.heading = at.heading; made.player.vehicle.v = 20; };
+    const driveToFinish = () => {
+      for (let s = 4; s <= CIRCUIT.laps * LAP + 10; s += 4) { put(s); made.race.update(0.1, 'play'); }
+    };
+    return { ...made, flags, driveToFinish };
+  };
+  { // Cheat on/off entirely behind the phone panel.
+    const r = mkPanelRace();
+    r.race.startRace(); r.run(40); // GO
+    r.api.panelOpen = true; r.flags.rewardsOff = true;
+    r.run(10); // panel frozen, cheat active
+    r.flags.rewardsOff = false; r.api.panelOpen = false;
+    r.driveToFinish();
+    check('cheat toggled inside panel still taints race',
+      r.earned.length === 0 && r.state.race.races === 0
+        && r.banners.some(b => /rewards paused/i.test(b)),
+      JSON.stringify({ earned: r.earned, race: r.state.race, banners: r.banners }));
+  }
+  { // Cheat seen only while out of play mode (pause/spectate).
+    const r = mkPanelRace();
+    r.race.startRace(); r.run(40); // GO
+    r.flags.rewardsOff = true;
+    for (let i = 0; i < 10; i++) r.race.update(0.1, 'paused');
+    r.flags.rewardsOff = false;
+    r.driveToFinish();
+    check('cheat seen only out of play mode still taints race',
+      r.earned.length === 0 && r.state.race.races === 0,
+      JSON.stringify({ earned: r.earned, race: r.state.race }));
+  }
+  { // Clean panel use (checking the phone, no cheat) still pays.
+    const r = mkPanelRace();
+    r.race.startRace(); r.run(40); // GO
+    r.api.panelOpen = true; r.run(10); r.api.panelOpen = false;
+    r.driveToFinish();
+    check('clean panel pause still records and pays',
+      r.earned.length === 1 && r.state.race.races === 1,
+      JSON.stringify({ earned: r.earned, race: r.state.race }));
+  }
+}
+
+// Run 268 minimap hunt: the race owned the objective and the 3D
+// marker (run 230) but not the map — minimap and big map drew only
+// missions.blips(), so mid-race the map showed the next-mission !
+// and shop $ blips and neither the mates nor the checkpoint. The
+// race must publish its own blips (mates by name, checkpoint/rejoin
+// objective, start line while inviting) and the map must prefer
+// them while they exist.
+{
+  const r = newRace();
+  const idle = r.race.blips?.() ?? [];
+  check('invitation blips the start line', idle.length === 1 && idle[0].kind === 'objective'
+    && Math.hypot(idle[0].x - CIRCUIT.points[0][0], idle[0].z - CIRCUIT.points[0][1]) < 1,
+    JSON.stringify(idle));
+  r.race.startRace();
+  const grid = r.race.blips?.() ?? [];
+  check('countdown blips all three mates by name',
+    ['Arjun', 'Meera', 'Kiran'].every(n => grid.some(b => b.kind === 'mate' && b.label === n)),
+    JSON.stringify(grid));
+  r.run(40); // GO
+  r.spawned[0].x += 120; r.spawned[0].z -= 80; // Arjun far up the road
+  r.run(3);
+  const live = r.race.blips?.() ?? [];
+  const arjun = live.find(b => b.kind === 'mate' && b.label === 'Arjun');
+  check('mate blip tracks the live vehicle', !!arjun
+    && Math.hypot(arjun.x - r.spawned[0].x, arjun.z - r.spawned[0].z) < 1,
+    JSON.stringify(arjun));
+  check('racing blips the checkpoint objective', live.some(b => b.kind === 'objective'),
+    JSON.stringify(live));
+  r.race.cancel();
+  // Back on the grid the invitation blip returns; the mates must not.
+  check('cancel clears mate blips', !(r.race.blips?.() ?? []).some(b => b.kind === 'mate'));
+  r.player.vehicle.x += 400; // drive away: no invitation, no blips
+  check('idle far from the line blips nothing', (r.race.blips?.() ?? [1]).length === 0);
+  const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  check('map prefers race blips over mission blips', /race\?\.blips/.test(ui));
+}
 
 console.log(fails ? `${fails} FAILURES` : 'all race checks passed');
 process.exit(fails ? 1 : 0);

@@ -66,12 +66,23 @@ function resample(pts, step) {
 export function makeTraffic(roads, decks, opts) {
   const kinds = new Set(opts.kinds ?? DEF_KINDS), c = opts.c ?? [0, 0], R = opts.r ?? 400;
   const speed = { ...DEF_SPEED, ...(opts.speed ?? {}) }, spacing = { ...DEF_SPACING, ...(opts.spacing ?? {}) };
-  // Directed pieces: { pts, kind, w, y, oneway }
+  // Cruise from the posted limit where OSM tags one (run 258): 80% of the
+  // limit, capped at 22 m/s and 1.5x the class speed. Expressway classes
+  // keep the class speed as a floor — OSM tags EC's NICE motorway 40 km/h,
+  // contradicting the Aug 2024 police notification (120/100/80), so a stale
+  // low tag must not slow the expressway; the limit only raises it.
+  const cruise = (kind, limit) => {
+    const base = speed[kind];
+    if (!limit) return base;
+    const floor = /^(motorway|trunk|deck)$/.test(kind) ? base : 0;
+    return Math.max(floor, Math.min(22, base * 1.5, limit * 0.8 / 3.6));
+  };
+  // Directed pieces: { pts, kind, w, y, oneway, maxspeed }
   const pieces = [];
   const add = (src, kind, y) => {
     for (const pts of clipToCircle(src.pts, c, R)) {
-      pieces.push({ pts, kind, w: src.w, y, oneway: !!src.oneway });
-      if (!src.oneway) pieces.push({ pts: [...pts].reverse(), kind, w: src.w, y, oneway: false });
+      pieces.push({ pts, kind, w: src.w, y, oneway: !!src.oneway, maxspeed: src.maxspeed });
+      if (!src.oneway) pieces.push({ pts: [...pts].reverse(), kind, w: src.w, y, oneway: false, maxspeed: src.maxspeed });
     }
   };
   // Service roads count only as the frontage roads beside a trunk road (the Outer Ring Road service lanes), not the
@@ -80,7 +91,9 @@ export function makeTraffic(roads, decks, opts) {
   const nearTrunk = p => trunks.some(t => t.pts.some((q, i) => i && segDist(p, t.pts[i - 1], q) < 30));
   const frontage = r => { let n = 0; for (const p of r.pts) if (nearTrunk(p)) n++; return n / r.pts.length > 0.6 && r.pts.reduce((s, p, i) => i ? s + dist(p, r.pts[i - 1]) : 0, 0) > 60; };
   for (const r of roads) {
-    if (r.unpaved || r.campus || !(kinds.has(r.kind) || (r.kind === 'service' && opts.frontage !== false))) continue;
+    // Restrictive access (run 260): through traffic never uses a private
+    // road — the EC frontage rule had admitted a private service loop.
+    if (r.unpaved || r.campus || r.access || r.mv || !(kinds.has(r.kind) || (r.kind === 'service' && opts.frontage !== false))) continue;
     if (r.kind === 'service' && !frontage(r)) continue;
     add(r, r.kind, 0);
   }
@@ -121,12 +134,21 @@ export function makeTraffic(roads, decks, opts) {
     const p = pieces[chain[0]];
     let len = 0; for (let k = 1; k < pts.length; k++) len += dist(pts[k - 1], pts[k]);
     if (len < 40) continue;
+    // A chained lane can cross limit changes (Hosur trunk 80 into a 60
+    // stretch): cruise is the length-weighted mean over its pieces.
+    let cruiseSum = 0;
+    for (const j of chain) {
+      const q = pieces[j];
+      let qLen = 0; for (let k = 1; k < q.pts.length; k++) qLen += dist(q.pts[k - 1], q.pts[k]);
+      cruiseSum += qLen * cruise(q.kind, q.maxspeed);
+    }
+    const laneCruise = cruiseSum / len;
     // Lanes: a one-way carriageway spreads its lanes over its width; a two-way road keeps them in its left half.
     const half = p.oneway ? p.w : p.w / 2, n = Math.max(1, Math.min(3, Math.round(half / 3.4))), lw = half / n;
     for (let k = 0; k < n; k++) {
       const off = p.w / 2 - lw * (k + 0.5); // k = 0 is the kerb-side (left) lane
       const line = resample(offset(pts, off), 4);
-      lanes.push({ kind: p.kind, y: p.y, v: speed[p.kind] * (1 - 0.1 * (n - 1 - k)), every: spacing[p.kind] * (1 + 0.3 * k), len: Math.round(len), pts: line.map(q => [r1(q[0]), r1(q[1])]) });
+      lanes.push({ kind: p.kind, y: p.y, v: r1(laneCruise * (1 - 0.1 * (n - 1 - k))), every: spacing[p.kind] * (1 + 0.3 * k), len: Math.round(len), pts: line.map(q => [r1(q[0]), r1(q[1])]) });
     }
   }
   return { lanes };

@@ -14,6 +14,121 @@ import { insideOutline, toPiece } from './outline.js';
  * Collision is exactly the old slab/parapet/pier boxes; rails, poles and gantries are visual only
  * and sit inside the parapet line.
  */
+// Street-light poles on road decks (run 254): spacing/height/reach are
+// typical values; which decks carry poles follows the OSM lit tag —
+// lit=yes always, lit=no never, untagged narrow long decks keep their
+// furniture poles but get no night glow (lit unknown, nothing invented).
+const DECK_LAMP = { first: 24, step: 40, tail: 10, reach: 2.15, poleH: 9.5 };
+function deckHasLamps(d, total) {
+  return d.kind === 'road' && d.lit !== 'no' && (d.lit === 'yes' || (d.w / 2 <= 6 && total > 80));
+}
+const deckLen = d => d.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - d.pts[i - 1][0], q[1] - d.pts[i - 1][1]) : 0, 0);
+
+// The deck's drawn profile: subdivided centreline, ramp taper, smoothed
+// level, stations. Shared by buildDecks and by props (lit deck lamp glow
+// must sit exactly at the heads buildDecks draws).
+function deckProfile(world, d, heightAt) {
+  const longDecks = world.decks.filter(x => deckLen(x) > 200);
+  // A ramp end stays at full height only where it actually joins a long deck of the same kind
+  // (segment distance, not vertex distance). Counting the metro viaduct here held both ends of
+  // the EC Hosur Road flyover ramps 9 m up in mid-air beside the tracks; they land on the
+  // motorway_link carriageways at both ends and bridge Hosur Road in between.
+  const nearLongDeck = (x, z, kind) => longDecks.some(x2 => {
+    if (x2.kind !== kind) return false;
+    for (let i = 1; i < x2.pts.length; i++) {
+      if (toPiece(x, z, x2.pts[i - 1], x2.pts[i]) < 9) return true;
+    }
+    return false;
+  });
+  const rail = d.kind === 'rail', hw = d.w / 2, depth = rail ? 2.2 : 1.7, ph = rail ? 1.4 : 0.9;
+  // Subdivide so gradients (ramps) and curves are smooth, not two-point slabs.
+  const pts = [];
+  for (let i = 1; i < d.pts.length; i++) {
+    const a = d.pts[i - 1], b = d.pts[i], seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = Math.max(1, Math.ceil(seg / 7));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+  }
+  // Smooth deck level: terrain under the line plus the deck height, low-passed so the deck doesn't ripple.
+  // Short road decks are ramps/bridges: they must land on the ground at their
+  // ends (unless that end joins a long elevated deck), not float at full height.
+  const totalLen = deckLen(d);
+  // Short road decks are bridges/ramps and land at both ends (w <= 15 covers the RR NICE
+  // Expressway bridge segment, w 14.2 x 39 m, which floated at full height); the w >= 16
+  // metro station slabs keep their full height and abrupt station ends.
+  const isRamp = !rail && totalLen < 220 && d.w <= 15;
+  const startUp = isRamp && nearLongDeck(pts[0][0], pts[0][1], d.kind);
+  const endUp = isRamp && nearLongDeck(pts[pts.length - 1][0], pts[pts.length - 1][1], d.kind);
+  // Where a ramp bridges a drivable road crossing under it, the soffit must clear vehicles
+  // (5.6 m) for the whole crossing, not just at mid-span: the plain end-taper put the RR
+  // Outer Ring Road decks' parapets/slabs at ground level across the NICE Expressway
+  // carriageways (the 4 audit violations at (-210..-221, -564..-582) -- low parapet prisms
+  // over the motorway, not median piers; piers already slide/omit off carriageways below).
+  // Parallel roads (the deck's own ground continuation, sin < 0.35) impose nothing.
+  const crossReq = pts.map(([x, z], i) => {
+    if (!isRamp) return 0;
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    let tx = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    for (const r of world.roads) {
+      if (/footway|path|steps|cycleway|pedestrian/.test(r.kind)) continue;
+      for (let k = 1; k < r.pts.length; k++) {
+        const p = r.pts[k - 1], q = r.pts[k], dx = q[0] - p[0], dz = q[1] - p[1];
+        if (Math.abs(tx * dz - tz * dx) / (Math.hypot(dx, dz) || 1) < 0.35) continue;
+        if (toPiece(x, z, p, q) < hw + r.w / 2) return depth + 5.6;
+      }
+    }
+    return 0;
+  });
+  let sRun = 0;
+  const sOf = pts.map(([x, z], i) => { if (i) sRun += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]); return sRun; });
+  const ys = pts.map(([x, z], i) => {
+    const s = sOf[i];
+    let lift = d.y;
+    if (isRamp) {
+      const smooth = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+      const up = startUp ? 1 : smooth(s / Math.max(30, totalLen * 0.42));
+      const down = endUp ? 1 : smooth((totalLen - s) / Math.max(30, totalLen * 0.42));
+      lift = 0.25 + (d.y - 0.25) * Math.min(up, down);
+      // Tent up to full crossing clearance with a 30 m runout either side of the crossing.
+      let req = 0;
+      for (let j = 0; j < pts.length; j++) if (crossReq[j]) req = Math.max(req, crossReq[j] * Math.max(0, 1 - Math.abs(s - sOf[j]) / 30));
+      lift = Math.max(lift, Math.min(d.y, req));
+    }
+    return heightAt(x, z) + lift;
+  });
+  const sm = ys.map((_, i) => (ys[Math.max(0, i - 1)] + ys[i] * 2 + ys[Math.min(ys.length - 1, i + 1)]) / 4);
+  // Stations along the deck: position, smoothed level, tangent, distance from the start.
+  const st = []; let sAcc = 0;
+  for (let i = 0; i < pts.length; i++) {
+    if (i) sAcc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1;
+    st.push({ x: pts[i][0], z: pts[i][1], y: sm[i], tx: tx / l, tz: tz / l, s: sAcc });
+  }
+  const total = sAcc;
+  const at = s => {                       // interpolate a station at distance s
+    let i = 0; while (i < st.length - 2 && st[i + 1].s < s) i++;
+    const a = st[i], b = st[i + 1], f = Math.max(0, Math.min(1, (s - a.s) / Math.max(1e-6, b.s - a.s)));
+    let tx = b.x - a.x, tz = b.z - a.z; const l = Math.hypot(tx, tz) || 1;
+    return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, y: a.y + (b.y - a.y) * f, tx: tx / l, tz: tz / l };
+  };
+  return { rail, hw, depth, ph, pts, sm, st, total, at, isRamp };
+}
+
+// Lamp head positions on a lit road deck, in the exact sequence buildDecks
+// draws the poles. Empty for unlit/untagged decks: no invented glow.
+export function deckLampHeads(world, d, heightAt) {
+  if (d.lit !== 'yes') return [];
+  const { hw, ph, total, at } = deckProfile(world, d, heightAt);
+  if (!deckHasLamps(d, total)) return [];
+  const heads = [];
+  let sideSign = 1;
+  for (let s = DECK_LAMP.first; s < total - DECK_LAMP.tail; s += DECK_LAMP.step, sideSign = -sideSign) {
+    const p = at(s), o = sideSign * (hw - 0.125) - sideSign * DECK_LAMP.reach;
+    heads.push({ x: p.x + p.tz * o, y: p.y + ph + DECK_LAMP.poleH - 0.23, z: p.z - p.tx * o, deckY: p.y });
+  }
+  return heads;
+}
+
 export function buildDecks(world, heightAt, phys) {
   const pos = [], nor = [], colr = [], att = [];
   const c = new THREE.Color();
@@ -56,95 +171,13 @@ export function buildDecks(world, heightAt, phys) {
 
   // Orphan rail fragments (short OSM siding/crossover stubs that connect to
   // nothing) are not drawn: they floated as disconnected elevated slabs.
-  const deckLen = d => d.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - d.pts[i - 1][0], q[1] - d.pts[i - 1][1]) : 0, 0);
-  const longDecks = world.decks.filter(d => deckLen(d) > 200);
-  // A ramp end stays at full height only where it actually joins a long deck of the same kind
-  // (segment distance, not vertex distance). Counting the metro viaduct here held both ends of
-  // the EC Hosur Road flyover ramps 9 m up in mid-air beside the tracks; they land on the
-  // motorway_link carriageways at both ends and bridge Hosur Road in between.
-  const nearLongDeck = (x, z, kind) => longDecks.some(d => {
-    if (d.kind !== kind) return false;
-    for (let i = 1; i < d.pts.length; i++) {
-      if (toPiece(x, z, d.pts[i - 1], d.pts[i]) < 9) return true;
-    }
-    return false;
-  });
   for (const d of world.decks) {
     if (d.pts.length < 2) continue;
     if (d.kind === 'rail' && deckLen(d) < 90) continue;
-    const rail = d.kind === 'rail', hw = d.w / 2, depth = rail ? 2.2 : 1.7, ph = rail ? 1.4 : 0.9, t = 0.25;
+    const { rail, hw, depth, ph, pts, sm, st, total, at, isRamp } = deckProfile(world, d, heightAt);
+    const t = 0.25;
     const top = rail ? '#8e8b86' : d.surface === 'concrete' ? '#8d8a84' : '#575656', side = '#bdb6aa', under = '#8f897f';
     const lanes = Math.max(1, Math.round(d.w / 3.7)), laneW = d.w / lanes;
-    // Subdivide so gradients (ramps) and curves are smooth, not two-point slabs.
-    const pts = [];
-    for (let i = 1; i < d.pts.length; i++) {
-      const a = d.pts[i - 1], b = d.pts[i], seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const n = Math.max(1, Math.ceil(seg / 7));
-      for (let k = i === 1 ? 0 : 1; k <= n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
-    }
-    // Smooth deck level: terrain under the line plus the deck height, low-passed so the deck doesn't ripple.
-    // Short road decks are ramps/bridges: they must land on the ground at their
-    // ends (unless that end joins a long elevated deck), not float at full height.
-    const totalLen = deckLen(d);
-    // Short road decks are bridges/ramps and land at both ends (w <= 15 covers the RR NICE
-    // Expressway bridge segment, w 14.2 x 39 m, which floated at full height); the w >= 16
-    // metro station slabs keep their full height and abrupt station ends.
-    const isRamp = !rail && totalLen < 220 && d.w <= 15;
-    const startUp = isRamp && nearLongDeck(pts[0][0], pts[0][1], d.kind);
-    const endUp = isRamp && nearLongDeck(pts[pts.length - 1][0], pts[pts.length - 1][1], d.kind);
-    // Where a ramp bridges a drivable road crossing under it, the soffit must clear vehicles
-    // (5.6 m) for the whole crossing, not just at mid-span: the plain end-taper put the RR
-    // Outer Ring Road decks' parapets/slabs at ground level across the NICE Expressway
-    // carriageways (the 4 audit violations at (-210..-221, -564..-582) -- low parapet prisms
-    // over the motorway, not median piers; piers already slide/omit off carriageways below).
-    // Parallel roads (the deck's own ground continuation, sin < 0.35) impose nothing.
-    const crossReq = pts.map(([x, z], i) => {
-      if (!isRamp) return 0;
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-      let tx = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
-      for (const r of world.roads) {
-        if (/footway|path|steps|cycleway|pedestrian/.test(r.kind)) continue;
-        for (let k = 1; k < r.pts.length; k++) {
-          const p = r.pts[k - 1], q = r.pts[k], dx = q[0] - p[0], dz = q[1] - p[1];
-          if (Math.abs(tx * dz - tz * dx) / (Math.hypot(dx, dz) || 1) < 0.35) continue;
-          if (toPiece(x, z, p, q) < hw + r.w / 2) return depth + 5.6;
-        }
-      }
-      return 0;
-    });
-    let sRun = 0;
-    const sOf = pts.map(([x, z], i) => { if (i) sRun += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]); return sRun; });
-    const ys = pts.map(([x, z], i) => {
-      const s = sOf[i];
-      let lift = d.y;
-      if (isRamp) {
-        const smooth = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
-        const up = startUp ? 1 : smooth(s / Math.max(30, totalLen * 0.42));
-        const down = endUp ? 1 : smooth((totalLen - s) / Math.max(30, totalLen * 0.42));
-        lift = 0.25 + (d.y - 0.25) * Math.min(up, down);
-        // Tent up to full crossing clearance with a 30 m runout either side of the crossing.
-        let req = 0;
-        for (let j = 0; j < pts.length; j++) if (crossReq[j]) req = Math.max(req, crossReq[j] * Math.max(0, 1 - Math.abs(s - sOf[j]) / 30));
-        lift = Math.max(lift, Math.min(d.y, req));
-      }
-      return heightAt(x, z) + lift;
-    });
-    const sm = ys.map((_, i) => (ys[Math.max(0, i - 1)] + ys[i] * 2 + ys[Math.min(ys.length - 1, i + 1)]) / 4);
-    // Stations along the deck: position, smoothed level, tangent, distance from the start.
-    const st = []; let sAcc = 0;
-    for (let i = 0; i < pts.length; i++) {
-      if (i) sAcc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-      let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1;
-      st.push({ x: pts[i][0], z: pts[i][1], y: sm[i], tx: tx / l, tz: tz / l, s: sAcc });
-    }
-    const total = sAcc;
-    const at = s => {                       // interpolate a station at distance s
-      let i = 0; while (i < st.length - 2 && st[i + 1].s < s) i++;
-      const a = st[i], b = st[i + 1], f = Math.max(0, Math.min(1, (s - a.s) / Math.max(1e-6, b.s - a.s)));
-      let tx = b.x - a.x, tz = b.z - a.z; const l = Math.hypot(tx, tz) || 1;
-      return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, y: a.y + (b.y - a.y) * f, tx: tx / l, tz: tz / l };
-    };
     const off = (p, o, dy = 0) => [p.x + p.tz * o, p.y + dy, p.z - p.tx * o];   // o > 0: left of travel
 
     for (let i = 0; i < st.length - 1; i++) {
@@ -225,17 +258,17 @@ export function buildDecks(world, heightAt, phys) {
     } else {
       // Crash-barrier top rail along both parapet copings.
       for (const sgn of [1, -1]) strip(sgn * (hw - 0.125), 0.3, ph + 0.01, ph + 0.09, '#9aa0a3', 5);
-      if (hw <= 6 && total > 80) {
+      if (deckHasLamps(d, total)) {
         // Street-light poles on the parapet every 40 m, alternating sides, arms over the carriageway.
         let sideSign = 1;
-        for (let s = 24; s < total - 10; s += 40, sideSign = -sideSign) {
+        for (let s = DECK_LAMP.first; s < total - DECK_LAMP.tail; s += DECK_LAMP.step, sideSign = -sideSign) {
           const p = at(s), ang = Math.atan2(p.tz, p.tx), o = sideSign * (hw - 0.125);
-          const [x, , z] = off(p, o), base = p.y + ph, topY = base + 9.5;
+          const [x, , z] = off(p, o), base = p.y + ph, topY = base + DECK_LAMP.poleH;
           vbox(x, z, 0.11, 0.11, base, base + 4.75, '#8b9094', ang, kindAt(5), false);
           vbox(x, z, 0.075, 0.075, base + 4.75, topY, '#8b9094', ang, kindAt(5), false);
           const [ax, , az] = off(p, o - sideSign * 1.1);
           vbox(ax, az, 0.07, 1.2, topY - 0.16, topY - 0.02, '#8b9094', ang, kindAt(5));
-          const [hx, , hz] = off(p, o - sideSign * 2.15);
+          const [hx, , hz] = off(p, o - sideSign * DECK_LAMP.reach);
           vbox(hx, hz, 0.38, 0.17, topY - 0.3, topY - 0.16, '#3a3d40', ang, kindAt(9));
         }
         // Green direction-sign gantries now and then (no invented text). Posts stand on the

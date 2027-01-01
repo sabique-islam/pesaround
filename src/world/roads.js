@@ -19,8 +19,17 @@ const MAJOR = /^(trunk|primary|secondary|tertiary)(_link)?$/;
 const SIDE = /^(residential|service|unclassified|living_street)$/;
 const PAVER = new THREE.Color('#a8a198');
 const KERB_W = 0.2, KERB_H = 0.12, PATH_W = 1.8;
-/** Kerb + paver footpath both sides: main roads and campus drives (satellite: pavements line the EC entry pair, cricket ring and academic roads). */
-export const hasPavements = r => MAJOR.test(r.kind) || !!r.campus;
+/** Kerb + paver footpath both sides: main roads and campus drives (satellite: pavements line the EC entry pair, cricket ring and academic roads).
+ *  Off campus, a road OSM tags sidewalk=no/separate gets none (run 263): Hosur Road's trunk carriageway and
+ *  Outer Ring Road carry the explicit tag, and separate means the footway is mapped as its own way — generating
+ *  one doubles it. Campus drives keep theirs despite the tag: the entry pair and cricket ring are tagged
+ *  sidewalk=no in OSM yet satellite shows pavements lining both, so imagery wins inside the gate. */
+export const hasPavements = r => !!r.campus || (!r.sidewalk && MAJOR.test(r.kind));
+/** OSM shoulder tag as a shader code (run 269): 1 left, 2 right, 3 both,
+ * 4 explicitly none, 0 untagged. Packed into the mark attribute as
+ * mark + 2*code; the shader moves the edge lines to the lane/shoulder
+ * boundary instead of painting symmetric shoulders. */
+export const shoulderCode = r => ({ left: 1, right: 2, both: 3, no: 4 })[r.shoulder] ?? 0;
 
 function resample(pts) {
   const out = [];
@@ -122,8 +131,17 @@ function roadMaterial(noise) {
       .replace('#include <common>', '#include <common>\nvarying vec4 vRoad; varying vec2 vRoadJ; varying vec2 vXZ; uniform sampler2D uNoise;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  float across = vRoad.x, along = vRoad.y, mark = vRoad.z;
+  float across = vRoad.x, along = vRoad.y;
+  // mark packs paint on/off plus 2*shoulderCode (run 269): 1 left, 2 right,
+  // 3 both, 4 none. laneHalf is the lane area half-width inside the paved
+  // shoulders; ac measures across from the lane-area centre, which shifts
+  // toward the non-shoulder side on a one-shoulder carriageway.
+  float shCode = floor(vRoad.z / 2.0 + 0.01), mark = vRoad.z - shCode * 2.0;
   float kind = floor(vRoad.w / 100.0 + 0.01), hw = vRoad.w - kind * 100.0, aa = abs(across);
+  float shL = (shCode == 1.0 || shCode == 3.0) ? 1.5 : 0.0;
+  float shR = (shCode == 2.0 || shCode == 3.0) ? 1.5 : 0.0;
+  float laneHalf = hw - (shL + shR) * 0.5;
+  float ac = across - (shL - shR) * 0.5, aac = abs(ac);
   float jd = vRoadJ.x, jside = vRoadJ.y;   // metres to the nearest zebra junction edge; side of approach
   float n1 = texture2D(uNoise, vXZ * 0.37).r, n2 = texture2D(uNoise, vXZ * 2.3).g, n3 = texture2D(uNoise, vXZ * 0.045).b;
   vec3 c = diffuseColor.rgb;
@@ -157,8 +175,8 @@ function roadMaterial(noise) {
     float wear = 0.5 + 0.5 * smoothstep(0.2, 0.65, n2 * 0.7 + n1 * 0.3);
     float rag = (n2 - 0.5) * 0.07;
     if (kind > 0.5) {
-      float paint = (1.0 - smoothstep(0.045, 0.1, aa + rag)) * step(fract(along / 9.0), 0.33);
-      if (hw > 4.0) paint += 1.0 - smoothstep(0.045, 0.1, abs(aa - (hw - 0.4)) + rag);
+      float paint = (1.0 - smoothstep(0.045, 0.1, aac + rag)) * step(fract(along / 9.0), 0.33);
+      if (hw > 4.0 || shCode > 0.5) paint += 1.0 - smoothstep(0.045, 0.1, abs(aac - (laneHalf - (shCode > 0.5 ? 0.15 : 0.4))) + rag);
       // Lane paint gives way to the crossing and stop line at a zebra junction.
       paint *= smoothstep(5.3, 6.4, jd);
       c = mix(c, vec3(0.86, 0.85, 0.8), min(paint, 1.0) * mark * wear);
@@ -190,8 +208,8 @@ function roadMaterial(noise) {
     float wear = 0.5 + 0.5 * smoothstep(0.2, 0.65, n2 * 0.7 + n1 * 0.3);
     float rag = (n2 - 0.5) * 0.07;
     if (hw >= 3.4) {
-      float paint = (1.0 - smoothstep(0.045, 0.1, aa + rag)) * step(fract(along / 9.0), 0.33);
-      if (hw > 4.0) paint += 1.0 - smoothstep(0.045, 0.1, abs(aa - (hw - 0.4)) + rag);
+      float paint = (1.0 - smoothstep(0.045, 0.1, aac + rag)) * step(fract(along / 9.0), 0.33);
+      if (hw > 4.0 || shCode > 0.5) paint += 1.0 - smoothstep(0.045, 0.1, abs(aac - (laneHalf - (shCode > 0.5 ? 0.15 : 0.4))) + rag);
       c = mix(c, vec3(0.86, 0.85, 0.8), min(paint, 1.0) * mark * wear);
     }
   } else if (kind < 2.5) {
@@ -306,7 +324,10 @@ export function buildRoads(world, heightAt, noise, phys) {
   all.forEach(r => {
     if (r.unpaved || r.kind === 'track' || r.kind === 'steps' || orphan.has(r)) return;
     const ri = cars.indexOf(r), foot = ri < 0;
-    const kind = foot ? KIND.footway : r.surface === 'concrete' ? KIND.concrete : r.campus ? KIND.campus : MAJOR.test(r.kind) ? KIND.major : KIND.minor;
+    // Motorway paints as major (run 269): MAJOR excludes it so hasPavements
+    // never invents footpaths along NICE Road, but that also left the
+    // asphalt EC motorway with no lane paint at all.
+    const kind = foot ? KIND.footway : r.surface === 'concrete' ? KIND.concrete : r.campus ? KIND.campus : (MAJOR.test(r.kind) || /^motorway/.test(r.kind)) ? KIND.major : KIND.minor;
     const col = new THREE.Color(foot ? PAL.footway : r.surface === 'concrete' ? PAL.concreteRoad : r.campus ? PAL.campusRoad : PAL.asphalt);
     const hw = r.w / 2, S = resample(r.pts), lift = 0.035 + (RANK[r.kind] ?? 5) * 0.004 + (ri >= 0 ? (ri % 5) * 0.0015 : 0);
     const cols = Math.max(1, Math.ceil(r.w / 3.5));
@@ -324,7 +345,7 @@ export function buildRoads(world, heightAt, noise, phys) {
     // were the warped zebras. Require a near-square crossing of a comparably big road, a
     // straight approach (tangent turn < ~23 degrees across the junction), room for the full
     // crossing + stop line before either road end, and a single-carriageway width.
-    if (dn && kind <= KIND.major && total > 30 && hw >= 2.6 && hw <= 6.2) {
+    if (dn && kind <= KIND.major && !/^motorway/.test(r.kind) && total > 30 && hw >= 2.6 && hw <= 6.2) {
       for (let i = 0; i < S.length;) {
         if (dn[i] >= 0.6) { i++; continue; }
         let j = i; while (j + 1 < S.length && dn[j + 1] < 0.6) j++;
@@ -352,7 +373,7 @@ export function buildRoads(world, heightAt, noise, phys) {
     for (let pi = 0; pi < S.length; pi++) {
       const p = S[pi];
       const rx = p.tz, rz = -p.tx;      // to the right of the direction of travel
-      const mark = (dn && dn[pi] < 0.6) || p.s < 4 || total - p.s < 4 ? 0 : 1;
+      const mark = ((dn && dn[pi] < 0.6) || p.s < 4 || total - p.s < 4 ? 0 : 1) + 2 * shoulderCode(r);
       const junc = juncs.length ? juncAt(p.s) : undefined;
       const row = [];
       for (let k = 0; k <= cols; k++) {
@@ -388,7 +409,7 @@ export function buildRoads(world, heightAt, noise, phys) {
       }
     }
     // Manholes down the bigger roads, speed breakers near the ends of side streets where they meet another road.
-    if (kind === KIND.major || r.kind === 'residential') {
+    if ((kind === KIND.major && !/^motorway/.test(r.kind)) || r.kind === 'residential') {
       for (let s = 25; s < S[S.length - 1].s - 10; s += 55) {
         const p = S[Math.round(s / STEP)] ?? S[S.length - 1];
         if (!p || near(p.x, p.z, ri) < 2) continue;

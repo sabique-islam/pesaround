@@ -261,10 +261,11 @@ export function createRace(deps) {
   state.race = sanitizeRace(state.race);
   const start = CIRCUIT.points[0];
   let phase = 'idle'; // idle | countdown | racing | cooling (mates driving off)
-  let countT = 0, raceT = 0, lapStart = 0, offT = 0, hudT = 0, coolT = 0;
+  let countT = 0, raceT = 0, lapStart = 0, offT = 0, offTotal = 0, hudT = 0, coolT = 0, holdT = 0;
   let tainted = false, dnfAt = 0; // cheats/creative seen; DNF deadline
   let mates = []; // { def, v, s, finished }
   let me = null; // { s, lap, bestLap }
+  let hudTarget = null; // checkpoint/rejoin point the HUD marker sits on
 
   /** Everything that moves on the road beside the player, asked afresh each time: the lists change as cars stream in. */
   const onTheRoad = () => [...(garage.traffic?.cars ?? []), ...(garage.studentTraffic?.agents ?? []), ...(garage.live ?? [])];
@@ -323,7 +324,7 @@ export function createRace(deps) {
     api.setMarker(null);
     api.setObjective('');
     inviteHtml = '';
-    me = null;
+    me = null; hudTarget = null;
     if (how === 'despawn' || !mates.length) {
       for (const m of mates) {
         if (!m.v) continue;
@@ -362,7 +363,8 @@ export function createRace(deps) {
     // could spawn inside a student car on his slot, and a blocked
     // slot spiralled up to ~17 m in any direction while m.s still
     // claimed the slot. Shift the slot back along the circuit to the
-    // first clear spot instead; a mate with no clear slot sits out.
+    // first clear spot instead; a mate with no clear slot refuses the
+    // whole grid below rather than sitting out.
     const obstacles = [
       ...onTheRoad(),
       ...(garage.parked ?? []).filter(p => !p.taken),
@@ -390,16 +392,27 @@ export function createRace(deps) {
           // not coast-park it solid mid-race after a shove, and must
           // not charge the player security attention for its crashes.
           v.aiDriven = def.name;
-          mates.push({ def, v, s, finished: 0 });
+          mates.push({ def, v, s, finished: 0, slot: { x: px, z: pz, heading: at.heading, s } });
           obstacles.push({ x: px, z: pz, y: gy });
         }
         break;
       }
     });
-    if (!mates.length) { say('Your mates could not get their rides out — try again'); return false; }
+    // A partial field is not the race the invitation promises (run
+    // 253): with Arjun and Meera unspawned the old check still started
+    // against Kiran alone, paying full P1 money for beating the
+    // slowest mate and P2 money for finishing last. Refuse a short
+    // grid and send whoever did spawn back — an AI-driven vehicle left
+    // behind would sit on the carriageway undriven and unmountable.
+    if (mates.length < RACERS.length) {
+      for (const m of mates) garage.despawn(m.v);
+      mates = [];
+      say('Your mates could not all get their rides out — clear the grid and try again');
+      return false;
+    }
     const proj = projectS(player.vehicle.x, player.vehicle.z, 0);
     me = { s: proj ? Math.min(proj.s, 0) : 0, lap: 1, bestLap: 0, counted: 0 };
-    phase = 'countdown'; countT = 3; raceT = 0; offT = 0;
+    phase = 'countdown'; countT = 3; raceT = 0; offT = 0; offTotal = 0; holdT = 0; hudTarget = null;
     tainted = !!api.rewardsOff?.(); dnfAt = 0;
     dialogue('Arjun', `${CIRCUIT.laps} laps of the Hosur Road Loop — HP break to Beratena and back. No cutting the median, it is concrete.`, 4);
     sound?.blip?.('cheatOn');
@@ -498,8 +511,9 @@ export function createRace(deps) {
     }
     if (act === 'reset') {
       // Last resort: back on the racing line a few metres behind the
-      // wedge point, upright and stopped — never ahead of progress,
-      // and never inside another vehicle (run 219: the fixed 6 m
+      // wedge point, upright and stopped — ahead of progress only on
+      // a repeat reset (run 259 below), and never inside another
+      // vehicle (run 219: the fixed 6 m
       // spot could land in a mate or traffic car, whose collision
       // shoved the reset mate straight back into motion). Shift
       // further back to the first clear spot, like the grid does.
@@ -507,10 +521,23 @@ export function createRace(deps) {
       // and if every candidate is blocked the least-bad spot wins
       // instead of the last one (run 221: the old search landed
       // inside a parked car, and inside traffic at the 36 m spot).
+      // A second consecutive reset without progress goes PAST the
+      // wedge instead (run 259): a bus parked across the carriageway
+      // (or two cars across it) is a wall no lane choice passes, so
+      // resetting behind it looped wedge-reverse-reset forever —
+      // mates never finished, the DNF clock never armed, and whoever
+      // parked the blockage won unopposed. The first reset still
+      // lands behind progress; only a repeat at the same spot earns
+      // the jump, after the mate has already lost the time two
+      // recoveries cost, and progress re-anchors to the landing spot
+      // so the pace gate does not freeze it there.
+      const past = m.s - (m.resetS ?? -Infinity) < 20;
+      m.resetS = m.s;
       const obstacles = [...onTheRoad(), ...(garage.parked ?? []).filter(p => !p.taken)];
-      let at2 = circuitPointAt(m.s - 6), bestClear = -1;
-      for (let back = 6; back <= 72; back += 6) {
-        const cand = circuitPointAt(m.s - back);
+      let at2 = circuitPointAt(m.s + (past ? 12 : -6)), at2S = m.s + (past ? 12 : -6), bestClear = -1;
+      for (let off = past ? 12 : 6; off <= 72; off += 6) {
+        const candS = m.s + (past ? off : -off);
+        const cand = circuitPointAt(candS);
         const px = cand.x + Math.cos(cand.heading) * m.def.lane;
         const pz = cand.z - Math.sin(cand.heading) * m.def.lane;
         // Footprint clearance, not a 4.5 m circle: a spot beside a
@@ -527,9 +554,10 @@ export function createRace(deps) {
           const fwd = Math.abs(rx * sh + rz * ch), side = Math.abs(rx * ch - rz * sh);
           clear = Math.min(clear, Math.max(side / 1.9, fwd / 5.2));
         }
-        if (clear >= 1) { at2 = cand; break; }
-        if (clear > bestClear) { bestClear = clear; at2 = cand; }
+        if (clear >= 1) { at2 = cand; at2S = candS; break; }
+        if (clear > bestClear) { bestClear = clear; at2 = cand; at2S = candS; }
       }
+      if (past) m.s = at2S;
       // A reset re-anchors every recovery clock (run 221): stale
       // timers from before the teleport re-fired recovery on the
       // drive back to progress, cascading one reset into the next.
@@ -620,6 +648,14 @@ export function createRace(deps) {
   }
 
   function update(dt, mode) {
+    // Taint is sampled before every freeze return (run 266): the panel
+    // freeze below used to return first, so a cheat switched on and off
+    // inside the phone panel — SPAWNBIKE for a fresh ride, TOURPES
+    // teleport, CALMCAMPUS — kept its instant effect and never tainted
+    // the race, which then paid and recorded clean. Same for a cheat
+    // seen only while mode !== 'play'. The race clock freezes behind a
+    // panel; the cheat ledger does not.
+    if ((phase === 'countdown' || phase === 'racing') && api.rewardsOff?.()) tainted = true;
     if (phase === 'idle' || phase === 'cooling') {
       // Standing invitation at the start line, only while stopped there;
       // stopped near the break but off the grid gets pointed at the line
@@ -645,8 +681,35 @@ export function createRace(deps) {
     // (run 195): the player has no input behind a panel, so mates,
     // raceT and the DNF clock must not run on without them.
     if (api.panelOpen) return;
-    if (api.rewardsOff?.()) tainted = true;
     if (phase === 'countdown') {
+      // Grid integrity (run 255): moving during the countdown only
+      // resets the count, and the anchor below accepts wherever a held
+      // mate was shoved — so the player could ram a mate metres back
+      // down the road, spin him or knock his bike over, stop back on
+      // the line and take GO against a grid he had rearranged. A mate
+      // displaced from his slot is restored to it (upright, stopped,
+      // facing down the circuit) as soon as the slot is clear; while
+      // the slot is blocked the count holds below instead of starting
+      // with the mate out of place.
+      let gridBlocked = false;
+      for (const m of mates) {
+        if (!m.v || m.v.ridden || !m.slot) continue;
+        const dh = Math.atan2(Math.sin(m.v.heading - m.slot.heading), Math.cos(m.v.heading - m.slot.heading));
+        if (Math.hypot(m.v.x - m.slot.x, m.v.z - m.slot.z) <= 2.5 && Math.abs(dh) <= 0.6 && !m.v.down) continue;
+        const gy = garage.spatial?.groundAt?.(m.slot.x, m.slot.z);
+        const blocked = [...onTheRoad(), ...(garage.parked ?? []).filter(p => !p.taken), player.vehicle]
+          .some(o => o && o !== m.v
+            && Math.hypot(o.x - m.slot.x, o.z - m.slot.z) < 4.5
+            && !(Number.isFinite(gy) && Number.isFinite(o.y) && Math.abs(o.y - gy) > 3.5));
+        if (blocked) { gridBlocked = true; continue; }
+        m.v.x = m.slot.x; m.v.z = m.slot.z; m.v.heading = m.slot.heading;
+        if (Number.isFinite(gy)) m.v.y = gy;
+        m.v.vx = 0; m.v.vz = 0; m.v.vy = 0; m.v.w = 0; // never v.v — getter-only (run 201)
+        m.v.down = false; m.v.roll = 0; m.v.lean = 0; m.v.gear = 1;
+        m.v.sync?.();
+        m.s = m.slot.s; m.prevH = m.v.heading; m.yaw = 0;
+        m.progS = m.s; m.progT = 0; m.stopT = 0; m.stuckT = 0; m.revT = 0; m.revCool = 0;
+      }
       for (const m of mates) {
         garage.drive(m.v, dt, holdInput(m.v));
         // Anchor mate progress to where the mate actually is, like the
@@ -669,8 +732,13 @@ export function createRace(deps) {
       // instead of sitting braked on the grid forever.
       if (!pv) {
         offT += dt;
-        api.setObjective(`<b>${CIRCUIT.name}</b> · get back in a vehicle — race abandoned in ${Math.max(0, Math.ceil(5 - offT))}s`);
-        if (offT > 5) { say('Race abandoned — your mates head off without you'); cleanup(); }
+        // Out time counts toward the held budget too (run 261): it
+        // used to be free and climbing back in reset the grace, so
+        // out 4.9 s / in moving for a frame (count resets) repeated
+        // held the countdown ~forever with mates braked on the grid.
+        holdT += dt;
+        api.setObjective(`<b>${CIRCUIT.name}</b> · get back in a vehicle — race abandoned in ${Math.max(0, Math.ceil(Math.min(5 - offT, 20 - holdT)))}s`);
+        if (offT > 5 || holdT > 20) { say('Race abandoned — your mates head off without you'); cleanup(); }
         return;
       }
       offT = 0;
@@ -684,9 +752,21 @@ export function createRace(deps) {
       // stopped back on the grid.
       const proj = projectS(pv.x, pv.z, 0);
       const offGrid = pv.fly || !proj || proj.dist > 10 || proj.s > 3 || proj.s < -55;
-      if (offGrid || Math.abs(pv.v ?? 0) > 0.5) {
+      // Held-countdown budget (run 257): getting out abandons after
+      // 5 s, but driving off in the vehicle or sitting on a mate's
+      // slot held the count forever — mates braked on Hosur Road
+      // indefinitely with the race still active and other activities
+      // locked out. Held time accumulates across the whole countdown
+      // (ticking time does not count and a frame back on the grid
+      // does not refill it); past 20 s the mates head off like any
+      // other abandon. The panel freeze above pauses the budget too.
+      if (offGrid || Math.abs(pv.v ?? 0) > 0.5 || gridBlocked) {
         countT = 3;
-        api.setObjective(`<b>${CIRCUIT.name}</b> · false start — stop on the line`);
+        holdT += dt;
+        if (holdT > 20) { say('Race abandoned — your mates head off without you'); cleanup(); return; }
+        api.setObjective(gridBlocked && !offGrid && Math.abs(pv.v ?? 0) <= 0.5
+          ? `<b>${CIRCUIT.name}</b> · your mates are resetting to the grid — clear their slots (abandoned in ${Math.max(0, Math.ceil(20 - holdT))}s)`
+          : `<b>${CIRCUIT.name}</b> · false start — stop on the line (abandoned in ${Math.max(0, Math.ceil(20 - holdT))}s)`);
         return;
       }
       // Anchor progress to where the player actually is on the grid
@@ -724,10 +804,17 @@ export function createRace(deps) {
       dnfAt = raceT + 90; say('All your mates are home — 90 seconds to finish or it is a DNF');
     }
     // Leaving the vehicle abandons the race after a grace period.
+    // Out time also accumulates across the race (run 264, the racing
+    // twin of run 261): the grace reset on every re-entry and DNF
+    // enforcement below sits after this check, so out 14.9 s / in for
+    // a frame repeated kept the race active forever — even with all
+    // mates home and the DNF deadline long past. 45 s total out is
+    // several honest dismounts; past it the race is abandoned.
     if (!player.vehicle) {
       offT += dt;
-      api.setObjective(`<b>${CIRCUIT.name}</b> · get back in a vehicle — race abandoned in ${Math.max(0, Math.ceil(15 - offT))}s`);
-      if (offT > 15) { say('Race abandoned — your mates finish without you'); cleanup(); }
+      offTotal += dt;
+      api.setObjective(`<b>${CIRCUIT.name}</b> · get back in a vehicle — race abandoned in ${Math.max(0, Math.ceil(Math.min(15 - offT, 45 - offTotal)))}s`);
+      if (offT > 15 || offTotal > 45) { say('Race abandoned — your mates finish without you'); cleanup(); }
       return;
     }
     offT = 0;
@@ -793,6 +880,7 @@ export function createRace(deps) {
       const target = onCourse
         ? { x: cp[0], z: cp[1], label: cp[2] }
         : { ...circuitPointAt(me.s), label: 'Rejoin the circuit here' };
+      hudTarget = target;
       api.setMarker(target.x, target.z, target.label);
       const cpDist = Math.round(Math.hypot(target.x - player.vehicle.x, target.z - player.vehicle.z));
       const leader = mates.reduce((a, m) => (m.s > (a?.s ?? -Infinity) ? m : a), null);
@@ -823,8 +911,28 @@ export function createRace(deps) {
     return `<div class="gp-row"><span><b>Hosur Road Loop</b><br><small>${CIRCUIT.laps} laps · HP Avenue break ↔ Beratena turnaround, real roads only</small></span><span>${line}<br><small>Stop in a vehicle at the HP Avenue break, ${hint('F', '· Start race')}</small></span></div>`;
   }
 
+  /** Map blips (run 268): the race owned the objective and the 3D
+   *  marker but not the map, so mid-race the minimap showed the
+   *  next-mission ! and shop $ blips and neither the mates nor the
+   *  checkpoint. While inviting or racing the race publishes its
+   *  own — mates by name at their live vehicles, plus the same
+   *  checkpoint/rejoin objective the HUD marker sits on (start
+   *  line on the grid) — and the map prefers them over missions'. */
+  function blips() {
+    if (phase === 'countdown' || phase === 'racing') {
+      const out = mates.filter(m => m.v)
+        .map(m => ({ x: m.v.x, z: m.v.z, kind: 'mate', label: m.def.name }));
+      const t = phase === 'racing' && hudTarget
+        ? hudTarget : { x: start[0], z: start[1], label: CIRCUIT.name };
+      out.push({ x: t.x, z: t.z, kind: 'objective', label: t.label });
+      return out;
+    }
+    return inviting()
+      ? [{ x: start[0], z: start[1], kind: 'objective', label: CIRCUIT.name }] : [];
+  }
+
   return {
-    nearest, startRace, update, diaryHtml,
+    nearest, startRace, update, diaryHtml, blips,
     // Cooling is not racing: security settle and attention accrual
     // resume, and other activities may start while mates drive off.
     get active() { return phase === 'countdown' || phase === 'racing'; },

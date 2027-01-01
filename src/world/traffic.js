@@ -319,7 +319,10 @@ export class StudentTraffic {
     });
     const campus = roads.filter(r => r.campus && r.kind === 'service' && r.len > 150)
       .sort((a, b) => b.len - a.len).slice(0, 4);
-    const outside = roads.filter(r => !r.campus && /^(trunk|tertiary|residential|secondary)$/.test(r.kind) && r.len > 320
+    // Outside routes stay public (run 260): RR's pool included a 511 m
+    // access=private residential street. Campus roads are private too, but
+    // students belong there, so the inside pool keeps them.
+    const outside = roads.filter(r => !r.campus && !r.access && !r.mv && /^(trunk|tertiary|residential|secondary)$/.test(r.kind) && r.len > 320
       && r.pts.some(p => Math.hypot(p[0], p[1]) < 750))
       .sort((a, b) => b.len - a.len).slice(0, 4);
     const routes = [...campus.map(r => ({ r, inside: true })), ...outside.map(r => ({ r, inside: false }))];
@@ -350,7 +353,11 @@ export class StudentTraffic {
         key: p.key, isCar, inside: p.inside, pillion: !!p.pillion, im,
         road: r, cum, len: r.len, dir: ai % 2 ? -1 : 1,
         s: r.len * (0.15 + 0.7 * rnd()), v: 0,
-        cruise: p.inside ? (isCar ? 4.2 : 5.0) : (isCar ? 10.5 : 9.5),
+        // Posted limit caps cruise at 80% (run 258): a student car held
+        // 38 km/h on 40-limit tertiary and would hold it on a 20-limit
+        // residential street too.
+        cruise: Math.min(p.inside ? (isCar ? 4.2 : 5.0) : (isCar ? 10.5 : 9.5),
+          r.maxspeed ? r.maxspeed * 0.8 / 3.6 : Infinity),
         lane: Math.min(1.7, r.w / 4), laneCur: Math.min(1.7, r.w / 4), lateral: 0, state: 'run', stateT: 0,
         park: !!p.park, parkS: r.len * 0.55, parkedOnce: false,
         x: 0, z: 0, y: 0, heading: 0, indicator: 0, braking: false, lean: 0,
