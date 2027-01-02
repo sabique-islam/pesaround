@@ -32,3 +32,12 @@ export const RR_GAZEBOS = [
 // amenity=shelter building=yes way 691137802: 24.6 x 24.5 m open
 // shelter the bake never emitted as a building.
 export const RR_SHELTER = [[-55.4, 82.2], [-30.9, 81], [-30.8, 101], [-54.6, 105.5], [-54.7, 101.9]];
+// Run 299 leftovers, same sweep: the only amenity=bench node in the
+// RR bounds (4243886023, west of the small fountain basin, facing
+// the Pi R Cube) and the only amenity=toilets node (11279447635,
+// Vidyanagara Park south end, footway 6.2 m south so the entrance
+// faces south). OSM carries no orientation or size for either; the
+// bench facing and the toilet block's 4.8 x 2.6 m footprint are
+// authored typicals, the positions are the nodes.
+export const RR_BENCH = [4243886023, -2.4, 111.0, 0.47];
+export const RR_TOILETS = [11279447635, 537.2, 95.0, 0];

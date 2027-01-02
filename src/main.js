@@ -20,7 +20,7 @@ import { Garage, MODELS } from './vehicles.js';
 import { Traffic, StudentTraffic } from './world/traffic.js';
 import { specFor } from './physics/handling.js';
 import { Crowd } from './npc.js';
-import { preloadModels } from './models.js';
+import { preloadModels, modelsWithin } from './models.js';
 import { Lifts } from './lift.js';
 import { Ragdoll } from './physics/ragdoll.js';
 import { Spectator } from './spectator.js';
@@ -270,8 +270,9 @@ async function boot() {
   const spatial = new Spatial(world, heightAt, phys);
   buildings.userData.use(spatial); interiors.userData.use(spatial); trees.userData.use(spatial);
   const lifts = new Lifts(scene, spatial, world.interior?.lifts);
-  await modelsReady; await tick();
+  await modelsWithin(modelsReady); await tick();
   const garage = new Garage(scene, world, spatial);
+  modelsReady.then(() => garage.refreshModels()); // a GLB slower than the wait still upgrades the parked row
   const traffic = world.traffic ? new Traffic(scene, world, heightAt) : null;
   const studentTraffic = new StudentTraffic(scene, world, heightAt);
   const crowd = settings.npcs ? new Crowd(scene, world, spatial) : null;

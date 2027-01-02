@@ -1099,16 +1099,53 @@ export class Player {
     // Seated indoors the first 0.4 m is the player's own seat/desk solid, not
     // an obstacle to squeeze against (a wall that close still blocks from
     // 0.4 m out, pad included, so the camera never crosses it).
-    let free = want;
-    if (!this.creative) for (let d = 0.15; d <= want; d += 0.05) {
-      const off = shoulderOff * Math.min(1, d / Math.max(0.4, want));
-      const px = this.camTarget.x + dir.x * d + right.x * off, py = this.camTarget.y + dir.y * d, pz = this.camTarget.z + dir.z * d + right.z * off;
-      let blocked = d >= (denseSeat ? 0.4 : 0) && this.spatial.camBlocked(px, py, pz);
-      if (!blocked && blockers) for (const q of blockers) {
-        const top = q.y + (q.mode === 'sit' ? 1.32 : 1.8);
-        if (py < top && py > q.y && (px - q.x) ** 2 + (pz - q.z) ** 2 < 0.32 ** 2) { blocked = true; break; }
+    const march = (dx, dz, rx, rz) => {
+      if (this.creative) return want;
+      for (let d = 0.15; d <= want; d += 0.05) {
+        const off = shoulderOff * Math.min(1, d / Math.max(0.4, want));
+        const px = this.camTarget.x + dx * d + rx * off, py = this.camTarget.y + dir.y * d, pz = this.camTarget.z + dz * d + rz * off;
+        let blocked = d >= (denseSeat ? 0.4 : 0) && this.spatial.camBlocked(px, py, pz);
+        if (!blocked && blockers) for (const q of blockers) {
+          const top = q.y + (q.mode === 'sit' ? 1.32 : 1.8);
+          if (py < top && py > q.y && (px - q.x) ** 2 + (pz - q.z) ** 2 < 0.32 ** 2) { blocked = true; break; }
+        }
+        if (blocked) return Math.max(0.16, d - 0.25);
       }
-      if (blocked) { free = Math.max(0.16, d - 0.25); break; }
+      return want;
+    };
+    let free = march(dir.x, dir.z, right.x, right.z);
+    // Back-to-wall (run 300: EC spawn is 0.3 m from the Pixel Park wall, so
+    // facing the featured bikes collapsed the camera to 0.16 m inside the
+    // body): slide sideways along the wall instead. Candidate offsets are
+    // scored by marched room minus an angle penalty, with a bonus for the
+    // side already chosen so it does not flip-flop; the slide angle eases
+    // and the distance is re-marched along the eased angle every frame, so
+    // the camera never crosses the wall while swinging. Dense seats and
+    // aiming keep their exact framing.
+    let slideWant = 0;
+    if (!this.creative && !denseSeat && aimK < 0.5 && (free < 1.2 || Math.abs(this._camSlideA ?? 0) > 0.02)) {
+      if (free < 1.2) {
+        let best = free;
+        // Angles run to near-sideways: with a wall 0.3 m behind, the march
+        // pad blocks every step with any toward-wall component, so only a
+        // near-parallel slide along the face finds room.
+        for (const a of [0.45, -0.45, 0.9, -0.9, 1.25, -1.25, 1.6, -1.6]) {
+          const c = Math.cos(a), s = Math.sin(a);
+          const f = march(dir.x * c + dir.z * s, -dir.x * s + dir.z * c, right.x * c + right.z * s, -right.x * s + right.z * c);
+          const score = f - 1.2 * Math.abs(a) + (Math.sign(a) === Math.sign(this._camSlideA ?? 0) ? 0.3 : 0);
+          if (score > best) { best = score; slideWant = a; }
+        }
+      }
+    }
+    this._camSlideA = (this._camSlideA ?? 0) + (slideWant - (this._camSlideA ?? 0)) * dampK(6, dt);
+    if (Math.abs(this._camSlideA) > 0.001) {
+      const c = Math.cos(this._camSlideA), s = Math.sin(this._camSlideA);
+      const dx = dir.x * c + dir.z * s, dz = -dir.x * s + dir.z * c;
+      const rx = right.x * c + right.z * s, rz = -right.x * s + right.z * c;
+      dir.x = dx; dir.z = dz; right.x = rx; right.z = rz;
+      // A near-sideways camera at full distance frames the student tiny and
+      // far off-axis; pull it in as the slide angle grows.
+      free = Math.min(march(dx, dz, rx, rz), Math.max(2.8, want - 2 * Math.abs(this._camSlideA)));
     }
     // Pull in instantly, ease back out. Easing in (rate 25) let a fast look-flip put the camera
     // metres through the wall behind for ~0.1 s (3.4 m penetration at 120 fps), and the 0.5 m

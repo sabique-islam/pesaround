@@ -575,7 +575,10 @@ function splitSide(geo, sign) {
   return g;
 }
 export function modelGeometry(key) {
-  if (!CACHE[key]) {
+  // A procedural entry is only a stand-in: if the Blender model lands after
+  // it was cached (slow first load, run 301), rebuild rather than pinning
+  // the boxes for the session.
+  if (!CACHE[key] || (!CACHE[key].glb && modelParts(key))) {
     const m = MODELS[key], glb = modelParts(key);
     // Blender bodies (tools/blender/vehicles.py) where they loaded; the procedural build otherwise.
     const parts = glb ? glb.map(p => ({ geo: p.geo.clone(), color: p.color, tag: /^wheel[FR]/.test(p.name) ? p.name.slice(0, 6) : p.name.startsWith('steer') ? 'steer' : 'body' })) : m.build();
@@ -585,6 +588,7 @@ export function modelGeometry(key) {
     const fp = wheelF.attributes.position;
     for (let i = 0; i < fp.count; i++) { const x = fp.getX(i); if (x > 0.05) { lo = Math.min(lo, x); hi = Math.max(hi, x); } }
     CACHE[key] = {
+      glb: !!glb,
       all: merge(parts, () => true),
       body: merge(parts, p => p.tag === 'body'),
       steer: merge(parts, p => p.tag === 'steer'),
@@ -1533,6 +1537,26 @@ export class Garage {
       r.smoke = { period: 150 + h * 90, phase: h * 211, active: false, acc: 0 };
     });
     this._lodT = 0; this._lodDirty = true;
+  }
+  /** Upgrade parked instancing for any Blender model that arrived after this garage was built
+   *  (run 301): swap the detailed geometry in and build the far-LOD mesh the constructor could
+   *  not. No-op for models already detailed. Live vehicles pick the model up on their next spawn
+   *  via modelGeometry's rebuild. */
+  refreshModels() {
+    for (const [key, im] of Object.entries(this.inst)) {
+      if (!modelParts(key)) continue;
+      const geo = modelGeometry(key).all;
+      if (im.geometry === geo) continue;
+      im.geometry = geo;
+      const recs = this.parked.filter(r => r.key === key);
+      if (recs.length && !recs[0].lo) {
+        const lo = new THREE.InstancedMesh(lowGeometry(key), vmatParked, recs.length);
+        lo.castShadow = lo.receiveShadow = true; lo.name = `parked-far:${key}`; lo.count = 0;
+        this.scene.add(lo);
+        for (const r of recs) r.lo = lo;
+      }
+      this._lodDirty = true; this._lodT = 0;
+    }
   }
   /** Parked vehicles: the detailed model within LOD_NEAR metres of the camera, the simple one beyond. Each
    *  model's two instanced meshes are packed (near ones in the detailed mesh, far ones in the simple one) and draw

@@ -21,7 +21,7 @@ import { EC_CALMING } from './ec-calming.js';
 import { EC_WALLS, EC_RETAINING } from './ec-walls.js';
 import { EC_PITCHES } from './ec-pitches.js';
 import { RR_PITCHES } from './rr-pitches.js';
-import { RR_FOUNTAINS, RR_PI_R_CUBE, RR_GLOBE, RR_MURALS, RR_GAZEBOS, RR_SHELTER } from './rr-features.js';
+import { RR_FOUNTAINS, RR_PI_R_CUBE, RR_GLOBE, RR_MURALS, RR_GAZEBOS, RR_SHELTER, RR_BENCH, RR_TOILETS } from './rr-features.js';
 import { RR_WALL, RR_CHAIN_LINK, RR_TOLLS } from './rr-boundary.js';
 import { RR_STEPS } from './rr-steps.js';
 import { RR_OAT } from './rr-oat.js';
@@ -1362,6 +1362,21 @@ function campusFurniture(world, batch, benchBatch, benches, phys, heightAt, reco
       solid(false);
       prism(batch, RR_SHELTER, y + 3.2, y + 3.42, '#5c7a8a'); // roof slab
       solid(true);
+    }
+    // The only mapped bench in the RR bounds, facing the Pi R Cube
+    // (rr-features.js, run 299); addBench records it like every
+    // other bench, so it is sittable and gets its bin share.
+    addBench(RR_BENCH[1], RR_BENCH[2], RR_BENCH[3]);
+    { // Public toilets block on its OSM node (run 299): entrance
+      // faces the footway 6.2 m south; footprint/height typical.
+      const [, x, z, rot] = RR_TOILETS;
+      record('toilets', x, z, rot, 2.4, 1.3, 'public toilets block at its OSM node (OSM amenity=toilets)');
+      const f = frame(x, z, rot);
+      f.box(0, 0, -0.05, 5.2, 0.12, 3.0, '#9a948a', true); // plinth
+      f.box(0, 0, 0.07, 4.8, 2.55, 2.6, '#d8cfb8', true); // walls
+      f.box(0, 0, 2.62, 5.1, 0.14, 2.9, '#8a4a3a'); // roof slab
+      for (const u of [-1.2, 1.2]) f.box(u, 1.31, 0.07, 0.95, 2.05, 0.05, '#4a5a6a'); // doors
+      sign('TOILETS', x, z + 2.6, rot, 2.2);
     }
   };
   // RR campus steps (rr-steps.js, run 235): treads on the 9 mapped

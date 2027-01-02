@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DEFAULT_LOOK, LOOKS, makeStudent, normalizeLook } from '../src/character.js';
-import { preloadModels, modelPiece } from '../src/models.js';
+import { preloadModels, modelsWithin, modelPiece } from '../src/models.js';
 
 const BG = 0xe6e4de;
 const NOTES = [];
@@ -648,7 +648,7 @@ const KITS = {};
 
 async function init() {
   proc = makeStudent(DEFAULT_LOOK);
-  await preloadModels(['people'], 20000);
+  await modelsWithin(preloadModels(['people']), 20000);
   if (!modelPiece('people', 'torso')) note('people.glb did not load; characters are the procedural boxes');
   hero = makeStudent(DEFAULT_LOOK);
   npc = makeStudent(DEFAULT_LOOK);

@@ -144,10 +144,14 @@ export function detailMaterial(mat, opts = {}) {
 let blobTex = null;
 /** Soft radial contact-shadow sprite: grounds people and vehicles when the shadow map is off or snapped. */
 export function contactShadowMaterial(opacity = 0.34) {
+  if (typeof document === 'undefined' || !document.createElement) // node probes build garages too (run 301)
+    return new THREE.MeshBasicMaterial({ color: 0x0c0906, transparent: true, opacity: opacity * 0.6, depthWrite: false });
   if (!blobTex) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
-    const x = c.getContext('2d');
-    const gr = x.createRadialGradient(64, 64, 4, 64, 64, 62);
+    const x = c.getContext?.('2d');
+    const gr = x?.createRadialGradient?.(64, 64, 4, 64, 64, 62);
+    if (!gr?.addColorStop) // canvas stub without a real 2d context (node probes, run 301)
+      return new THREE.MeshBasicMaterial({ color: 0x0c0906, transparent: true, opacity: opacity * 0.6, depthWrite: false });
     gr.addColorStop(0, 'rgba(12,9,6,0.85)'); gr.addColorStop(0.55, 'rgba(12,9,6,0.45)'); gr.addColorStop(1, 'rgba(12,9,6,0)');
     x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
     blobTex = new THREE.CanvasTexture(c);

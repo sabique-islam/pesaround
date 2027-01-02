@@ -1045,8 +1045,17 @@ for (const [name, nx, nz, bid] of [
   near('PES Globe z', mod.RR_GLOBE?.[1] ?? 0, -48.9, 0.3);
   near('RR mural walls', (mod.RR_MURALS ?? []).length, 2, 0);
   near('RR gazebos', (mod.RR_GAZEBOS ?? []).length, 2, 0);
+  // Run 299 sweep leftovers: the only amenity=bench node in the RR
+  // bounds (4243886023, by the Pi R Cube fountain) and the only
+  // amenity=toilets node (11279447635, Vidyanagara Park south end)
+  // stood as nothing.
+  near('RR bench x', mod.RR_BENCH?.[1] ?? 0, -2.4, 0.3);
+  near('RR bench z', mod.RR_BENCH?.[2] ?? 0, 111.0, 0.3);
+  near('RR toilets x', mod.RR_TOILETS?.[1] ?? 0, 537.2, 0.3);
+  near('RR toilets z', mod.RR_TOILETS?.[2] ?? 0, 95.0, 0.3);
   const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
   near('props builds RR features', /RR_FOUNTAINS/.test(propsSrc) && /RR_GLOBE/.test(propsSrc) ? 1 : 0, 1, 0);
+  near('props builds RR bench + toilets', /RR_BENCH/.test(propsSrc) && /RR_TOILETS/.test(propsSrc) ? 1 : 0, 1, 0);
 }
 
 // RR boundary leftovers (run 226, OSM sweep of data/rr/raw/osm.json):
@@ -2428,6 +2437,8 @@ for (const [name, nx, nz, bid] of [
   onNodeRR('globe', 4243928006, feat.RR_GLOBE);
   for (const m of feat.RR_MURALS ?? []) onNodeRR('mural', m[0], [m[1], m[2]]);
   for (const g of feat.RR_GAZEBOS ?? []) onNodeRR('gazebo', g[0], [g[1], g[2]]);
+  if (feat.RR_BENCH) onNodeRR('bench', feat.RR_BENCH[0], [feat.RR_BENCH[1], feat.RR_BENCH[2]]);
+  if (feat.RR_TOILETS) onNodeRR('toilets', feat.RR_TOILETS[0], [feat.RR_TOILETS[1], feat.RR_TOILETS[2]]);
   // Steps endpoints are the way's own endpoints.
   const wayRR = new Map(rawRR.elements.filter(e => e.type === 'way').map(e => [e.id, e]));
   const steps = await import('../src/world/rr-steps.js').catch(() => ({}));

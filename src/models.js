@@ -10,10 +10,24 @@ import { asset } from './url.js';
 const loaded = {};
 const loader = new GLTFLoader();
 
-/** Load models by name from public/models; resolves when all settle or after `ms`, whichever is first. */
-export function preloadModels(names, ms = 8000) {
-  const one = name => loader.loadAsync(asset(`models/${name}.glb`)).then(g => { loaded[name] = read(g.scene); }, err => console.warn(`model ${name}:`, err?.message ?? err));
-  return Promise.race([Promise.all(names.map(one)), new Promise(r => setTimeout(r, ms))]);
+/** Load models by name from public/models; resolves when all settle (loaded or warned). No timeout
+ *  here: the clock must start when the caller actually waits, not when the fetch starts — boot
+ *  spends seconds building geometry first, and an 8 s race from fetch start pinned the procedural
+ *  vehicles for the whole session on a slow first load (run 301). Pair with modelsWithin. */
+export function preloadModels(names) {
+  const one = name => loader.loadAsync(asset(`models/${name}.glb`)).then(g => adoptModel(name, g.scene), err => console.warn(`model ${name}:`, err?.message ?? err));
+  return Promise.all(names.map(one));
+}
+
+/** Wait for a preloadModels promise, but at most `ms` from now. Late models still land in
+ *  `loaded`; consumers that cached a procedural stand-in upgrade on their next build/refresh. */
+export function modelsWithin(promise, ms = 8000) {
+  return Promise.race([promise, new Promise(r => setTimeout(r, ms))]);
+}
+
+/** Register a loaded model's scene under `name` (the preload path; also the test seam). */
+export function adoptModel(name, scene) {
+  loaded[name] = read(scene);
 }
 
 /** [{ name, geo, color }] for a loaded model, or null. `name` is the top-level object's name in Blender. */

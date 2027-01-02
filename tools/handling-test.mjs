@@ -28,6 +28,8 @@ import { placePoint, stallsSoFar } from '../src/world/spot.js';
 import { insideOutline } from '../src/world/outline.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
+import * as modelsMod from '../src/models.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const wall = { x0: -50, x1: 50, z0: 120, z1: 121 };
 const spatial = {
   groundAt: () => 0, slopeAt: () => null, gripAt: () => 1,
@@ -1259,6 +1261,36 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   ok('seated camera clears dense rows, bench stays wide',
     clipNpc === 0 && clipSolid === 0 && minHead > 0.35 && pd.distNow > 2 && ps.distNow < 0.8 && pb.distNow > 4,
     `clipNpc ${clipNpc} clipSolid ${clipSolid} minHead ${minHead.toFixed(2)} defaultDist ${pd.distNow.toFixed(2)} (was 0.16) standingBehind ${ps.distNow.toFixed(2)} benchDist ${pb.distNow.toFixed(2)}`);
+}
+
+// Run 300 (visual pass): EC spawn sits 0.3 m north of the Pixel Park wall,
+// so turning to face the featured bikes marched the camera straight into
+// the wall and collapsed it to 0.16 m inside the student's body (half the
+// yaw circle at spawn measured 0.16-0.25 m). Near a wall the camera must
+// slide sideways along it instead of collapsing; open air keeps the full
+// distance and a corner still keeps the camera out of the body.
+{
+  const { Player } = await import('../src/player.js');
+  const { Spatial } = await import('../src/world/spatial.js');
+  const { boxPts } = await import('../src/physics/collide.js');
+  const dom = { addEventListener() {}, setPointerCapture() {} };
+  const mk = walls => {
+    const phys = walls.map(([x, z, w, d]) => [boxPts(x, z, w, d), -1, 42, 'solid']);
+    const sp = new Spatial({ places: [], bounds: [-2000, -2000, 2000, 2000], areas: [], roads: [] }, () => -0.01, phys);
+    const p = new Player({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 2000), spatial: sp, dom });
+    p.enabled = true; p.place(0, 0, Math.PI); p.yaw = Math.PI; p.pitch = 0.24; p.dist = 6.5; p.distNow = 6.5;
+    for (let i = 0; i < 240; i++) p.update(1 / 60);
+    return { p, sp };
+  };
+  const wall = mk([[0, -3.3, 60, 6]]); // wall face 0.3 m behind the student
+  const corner = mk([[0, -3.3, 60, 6], [-3.3, 0, 6, 60]]);
+  const open = mk([]);
+  const blocked = [wall, corner, open].filter(({ p, sp }) => {
+    const c = p.camera.position; return sp.camBlocked(c.x, c.y, c.z, 0);
+  }).length;
+  ok('camera slides along a wall instead of collapsing into the body',
+    wall.p.distNow > 2.5 && corner.p.distNow > 1.2 && open.p.distNow > 6 && blocked === 0,
+    `wall ${wall.p.distNow.toFixed(2)} (was 0.16) corner ${corner.p.distNow.toFixed(2)} open ${open.p.distNow.toFixed(2)} blocked ${blocked}`);
 }
 
 // Run 44 (date motion/interplay hunt): escort holds the beside slot at walk
@@ -12075,6 +12107,31 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   }
   ok('walker goals favour campus nodes (run 296)', total > 500 && inside / total > 0.58,
     `in-campus goal share ${(100 * inside / total).toFixed(1)}% of ${total} (uniform 50%, weighted ~67%)`);
+}
+
+// Late GLB arrival (run 301): preloadModels' 8 s race started at boot, so a
+// slow first load built the garage procedural and the geometry cache pinned
+// it for the session even after the Blender model arrived. Build procedural,
+// park a duke, then adopt the real duke.glb late: geometry and parked
+// instancing must both upgrade.
+{
+  const before = modelGeometry('duke').all.attributes.position.count;
+  const gg = new Garage(new THREE.Scene(), { vehicles: [{ m: 'duke', x: 0, z: 0, h: 0, c: 0xff0000 }] }, spatial);
+  const instBefore = gg.inst.duke?.geometry.attributes.position.count ?? 0;
+  let after = before, instAfter = instBefore, lo = null;
+  if (typeof modelsMod.adoptModel === 'function') {
+    const buf = fs.readFileSync(new URL('../public/models/duke.glb', import.meta.url));
+    const gl = await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
+    modelsMod.adoptModel('duke', gl.scene);
+    after = modelGeometry('duke').all.attributes.position.count;
+    gg.refreshModels?.();
+    instAfter = gg.inst.duke?.geometry.attributes.position.count ?? 0;
+    lo = gg.parked[0]?.lo ?? null;
+  }
+  ok('late GLB replaces procedural duke geometry (run 301)', after > before * 1.5,
+    `verts ${before} -> ${after}`);
+  ok('late GLB upgrades parked duke instancing (run 301)', instAfter === after && after > instBefore && !!lo,
+    `inst verts ${instBefore} -> ${instAfter}, far LOD ${lo ? 'built' : 'missing'}`);
 }
 
 console.log(out.join('\\n'));
