@@ -171,7 +171,7 @@ function buildStall() {
 
 export function createStreet(deps) {
   const { scene, world, player, crowd, spatial, api, state, save, spend, say, dialogue,
-    openPanel, closePanel, place, sound, getHour, traffic } = deps;
+    openPanel, closePanel, place, sound, getHour, traffic, garage } = deps;
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
   const rnd = randomFrom(campusId === 'rr' ? 31337 : 2718);
   state.street ??= { chais: 0, cowBond: 0, cowPets: 0 };
@@ -416,6 +416,11 @@ export function createStreet(deps) {
       const threats = player.vehicle ? [player.vehicle] : [];
       if (traffic?.cars) for (const car of traffic.cars)
         if (Math.abs(car.x - c.x) < 9 && Math.abs(car.z - c.z) < 9) threats.push(car);
+      // Race mates are live vehicles, not traffic cars (run 283): a
+      // commuter stepped out of the player's and traffic's way but
+      // stood still for Arjun at race pace on the turnaround mouth.
+      if (garage?.live) for (const v of garage.live)
+        if (v.aiDriven && Math.abs(v.x - c.x) < 9 && Math.abs(v.z - c.z) < 9) threats.push(v);
       for (const v of threats) {
         if (Math.abs(v.v ?? 0) <= 4) continue;
         const vx = c.x - v.x, vz = c.z - v.z, vd = Math.hypot(vx, vz);

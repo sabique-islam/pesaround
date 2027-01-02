@@ -1350,7 +1350,7 @@ export class Garage {
     // centre inside a building/water/court, or a tidy nudge back onto the
     // carriageway (pushOffRoad ran before tidying).
     const inObstacle = insideAny([...(world.buildings ?? []),
-      ...(world.areas ?? []).filter(a => ['water', 'pool', 'court', 'bball'].includes(a.kind))]);
+      ...(world.areas ?? []).filter(a => ['water', 'pool', 'court', 'bball', 'tennis', 'clay'].includes(a.kind))]);
     const treeGrid = new Map();
     for (const t of world.trees ?? []) {
       const k = `${Math.floor(t[0] / 10)},${Math.floor(t[1] / 10)}`;
@@ -1779,6 +1779,14 @@ export class Garage {
    *  coordinator: {type:'air'|'drift'|'wheelie'|'stoppie'|'nearMissReady', value, angle?}), tyre and
    *  engine smoke, and night auto-headlights when v.night is set externally. */
   drive(v, dt, input) {
+    // A vehicle being driven is live, not parked (run 280): spawn()
+    // parks what it spawns, solidified at the spot, and take() is what
+    // unsolidifies it for the player — but race mates are never taken,
+    // the race drives them straight off the grid, so each mate's parked
+    // solid stayed at his grid slot as an invisible wall on the circuit
+    // for the whole race. Drop the solid here so no driver can leave
+    // one behind; park() re-solidifies where the vehicle stops.
+    if (v.solids) { this.#unsolidify(v.solids); v.solids = null; }
     const inp = { thr: 0, brk: 0, rear: 0, steer: 0, lean: 0, boost: false, ...input };
     // Empty tank: limp-home power only, never a dead stop far from a pump.
     if (v.tank && v.fuel <= 0) inp.thr *= 0.16;

@@ -135,7 +135,7 @@ export function buildProps(world, material, heightAt, phys) {
   // pole was hidden, the head poked through the roof and the night halo/pool
   // light glowed inside the building. Bbox-prefiltered point-in-polygon.
   const lampBlocked = insideAny([...(world.buildings ?? []),
-    ...(world.areas ?? []).filter(a => ['water', 'pool', 'court', 'bball'].includes(a.kind))]);
+    ...(world.areas ?? []).filter(a => ['water', 'pool', 'court', 'bball', 'tennis', 'clay'].includes(a.kind))]);
   {
     let side = 1;
     for (const r of world.roads ?? []) {

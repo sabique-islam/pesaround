@@ -3014,6 +3014,13 @@
       ]
     }
   ],
+  "roadPtFixes": [
+    {
+      "_note": "Link footbridge west flight foot on the imagery roof-band centre line (run 243); OSM steps line sits 0.9 m east on the link road edge. Bake moves road points near the OSM foot onto the measured foot.",
+      "near": [-362.9, 253.2],
+      "to": [-363.8, 253.2]
+    }
+  ],
   "roadsAdd": [
     {
       "kind": "service",
@@ -3103,7 +3110,7 @@
     {
       "_note": "Beratena Agrahara station (OSM node 5760198153, 12.86388, 77.65790; building way 1240080113). The footprint is removed as a ground building so Hosur Road passes under. Concourse then platform, under the Yellow Line deck.",
       "name": "Beratena Agrahara",
-      "kind": "road",
+      "kind": "station",
       "w": 24,
       "y": 8,
       "pts": [
@@ -3119,7 +3126,7 @@
     },
     {
       "name": "Beratena Agrahara",
-      "kind": "road",
+      "kind": "station",
       "w": 16,
       "y": 14.2,
       "pts": [
@@ -3136,7 +3143,7 @@
     {
       "_note": "Electronic City station (OSM node 5760198145, 12.85651, 77.66352; building way 1240080114). Same elevated treatment.",
       "name": "Electronic City",
-      "kind": "road",
+      "kind": "station",
       "w": 22,
       "y": 8,
       "pts": [
@@ -3152,7 +3159,7 @@
     },
     {
       "name": "Electronic City",
-      "kind": "road",
+      "kind": "station",
       "w": 16,
       "y": 14.2,
       "pts": [

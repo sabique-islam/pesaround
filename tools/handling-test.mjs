@@ -11865,6 +11865,79 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       `waited ${waited} landed ${landed} after ${live.size}`); }
 }
 
+// Run 286: student traffic ignored oneway. EC's campus pool held two
+// oneway service drives (332 m + 235 m) and its outside pool the oneway
+// Hosur trunk; agents start dir=-1 on odd indices and flip dir at each
+// road end, so a student drove the wrong way down a oneway campus drive
+// from spawn, and every oneway route turned into wrong-way driving at
+// its first end. Student routes are roads they can turn around on.
+{
+  for (const map of ['ec', 'rr']) {
+    const w = JSON.parse(fs.readFileSync(new URL(`../public/data/${map}/world.json`, import.meta.url)));
+    const st = new StudentTraffic(new THREE.Scene(), w, () => 0);
+    const oneway = st.agents.filter(a => a.road.oneway);
+    ok(`student traffic ${map} routes are two-way (run 286)`,
+      st.agents.length >= 5 && oneway.length === 0,
+      `agents=${st.agents.length} oneway=${oneway.map(a => `${a.key}:${a.road.kind}:${Math.round(a.len)}m:dir${a.dir}`).join(',')}`);
+  }
+}
+
+// Run 288: a panel, pause or spectate froze the race (mates + clock,
+// run 195) but not the player's vehicle — player.enabled=false zeroed
+// the controls, so the car coasted on with no driver: measured on real
+// Garage vehicles, a hatch at 25 m/s coasted ~205 m in 9 s and a Duke
+// ~182 m, into whatever was ahead, while the mates sat frozen and the
+// progress anchor went stale (closing the panel read "off course").
+// A disabled player holds the vehicle like a held mate (run 191):
+// foot brake while rolling, handbrake at rest, never reverse/paddle.
+// Control: an enabled player who just lifts off still coasts.
+{
+  const handlers288 = {};
+  globalThis.addEventListener = (t, fn) => { (handlers288[t] ??= []).push(fn); };
+  globalThis.document = { addEventListener() {}, pointerLockElement: null,
+    createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (t, k) => k === 'measureText' ? () => ({ width: 10 }) : () => {}, set: () => true }) }) };
+  globalThis.innerWidth = 1600; globalThis.innerHeight = 900;
+  const { Player } = await import('../src/player.js');
+  const { Spatial } = await import('../src/world/spatial.js');
+  const dom288 = { addEventListener() {}, setPointerCapture() {} };
+  const key288 = (code, down = true) => {
+    for (const fn of handlers288[down ? 'keydown' : 'keyup'] ?? []) fn({ code, repeat: false, preventDefault() {} });
+  };
+  const rig288 = key => {
+    const scene = new THREE.Scene();
+    const sp = new Spatial({ places: [], bounds: [-2000, -2000, 2000, 2000], areas: [], roads: [] }, () => 0, []);
+    const p = new Player({ scene, camera: new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 2000), spatial: sp, look: undefined, dom: dom288 });
+    p.enabled = true;
+    const gg = new Garage(scene, { vehicles: [] }, sp); p.garage = gg;
+    const v = new Vehicle(key, '#c33', 0, 0, 0, 0); v.id = key; v.grounded = true;
+    gg.live.push(v); scene.add(v.root);
+    p.place(2, 0, 0); p.mount(v);
+    for (let t = 0; t < 1; t += 1 / 60) p.update(1 / 60);
+    key288('KeyW');
+    for (let t = 0; t < 20 && v.v < 25; t += 1 / 60) p.update(1 / 60);
+    key288('KeyW', false);
+    return { p, v };
+  };
+  for (const key of ['hatch', 'duke']) {
+    const { p, v } = rig288(key);
+    const v0 = v.v, x0 = v.x, z0 = v.z;
+    p.enabled = false; // phone panel / pause / spectate mid-race
+    for (let t = 0; t < 6; t += 1 / 60) p.update(1 / 60);
+    const rolled = Math.hypot(v.x - x0, v.z - z0), x1 = v.x, z1 = v.z;
+    for (let t = 0; t < 3; t += 1 / 60) p.update(1 / 60);
+    const creep = Math.hypot(v.x - x1, v.z - z1);
+    ok(`disabled player ${key} brakes to a hold, no reverse creep (run 288)`,
+      v0 > 20 && Math.abs(v.v) < 0.5 && rolled < 70 && creep < 0.5,
+      `from ${v0.toFixed(1)} m/s rolled ${rolled.toFixed(1)} m in 6 s, v=${v.v.toFixed(2)}, creep ${creep.toFixed(2)} m`);
+    const c = rig288(key);
+    const cv0 = c.v.v, cx0 = c.v.x, cz0 = c.v.z;
+    for (let t = 0; t < 2; t += 1 / 60) c.p.update(1 / 60); // enabled, lifted off
+    ok(`enabled player ${key} still coasts on lift-off (run 288 control)`,
+      c.v.v > cv0 - 5 && Math.hypot(c.v.x - cx0, c.v.z - cz0) > 30,
+      `v ${cv0.toFixed(1)} -> ${c.v.v.toFixed(1)} m/s`);
+  }
+}
+
 console.log(out.join('\\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;
 console.log(failed ? `${failed} of ${out.length} handling checks failed` : `all ${out.length} handling checks passed`);

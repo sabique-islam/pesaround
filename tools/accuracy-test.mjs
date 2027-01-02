@@ -19,6 +19,9 @@ import { EAST_GATE, AD_COLUMN } from '../src/world/gates.js';
 import * as gatesMod from '../src/world/gates.js';
 import * as signalsMod from '../src/world/signals.js';
 import * as landmarksMod from '../src/world/landmarks.js';
+import { makeInteriors, makeNav } from './bake-campus.mjs';
+import { makeTraffic } from './traffic.mjs';
+import { applyFrames } from './frames.mjs';
 
 const world = JSON.parse(readFileSync(new URL('../public/data/ec/world.json', import.meta.url)));
 const campus = JSON.parse(readFileSync(new URL('../data/ec/campus.json', import.meta.url)));
@@ -1480,7 +1483,9 @@ for (const [name, nx, nz, bid] of [
 
 // Road surface tags (run 250): bake dropped surface=concrete/paving_stones,
 // so the pale concrete NICE ramps (EC 6 motorway_link, 637 m), RR NICE
-// carriageways (12 roads, 2,358 m + 2 decks, 139 m) and RR concrete
+// carriageways (11 roads, 2,352 m + 2 decks, 139 m; run 293 removed a
+// 12th, a 6.5 m service stub OSM way 1100604810 does not tag concrete)
+// and RR concrete
 // service/tertiary/residential all rendered asphalt-dark. OSM ways:
 // EC 24430008/24437492/1287763846/53/54/1433511975; RR 70537554 etc.
 // Paving-stone footways: EC 5 (1,862 m), RR 2.
@@ -1491,8 +1496,8 @@ for (const [name, nx, nz, bid] of [
   near('EC concrete road length (m)', sum(world.roads, 'concrete').reduce((a, r) => a + len(r), 0), 637, 5);
   near('EC paving-stone footways', sum(world.roads, 'paving_stones').length, 5, 0);
   const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
-  near('RR concrete roads', sum(rrW.roads, 'concrete').length, 12, 0);
-  near('RR concrete road length (m)', sum(rrW.roads, 'concrete').reduce((a, r) => a + len(r), 0), 2358, 5);
+  near('RR concrete roads', sum(rrW.roads, 'concrete').length, 11, 0);
+  near('RR concrete road length (m)', sum(rrW.roads, 'concrete').reduce((a, r) => a + len(r), 0), 2352, 5);
   near('RR concrete decks', sum(rrW.decks, 'concrete').length, 2, 0);
   near('RR concrete deck length (m)', sum(rrW.decks, 'concrete').reduce((a, r) => a + len(r), 0), 139, 5);
   near('RR paving-stone footways', sum(rrW.roads, 'paving_stones').length, 2, 0);
@@ -1590,7 +1595,7 @@ for (const [name, nx, nz, bid] of [
   const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
   const lim = (rows, kind, v) => rows.filter(r => r.kind === kind && r.maxspeed === v);
   const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
-  near('EC roads with maxspeed', world.roads.filter(r => r.maxspeed).length, 54, 0);
+  near('EC roads with maxspeed', world.roads.filter(r => r.maxspeed).length, 55, 0); // 55 since run 284 split the merged south road
   near('EC decks with maxspeed', world.decks.filter(d => d.maxspeed).length, 5, 0);
   near('RR roads with maxspeed', rrW.roads.filter(r => r.maxspeed).length, 31, 0);
   near('RR decks with maxspeed', rrW.decks.filter(d => d.maxspeed).length, 4, 0);
@@ -1623,14 +1628,14 @@ for (const [name, nx, nz, bid] of [
   const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
   const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
   const acc = (w, kind, v) => w.roads.filter(r => r.kind === kind && r.access === v);
-  near('EC roads with restrictive access', world.roads.filter(r => r.access).length, 153, 0);
+  near('EC roads with restrictive access', world.roads.filter(r => r.access).length, 154, 0); // 154 since run 284
   near('RR roads with restrictive access', rrW.roads.filter(r => r.access).length, 67, 0);
-  near('EC private service length (m)', acc(world, 'service', 'private').reduce((a, r) => a + len(r), 0), 10276, 5);
+  near('EC private service length (m)', acc(world, 'service', 'private').reduce((a, r) => a + len(r), 0), 10429, 5); // incl. south stub since run 284
   near('EC private residential length (m)', acc(world, 'residential', 'private').reduce((a, r) => a + len(r), 0), 2176, 5);
   near('RR private residential length (m)', acc(rrW, 'residential', 'private').reduce((a, r) => a + len(r), 0), 1088, 5);
   near('RR access=no roads', rrW.roads.filter(r => r.access === 'no').length, 1, 0);
-  near('EC campus private service rows kept', world.roads.filter(r => r.campus && r.access === 'private').length, 32, 0);
-  near('EC traffic lanes', world.traffic.lanes.length, 76, 0);
+  near('EC campus private service rows kept', world.roads.filter(r => r.campus && r.access === 'private').length, 33, 0); // 33 since run 284
+  near('EC traffic lanes', world.traffic.lanes.length, 55, 0); // 55 since run 290 (private-road lane removed; 56 since run 285)
   near('EC service traffic lanes', world.traffic.lanes.filter(l => l.kind === 'service').length, 6, 0);
   const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
   near('bake keeps access tag', /t\.access/.test(bakeSrc) ? 1 : 0, 1, 0);
@@ -1687,7 +1692,7 @@ for (const [name, nx, nz, bid] of [
   const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
   const ecSw = world.roads.filter(r => r.sidewalk);
   const rrSw = rrW.roads.filter(r => r.sidewalk);
-  near('EC sidewalk=no rows kept', ecSw.filter(r => r.sidewalk === 'no').length, 52, 0);
+  near('EC sidewalk=no rows kept', ecSw.filter(r => r.sidewalk === 'no').length, 53, 0); // 53 since run 284
   near('RR sidewalk=no rows kept', rrSw.filter(r => r.sidewalk === 'no').length, 8, 0);
   near('RR sidewalk=separate rows kept', rrSw.filter(r => r.sidewalk === 'separate').length, 2, 0);
   near('EC off-campus tagged rows get no invented pavement', ecSw.filter(r => !r.campus && hasPavements(r)).length, 0, 0);
@@ -1856,7 +1861,7 @@ for (const [name, nx, nz, bid] of [
   near('RR motorcycle night-ban length (m)', rrMc.reduce((a, r) => a + len(r), 0), 3981, 10);
   near('EC noAuto traffic lanes', world.traffic.lanes.filter(l => l.noAuto).length, 17, 0);
   near('EC mcNight traffic lanes', world.traffic.lanes.filter(l => l.mcNight).length, 17, 0);
-  near('RR mcNight traffic lanes', rrW.traffic.lanes.filter(l => l.mcNight).length, 15, 0);
+  near('RR mcNight traffic lanes', rrW.traffic.lanes.filter(l => l.mcNight).length, 22, 0); // 22 since run 290 lane rebake
   const trafficMod = await import('../src/world/traffic.js').catch(() => ({}));
   const mix = trafficMod.vehicleMix ?? (() => [['auto', 1], ['scooter', 1]]);
   near('no auto in mix on noAuto lane', mix({ kind: 'motorway', noAuto: true }).some(([k]) => k === 'auto') ? 1 : 0, 0, 0);
@@ -1869,6 +1874,412 @@ for (const [name, nx, nz, bid] of [
   const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
   near('bake keeps auto_rickshaw tag', /auto_rickshaw/.test(bakeSrc) ? 1 : 0, 1, 0);
   near('bake keeps motorcycle:conditional tag', /motorcycle:conditional/.test(bakeSrc) ? 1 : 0, 1, 0);
+}
+
+// Run 277: maxspeed:motorcycle=50 dropped at bake — 12 RR Outer Ring Road
+// rows (1,242 m, general limit 60) carried nothing for motorcycles, so
+// ambient scooters cruised at full lane speed (up to 13.3 m/s) where the
+// motorcycle limit gives 11.1 m/s at the 80%-of-limit rule. Lanes
+// majority-on flagged rows: 4.
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const mcRows = [...rrW.roads, ...(rrW.decks ?? [])].filter(r => r.mcSpeed);
+  near('RR maxspeed:motorcycle rows kept', mcRows.length, 12, 0);
+  near('RR maxspeed:motorcycle length (m)', mcRows.reduce((a, r) => a + len(r), 0), 1242, 10);
+  near('RR mcSpeed value (km/h)', mcRows[0]?.mcSpeed ?? 0, 50, 0);
+  const mcLanes = rrW.traffic.lanes.filter(l => l.mcV);
+  near('RR mcV traffic lanes', mcLanes.length, 6, 0); // 6 since run 290 (kerb lanes restored)
+  near('every mcV below its lane speed', mcLanes.every(l => l.mcV < l.v) ? 1 : 0, 1, 0);
+  near('top mcV within weighted-cruise band', Math.max(...mcLanes.map(l => l.mcV)) >= 11 && Math.max(...mcLanes.map(l => l.mcV)) <= 11.9 ? 1 : 0, 1, 0); // kerb mcV scales with lane since run 290
+  const trafficMod = await import('../src/world/traffic.js').catch(() => ({}));
+  const cruiseOf = trafficMod.cruiseOf ?? ((lane) => lane.v);
+  near('scooter capped at mcV', cruiseOf({ v: 13.3, mcV: 11.1 }, 'scooter'), 11.1, 0.001);
+  near('sedan keeps lane speed on mcV lane', cruiseOf({ v: 13.3, mcV: 11.1 }, 'sedan'), 13.3, 0.001);
+  near('scooter keeps lane speed on ordinary lane', cruiseOf({ v: 8 }, 'scooter'), 8, 0.001);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps maxspeed:motorcycle tag', /maxspeed:motorcycle/.test(bakeSrc) ? 1 : 0, 1, 0);
+}
+
+// Run 279: paved transport/utility polygons dropped at bake — the RR
+// Pie R Cube pedestrian plaza (highway=pedestrian, area=yes, 625 m²,
+// 100% bare ground), four fuel forecourts (EC 751+997 m², RR
+// 1744+374 m²), the Shri Vidhyanagara BMTC bus station (3006 m²) and
+// the RR campus wastewater plant (379 m²) had no areaKind, so they
+// stood as dry grass under their canopies/pumps. They bake as pave.
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const polyArea = pts => Math.abs(pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+  const paveNamed = (w, name) => w.areas.find(a => a.kind === 'pave' && a.name === name);
+  for (const [w, label, name, want] of [
+    [world, 'EC', 'Hindustan Petroleum', 751],
+    [world, 'EC', 'Indian Oil', 997],
+    [rrW, 'RR', 'Pie R Cube', 625],
+    [rrW, 'RR', 'Shri Vidhyanagara BMTC Bus station', 3006],
+    [rrW, 'RR', 'Kalabhyraveshwara Service Station', 1744],
+    [rrW, 'RR', 'Go Gas', 374],
+  ]) {
+    const a = paveNamed(w, name);
+    near(`${label} pave polygon ${name} area (m²)`, a ? polyArea(a.pts) : 0, want, want * 0.05);
+  }
+  const ww = rrW.areas.find(a => a.kind === 'pave' && !a.name && Math.hypot(...centroid(a.pts).map((v, i) => v - [-54, 160][i])) < 15);
+  near('RR wastewater plant pave area (m²)', ww ? polyArea(ww.pts) : 0, 379, 25);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake maps fuel/bus_station/pedestrian-area to pave', /amenity === 'fuel'/.test(bakeSrc) && /bus_station/.test(bakeSrc) && /pedestrian/.test(bakeSrc) ? 1 : 0, 1, 0);
+}
+
+// Run 281: man_made=bridge outlines dropped at bake — the village
+// overbridge over the NICE Road (way 1287763858, 37.5 x 8.0 m concrete
+// slab, centroid (-659.8, 379.1), z19 imagery viewed) had no highway way
+// over it, so it stood missing entirely (0% deck coverage) while both
+// NICE carriageways ran under open sky. The other outline (1287763855,
+// Elevated Expressway) is already 95% covered by its decks and must not
+// double-deck. Height typical: 5.6 m clearance + 1.7 m depth = 7.3 m.
+{
+  const len = r => r.pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - r.pts[i - 1][0], q[1] - r.pts[i - 1][1]) : 0, 0);
+  const covers = (x, z) => world.decks.filter(d =>
+    Math.min(...d.pts.slice(1).map((q, i) => toPiece(x, z, d.pts[i], q))) < d.w / 2);
+  const west = covers(-659.8, 379.1);
+  near('NICE overbridge deck stands over centroid', west.length, 1, 0);
+  near('NICE overbridge width (m)', west[0]?.w ?? 0, 8.0, 0.6);
+  near('NICE overbridge length (m)', west[0] ? len(west[0]) : 0, 37.5, 2);
+  near('NICE overbridge deck height (m)', west[0]?.y ?? 0, 7.3, 0.1);
+  const ends = west[0] ? [west[0].pts[0], west[0].pts.at(-1)] : [[0, 0], [0, 0]];
+  const endErr = Math.min(
+    Math.hypot(ends[0][0] + 664.4, ends[0][1] - 396.2) + Math.hypot(ends[1][0] + 654.6, ends[1][1] - 360.0),
+    Math.hypot(ends[0][0] + 654.6, ends[0][1] - 360.0) + Math.hypot(ends[1][0] + 664.4, ends[1][1] - 396.2));
+  near('NICE overbridge ends on outline axis (m err)', endErr, 0, 4);
+  near('Elevated Expressway outline not double-decked', covers(-201.6, 390.0).length, 1, 0);
+  near('no ambient traffic lane on overbridge',
+    world.traffic.lanes.filter(l => l.y > 2 && l.pts.some(q => Math.hypot(q[0] + 659.8, q[1] - 379.1) < 12)).length, 0, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake keeps man_made=bridge outlines', /man_made !== 'bridge'/.test(bakeSrc) ? 1 : 0, 1, 0);
+}
+
+// Run 282: Pase Sports Arena stood as bare ground. OSM maps only the
+// soccer pitch (way 1449386785) inside the sports_centre polygon;
+// Esri z19 (local tiles, viewed + colour-segmented this run) shows an
+// indoor hall (white roof 58.8 x 27.4 m, centre (-377, -376)), four
+// blue tennis courts (~10.8 x 22.4 m) on a green surround, a clay
+// court (37 x 32 m, centre (-421, -249)), a grass field east of the
+// soccer turf, a dark asphalt lot east of the tennis block and a pale
+// pad beside it — none painted, no hall building, and imagery trees
+// planted across the courts. Hall height typical (3 levels), not
+// measured; the yellow-striped structure south of the soccer pitch is
+// unidentified in imagery and stays unbuilt.
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const areaAt = (kind, x, z) => rrW.areas.find(a => a.kind === kind && insideOutline(x, z, a.pts));
+  const hall = rrW.buildings.find(b => b.id === 'pase-hall');
+  near('Pase hall stands', hall ? 1 : 0, 1, 0);
+  const hb = hall ? bbox(hall.pts) : { w: 0, d: 0, cx: 0, cz: 0 };
+  near('Pase hall width (m)', hb.w, 58.8, 2);
+  near('Pase hall depth (m)', hb.d, 27.4, 2);
+  near('Pase hall centre x', hb.cx, -374.6, 2);
+  near('Pase hall centre z', hb.cz, -374.4, 2);
+  for (const [cx, cz] of [[-429.2, -331.1], [-412.7, -330.1], [-432.6, -294.4], [-415.7, -293.1]])
+    near(`Pase blue tennis court at ${cx},${cz}`, areaAt('tennis', cx, cz) ? 1 : 0, 1, 0);
+  near('Pase tennis surround is turf', areaAt('turf', -421.6, -309.9) ? 1 : 0, 1, 0);
+  near('Pase clay court painted', areaAt('clay', -418.6, -246.9) ? 1 : 0, 1, 0);
+  near('Pase grass field painted', areaAt('turf', -418.6, -200.9) ? 1 : 0, 1, 0);
+  near('Pase asphalt lot painted', areaAt('asphalt', -372.6, -317.9) ? 1 : 0, 1, 0);
+  near('Pase pale pad painted', areaAt('pave', -399.6, -287.9) ? 1 : 0, 1, 0);
+  const paseKinds = ['tennis', 'clay', 'turf', 'asphalt', 'court', 'pave'];
+  const paseAreas = rrW.areas.filter(a => paseKinds.includes(a.kind)
+    && a.pts.some(p => p[0] > -500 && p[0] < -330 && p[1] > -400 && p[1] < -130));
+  const treesOnCourts = rrW.trees.filter(t =>
+    paseAreas.some(a => insideOutline(t[0], t[1], a.pts))
+    || (hall && insideOutline(t[0], t[1], hall.pts))).length;
+  near('no trees on Pase courts/hall', treesOnCourts, 0, 0);
+  const rrCampus = JSON.parse(readFileSync(new URL('../data/rr/campus.json', import.meta.url)));
+  near('rr campus.json carries Pase hall', rrCampus.buildings.some(b => b.id === 'pase-hall') ? 1 : 0, 1, 0);
+  near('rr campus.json carries Pase paving kinds',
+    ['tennis', 'clay', 'turf', 'asphalt'].every(k => rrCampus.paving.some(p => p.kind === k)) ? 1 : 0, 1, 0);
+}
+
+// Bake-vs-shipped convergence (run 284): a fresh EC bake (scratch copy,
+// 4m54) vs the shipped pack diverged in nav/prims/trees/places/walls
+// (sheet bake-divergence-2027-01-02-run284.md) and in three clear
+// rows. The two NICE bridge-link deck stubs are shoulder=no in OSM:
+// lanes only, 7.0 m (run 269) — shipped still stood 7.6 m with no
+// shoulder tag because the run-269 surgical match missed them. The
+// south academic road stood as one surgically merged row that had
+// lost the OSM private service stub's access/maxspeed/sidewalk tags
+// and painted the pre-run-187 centreline; bake splits it into the
+// private stub (ending (-66.1,56.2)) plus the authored oneway leg on
+// the imagery centreline. The link-FOB west steps foot (-363.8,253.2,
+// run 243 imagery) must live in campus.json roadPtFixes so a rebake
+// reproduces it instead of the OSM line at -362.9.
+{
+  const stubs = world.decks.filter(d => d.pts.length === 2 && Math.abs(d.pts[0][1] - 396.85) < 1 || d.pts.length === 2 && Math.abs(d.pts[0][1] - 383.24) < 1);
+  near('NICE deck stubs found', stubs.length, 2, 0);
+  near('NICE deck stubs lanes-only width (m)', stubs.every(d => d.w === 7) ? 1 : 0, 1, 0);
+  near('NICE deck stubs keep shoulder=no', stubs.every(d => d.shoulder === 'no') ? 1 : 0, 1, 0);
+  const stub = world.roads.find(r => r.kind === 'service' && r.access === 'private' && r.pts.some(q => Math.hypot(q[0] + 66.09, q[1] - 56.19) < 0.5));
+  near('south private service stub is its own row', stub ? 1 : 0, 1, 0);
+  near('south stub keeps maxspeed 30 + sidewalk=no', stub?.maxspeed === 30 && stub?.sidewalk === 'no' ? 1 : 0, 1, 0);
+  const leg = world.roads.find(r => r.kind === 'service' && r.oneway && r.pts[0][0] === -64 && r.pts[0][1] === 50);
+  near('south authored oneway leg stands', leg ? 1 : 0, 1, 0);
+  const merged = world.roads.some(r => r.pts.some(q => q[0] === -81.77) && r.pts.some(q => q[0] === 34.2));
+  near('no merged south road row', merged ? 0 : 1, 1, 0);
+  const aisles = world.roads.filter(r => r.kind === 'service' && r.pts.length === 2 && r.pts.some(q => q[1] > 880 && q[0] < -530 && q[0] > -600));
+  near('south parking aisles found', aisles.length, 3, 0);
+  near('south parking aisles nominal width (no lanes tag)', aisles.every(r => r.w === 4.5) ? 1 : 0, 1, 0);
+  const fix = (campus.roadPtFixes ?? []).find(f => Math.hypot(f.to[0] + 363.8, f.to[1] - 253.2) < 0.5);
+  near('campus.json carries west steps foot fix', fix ? 1 : 0, 1, 0);
+  const bakeSrc = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake applies roadPtFixes', /roadPtFixes/.test(bakeSrc) ? 1 : 0, 1, 0);
+  // Station slabs are not carriageways (run 285): the authored
+  // concourse/platform decks carried kind 'road', so makeTraffic
+  // laid 20 ambient lanes through both metro stations (12 at
+  // concourse y=8, 8 at platform y=14.2) and cars drove the
+  // platforms. They bake as kind 'station'; only real road decks
+  // (NICE stubs y=9, Elevated Expressway y=14) carry deck lanes.
+  near('EC station decks bake as station kind', world.decks.filter(d => d.kind === 'station').length, 4, 0);
+  near('campus.json station decks authored station kind',
+    (campus.decksAdd ?? []).filter(d => d.kind === 'station').length, 4, 0);
+  near('no traffic lanes on station slabs',
+    world.traffic.lanes.filter(l => l.kind === 'deck' && (l.y === 8 || l.y === 14.2)).length, 0, 0);
+  near('EC deck traffic lanes (road decks only)',
+    world.traffic.lanes.filter(l => l.kind === 'deck').length, 10, 0);
+  const metroSrc = readFileSync(new URL('../src/world/metro.js', import.meta.url), 'utf8');
+  near('metro slab lookup accepts station decks', /kind === 'station'/.test(metroSrc) ? 1 : 0, 1, 0);
+}
+
+// Bake/shipped nav convergence (run 287): a fresh makeNav from the
+// shipped EC inputs kept only 690 of 1,451 nodes — road chains that
+// cross or end 1-3 m from another chain (adjacent 2.5 m dedupe cells,
+// no shared OSM vertex) never linked, so the largest-component filter
+// dropped the whole Hosur Road tertiary chain (198 nodes, students
+// walking the service road) and the campus service-road chains, while
+// the shipped pack (baked from older geometry) still carries 1,051.
+// A rebake would silently strand campus walking routes. RR fresh nav
+// already matches its shipped pack, so it is the control.
+{
+  const freshNav = (w, campusRaw) => {
+    const interior = makeInteriors(applyFrames(campusRaw).interiors ?? [],
+      structuredClone(w.buildings), w.pads);
+    return makeNav({ roads: w.roads, buildings: w.buildings, areas: w.areas }, interior, w.campus);
+  };
+  const ecFresh = freshNav(world, campus);
+  near('EC fresh-bake nav keeps the shipped walking graph (nodes >= 1000)',
+    ecFresh.nodes.length >= 1000 ? 1 : 0, 1, 0);
+  const hosur = world.roads.filter(r => r.kind === 'tertiary' && r.name === 'Hosur Road')
+    .sort((a, b) => b.pts.length - a.pts.length)[0]; // the 1.5 km service-road chain, 7 pts
+  const onHosur = ecFresh.nodes.filter(([x, z]) =>
+    hosur.pts.some((p, i) => i && toPiece(x, z, hosur.pts[i - 1], p) < 2)).length;
+  near('EC fresh-bake nav walks the Hosur Road service road (nodes >= 150)',
+    onHosur >= 150 ? 1 : 0, 1, 0);
+  const rrW2 = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const rrCampus = JSON.parse(readFileSync(new URL('../data/rr/campus.json', import.meta.url)));
+  const rrFresh = freshNav(rrW2, rrCampus);
+  near('RR fresh-bake nav never loses shipped nodes (control)',
+    rrFresh.nodes.length >= rrW2.nav.nodes.length - 30 ? 1 : 0, 1, 0);
+}
+
+// RR multipolygon rings are split arcs (run 289): every RR building
+// relation's outer ring is two member ways meeting end to end, never a
+// closed way. The bake treated each open arc as its own chord-closed
+// polygon, so Microsoft Lab's 65 m2 arc (12.5% covered) baked as a bogus
+// sliver building in a fresh bake (run 284) while the joined 253 m2 ring
+// is 61% covered by the hand trace and must skip like the rest. Joined
+// coverage vs shipped buildings, 2 m grid: college 66%, Clematis 81%,
+// Microsoft Lab 61%, E-Block 87% — all skip. EC relations carry one
+// closed outer way each (control: joining changes nothing there).
+{
+  const rrOsm = JSON.parse(readFileSync(new URL('../data/rr/raw/osm.json', import.meta.url)));
+  const rrW3 = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const proj = (lat, lon) => [((lon - 77.53455) * Math.PI / 180) * 6378137 * Math.cos(12.93475 * Math.PI / 180),
+    -((lat - 12.93475) * Math.PI / 180) * 6378137];
+  const joinSegs = segs => {
+    const key = p => `${p.lat.toFixed(7)},${p.lon.toFixed(7)}`;
+    const rings = []; segs = segs.map(s => s.slice());
+    while (segs.length) {
+      let cur = segs.shift();
+      for (let g = 0; g < 500 && key(cur[0]) !== key(cur.at(-1)); g++) {
+        const k = key(cur.at(-1)), i = segs.findIndex(s => key(s[0]) === k || key(s.at(-1)) === k);
+        if (i < 0) break;
+        const s = segs.splice(i, 1)[0];
+        cur = cur.concat(key(s[0]) === k ? s.slice(1) : s.reverse().slice(1));
+      }
+      rings.push(cur);
+    }
+    return rings;
+  };
+  const coverage = pts => {
+    const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+    const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    const nearB = rrW3.buildings.filter(b => {
+      const bx = b.pts.map(p => p[0]), bz = b.pts.map(p => p[1]);
+      return Math.min(...bx) < x1 && Math.max(...bx) > x0 && Math.min(...bz) < z1 && Math.max(...bz) > z0;
+    });
+    let tot = 0, cov = 0;
+    for (let x = x0 + 1; x < x1; x += 2) for (let z = z0 + 1; z < z1; z += 2) {
+      if (!insideOutline(x, z, pts)) continue;
+      tot++; if (nearB.some(b => insideOutline(x, z, b.pts))) cov++;
+    }
+    return tot ? cov / tot : 0;
+  };
+  const ringArea = pts => Math.abs(pts.reduce((s, p, i, a) =>
+    s + (a[(i + a.length - 1) % a.length][0] - p[0]) * (a[(i + a.length - 1) % a.length][1] + p[1]), 0) / 2);
+  for (const [id, wantArea] of [[9604205, 16553], [9996607, 1161], [9604127, 253], [9604204, 2455]]) {
+    const rel = rrOsm.elements.find(e => e.type === 'relation' && e.id === id);
+    const arcs = rel.members.filter(m => m.role === 'outer');
+    near(`RR relation ${id} outer ring is split arcs`, arcs.length, 2, 0);
+    const rings = joinSegs(arcs.map(m => m.geometry));
+    near(`RR relation ${id} arcs join to one ring`, rings.length, 1, 0);
+    const pts = rings[0].map(p => proj(p.lat, p.lon));
+    near(`RR relation ${id} joined area (m2)`, ringArea(pts), wantArea, wantArea * 0.02);
+    near(`RR relation ${id} joined ring mostly standing (skip)`, coverage(pts) > 0.5 ? 1 : 0, 1, 0);
+  }
+  const ecOsm = JSON.parse(readFileSync(new URL('../data/ec/raw/osm.json', import.meta.url)));
+  for (const id of [3188402, 19652583]) {
+    const rel = ecOsm.elements.find(e => e.type === 'relation' && e.id === id);
+    near(`EC relation ${id} outer is one closed way (control)`,
+      rel.members.filter(m => m.role === 'outer').length, 1, 0);
+  }
+  const bakeSrc2 = readFileSync(new URL('./bake.mjs', import.meta.url), 'utf8');
+  near('bake joins outer arcs before coverage', /relRings\(rel, 'outer'\)/.test(bakeSrc2) ? 1 : 0, 1, 0);
+  near('bake joins inner arcs before holes', /relRings\(rel, 'inner'\)/.test(bakeSrc2) ? 1 : 0, 1, 0);
+}
+
+// Shipped traffic lanes are the bake's lanes (run 290): run 284's fresh
+// bake had 42 RR lanes vs 31 shipped. Rebuilding makeTraffic from the
+// shipped roads/decks alone also gives 42 — the pack lanes predate the
+// run-190 ORR/NICE widening (kerb lanes missing on motorway/trunk/deck
+// carriageways, whole chains clipped short), and EC still carried a
+// pre-run-260 lane up a private service road plus stale deck cruises.
+// Surgical road edits must rebake lanes in the same pass; this probe
+// rebuilds from shipped inputs and matches lane for lane.
+{
+  for (const [label, w, camp] of [['EC', world, campus],
+      ['RR', JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url))),
+       JSON.parse(readFileSync(new URL('../data/rr/campus.json', import.meta.url)))]]) {
+    const fresh = makeTraffic(w.roads, w.decks, camp.traffic).lanes;
+    const shipped = w.traffic?.lanes ?? [];
+    near(`${label} traffic lane count is bake count`, shipped.length, fresh.length, 0);
+    const pool = [...fresh];
+    let unmatched = 0;
+    for (const l of shipped) {
+      const i = pool.findIndex(f => f.kind === l.kind && Math.abs(f.len - l.len) <= 3 &&
+        Math.hypot(f.pts[0][0] - l.pts[0][0], f.pts[0][1] - l.pts[0][1]) <= 1.5 &&
+        Math.hypot(f.pts.at(-1)[0] - l.pts.at(-1)[0], f.pts.at(-1)[1] - l.pts.at(-1)[1]) <= 1.5 &&
+        Math.abs(f.v - l.v) <= 0.25 && !!f.noAuto === !!l.noAuto &&
+        !!f.mcNight === !!l.mcNight && Math.abs((f.mcV ?? 0) - (l.mcV ?? 0)) <= 0.25);
+      if (i < 0) unmatched++; else pool.splice(i, 1);
+    }
+    near(`${label} shipped lanes all match bake lanes`, unmatched, 0, 0);
+    near(`${label} bake lanes all shipped`, pool.length, 0, 0);
+    const cars = shipped.reduce((n, l) => n + Math.max(1, Math.floor(l.len / l.every)), 0);
+    near(`${label} traffic cars from shipped lanes`, cars,
+      fresh.reduce((n, l) => n + Math.max(1, Math.floor(l.len / l.every)), 0), 0);
+  }
+  // RR lanes on carriageways, same overshoot rule EC got in run 217.
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  let worst = 0;
+  for (const l of rrW.traffic.lanes) for (let k = 0; k < l.pts.length; k += 5) {
+    const [x, z] = l.pts[k];
+    let best = 999;
+    for (const r of [...rrW.roads, ...rrW.decks]) for (let j = 1; j < r.pts.length; j++)
+      best = Math.min(best, toPiece(x, z, r.pts[j - 1], r.pts[j]) - r.w / 2);
+    worst = Math.max(worst, best);
+  }
+  near('RR traffic lanes on carriageways (worst overshoot m)', worst <= 1.5 ? 1 : 0, 1, 0);
+}
+
+// Shipped trees/prims are the bake's trees/prims (run 292): run 284's
+// fresh bake diverged in prims/trees and the shipped packs kept the
+// drift. Shipped EC trees predate the run-245 multipolygon blocks (7
+// trees through their roofs) and run-267 waterways (89 trees standing
+// in open channels; RR 3); EC benches/lamps predate road widening (a
+// bench 2.0 m inside a carriageway, 2 lamps on road); the run-187
+// boundary hedge shipped without its 138 cap boxes and its wall tops
+// 0.3 m low; RR's Pase hall (run 282) shipped without its roof box.
+// Surgical building/area/road edits must rebake trees+features in the
+// same pass; this probe guards the defect class on both maps.
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  const bbOf = pts => [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])),
+    Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
+  const inBB = (x, z, b) => x >= b[0] && z >= b[1] && x <= b[2] && z <= b[3];
+  for (const [label, w, wantTrees] of [['EC', world, 17482], ['RR', rrW, 9079]]) {
+    near(`${label} tree count is bake count`, w.trees.length, wantTrees, 0);
+    const solids = w.buildings.map(b => [bbOf(b.pts), b.pts]);
+    const blocked = w.areas.filter(a => /water|channel|field|court|bball|pool|parking|tennis|clay|turf|asphalt/.test(a.kind))
+      .map(a => [bbOf(a.pts), a.pts]);
+    const roadBB = w.roads.map(r => { const b = bbOf(r.pts), m = r.w / 2; return [[b[0] - m, b[1] - m, b[2] + m, b[3] + m], r]; });
+    const roadClear = (x, z) => {
+      let best = 999;
+      for (const [b, r] of roadBB) {
+        if (!inBB(x, z, b)) continue;
+        for (let i = 1; i < r.pts.length; i++)
+          best = Math.min(best, toPiece(x, z, r.pts[i - 1], r.pts[i]) - r.w / 2);
+      }
+      return best;
+    };
+    let inB = 0, inBlocked = 0, onRoad = 0;
+    for (const t of w.trees) {
+      if (t[3] === 9) continue; // authored palms sit on verges by construction
+      if (solids.some(([b, pts]) => inBB(t[0], t[1], b) && insideOutline(t[0], t[1], pts))) inB++;
+      if (blocked.some(([b, pts]) => inBB(t[0], t[1], b) && insideOutline(t[0], t[1], pts))) inBlocked++;
+      if (roadClear(t[0], t[1]) < 0) onRoad++;
+    }
+    near(`${label} no trees inside buildings`, inB, 0, 0);
+    near(`${label} no trees in water/court/parking areas`, inBlocked, 0, 0);
+    near(`${label} no trees on carriageways`, onRoad, 0, 0);
+    const benches = w.features.prims.filter(p => p[0] === 'bench');
+    near(`${label} benches off carriageways`,
+      benches.filter(b => roadClear(b[1], b[3]) < 0).length, 0, 0);
+    near(`${label} lamps off carriageways`,
+      w.features.lamps.filter(l => roadClear(l[0], l[2]) < 0).length, 0, 0);
+  }
+  // EC boundary hedge (run 187): cap boxes shipped, wall top = base + h.
+  near('EC hedge cap boxes shipped',
+    world.features.prims.filter(p => p.at(-1) === '#3d5c38').length, 138, 0);
+  const hedgeWalls = world.features.walls.filter(w =>
+    Math.abs((w[4] - w[5]) - 1.2) < 0.01 || Math.abs((w[4] - w[5]) - 0.9) < 0.01);
+  near('EC hedge walls at full height', hedgeWalls.filter(w => Math.abs((w[4] - w[5]) - 1.2) < 0.01).length, 138, 0);
+  // RR Pase hall roof box (bake-campus rooftop rule for campus blocks).
+  near('RR Pase hall roof box shipped',
+    rrW.features.prims.filter(p => p[0] === 'b' && p.at(-1) === '#c9b9a6'
+      && Math.hypot(p[1] + 371.6, p[3] + 371.4) < 1).length, 1, 0);
+}
+
+// Shipped RR roads/places/vehicles are the bake's (run 293): run 292's
+// remaining drift. The shipped pack predated run 282's authored Pase
+// hall in roads/places/vehicles: a service road ran straight through
+// the hall (the only shipped road segment crossing any RR building;
+// the bake clips it into two), the hall had no map place, parked
+// vehicles sat on the pre-282 layout (277 vs the bake's 273), and a
+// 6.5 m service stub carried a surgically-applied concrete surface
+// OSM does not tag (run 250 keeps only OSM-named surfaces). Authored
+// building edits must rebake roads+places+vehicles in the same pass,
+// like lanes (run 290) and trees/features (run 292).
+{
+  const rrW = JSON.parse(readFileSync(new URL('../public/data/rr/world.json', import.meta.url)));
+  near('RR road count is bake count', rrW.roads.length, 567, 0);
+  near('RR place count is bake count', rrW.places.length, 61, 0);
+  near('RR vehicle count is bake count', rrW.vehicles.length, 273, 0);
+  near('RR Pase hall has a map place',
+    rrW.places.some(p => p.name === 'Pase Sports Arena Hall') ? 1 : 0, 1, 0);
+  const bbOf = pts => [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])),
+    Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
+  const solids = rrW.buildings.map(b => [bbOf(b.pts), b.pts]);
+  const inBuilding = (x, z) => solids.some(([b, pts]) =>
+    x >= b[0] && z >= b[1] && x <= b[2] && z <= b[3] && insideOutline(x, z, pts));
+  let crossing = 0;
+  for (const r of rrW.roads) for (let i = 1; i < r.pts.length; i++) {
+    const [x1, z1] = r.pts[i - 1], [x2, z2] = r.pts[i];
+    const L = Math.hypot(x2 - x1, z2 - z1);
+    for (let d = 1; d < L; d += 2)
+      if (inBuilding(x1 + (x2 - x1) * d / L, z1 + (z2 - z1) * d / L)) { crossing++; break; }
+  }
+  near('RR no road segment crosses a building', crossing, 0, 0);
+  near('RR no parked vehicle inside a building',
+    rrW.vehicles.filter(v => inBuilding(v.x, v.z)).length, 0, 0);
+  near('RR untagged service stub not concrete',
+    rrW.roads.some(r => r.surface === 'concrete'
+      && Math.hypot(r.pts[0][0] - 584.47, r.pts[0][1] - 87.92) < 1) ? 1 : 0, 0, 0);
 }
 
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);

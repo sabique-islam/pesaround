@@ -774,6 +774,35 @@ check('same-tick mate finish counts ahead',
   }
 }
 
+// Run 280: garage.spawn parks what it spawns — solidified at the spot
+// (spawn's contract: mount it with take(), which unsolidifies). Race
+// mates are never taken; the race drives them straight off the grid,
+// so each mate's parked solid stayed behind at his grid slot as an
+// invisible wall on the circuit for the whole race (and cooldown):
+// the player crossing the line on lap 2, and every mate crossing the
+// other two slots, hit a vehicle that was no longer there. A vehicle
+// being driven is live, not parked — drive() must drop its solid.
+{
+  const removed = [];
+  const spatial = { groundAt: () => 0, heightAt: () => 0, slopeAt: () => null, gripAt: () => 1,
+    cw: { add: () => ({}), remove: s => removed.push(s) }, collide: () => 0 };
+  const g = new Garage(new THREE.Scene(), { vehicles: [] }, spatial);
+  const r = newRace({ garage: g, api: { rewardsOff: () => false } });
+  check('real-garage race starts', r.race.startRace() === true, r.race.phase);
+  const mates = g.live.filter(v => v.aiDriven);
+  check('grid mates spawned solid at their slots',
+    mates.length === 3 && mates.every(v => v.solids?.length),
+    JSON.stringify(mates.map(v => v.solids?.length ?? 0)));
+  r.run(5); // countdown frames: mates held under drive()
+  check('driven mates carry no parked solid',
+    mates.every(v => !v.solids) && removed.length >= 3,
+    JSON.stringify({ solids: mates.map(v => v.solids?.length ?? 0), removed: removed.length }));
+  // Control: parking a driven vehicle solidifies it again.
+  g.park(mates[0]);
+  check('parking re-solidifies a driven vehicle', !!mates[0].solids?.length);
+  r.race.cancel();
+}
+
 // Run 206 race progress integrity: player progress accepted any
 // projection within 60 m of the racing line and any jump inside the
 // +-160 m window, so driving a parallel road (campus/service roads run
@@ -1915,6 +1944,309 @@ check('same-tick mate finish counts ahead',
   const horizon = mateTraffic(bike, [at('sedan', 14), at('bus', 27, 12, 2.6)], -2.6, -2.6);
   check('bus tail inside the horizon blocks its lane',
     Math.abs(-2.6 + horizon.shift - 2) < 0.1, `target=${(-2.6 + horizon.shift).toFixed(1)}`);
+}
+
+
+// Run 276: run 274 made mateTraffic footprint-aware, but every place a
+// mate is PLACED still measured centres: grid spawn and countdown
+// restore used a 4.5 m circle, wedge reset fixed 1.9/5.2 m axes, and
+// the reverse tail check a centre box (fwd -8..-1). A 10.4 m bus
+// centred 5.5 m ahead of a slot has its tail 0.3 m from the slot
+// centre — inside the mate — yet all three placements accepted it,
+// and a bus centred 9 m behind a wedged mate (tail 3.8 m behind his
+// centre, inside reverse reach) was reversed into.
+{
+  const slotAt = s => {
+    const at = circuitPointAt(s);
+    return { at, x: at.x + Math.cos(at.heading) * RACERS[0].lane, z: at.z - Math.sin(at.heading) * RACERS[0].lane };
+  };
+  const busAhead = (slot, d) => ({ x: slot.x + Math.sin(slot.at.heading) * d, z: slot.z + Math.cos(slot.at.heading) * d, y: 0, heading: slot.at.heading, m: 'bus', v: 0 });
+  // Grid spawn: bus tail overlapping Arjun's slot shifts him back.
+  {
+    const slot = slotAt(-14);
+    const r = newRace({ garage: { traffic: { cars: [busAhead(slot, 5.5)] } } });
+    r.race.startRace();
+    const p = r.spawned[0] && projectS(r.spawned[0].x, r.spawned[0].z, -14);
+    check('mate does not spawn inside a bus tail on his slot',
+      r.spawned.length === 3 && !!p && p.s <= -20,
+      r.spawned[0] && `${r.spawned[0].x.toFixed(1)},${r.spawned[0].z.toFixed(1)} vs ${slot.x.toFixed(1)},${slot.z.toFixed(1)}`);
+  }
+  // Control: a sedan centred the same 5.5 m ahead leaves a real gap,
+  // and a bus 3 m to the side is beside the slot, not on it — neither
+  // may push the mate off his slot.
+  {
+    const slot = slotAt(-14);
+    const sedan = { ...busAhead(slot, 5.5), m: 'sedan' };
+    const r = newRace({ garage: { traffic: { cars: [sedan] } } });
+    r.race.startRace();
+    check('mate spawns on his slot behind a sedan with a real gap',
+      r.spawned.length === 3 && Math.hypot(r.spawned[0].x - slot.x, r.spawned[0].z - slot.z) < 1,
+      r.spawned[0] && `${r.spawned[0].x.toFixed(1)},${r.spawned[0].z.toFixed(1)}`);
+    const sideBus = { x: slot.x + Math.cos(slot.at.heading) * 3, z: slot.z - Math.sin(slot.at.heading) * 3, y: 0, heading: slot.at.heading, m: 'bus', v: 0 };
+    const r2 = newRace({ garage: { traffic: { cars: [sideBus] } } });
+    r2.race.startRace();
+    check('mate spawns on his slot beside a bus in the next lane',
+      r2.spawned.length === 3 && Math.hypot(r2.spawned[0].x - slot.x, r2.spawned[0].z - slot.z) < 1,
+      r2.spawned[0] && `${r2.spawned[0].x.toFixed(1)},${r2.spawned[0].z.toFixed(1)}`);
+  }
+  // Countdown restore waits while a bus tail overlaps the slot.
+  {
+    const r = newRace();
+    r.race.startRace();
+    const arjun = r.spawned[0], slot = { x: arjun.x, z: arjun.z, at: circuitPointAt(-14) };
+    arjun.x += 10; // displaced during the countdown
+    const bus = busAhead(slot, 5.5);
+    r.garage.traffic.cars.push(bus);
+    r.run(3);
+    check('countdown restore waits while a bus tail overlaps the slot',
+      Math.hypot(arjun.x - slot.x, arjun.z - slot.z) > 5, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)}`);
+    bus.x += 60; bus.z += 60;
+    r.run(40);
+    check('mate restored once the bus clears the slot',
+      Math.hypot(arjun.x - slot.x, arjun.z - slot.z) < 1 && r.race.phase === 'racing', r.race.phase);
+  }
+  // Wedge reset does not land inside a bus tail at the first candidate.
+  {
+    const r = newRace();
+    r.race.startRace(); r.run(40); // GO
+    const arjun = r.spawned[0];
+    arjun.down = true; arjun.v = 0;
+    const cand = slotAt(-20);
+    r.garage.traffic.cars.push(busAhead(cand, 5.5));
+    r.run(35);
+    check('mate reset does not land inside a bus tail',
+      Math.hypot(arjun.x - cand.x, arjun.z - cand.z) > 3, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)} vs ${cand.x.toFixed(1)},${cand.z.toFixed(1)}`);
+  }
+  // Reverse-out: a bus centred 9 m behind is inside reverse reach.
+  {
+    const r = newRace();
+    r.race.startRace(); r.run(40); // GO
+    const arjun = r.spawned[0], slot = { x: arjun.x, z: arjun.z };
+    arjun.v = 0; // wedged
+    r.garage.traffic.cars.push({ x: arjun.x - Math.sin(arjun.heading) * 9, z: arjun.z - Math.cos(arjun.heading) * 9, y: 0, heading: arjun.heading, m: 'bus', v: 0 });
+    r.run(30);
+    check('mate resets instead of reversing into a bus tail behind',
+      Math.hypot(arjun.x - slot.x, arjun.z - slot.z) > 3, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)}`);
+  }
+  // Control: a bus centred 13 m behind leaves reverse room — the mate
+  // reverses out in place instead of resetting.
+  {
+    const r = newRace();
+    r.race.startRace(); r.run(40); // GO
+    const arjun = r.spawned[0], slot = { x: arjun.x, z: arjun.z };
+    arjun.v = 0;
+    r.garage.traffic.cars.push({ x: arjun.x - Math.sin(arjun.heading) * 13, z: arjun.z - Math.cos(arjun.heading) * 13, y: 0, heading: arjun.heading, m: 'bus', v: 0 });
+    r.inputs.length = 0;
+    r.run(30);
+    const rev = r.inputs.some(i => i.v === arjun && i.inp.brk === 0.85);
+    check('mate still reverses out with a bus clear behind',
+      rev && Math.hypot(arjun.x - slot.x, arjun.z - slot.z) < 1, `rev=${rev}`);
+  }
+}
+
+// Run 278: a parked record's `m` is its instance Matrix4, not a model
+// (vehicles.js: { key, x, z, y, h, m: m4.clone() }) — but footOf read
+// any object `m` as a live vehicle's model object, so every parked car
+// in the obstacle list gave hl/hw = NaN and spotScore returned NaN.
+// Grid spawn and countdown restore read NaN < 1 as "clear", and the
+// wedge-reset search never accepted or ranked any candidate, so with
+// the real parked list present (always) run 276's footprint clearance
+// never engaged at all. Probes above used traffic-shaped buses and an
+// empty parked list, so they could not see it.
+{
+  const slotAt = s => {
+    const at = circuitPointAt(s);
+    return { at, x: at.x + Math.cos(at.heading) * RACERS[0].lane, z: at.z - Math.sin(at.heading) * RACERS[0].lane };
+  };
+  // Real parked-record shape, far from the circuit.
+  const farParked = { key: 'sedan', x: 4000, z: 4000, y: 0, h: 0, m: new THREE.Matrix4(), taken: false };
+  const parkedBus = (slot, d) => ({
+    key: 'bus', x: slot.x + Math.sin(slot.at.heading) * d, z: slot.z + Math.cos(slot.at.heading) * d,
+    y: 0, h: slot.at.heading, m: new THREE.Matrix4(), taken: false,
+  });
+  // Grid spawn: a parked bus tail on the slot shifts Arjun back, and a
+  // far parked car must not blind the check to a traffic bus either.
+  {
+    const slot = slotAt(-14);
+    const r = newRace({ garage: { parked: [farParked, parkedBus(slot, 5.5)] } });
+    r.race.startRace();
+    const p = r.spawned[0] && projectS(r.spawned[0].x, r.spawned[0].z, -14);
+    check('mate does not spawn inside a parked bus tail on his slot',
+      r.spawned.length === 3 && !!p && p.s <= -20,
+      r.spawned[0] && `${r.spawned[0].x.toFixed(1)},${r.spawned[0].z.toFixed(1)} vs ${slot.x.toFixed(1)},${slot.z.toFixed(1)}`);
+    const bus = { x: slot.x + Math.sin(slot.at.heading) * 5.5, z: slot.z + Math.cos(slot.at.heading) * 5.5, y: 0, heading: slot.at.heading, m: 'bus', v: 0 };
+    const r2 = newRace({ garage: { parked: [farParked], traffic: { cars: [bus] } } });
+    r2.race.startRace();
+    const p2 = r2.spawned[0] && projectS(r2.spawned[0].x, r2.spawned[0].z, -14);
+    check('a far parked car does not blind grid clearance to a bus on the slot',
+      r2.spawned.length === 3 && !!p2 && p2.s <= -20,
+      r2.spawned[0] && `${r2.spawned[0].x.toFixed(1)},${r2.spawned[0].z.toFixed(1)}`);
+  }
+  // Control: only the far parked car — Arjun spawns on his slot.
+  {
+    const slot = slotAt(-14);
+    const r = newRace({ garage: { parked: [farParked] } });
+    r.race.startRace();
+    check('mate spawns on his slot with only a far parked car around',
+      r.spawned.length === 3 && Math.hypot(r.spawned[0].x - slot.x, r.spawned[0].z - slot.z) < 1,
+      r.spawned[0] && `${r.spawned[0].x.toFixed(1)},${r.spawned[0].z.toFixed(1)}`);
+  }
+  // Countdown restore waits while a parked bus tail overlaps the slot.
+  {
+    const r = newRace({ garage: { parked: [farParked] } });
+    r.race.startRace();
+    const arjun = r.spawned[0], slot = { x: arjun.x, z: arjun.z, at: circuitPointAt(-14) };
+    arjun.x += 10; // displaced during the countdown
+    const bus = parkedBus(slot, 5.5);
+    r.garage.parked.push(bus);
+    r.run(3);
+    check('countdown restore waits while a parked bus tail overlaps the slot',
+      Math.hypot(arjun.x - slot.x, arjun.z - slot.z) > 5, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)}`);
+    bus.x += 60; bus.z += 60;
+    r.run(40);
+    check('mate restored once the parked bus clears the slot',
+      Math.hypot(arjun.x - slot.x, arjun.z - slot.z) < 1 && r.race.phase === 'racing', r.race.phase);
+  }
+  // Wedge reset does not land inside a parked bus tail.
+  {
+    const r = newRace({ garage: { parked: [farParked] } });
+    r.race.startRace(); r.run(40); // GO
+    const arjun = r.spawned[0];
+    arjun.down = true; arjun.v = 0;
+    const cand = slotAt(-20);
+    r.garage.parked.push(parkedBus(cand, 5.5));
+    r.run(35);
+    check('mate reset does not land inside a parked bus tail',
+      Math.hypot(arjun.x - cand.x, arjun.z - cand.z) > 3, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)} vs ${cand.x.toFixed(1)},${cand.z.toFixed(1)}`);
+  }
+}
+
+// Run 283: street life was empty road to a mate. Runs 270/272 taught
+// mates about the player and the crowd, but the commuters streaming
+// at Beratena/EC metro and the campus gate — and Lakshmi the cow,
+// whom ambient traffic brakes for via street.obstacles() — were in
+// no mate list: mateTraffic, grid spawn/restore, wedge reset and the
+// reverse tail check all listed vehicles, player and crowd only, so
+// a mate drove at full pace through a commuter on the Beratena
+// turnaround mouth and could spawn, restore, reset or reverse onto
+// one. (The cow crosses a campus service road today, but she is the
+// same obstacle source traffic already honours.)
+{
+  const commuter = { x: 0, z: 0, y: 0 };
+  const cow = { x: 0, z: 0, y: 0 };
+  const street = { commuters: [commuter], obstacles: () => [cow] };
+  const r = newRace({ api: { street } });
+  r.race.startRace(); r.run(40); // GO
+  const arjun = r.spawned[0];
+  arjun.v = 8.5;
+  commuter.x = arjun.x + Math.sin(arjun.heading) * 12;
+  commuter.z = arjun.z + Math.cos(arjun.heading) * 12;
+  cow.x = arjun.x + 500; cow.z = arjun.z + 500;
+  r.inputs.length = 0; r.run(1);
+  const inp = r.inputs.find(i => i.v === arjun)?.inp;
+  check('mate brakes for a commuter on foot ahead', !!inp && inp.thr === 0 && inp.brk > 0,
+    JSON.stringify(inp));
+  commuter.x = arjun.x + 500; commuter.z = arjun.z + 500;
+  cow.x = arjun.x + Math.sin(arjun.heading) * 12;
+  cow.z = arjun.z + Math.cos(arjun.heading) * 12;
+  r.inputs.length = 0; r.run(1);
+  const cowInp = r.inputs.find(i => i.v === arjun)?.inp;
+  check('mate brakes for the cow crossing ahead', !!cowInp && cowInp.thr === 0 && cowInp.brk > 0,
+    JSON.stringify(cowInp));
+  cow.x = arjun.x + 500; cow.z = arjun.z + 500;
+  r.inputs.length = 0; r.run(1);
+  const clear = r.inputs.find(i => i.v === arjun)?.inp;
+  check('mate still drives with street life clear', !!clear && clear.thr === 1, JSON.stringify(clear));
+}
+{
+  const at = circuitPointAt(-14);
+  const sx = at.x + Math.cos(at.heading) * RACERS[0].lane;
+  const sz = at.z - Math.sin(at.heading) * RACERS[0].lane;
+  const street = { commuters: [{ x: sx, z: sz, y: 0 }], obstacles: () => [] };
+  const r = newRace({ api: { street } });
+  r.race.startRace();
+  check('mate does not spawn on a commuter on his slot',
+    r.spawned.length === 3 && Math.hypot(r.spawned[0].x - sx, r.spawned[0].z - sz) > 4.5,
+    r.spawned[0] && `${r.spawned[0].x.toFixed(1)},${r.spawned[0].z.toFixed(1)} vs ${sx.toFixed(1)},${sz.toFixed(1)}`);
+}
+{
+  const commuter = { x: 0, z: 0, y: 0 };
+  const street = { commuters: [commuter], obstacles: () => [] };
+  const r = newRace({ api: { street } });
+  r.race.startRace(); r.run(40); // GO
+  const arjun = r.spawned[0], slot = { x: arjun.x, z: arjun.z };
+  arjun.v = 0; // wedged: recovery reverses out after 2.5 s
+  commuter.x = arjun.x - Math.sin(arjun.heading) * 4;
+  commuter.z = arjun.z - Math.cos(arjun.heading) * 4;
+  r.run(30);
+  check('mate resets instead of reversing into a commuter on foot',
+    Math.hypot(arjun.x - slot.x, arjun.z - slot.z) > 3, `${arjun.x.toFixed(1)},${arjun.z.toFixed(1)}`);
+}
+
+// Run 291: the Elevated Expressway decks (lift 14 m) and metro viaduct
+// (lift 15 m) run 4.2 m from the racing line horizontally, inside the
+// 14 m progress band, and the Beratena concourse slab (lift 8 m) sits
+// 13.8 m away. Projection is horizontal-only and the fly check only
+// catches cheat flight, so a grounded vehicle on a deck — fly cheat
+// before the race, cheat off, land on the deck — could start on the
+// grid above the line and count a whole race up there, clean records
+// included (taint is only sampled during countdown/racing). Height
+// above terrain is the separator: ground vehicles sit at terrain.
+{
+  const spatial = { heightAt: () => 0, groundAt: () => 0 };
+  const deckRace = y => newRace({ vehicle: { y }, garage: { spatial } });
+  check('no race start on the deck above the line', deckRace(14).race.startRace() === false);
+  check('race start on the ground at the line (control)', deckRace(0).race.startRace() === true);
+  { // Lifted onto the deck during the countdown: count holds.
+    const r = deckRace(0);
+    r.race.startRace();
+    r.player.vehicle.y = 14;
+    r.run(60);
+    check('countdown held while player on deck', r.race.phase === 'countdown', r.race.phase);
+    r.player.vehicle.y = 0;
+    r.run(40);
+    check('countdown completes back on the ground', r.race.phase === 'racing', r.race.phase);
+  }
+  const driveLaps = y => {
+    const r = deckRace(0);
+    r.race.startRace(); r.run(40); // GO
+    r.player.vehicle.y = y;
+    for (let s = 0; s <= CIRCUIT.laps * LAP + 4 && r.race.phase === 'racing'; s += 2) {
+      const at = circuitPointAt(s);
+      r.player.vehicle.x = at.x; r.player.vehicle.z = at.z; r.player.vehicle.v = 20;
+      r.player.vehicle.heading = at.heading;
+      r.race.update(0.1, 'play');
+    }
+    return r;
+  };
+  const deck = driveLaps(14);
+  check('deck driving counts no laps', deck.race.phase === 'racing' && deck.earned.length === 0,
+    `${deck.race.phase} earned=${deck.earned.length}`);
+  const ground = driveLaps(0);
+  check('ground driving finishes and pays (control)',
+    ground.race.phase === 'cooling' && ground.earned.length === 1,
+    `${ground.race.phase} earned=${ground.earned.length}`);
+  { // A mate lifted onto the deck above his slot is restored to it.
+    const r = deckRace(0);
+    r.race.startRace();
+    r.spawned[0].y = 14;
+    r.run(1);
+    check('mate on deck above slot restored to ground', (r.spawned[0].y ?? 0) < 4.5,
+      `y=${r.spawned[0].y}`);
+  }
+  { // A mate driving the deck gains no progress (HUD still leading).
+    const r = deckRace(0);
+    r.race.startRace(); r.run(40); // GO
+    const arjun = r.spawned[0];
+    arjun.y = 14;
+    for (let s = -14; s <= 200; s += 2) {
+      const at = circuitPointAt(s);
+      arjun.x = at.x; arjun.z = at.z; arjun.v = 20; arjun.heading = at.heading;
+      r.race.update(0.1, 'play');
+    }
+    const obj = r.objectives[r.objectives.length - 1] ?? '';
+    check('mate on deck gains no progress', /leading/.test(obj), obj);
+  }
 }
 
 console.log(fails ? `${fails} FAILURES` : 'all race checks passed');

@@ -28,7 +28,7 @@ const DENSITY = {
   wetland: { grassGreen: 0.15, reeds: 0.05, shrub: 0.004 },
   urban: { grassDry: 0.025, rockRed: 0.001 },
 };
-const NONE = new Set(['water', 'channel', 'pool', 'court', 'bball', 'pave', 'parking', 'plaza']);
+const NONE = new Set(['water', 'channel', 'pool', 'court', 'bball', 'pave', 'parking', 'plaza', 'tennis', 'clay', 'turf', 'asphalt']);
 const MAX = { grassDry: 7000, grassGreen: 5000, shrub: 1200, rockRed: 600, rockGrey: 500, reeds: 1500 };
 // How far the Blender mesh is worth it. Rocks are already a handful of triangles, so they stay as they are.
 const NEAR = { grassDry: 78, grassGreen: 78, reeds: 60, shrub: 70, rockRed: 1e9, rockGrey: 1e9 };

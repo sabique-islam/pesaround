@@ -299,7 +299,7 @@ const checkPlacement = async pg => {
   const lamps = await pg.evaluate(() => {
     const pes = window.pes, W = pes.world, heightAt = pes.spatial.heightAt;
     const inPoly = (x, z, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
-    const obstacles = [...W.buildings, ...W.areas.filter(a => ['water', 'pool', 'court', 'bball'].includes(a.kind))];
+    const obstacles = [...W.buildings, ...W.areas.filter(a => ['water', 'pool', 'court', 'bball', 'tennis', 'clay'].includes(a.kind))];
     const L = pes.props.userData.lamps ?? [];
     const yBad = L.filter(e => Math.abs(e[1] - heightAt(e[0], e[2])) > 0.05).length;
     const inside = L.filter(e => obstacles.some(o => inPoly(e[0], e[2], o.pts))).length;

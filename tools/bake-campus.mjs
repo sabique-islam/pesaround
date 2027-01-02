@@ -1293,6 +1293,39 @@ export function makeNav(world, interior, campusPts) {
         }
     return false;
   };
+  // Junction links (run 287): road chains only joined at a shared OSM
+  // vertex landing in the same 2.5 m dedupe cell, so a chain crossing
+  // or ending 1-3 m from another — the Hosur Road tertiary chain
+  // crosses the authored campus road at (-64, 50) with nodes 1.3 m
+  // apart in adjacent cells — stayed a separate component and the
+  // largest-component filter below dropped it whole (367 nodes: the
+  // Hosur service road and the campus service chains), while the
+  // shipped pack, baked from older geometry, still walks them. Link
+  // every node pair within 5 m; a link whose midpoint stands inside a
+  // building or water is flagged bad, so the classification below
+  // keeps it only when connectivity needs it, like a door link.
+  {
+    const LINK_R = 5, grid = new Map();
+    nodes.forEach(([x, z], i) => {
+      const k = `${Math.floor(x / LINK_R)},${Math.floor(z / LINK_R)}`;
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(i);
+    });
+    const have = new Set(edges.map(([a, b]) => a < b ? `${a},${b}` : `${b},${a}`));
+    nodes.forEach(([x, z], i) => {
+      for (let gx = Math.floor(x / LINK_R) - 1; gx <= Math.floor(x / LINK_R) + 1; gx++)
+        for (let gz = Math.floor(z / LINK_R) - 1; gz <= Math.floor(z / LINK_R) + 1; gz++)
+          for (const j of grid.get(`${gx},${gz}`) ?? []) {
+            if (j <= i || have.has(`${i},${j}`)) continue;
+            const [qx, qz] = nodes[j];
+            if (Math.hypot(qx - x, qz - z) > LINK_R) continue;
+            const mx = (x + qx) / 2, mz = (z + qz) / 2;
+            const inSolid = obstacles.some(o => mx >= o.bb[0] && mx <= o.bb[2]
+              && mz >= o.bb[1] && mz <= o.bb[3] && inside([mx, mz], o.pts));
+            edges.push([i, j, 2, inSolid ? 1 : 0]);
+          }
+    });
+  }
   // An edge that cuts a wall/building is kept only when the graph needs it
   // to stay connected (a courtyard door whose every road link crosses a
   // wing, a corridor whose door link crosses a partition): clean edges

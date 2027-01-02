@@ -118,7 +118,7 @@ export function paintGround(world, size, opts = {}) {
       g.restore();
     }
     if (!map && a.kind === 'parking') parkingPaint(g, a.pts, P, sx, rnd, a.name);
-    if (!map && a.kind === 'court') {
+    if (!map && (a.kind === 'court' || a.kind === 'tennis' || a.kind === 'clay')) {
       // Worn court surface: tonal blotches, scuffs, and a faded boundary line inside the edge.
       g.save(); poly(a.pts); g.clip();
       const [x0, z0] = P([Math.min(...a.pts.map(p => p[0])), Math.min(...a.pts.map(p => p[1]))]), [x1, z1] = P([Math.max(...a.pts.map(p => p[0])), Math.max(...a.pts.map(p => p[1]))]);

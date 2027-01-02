@@ -144,6 +144,66 @@ export function mateRecovery(m, dt, speed, want, down = false) {
   return 'reverse';
 }
 
+/** Half-length/half-width of an obstacle's real footprint, or null
+ *  for a person (no model). Obstacles carry their model three ways —
+ *  traffic m=key, student/parked key, live m=model object — and the
+ *  auto-rickshaw has no MODELS entry, so it keeps its crash box.
+ *  A parked record's m is its instance Matrix4, not a model (run 278):
+ *  reading any object m as a model gave NaN footprints, spotScore
+ *  returned NaN, and every placement read that as clear — grid spawn,
+ *  countdown restore and wedge reset never actually cleared anything
+ *  with the real parked list present. Only an m with real dimensions
+ *  is a model; anything else falls through to the key.
+ *  Shared by mateTraffic (run 274) and every mate placement below
+ *  (run 276) so the two cannot drift apart again. */
+function footOf(o) {
+  const m = typeof o?.m === 'object' && Number.isFinite(o.m.len) && Number.isFinite(o.m.width)
+    ? o.m : MODELS[typeof o?.m === 'string' ? o.m : o?.key];
+  if (m) return { hl: m.len / 2, hw: m.width / 2 };
+  if (o?.m === 'auto' || o?.key === 'auto') return { hl: 1.33, hw: 0.66 };
+  return null;
+}
+
+/** Placement clearance for a mate of `model` at (px, pz) facing
+ *  `heading`, as the worst ratio over all obstacles: >= 1 is clear,
+ *  below 1 the footprints overlap (run 276). Grid spawn and countdown
+ *  restore used a 4.5 m centre circle and wedge reset fixed
+ *  1.9/5.2 m axes, so a 10.4 m bus centred 5.5 m ahead of a slot —
+ *  tail 0.3 m from the slot centre, inside the mate — was accepted
+ *  by all three, while a bus 3 m to the side (beside the slot, not
+ *  on it) pushed the mate off his slot. Vehicle obstacles now clear
+ *  by projected footprint plus 0.3 m; people keep the old reset
+ *  bubble (5.2 m fore-aft, 1.9 m side) so a mate never lands on a
+ *  student. The ratio doubles as the reset search's least-bad score. */
+function spotScore(px, pz, heading, model, obstacles, self = null, refY = null) {
+  const M = MODELS[model];
+  const mine = { hl: M.len / 2, hw: M.width / 2 };
+  const sh = Math.sin(heading), ch = Math.cos(heading);
+  let score = Infinity;
+  for (const o of obstacles ?? []) {
+    if (!o || o === self) continue;
+    if (Number.isFinite(refY) && Number.isFinite(o.y) && Math.abs(o.y - refY) > 3.5) continue;
+    const rx = o.x - px, rz = o.z - pz;
+    const fwd = rx * sh + rz * ch, side = rx * ch - rz * sh;
+    const theirs = footOf(o);
+    if (!theirs) {
+      // Bubble plus the old 4.5 m Euclidean floor: around the HP
+      // turn a candidate 9 m of arc back is only ~3.5 m of chord
+      // from the slot, and the rotated bubble alone read that clear.
+      score = Math.min(score, Math.max(Math.abs(side) / 1.9, Math.abs(fwd) / 5.2),
+        Math.hypot(rx, rz) / 4.5);
+      continue;
+    }
+    const dh = (o.heading ?? o.h ?? heading) - heading;
+    const c = Math.abs(Math.cos(dh)), s = Math.abs(Math.sin(dh));
+    const ohl = c * theirs.hl + s * theirs.hw, ohw = s * theirs.hl + c * theirs.hw;
+    score = Math.min(score, Math.max(
+      Math.abs(fwd) / (mine.hl + ohl + 0.3),
+      Math.abs(side) / (mine.hw + ohw + 0.3)));
+  }
+  return score;
+}
+
 /** Traffic awareness for a mate (run 189): trunk traffic runs 12 m/s
  *  every ~26 m while mates run 24-27.5 m/s, so without this a mate
  *  rear-ended traffic all race and recovery reversed it into the next
@@ -184,13 +244,7 @@ export function mateTraffic(v, obstacles, laneNow = 0, baseLane = laneNow) {
   // mate defaults to the reference bike, 1.0 / 0.4 m). Signed extra
   // length keeps the bumper-gap calibration identical for that
   // reference pair and moves only real footprints.
-  const foot = o => {
-    const m = typeof o?.m === 'object' ? o.m : MODELS[o?.m ?? o?.key];
-    if (m) return { hl: m.len / 2, hw: m.width / 2 };
-    if (o?.m === 'auto' || o?.key === 'auto') return { hl: 1.33, hw: 0.66 };
-    return null;
-  };
-  const mine = foot(v) ?? { hl: 1.0, hw: 0.4 };
+  const mine = footOf(v) ?? { hl: 1.0, hw: 0.4 };
   let cap = Infinity, blocked = false, faceOff = false, blockFwd = Infinity;
   const near = [];
   for (const o of obstacles ?? []) {
@@ -204,7 +258,7 @@ export function mateTraffic(v, obstacles, laneNow = 0, baseLane = laneNow) {
     const along = Number.isFinite(o.vx) && Number.isFinite(o.vz)
       ? o.vx * sh + o.vz * ch
       : (o.v ?? 0) * Math.cos((o.heading ?? v.heading) - v.heading);
-    const theirs = foot(o) ?? { hl: 2.25, hw: 0.9 };
+    const theirs = footOf(o) ?? { hl: 2.25, hw: 0.9 };
     const extra = (theirs.hl - 2.25) + (mine.hl - 1.0); // vs reference pair
     const need = Math.max(1.95, mine.hw + theirs.hw + 0.3); // passing-lane clearance
     near.push({ fwd, tail: fwd - theirs.hl, side, along, lane: laneNow + side, need });
@@ -318,8 +372,42 @@ export function createRace(deps) {
       const dx = p.x - x, dz = p.z - z;
       if (dx * dx + dz * dz <= r * r) out.push(p);
     }
+    // Street life is people on the carriageway too (run 283): the
+    // commuters streaming at the Beratena/EC metro districts and the
+    // campus gate are not crowd students, and Lakshmi the cow is the
+    // obstacle ambient traffic already brakes for
+    // (street.obstacles()) — but neither was in any mate list, so a
+    // mate drove at full pace through a commuter on the Beratena
+    // turnaround mouth and could spawn, restore, reset or reverse
+    // onto one. Hidden commuters (night fraction, far district) are
+    // not standing in the road.
+    for (const c of api.street?.commuters ?? []) {
+      if (c.group && !c.group.visible) continue;
+      const dx = c.x - x, dz = c.z - z;
+      if (dx * dx + dz * dz <= r * r) out.push(c);
+    }
+    for (const o of api.street?.obstacles?.() ?? []) {
+      const dx = o.x - x, dz = o.z - z;
+      if (dx * dx + dz * dz <= r * r) out.push(o);
+    }
     return out;
   };
+
+  // Height above terrain separates the circuit from the decks over it
+  // (run 291): the Elevated Expressway (lift 14 m) and metro viaduct
+  // (lift 15 m) run 4.2 m from the racing line horizontally — inside
+  // the 14 m progress band — and the Beratena concourse slab (lift
+  // 8 m) sits 13.8 m away, so the horizontal projection counted a
+  // grounded vehicle driving a deck exactly like one on Hosur Road.
+  // The fly check only catches cheat flight: fly before the race,
+  // cheat off, land on the deck, and the grid, countdown and laps
+  // all counted up there with clean records (taint is sampled only
+  // during countdown/racing). Ground vehicles sit at terrain height;
+  // 4.5 m clears jumps and a bus roof and stays under every deck
+  // lift near the circuit (lowest is the 8 m concourse).
+  const aboveGround = v => Number.isFinite(v?.y)
+    && typeof garage.spatial?.heightAt === 'function'
+    && v.y - garage.spatial.heightAt(v.x, v.z) > 4.5;
 
   const distToStart = () => {
     const v = player.vehicle;
@@ -332,7 +420,7 @@ export function createRace(deps) {
    *  7 m of the racing line, s in [-45, +3]. */
   function gridProj() {
     const v = player.vehicle;
-    if (!v) return null;
+    if (!v || aboveGround(v)) return null;
     const proj = projectS(v.x, v.z, 0);
     return proj && proj.dist <= 7 && proj.s >= -45 && proj.s <= 3 ? proj : null;
   }
@@ -349,7 +437,7 @@ export function createRace(deps) {
   function inviting() {
     if (phase !== 'idle' && phase !== 'cooling') return false;
     if (nearest()) return true;
-    return !!player.vehicle && !player.vehicle.fly && !busyWorld(api, 'race')
+    return !!player.vehicle && !player.vehicle.fly && !aboveGround(player.vehicle) && !busyWorld(api, 'race')
       && distToStart() < 55 && Math.abs(player.vehicle.v ?? 0) < 3;
   }
   let inviteHtml = '';
@@ -431,9 +519,7 @@ export function createRace(deps) {
         const px = at.x + Math.cos(at.heading) * def.lane;
         const pz = at.z - Math.sin(at.heading) * def.lane;
         const gy = garage.spatial?.groundAt?.(px, pz);
-        const blocked = obstacles.some(o => o
-          && Math.hypot(o.x - px, o.z - pz) < 4.5
-          && !(Number.isFinite(gy) && Number.isFinite(o.y) && Math.abs(o.y - gy) > 3.5));
+        const blocked = spotScore(px, pz, at.heading, def.model, obstacles, null, gy) < 1;
         if (blocked) continue;
         const v = garage.spawn(def.model, px, pz, at.heading);
         if (v) {
@@ -445,7 +531,7 @@ export function createRace(deps) {
           // not charge the player security attention for its crashes.
           v.aiDriven = def.name;
           mates.push({ def, v, s, finished: 0, slot: { x: px, z: pz, heading: at.heading, s } });
-          obstacles.push({ x: px, z: pz, y: gy });
+          obstacles.push({ x: px, z: pz, y: gy, m: def.model, heading: at.heading });
         }
         break;
       }
@@ -475,7 +561,7 @@ export function createRace(deps) {
     const v = m.v;
     if (!v || v.ridden) return;
     const proj = projectS(v.x, v.z, m.s);
-    const adv = advanceS(m.s, proj, dt);
+    const adv = aboveGround(v) ? null : advanceS(m.s, proj, dt);
     if (adv != null) m.s = adv;
     // Finish the moment progress crosses, even if this frame's act is
     // reverse/reset — the old end-of-drive check skipped those returns.
@@ -552,12 +638,25 @@ export function createRace(deps) {
     // turns the reverse into a reset.
     if (act === 'reverse') {
       const sh = Math.sin(v.heading), ch = Math.cos(v.heading);
+      // Footprint gap, not the old centre box (fwd -8..-1, run 276):
+      // a bus centred 9 m behind has its tail 3.8 m behind the mate's
+      // centre — inside the 1.4 s reverse — and a student 0.9 m
+      // behind the centre stands at the rear bumper; both were
+      // reversed into. Block when the bumper-to-bumper gap behind
+      // is under reverse reach and the footprints overlap sideways.
+      const mineM = MODELS[m.def.model];
       const tailBlocked = [...onTheRoad(), ...people(v.x, v.z)].some(o => {
         if (!o || o === v) return false;
         if (Number.isFinite(o.y) && Number.isFinite(v.y) && Math.abs(o.y - v.y) > 3.5) return false;
         const rx = o.x - v.x, rz = o.z - v.z;
         const fwd = rx * sh + rz * ch, side = rx * ch - rz * sh;
-        return fwd < -1 && fwd > -8 && Math.abs(side) < 2;
+        if (fwd >= 0) return false;
+        const theirs = footOf(o) ?? { hl: 0.35, hw: 0.35 };
+        const dh = (o.heading ?? o.h ?? v.heading) - v.heading;
+        const c = Math.abs(Math.cos(dh)), s = Math.abs(Math.sin(dh));
+        const ohl = c * theirs.hl + s * theirs.hw, ohw = s * theirs.hl + c * theirs.hw;
+        const gap = (-fwd - ohl) - mineM.len / 2;
+        return gap < 4 && Math.abs(side) < mineM.width / 2 + ohw + 0.3;
       });
       if (tailBlocked) { act = 'reset'; m.revT = 0; m.revCool = 0; }
     }
@@ -592,20 +691,13 @@ export function createRace(deps) {
         const cand = circuitPointAt(candS);
         const px = cand.x + Math.cos(cand.heading) * m.def.lane;
         const pz = cand.z - Math.sin(cand.heading) * m.def.lane;
-        // Footprint clearance, not a 4.5 m circle: a spot beside a
-        // queued car in the next lane (1.4 m lateral) is usable, and
-        // demanding a circle sent resets up to 72 m back through
-        // traffic, costing more race than the wedge did. Blocked is
-        // overlapping in both axes; the score is the worse axis.
-        const sh = Math.sin(cand.heading), ch = Math.cos(cand.heading);
-        let clear = Infinity;
-        for (const o of obstacles) {
-          if (!o || o === v) continue;
-          if (Number.isFinite(o.y) && Number.isFinite(v.y) && Math.abs(o.y - v.y) > 3.5) continue;
-          const rx = o.x - px, rz = o.z - pz;
-          const fwd = Math.abs(rx * sh + rz * ch), side = Math.abs(rx * ch - rz * sh);
-          clear = Math.min(clear, Math.max(side / 1.9, fwd / 5.2));
-        }
+        // Footprint clearance (spotScore, run 276): a spot beside a
+        // queued car in the next lane is usable, and demanding a
+        // circle sent resets up to 72 m back through traffic, costing
+        // more race than the wedge did; but the fixed 1.9/5.2 m axes
+        // this replaced let a reset land inside a bus tail. Blocked
+        // is overlapping footprints; the score is the worse axis.
+        const clear = spotScore(px, pz, cand.heading, m.def.model, obstacles, v, v.y);
         if (clear >= 1) { at2 = cand; at2S = candS; break; }
         if (clear > bestClear) { bestClear = clear; at2 = cand; at2S = candS; }
       }
@@ -747,12 +839,11 @@ export function createRace(deps) {
       for (const m of mates) {
         if (!m.v || m.v.ridden || !m.slot) continue;
         const dh = Math.atan2(Math.sin(m.v.heading - m.slot.heading), Math.cos(m.v.heading - m.slot.heading));
-        if (Math.hypot(m.v.x - m.slot.x, m.v.z - m.slot.z) <= 2.5 && Math.abs(dh) <= 0.6 && !m.v.down) continue;
+        if (Math.hypot(m.v.x - m.slot.x, m.v.z - m.slot.z) <= 2.5 && Math.abs(dh) <= 0.6 && !m.v.down && !aboveGround(m.v)) continue;
         const gy = garage.spatial?.groundAt?.(m.slot.x, m.slot.z);
-        const blocked = [...onTheRoad(), ...(garage.parked ?? []).filter(p => !p.taken), player.vehicle, ...people(m.slot.x, m.slot.z)]
-          .some(o => o && o !== m.v
-            && Math.hypot(o.x - m.slot.x, o.z - m.slot.z) < 4.5
-            && !(Number.isFinite(gy) && Number.isFinite(o.y) && Math.abs(o.y - gy) > 3.5));
+        const blocked = spotScore(m.slot.x, m.slot.z, m.slot.heading, m.def.model,
+          [...onTheRoad(), ...(garage.parked ?? []).filter(p => !p.taken), player.vehicle, ...people(m.slot.x, m.slot.z)],
+          m.v, gy) < 1;
         if (blocked) { gridBlocked = true; continue; }
         m.v.x = m.slot.x; m.v.z = m.slot.z; m.v.heading = m.slot.heading;
         if (Number.isFinite(gy)) m.v.y = gy;
@@ -772,7 +863,7 @@ export function createRace(deps) {
         // targeting a point behind the mate, no finish, no DNF clock
         // (run 213). The windowed projection keeps the opposite
         // carriageway from stealing the anchor.
-        const mp = m.v && !m.v.ridden ? projectS(m.v.x, m.v.z, m.s) : null;
+        const mp = m.v && !m.v.ridden && !aboveGround(m.v) ? projectS(m.v.x, m.v.z, m.s) : null;
         if (mp) m.s = mp.s;
       }
       // False start: mates are held on the grid, so driving off during
@@ -803,7 +894,7 @@ export function createRace(deps) {
       // stopped grid. Moving or past the line holds the count until
       // stopped back on the grid.
       const proj = projectS(pv.x, pv.z, 0);
-      const offGrid = pv.fly || !proj || proj.dist > 10 || proj.s > 3 || proj.s < -55;
+      const offGrid = pv.fly || aboveGround(pv) || !proj || proj.dist > 10 || proj.s > 3 || proj.s < -55;
       // Held-countdown budget (run 257): getting out abandons after
       // 5 s, but driving off in the vehicle or sitting on a mate's
       // slot held the count forever — mates braked on Hosur Road
@@ -883,7 +974,7 @@ export function createRace(deps) {
     // bigger per-frame step is a teleport/shortcut rejoin, not
     // driving. Off course holds progress
     // where it was — return to the marker and it resumes.
-    const proj = player.vehicle.fly ? null : projectS(player.vehicle.x, player.vehicle.z, me.s);
+    const proj = player.vehicle.fly || aboveGround(player.vehicle) ? null : projectS(player.vehicle.x, player.vehicle.z, me.s);
     const adv = advanceS(me.s, proj, dt);
     const onCourse = adv != null;
     if (onCourse) {

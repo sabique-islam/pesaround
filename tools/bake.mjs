@@ -60,8 +60,9 @@ const rels = osm.elements.filter(e => e.type === 'relation' && e.tags && e.membe
 // Buildings around campus traced by hand from satellite imagery; its drop list retires the OSM ways they replace.
 const sur = (() => { try { return JSON.parse(readFileSync(`${DATA}/surroundings.json`, 'utf8')); } catch { return null; } })();
 const removed = new Set([...campus.remove, ...(sur?.drop ?? [])]);
-function relRings(rel) {
-  const segs = rel.members.filter(m => m.type === 'way' && m.role !== 'inner' && m.geometry).map(m => m.geometry.slice());
+function relRings(rel, role) {
+  const segs = rel.members.filter(m => m.type === 'way' && m.geometry
+    && (role ? m.role === role : m.role !== 'inner')).map(m => m.geometry.slice());
   const rings = [], key = p => `${p.lat.toFixed(7)},${p.lon.toFixed(7)}`;
   while (segs.length) {
     let cur = segs.shift();
@@ -156,15 +157,18 @@ if (sur) {
 // 13-level apartment block (relation 3188402, courtyard inner ring) and its western neighbour
 // (19652583, two light wells) stood missing entirely — 0% covered. Inner rings become `holes`
 // (courtyard stays open ground). A relation whose footprint is already mostly standing as hand
-// traces (RR college/E-Block/Clematis/Microsoft Lab, 65-86% covered) is skipped, and a parking
-// deck (RR 9604126) bakes as parking paint via its amenity tag, never as a solid block.
+// traces (RR college/E-Block/Clematis/Microsoft Lab, 61-87% covered joined) is skipped, and a
+// parking deck (RR 9604126) bakes as parking paint via its amenity tag, never as a solid block.
+// Member ways are arcs, not rings (run 289): every RR outer ring is two ways meeting end to end,
+// so segments join by endpoint (relRings) before area/coverage — reading each arc as a chord-closed
+// polygon baked Microsoft Lab's 65 m2 arc as a bogus sliver in a fresh bake.
 for (const rel of rels) {
   const t = rel.tags;
   if (!t.building || t.building === 'roof' || t.building === 'parking' || removed.has(rel.id)) continue;
-  const outerRings = rel.members.filter(m => m.role === 'outer' && m.geometry)
-    .map(m => ring(m.geometry)).filter(p => p && Math.abs(area(p)) >= 12);
-  const innerRings = rel.members.filter(m => m.role === 'inner' && m.geometry)
-    .map(m => ring(m.geometry)).filter(p => p && Math.abs(area(p)) >= 4);
+  const outerRings = relRings(rel, 'outer')
+    .map(g => ring(g)).filter(p => p && Math.abs(area(p)) >= 12);
+  const innerRings = relRings(rel, 'inner')
+    .map(g => ring(g)).filter(p => p && Math.abs(area(p)) >= 4);
   let added = 0;
   for (const pts of outerRings) {
     const holes = innerRings.filter(h => inside(centroid(h), pts));
@@ -312,6 +316,10 @@ for (const w of ways) {
     const mcCond = /^no @ \((\d{1,2}):00-(\d{1,2}):00\)$/.exec(t['motorcycle:conditional'] ?? '');
     const bans = { ...(t.auto_rickshaw === 'no' ? { noAuto: true } : {}),
       ...(mcCond ? { mcNight: [+mcCond[1], +mcCond[2]] } : {}) };
+    // Run 277: keep maxspeed:motorcycle — RR Outer Ring Road limits
+    // motorcycles to 50 against 60 for cars (12 rows); ambient scooters
+    // cruised at full lane speed without it.
+    const mcSpeed = /^\d+$/.test(t['maxspeed:motorcycle'] ?? '') ? { mcSpeed: +t['maxspeed:motorcycle'] } : {};
     // Run 262: keep destination signing — the NICE interchange had no
     // direction boards because destination* tags were dropped here.
     const dest = (t.destination || t['destination:ref'] || t['destination:street'])
@@ -322,12 +330,12 @@ for (const w of ways) {
       : {};
     const elevated = t.bridge && layer >= 1 && /motorway|trunk|primary/.test(t.highway);
     for (const pts of clipPolylineRect(line(w.geometry), limX0 - PAD, limZ0 - PAD, limX1 + PAD, limZ1 + PAD)) {
-      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name, ...(surf ? { surface: surf } : {}), ...lit, ...maxspeed, ...shoulder, ...dest, ...bans, ...(t.oneway === 'yes' ? { oneway: true } : {}) });
+      if (elevated) decks.push({ kind: 'road', w: r1(width), y: layer >= 2 ? 14 : 9, pts, name: t.alt_name ?? t.name, ...(surf ? { surface: surf } : {}), ...lit, ...maxspeed, ...shoulder, ...dest, ...bans, ...mcSpeed, ...(t.oneway === 'yes' ? { oneway: true } : {}) });
       // Run 265: tunnel=yes is a real at-grade underpass (RR residential
       // under the NICE Expressway) — dropping it left a 42 m gap between
       // road ends meeting its portals. building_passage/culvert stay out.
       else if (!t.tunnel || t.tunnel === 'yes') {
-        const road = { kind: t.highway, w: r1(t.highway === 'service' && pts.some(inCampus) ? (pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0, 0) > 140 ? 6.5 : 5.5) : width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', ...(surf ? { surface: surf } : {}), ...lit, ...maxspeed, ...access, ...mv, ...sidewalk, ...shoulder, ...markings, ...dest, ...bans, ...(t.tunnel === 'yes' ? { tunnel: true } : {}), name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
+        const road = { kind: t.highway, w: r1(t.highway === 'service' && pts.some(inCampus) ? (pts.reduce((a, q, i) => i ? a + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0, 0) > 140 ? 6.5 : 5.5) : width), pts, unpaved: /unpaved|dirt|ground|gravel|sand/.test(t.surface ?? '') || t.highway === 'track', ...(surf ? { surface: surf } : {}), ...lit, ...maxspeed, ...access, ...mv, ...sidewalk, ...shoulder, ...markings, ...dest, ...bans, ...mcSpeed, ...(t.tunnel === 'yes' ? { tunnel: true } : {}), name: t.name, campus: pts.some(inCampus), ...(t.oneway === 'yes' || t.junction === 'roundabout' ? { oneway: true } : {}) };
         // OSM maps some campus drives as one-way pairs where the ground has one carriageway; the authored cuts
         // drop the copy that runs over lawns and parking.
         const cut = (campus.roadCuts ?? []).filter(c => c.way === w.id).map(c => c.pts);
@@ -347,6 +355,40 @@ for (let i = decks.length - 1; i >= 0; i--) {
   const d = decks[i];
   const len = d.pts.reduce((a, q, k) => k ? a + Math.hypot(q[0] - d.pts[k - 1][0], q[1] - d.pts[k - 1][1]) : 0, 0);
   if (d.kind === 'rail' && len < 90) decks.splice(i, 1);
+}
+
+// Run 281: man_made=bridge deck outlines — the village overbridge over
+// the NICE Road (way 1287763858, 37.5 x 8.0 m concrete slab on z19
+// imagery) carries no highway way, so the road loop above never saw it
+// and both carriageways ran under open sky. An outline already covered
+// by standing decks (1287763855, the Elevated Expressway, 95% covered)
+// is skipped rather than double-decked. Centreline is the polygon long
+// axis, width area/length; height is typical, not measured (OSM has no
+// height tag): 5.6 m vehicle clearance + 1.7 m deck depth.
+for (const w of ways) {
+  if (w.tags.man_made !== 'bridge' || removed.has(w.id)) continue;
+  const pts = ring(w.geometry, 0.5); if (!pts || pts.length < 4) continue;
+  const [x0, z0, x1, z1] = bboxOf(pts);
+  let tot = 0, cov = 0;
+  for (let x = x0 + 0.5; x < x1; x += 1) for (let z = z0 + 0.5; z < z1; z += 1) {
+    if (!inside([x, z], pts)) continue;
+    tot++;
+    if (decks.some(d => d.pts.some((q, i) => i && segDist([x, z], d.pts[i - 1], q) < d.w / 2))) cov++;
+  }
+  if (!tot || cov / tot > 0.5) continue;
+  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  let sxx = 0, sxz = 0, szz = 0;
+  for (const [x, z] of pts) { sxx += (x - cx) ** 2; sxz += (x - cx) * (z - cz); szz += (z - cz) ** 2; }
+  const th = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+  const ax = [Math.cos(th), Math.sin(th)];
+  const us = pts.map(p => (p[0] - cx) * ax[0] + (p[1] - cz) * ax[1]);
+  const u0 = Math.min(...us), u1 = Math.max(...us), len = u1 - u0;
+  if (len < 8) continue;
+  decks.push({
+    kind: 'road', w: r1(Math.abs(area(pts)) / len), y: 7.3, surface: 'concrete',
+    pts: [[r2(cx + ax[0] * u0), r2(cz + ax[1] * u0)], [r2(cx), r2(cz)], [r2(cx + ax[0] * u1), r2(cz + ax[1] * u1)]],
+  });
 }
 
 // A road stops at a wall. Drop every span whose centreline runs through a building so the carriageway
@@ -382,6 +424,13 @@ function clipPolyline(pts, blockers) {
   return parts.filter(line => line.reduce((s, p, i) => i ? s + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0, 0) > 3);
 }
 for (const r of campus.roadsAdd ?? []) roads.push({ kind: r.kind ?? 'service', w: r.w ?? ROAD_W[r.kind ?? 'service'], pts: r.pts, unpaved: false, name: r.name, campus: true, ...(r.oneway ? { oneway: true } : {}) });
+// Authored point corrections (campus.json roadPtFixes, run 284): a measured
+// point the OSM line misses — e.g. the link footbridge west steps foot on
+// its imagery roof band, 0.9 m west of the OSM steps line (run 243). The
+// correction lived only in the shipped pack, so every rebake silently
+// reverted it; now bake moves road points near the OSM point onto the
+// measured one, adjoining footway endpoints included.
+for (const f of campus.roadPtFixes ?? []) for (const r of roads) r.pts = r.pts.map(([x, z]) => Math.hypot(x - f.near[0], z - f.near[1]) < 1.5 ? [...f.to] : [x, z]);
 {
   const blockers = buildings.map(b => b.pts);
   const kept = [];
@@ -396,6 +445,11 @@ function areaKind(t) {
   if (t.natural === 'water' || t.water || t.landuse === 'basin' || t.landuse === 'reservoir') return 'water';
   if (t.natural === 'wetland') return 'wetland';
   if (t.amenity === 'parking' || t.amenity === 'motorcycle_parking') return 'parking';
+  // Run 279: paved transport/utility polygons stood as dry grass — the
+  // RR Pie R Cube pedestrian plaza (625 m², 100% bare), four fuel
+  // forecourts, the BMTC bus station and the campus wastewater plant
+  // had no kind. Hardstanding, so pave (ORDER with parking).
+  if ((t.highway === 'pedestrian' && t.area === 'yes') || t.amenity === 'fuel' || t.amenity === 'bus_station' || t.man_made === 'wastewater_plant') return 'pave';
   if (/grass|recreation_ground|village_green|meadow/.test(t.landuse ?? '') || /park|garden|playground/.test(t.leisure ?? '')) return 'grass';
   if (t.landuse === 'forest' || t.natural === 'wood' || t.landuse === 'orchard') return 'wood';
   if (/scrub|heath|grassland/.test(t.natural ?? '')) return 'scrub';
@@ -410,7 +464,7 @@ function areaKind(t) {
   if (t.landuse === 'religious') return 'religious';
   return null;
 }
-const ORDER = { urban: 0, farm: 1, bare: 1, spoil: 6, scrub: 2, wood: 3, grass: 4, cemetery: 4, religious: 4, wetland: 5, parking: 6, pave: 6, garages: 6, field: 7, court: 8, bball: 8, channel: 8, plaza: 9, water: 9, pool: 10 };
+const ORDER = { urban: 0, farm: 1, bare: 1, spoil: 6, scrub: 2, wood: 3, grass: 4, cemetery: 4, religious: 4, wetland: 5, parking: 6, pave: 6, garages: 6, asphalt: 6, field: 7, turf: 7, court: 8, bball: 8, channel: 8, tennis: 8, clay: 8, plaza: 9, water: 9, pool: 10 };
 const areas = [];
 for (const w of ways) {
   const k = areaKind(w.tags); if (!k) continue;
@@ -483,7 +537,7 @@ if (img) {
   const block = (pts, pad = 0) => { const [x0, z0, x1, z1] = bboxOf(pts); for (let j = Math.max(0, Math.floor((z0 - pad - bz0) / C)); j <= Math.min(nz - 1, Math.ceil((z1 + pad - bz0) / C)); j++) for (let i = Math.max(0, Math.floor((x0 - pad - bx0) / C)); i <= Math.min(nx - 1, Math.ceil((x1 + pad - bx0) / C)); i++) if (inside([bx0 + (i + 0.5) * C, bz0 + (j + 0.5) * C], pts)) canopy[j * nx + i] = 0; };
   for (const b of buildings) block(b.pts);
   for (const p of keepClear) block(p);
-  for (const a of areas) if (/water|channel|field|court|bball|pool|parking/.test(a.kind)) block(a.pts);
+  for (const a of areas) if (/water|channel|field|court|bball|pool|parking|tennis|clay|turf|asphalt/.test(a.kind)) block(a.pts);
   for (const r of roads) for (let s = 1; s < r.pts.length; s++) {
     const foot = /footway|path|steps|cycleway/.test(r.kind);
     const [a, b] = [r.pts[s - 1], r.pts[s]], half = r.w / 2 + (foot ? 0.4 : 1.6);

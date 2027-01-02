@@ -994,6 +994,23 @@ export class Player {
    */
   #controls(v, dt, boost) {
     const on = this.enabled, k = c => on && this.keys.has(c), two = v.two;
+    // A disabled player holds the vehicle (run 288): a panel, pause or
+    // spectate zeroes the controls, but zero input is a coast, not a
+    // stop — at 25 m/s the car rolled ~140 m in 6 s with no driver
+    // while the race froze its mates and clock (run 195), then read
+    // "off course" on close. Hold like a grid mate (race.js holdInput,
+    // run 191): foot brake only while rolling forward too fast for
+    // reverse/paddle to engage, handbrake at rest, throttle only to
+    // catch a backward roll. An enabled lift-off still coasts.
+    if (!on) {
+      const speed = v.v ?? 0;
+      this._ks = 0;
+      return {
+        thr: speed < -0.25 ? 0.5 : 0,
+        brk: speed > 0.7 ? 1 : 0,
+        rear: 1, steer: 0, lean: 0, boost: false,
+      };
+    }
     let thr = (k('KeyW') ? 1 : 0) + (on ? this.trig.gas + this.touch.gas : 0), brk = (k('KeyS') ? 1 : 0) + (on ? this.trig.brake + this.touch.brake : 0);
     let lean = 0;
     if (two) {

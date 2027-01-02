@@ -124,7 +124,7 @@ function buildBody(def) {
 }
 
 export function createAnimals(deps) {
-  const { scene, world, player, crowd, spatial, api, state, save, say, dialogue, place, sound, getHour, traffic } = deps;
+  const { scene, world, player, crowd, spatial, api, state, save, say, dialogue, place, sound, getHour, traffic, garage } = deps;
   const campusId = api.campus === 'rr' ? 'rr' : 'ec';
   const rnd = randomFrom(campusId === 'rr' ? 777 : 4242);
   state.animals ??= { bonds: {}, pets: 0, feeds: 0, throws: 0, fetchDay: '', fetchToday: 0 };
@@ -654,6 +654,11 @@ export function createAnimals(deps) {
       threatVehicles = player.vehicle ? [player.vehicle] : [];
       if (traffic?.cars) for (const c of traffic.cars)
         if (Math.abs(c.x - px) < 140 && Math.abs(c.z - pz) < 140) threatVehicles.push(c);
+      // Race mates are live vehicles, not traffic cars (run 283): an
+      // animal darted from the player's and traffic's wheels but not
+      // from a mate's at race pace.
+      if (garage?.live) for (const v of garage.live)
+        if (v.aiDriven && Math.abs(v.x - px) < 140 && Math.abs(v.z - pz) < 140) threatVehicles.push(v);
       playSayCd = Math.max(0, playSayCd - dt);
       // Fetch lifecycle: abandon cleanly, fly the stick, offer a new game.
       if (stick.dog && (!isOnFoot(player) || busy(false) ||

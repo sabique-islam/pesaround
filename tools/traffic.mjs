@@ -81,8 +81,8 @@ export function makeTraffic(roads, decks, opts) {
   const pieces = [];
   const add = (src, kind, y) => {
     for (const pts of clipToCircle(src.pts, c, R)) {
-      pieces.push({ pts, kind, w: src.w, y, oneway: !!src.oneway, maxspeed: src.maxspeed, noAuto: !!src.noAuto, mcNight: src.mcNight });
-      if (!src.oneway) pieces.push({ pts: [...pts].reverse(), kind, w: src.w, y, oneway: false, maxspeed: src.maxspeed, noAuto: !!src.noAuto, mcNight: src.mcNight });
+      pieces.push({ pts, kind, w: src.w, y, oneway: !!src.oneway, maxspeed: src.maxspeed, mcSpeed: src.mcSpeed, noAuto: !!src.noAuto, mcNight: src.mcNight });
+      if (!src.oneway) pieces.push({ pts: [...pts].reverse(), kind, w: src.w, y, oneway: false, maxspeed: src.maxspeed, mcSpeed: src.mcSpeed, noAuto: !!src.noAuto, mcNight: src.mcNight });
     }
   };
   // Service roads count only as the frontage roads beside a trunk road (the Outer Ring Road service lanes), not the
@@ -155,12 +155,28 @@ export function makeTraffic(roads, decks, opts) {
     }
     const laneBans = { ...(noAutoLen > len / 2 ? { noAuto: true } : {}),
       ...(mcNightLen > len / 2 ? { mcNight } : {}) };
+    // Motorcycle speed limit (run 277): where a majority of the chained
+    // length carries maxspeed:motorcycle (RR ORR: 50 vs 60), scooters get
+    // their own cruise — length-weighted, flagged pieces at 80% of the mc
+    // limit with no expressway floor (the tag is deliberate, not stale),
+    // the rest at ordinary cruise.
+    let mcLen = 0, mcCruiseSum = 0;
+    for (const j of chain) {
+      const q = pieces[j];
+      let qLen = 0; for (let k = 1; k < q.pts.length; k++) qLen += dist(q.pts[k - 1], q.pts[k]);
+      if (q.mcSpeed) { mcLen += qLen; mcCruiseSum += qLen * Math.min(22, speed[q.kind] * 1.5, q.mcSpeed * 0.8 / 3.6); }
+      else mcCruiseSum += qLen * cruise(q.kind, q.maxspeed);
+    }
+    const mcCruise = mcLen > len / 2 ? mcCruiseSum / len : 0;
     // Lanes: a one-way carriageway spreads its lanes over its width; a two-way road keeps them in its left half.
     const half = p.oneway ? p.w : p.w / 2, n = Math.max(1, Math.min(3, Math.round(half / 3.4))), lw = half / n;
     for (let k = 0; k < n; k++) {
       const off = p.w / 2 - lw * (k + 0.5); // k = 0 is the kerb-side (left) lane
       const line = resample(offset(pts, off), 4);
-      lanes.push({ kind: p.kind, ...laneBans, y: p.y, v: r1(laneCruise * (1 - 0.1 * (n - 1 - k))), every: spacing[p.kind] * (1 + 0.3 * k), len: Math.round(len), pts: line.map(q => [r1(q[0]), r1(q[1])]) });
+      // mcV scales with the lane like v (run 290): unscaled, a kerb lane's
+      // mcV sat above its own v once the missing kerb lanes were restored.
+      const laneMcV = mcCruise ? { mcV: r1(mcCruise * (1 - 0.1 * (n - 1 - k))) } : {};
+      lanes.push({ kind: p.kind, ...laneBans, ...laneMcV, y: p.y, v: r1(laneCruise * (1 - 0.1 * (n - 1 - k))), every: spacing[p.kind] * (1 + 0.3 * k), len: Math.round(len), pts: line.map(q => [r1(q[0]), r1(q[1])]) });
     }
   }
   return { lanes };

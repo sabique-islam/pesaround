@@ -107,6 +107,11 @@ const MIX = {
 // between the tagged hours instead of removing them by day.
 export const vehicleMix = lane => (MIX[lane.kind] ?? MIX.other)
   .filter(([key]) => !(lane.noAuto && key === 'auto'));
+// Motorcycle speed limit (run 277): lanes majority-on maxspeed:motorcycle
+// carriageway (RR ORR 50 vs 60) carry mcV; scooters cruise at it, every
+// other model at lane speed.
+export const cruiseOf = (lane, model) =>
+  model === 'scooter' && lane.mcV ? Math.min(lane.v, lane.mcV) : lane.v;
 export const mcBanned = (lane, hour) => {
   if (!lane.mcNight || hour == null) return false;
   const [from, to] = lane.mcNight;
@@ -128,13 +133,13 @@ export class Traffic {
       cx /= n; cz /= n;
       let reach = 0;
       for (const [px, pz] of pts) reach = Math.max(reach, Math.hypot(px - cx, pz - cz));
-      const lane = { pts, cum, ys, len: cum[n - 1], v: l.v, cx, cz, reach, cars: [], noAuto: l.noAuto, mcNight: l.mcNight };
+      const lane = { pts, cum, ys, len: cum[n - 1], v: l.v, cx, cz, reach, cars: [], noAuto: l.noAuto, mcNight: l.mcNight, mcV: l.mcV };
       this.lanes.push(lane);
       const count = Math.max(1, Math.floor(lane.len / l.every)), mix = vehicleMix(l), off = rnd() * l.every;
       for (let k = 0; k < count; k++) {
         let r = rnd(), m = 'hatch';
         for (const [key, p] of mix) { if (r < p) { m = key; break; } r -= p; }
-        const car = { lane, s: (off + k * l.every + (rnd() - 0.5) * l.every * 0.3) % lane.len, m, i: 0, v: l.v, x: 0, y: 0, z: 0, heading: 0 };
+        const car = { lane, s: (off + k * l.every + (rnd() - 0.5) * l.every * 0.3) % lane.len, m, i: 0, v: cruiseOf(l, m), x: 0, y: 0, z: 0, heading: 0 };
         this.cars.push(car); lane.cars.push(car);
       }
     }
@@ -223,7 +228,7 @@ export class Traffic {
     for (const c of this.cars) {
       const L = c.lane;
       const near = !cam || Math.hypot(L.cx - cam.x, L.cz - cam.z) <= 700 + L.reach;
-      let want = L.v, emergency = false;
+      let want = cruiseOf(L, c.m), emergency = false;
       if (near && dt > 0) {
         // Position/direction at current arc length, for obstacle + following.
         let lo = 0, hi = L.cum.length - 1;
@@ -331,12 +336,18 @@ export class StudentTraffic {
       for (let i = 1; i < r.pts.length; i++) len += Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]);
       return { ...r, len };
     });
-    const campus = roads.filter(r => r.campus && r.kind === 'service' && r.len > 150)
+    // Student routes are two-way roads they can turn around on (run
+    // 286): agents start dir=-1 on odd indices and flip at each road
+    // end, so a oneway route meant wrong-way driving from spawn (EC
+    // guerrilla on the 332 m oneway campus drive) and at every turn.
+    // EC's pools held two oneway campus drives and the oneway Hosur
+    // trunk; ambient lanes already honour oneway, students now skip it.
+    const campus = roads.filter(r => r.campus && !r.oneway && r.kind === 'service' && r.len > 150)
       .sort((a, b) => b.len - a.len).slice(0, 4);
     // Outside routes stay public (run 260): RR's pool included a 511 m
     // access=private residential street. Campus roads are private too, but
     // students belong there, so the inside pool keeps them.
-    const outside = roads.filter(r => !r.campus && !r.access && !r.mv && /^(trunk|tertiary|residential|secondary)$/.test(r.kind) && r.len > 320
+    const outside = roads.filter(r => !r.campus && !r.access && !r.mv && !r.oneway && /^(trunk|tertiary|residential|secondary)$/.test(r.kind) && r.len > 320
       && r.pts.some(p => Math.hypot(p[0], p[1]) < 750))
       .sort((a, b) => b.len - a.len).slice(0, 4);
     const routes = [...campus.map(r => ({ r, inside: true })), ...outside.map(r => ({ r, inside: false }))];

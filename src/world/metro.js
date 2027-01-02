@@ -323,8 +323,10 @@ export function buildMetro(world, heightAt, phys) {
     let cx = 0, cz = 0;
     for (const q of p.pts) { cx += q[0]; cz += q[1]; }
     cx /= p.pts.length; cz /= p.pts.length;
-    // Station axis from the wide slab decks the world reserves for it.
-    const slab = (world.decks ?? []).filter(d => d.kind === 'road' && d.w >= 16)
+    // Station axis from the wide slab decks the world reserves for it
+    // (kind 'station' since run 285 — as 'road' they also attracted
+    // ambient traffic lanes through the platforms).
+    const slab = (world.decks ?? []).filter(d => d.kind === 'station' && d.w >= 16)
       .sort((a, b) => {
         const mid = d => [(d.pts[0][0] + d.pts[1][0]) / 2, (d.pts[0][1] + d.pts[1][1]) / 2];
         const [ax, az] = mid(a), [bx, bz] = mid(b);
