@@ -72,18 +72,46 @@ function hub(p, r, w, x, y, z, tag) {
   part(p, new THREE.CylinderGeometry(r * 0.24, r * 0.24, w + 0.018, 8).rotateZ(Math.PI / 2), DARK, x, y, z, 0, 0, 0, tag);
 }
 
-function bikeCommon(p, { wb, r, tank, seatY, tankColor }) {
-  // wheels + fork + handlebar are separate tags for animation
-  part(p, wheelGeo(r, 0.14), TYRE, 0, r, wb / 2, 0, 0, 0, 'wheelF');
-  part(p, wheelGeo(r * 0.62, 0.15), STEEL, 0, r, wb / 2, 0, 0, 0, 'wheelF');
-  part(p, wheelGeo(r, 0.17), TYRE, 0, r, -wb / 2, 0, 0, 0, 'wheelR');
-  part(p, wheelGeo(r * 0.62, 0.18), STEEL, 0, r, -wb / 2, 0, 0, 0, 'wheelR');
-  hub(p, r, 0.15, 0, r, wb / 2, 'wheelF'); hub(p, r, 0.18, 0, r, -wb / 2, 'wheelR');
+/** A motorcycle wheel that reads as one: rounded tyre profile, rim, spokes (5 alloy / many wire),
+ *  drilled-look brake disc and hub. Tag wheelF/wheelR so it spins; the caliper does not. */
+function bikeWheel(p, r, w, z, tag, { spokes = 5, disc = true, dualDisc = false } = {}) {
+  part(p, new THREE.TorusGeometry(r - w / 2, w / 2, 7, 20).rotateY(Math.PI / 2), TYRE, 0, r, z, 0, 0, 0, tag);
+  part(p, new THREE.TorusGeometry(r * 0.62, 0.016, 5, 18).rotateY(Math.PI / 2), spokes > 6 ? STEEL : DARK, 0, r, z, 0, 0, 0, tag);
+  for (let i = 0; i < spokes; i++) {
+    const a = (i / spokes) * Math.PI;
+    part(p, box(spokes > 6 ? 0.012 : w * 0.42, r * 1.22, spokes > 6 ? 0.012 : 0.035),
+      spokes > 6 ? STEEL : DARK, 0, r, z, a, 0, 0, tag);
+  }
+  if (disc) for (const sx of dualDisc ? [-1, 1] : [1]) {
+    part(p, cyl(r * 0.4, r * 0.4, 0.012, 16).rotateZ(Math.PI / 2), STEEL, sx * (w / 2 + 0.008), r, z, 0, 0, 0, tag);
+    part(p, box(0.045, 0.09, 0.07), DARK, sx * (w / 2 + 0.012), r + r * 0.32, z - r * 0.3, 0, 0, 0, tag === 'wheelF' ? 'steer' : 'body'); // caliper
+  }
+  hub(p, r, w, 0, r, z, tag);
+}
+/** Running gear every real bike has and the old models lacked: swingarm, chain + sprocket, rear
+ *  shock, foot pegs where the rider's feet land, and rubber grips on the bar ends. */
+function bikeDetails(p, { wb, r, pegY = 0.34, pegZ = -0.05, singleArm = false, chain = true }) {
+  for (const sx of singleArm ? [1] : [-1, 1])
+    part(p, box(0.055, 0.09, wb * 0.52), DARK, sx * 0.11, r + 0.06, -wb * 0.26, -0.1);
+  if (chain) {
+    part(p, box(0.018, 0.03, wb * 0.5), BLACK, -0.13, r + 0.1, -wb * 0.27, -0.06); // chain run
+    part(p, cyl(r * 0.34, r * 0.34, 0.014, 14).rotateZ(Math.PI / 2), STEEL, -0.125, r, -wb / 2, 0, 0, 0, 'wheelR'); // rear sprocket
+  }
+  part(p, cyl(0.028, 0.028, 0.42, 8), STEEL, 0, r + 0.28, -wb * 0.22, 0.5); // rear shock
+  part(p, cyl(0.042, 0.042, 0.2, 8), RED, 0, r + 0.3, -wb * 0.24, 0.5); // spring
+  for (const sx of [-1, 1]) part(p, cyl(0.02, 0.02, 0.13, 6).rotateZ(Math.PI / 2), BLACK, sx * 0.22, pegY, pegZ);
+}
+function gripBar(p, x, y, z) {
+  for (const sx of [-1, 1]) part(p, cyl(0.021, 0.021, 0.13, 8).rotateZ(Math.PI / 2), BLACK, sx * x, y, z, 0, 0, 0, 'steer');
+}
+function bikeCommon(p, { wb, r, spokes = 5, dualDisc = false }) {
+  bikeWheel(p, r, 0.13, wb / 2, 'wheelF', { spokes, dualDisc });
+  bikeWheel(p, r, 0.16, -wb / 2, 'wheelR', { spokes });
   return p;
 }
 const MODELS = {
   duke: {
-    name: 'KTM Duke 250', kind: 'bike', wb: 1.36, r: 0.3, len: 2.0, width: 0.8, top: 140, accel: 3.9, mass: 236, brake: 9, mu: 1.15, hcg: 0.58, lean: 0.95, slide: 0.82, posture: 'bike', hull: [[0, 0, 0.42, 2.0, 0, 0.95], [0, 0.45, 0.7, 0.14, 0.9, 1.05]], seat: [0, 0.83, -0.18],
+    name: 'KTM Duke 250', kind: 'bike', wb: 1.36, r: 0.3, len: 2.0, width: 0.8, top: 140, accel: 3.9, mass: 236, brake: 8.6, mu: 1.08, rake: 24.5, trail: 0.095, lock: 0.61, launch: 0.52, roll: 6.8, hcg: 0.58, lean: 0.95, slide: 0.82, posture: 'bike', hull: [[0, 0, 0.42, 2.0, 0, 0.95], [0, 0.45, 0.7, 0.14, 0.9, 1.05]], seat: [0, 0.83, -0.18],
     colors: ['#f26b1d', '#f26b1d', '#e9e9e9', '#f26b1d'],
     build() {
       const p = bikeCommon([], { wb: 1.36, r: 0.3 });
@@ -102,12 +130,15 @@ const MODELS = {
       part(p, box(0.2, 0.2, 0.14), DARK, 0, 0.92, 0.66, -0.3, 0, 0, 'steer'); // angular headlamp
       part(p, box(0.12, 0.1, 0.04), LAMP, 0, 0.92, 0.74, -0.3, 0, 0, 'steer');
       part(p, box(0.14, 0.04, 0.32), PAINT, 0, 0.64, 0.66, 0.2, 0, 0, 'steer'); // front mudguard
+      bikeDetails(p, { wb: 1.36, r: 0.3, pegY: 0.36, pegZ: -0.08 });
+      part(p, box(0.3, 0.3, 0.06), DARK, 0, 0.55, 0.34, -0.2); // radiator
+      gripBar(p, 0.29, 1.0, 0.45);
       bikeTrim(p, { barY: 1.0, barZ: 0.45, barW: 0.68, tailY: 0.92, tailZ: -0.8, indY: 0.88, indZ: 0.68 });
       return p;
     },
   },
   guerrilla: {
-    name: 'Royal Enfield Guerrilla 450', kind: 'bike', wb: 1.44, r: 0.31, len: 2.09, width: 0.83, top: 160, accel: 4.2, mass: 255, brake: 9, mu: 1.12, hcg: 0.6, lean: 0.9, slide: 0.82, posture: 'classic', hull: [[0, 0, 0.5, 2.09, 0, 0.98], [0, 0.5, 0.76, 0.14, 0.95, 1.08]], seat: [0, 0.8, -0.2],
+    name: 'Royal Enfield Guerrilla 450', kind: 'bike', wb: 1.44, r: 0.31, len: 2.09, width: 0.83, top: 160, accel: 4.2, mass: 255, brake: 8.6, mu: 1.06, rake: 25.5, trail: 0.1, lock: 0.6, launch: 0.54, roll: 6.2, hcg: 0.6, lean: 0.9, slide: 0.82, posture: 'classic', hull: [[0, 0, 0.5, 2.09, 0, 0.98], [0, 0.5, 0.76, 0.14, 0.95, 1.08]], seat: [0, 0.8, -0.2],
     colors: ['#2f6db5', '#e2b12a', '#252525', '#9ea4a8', '#b88a3e'],
     build() {
       const p = bikeCommon([], { wb: 1.44, r: 0.31 });
@@ -127,12 +158,14 @@ const MODELS = {
       part(p, cyl(0.075, 0.075, 0.02, 12), LAMP, 0, 0.93, 0.785, Math.PI / 2, 0, 0, 'steer');
       part(p, box(0.15, 0.04, 0.34), PAINT, 0, 0.66, 0.7, 0.2, 0, 0, 'steer');
       part(p, cyl(0.062, 0.062, 0.42), STEEL, 0.21, 0.47, -0.55, Math.PI / 2 - 0.25); // exhaust heat shield
+      bikeDetails(p, { wb: 1.44, r: 0.31, pegY: 0.34, pegZ: -0.1 });
+      gripBar(p, 0.32, 1.03, 0.5);
       bikeTrim(p, { barY: 1.03, barZ: 0.5, barW: 0.74, tailY: 0.88, tailZ: -0.86, indY: 0.9, indZ: 0.7 });
       return p;
     },
   },
   scooter: {
-    name: 'Scooter', kind: 'bike', wb: 1.26, r: 0.24, len: 1.8, width: 0.7, top: 85, accel: 2.4, mass: 186, brake: 7, mu: 1.0, hcg: 0.55, lean: 0.75, slide: 0.84, hull: [[0, 0, 0.5, 1.8, 0, 0.82], [0, 0.45, 0.62, 0.22, 0.82, 1.08]], seat: [0, 0.74, -0.25], scooter: true,
+    name: 'Scooter', kind: 'bike', wb: 1.26, r: 0.24, len: 1.8, width: 0.7, top: 85, accel: 2.4, mass: 186, brake: 6.3, mu: 0.95, rake: 26.5, trail: 0.085, lock: 0.7, launch: 0.4, roll: 6.4, hcg: 0.55, lean: 0.75, slide: 0.84, hull: [[0, 0, 0.5, 1.8, 0, 0.82], [0, 0.45, 0.62, 0.22, 0.82, 1.08]], seat: [0, 0.74, -0.25], scooter: true,
     colors: ['#c9ccd0', '#1f1f22', '#8a1c1c', '#2b4c7e', '#e8e4da', '#6d6f63', '#a9a9a9'],
     build() {
       const p = bikeCommon([], { wb: 1.26, r: 0.24 });
@@ -145,18 +178,20 @@ const MODELS = {
       part(p, box(0.16, 0.05, 0.3), PAINT, 0, 0.5, 0.63, 0.2, 0, 0, 'steer');
       part(p, cyl(0.055, 0.065, 0.44), STEEL, 0.2, 0.3, -0.42, Math.PI / 2 - 0.12); // exhaust with heat shield tone
       part(p, box(0.3, 0.03, 0.05), CHROME, 0, 0.82, -0.62); // rear grab rail
+      gripBar(p, 0.25, 1.0, 0.45);
       bikeTrim(p, { barY: 1.02, barZ: 0.45, barW: 0.6, tailY: 0.64, tailZ: -0.69, indY: 0.84, indZ: 0.57 });
       return p;
     },
   },
   cycle: {
-    name: 'Bicycle', kind: 'cycle', wb: 1.05, r: 0.34, len: 1.72, width: 0.6, top: 32, accel: 1.6, mass: 85, brake: 5, mu: 0.95, hcg: 0.9, lean: 0.6, slide: 0.86, hull: [[0, 0, 0.32, 1.72, 0, 1.0], [0, 0.42, 0.6, 0.08, 0.97, 1.03]], seat: [0, 0.95, -0.28],
+    name: 'Bicycle', kind: 'cycle', wb: 1.05, r: 0.34, len: 1.72, width: 0.6, top: 32, accel: 1.6, mass: 85, brake: 5, mu: 0.95, rake: 24, trail: 0.06, lock: 0.75, roll: 7, hcg: 0.9, lean: 0.6, slide: 0.86, hull: [[0, 0, 0.32, 1.72, 0, 1.0], [0, 0.42, 0.6, 0.08, 0.97, 1.03]], seat: [0, 0.95, -0.28],
     colors: ['#1d1d1f', '#b0262a', '#2457a6', '#e6e6e6', '#3d7a3a'],
     build() {
       const p = [];
       for (const [z, tag] of [[0.525, 'wheelF'], [-0.525, 'wheelR']]) {
         part(p, new THREE.TorusGeometry(0.32, 0.025, 5, 18).rotateY(Math.PI / 2), TYRE, 0, 0.34, z, 0, 0, 0, tag);
         part(p, cyl(0.02, 0.02, 0.06, 6).rotateZ(Math.PI / 2), STEEL, 0, 0.34, z, 0, 0, 0, tag);
+        for (let i = 0; i < 6; i++) part(p, box(0.008, 0.62, 0.008), STEEL, 0, 0.34, z, (i / 6) * Math.PI, 0, 0, tag);
       }
       part(p, cyl(0.022, 0.022, 0.7, 6), PAINT, 0, 0.62, 0.05, -1.1); // down tube
       part(p, cyl(0.022, 0.022, 0.62, 6), PAINT, 0, 0.8, 0.12, Math.PI / 2 - 0.15); // top tube
@@ -339,12 +374,9 @@ function car({ L, W, H, wb, r, cabin, hood, boot, tall, trim = true }) {
 
 // Published road figures: top speed in km/h, accel is the low-speed m/s² that reaches 100 km/h on the (1-(u/top)²) curve
 // with a rider in the mass. Superbikes and the formula car get a little extra on Shift (nitro).
-function axle(p, wb, r, fw, rw) {
-  part(p, wheelGeo(r, fw), TYRE, 0, r, wb / 2, 0, 0, 0, 'wheelF');
-  part(p, wheelGeo(r * 0.62, fw + 0.012), STEEL, 0, r, wb / 2, 0, 0, 0, 'wheelF');
-  part(p, wheelGeo(r, rw), TYRE, 0, r, -wb / 2, 0, 0, 0, 'wheelR');
-  part(p, wheelGeo(r * 0.62, rw + 0.012), STEEL, 0, r, -wb / 2, 0, 0, 0, 'wheelR');
-  hub(p, r, fw, 0, r, wb / 2, 'wheelF'); hub(p, r, rw, 0, r, -wb / 2, 'wheelR');
+function axle(p, wb, r, fw, rw, spokes = 5, dualDisc = false) {
+  bikeWheel(p, r, fw, wb / 2, 'wheelF', { spokes, dualDisc });
+  bikeWheel(p, r, rw, -wb / 2, 'wheelR', { spokes });
 }
 function bars(p, wb, y, wide) {
   part(p, cyl(0.028, 0.028, 0.6), CHROME, 0.1, y, wb / 2 - 0.02, -0.4, 0, 0, 'steer');
@@ -353,12 +385,12 @@ function bars(p, wb, y, wide) {
 }
 Object.assign(MODELS, {
   hunter: {
-    name: 'Royal Enfield Hunter 350', kind: 'bike', posture: 'classic', wb: 1.37, r: 0.32, len: 2.05, width: 0.8, top: 114, accel: 2.8, mass: 251, brake: 7, mu: 1.05, hcg: 0.62, lean: 0.82, slide: 0.84, travel: 0.06,
+    name: 'Royal Enfield Hunter 350', kind: 'bike', posture: 'classic', wb: 1.37, r: 0.32, len: 2.05, width: 0.8, top: 114, accel: 2.8, mass: 251, brake: 7.4, mu: 1.0, rake: 26, trail: 0.1, lock: 0.59, launch: 0.45, roll: 5.8, hcg: 0.62, lean: 0.82, slide: 0.84, travel: 0.06,
     hull: [[0, 0, 0.46, 2.05, 0, 0.95], [0, 0.4, 0.72, 0.12, 0.9, 1.05]], seat: [0, 0.8, -0.22],
     colors: ['#2a2a2a', '#8d1d22', '#1d4e89', '#c5b9a4'],
     build() {
       const p = [], wb = 1.37, r = 0.32;
-      axle(p, wb, r, 0.12, 0.15); bars(p, wb, 0.7, 0.7);
+      axle(p, wb, r, 0.11, 0.14, 12); bars(p, wb, 0.7, 0.7);
       const tank = new THREE.SphereGeometry(0.2, 10, 7).scale(0.8, 0.65, 1.35);
       part(p, tank, PAINT, 0, 0.8, 0.12);
       part(p, box(0.28, 0.06, 0.55), SEAT, 0, 0.78, -0.32);
@@ -367,12 +399,17 @@ Object.assign(MODELS, {
       part(p, cyl(0.09, 0.09, 0.1, 12), DARK, 0, 0.9, 0.62, Math.PI / 2, 0, 0, 'steer');
       part(p, cyl(0.065, 0.065, 0.02, 12), LAMP, 0, 0.9, 0.68, Math.PI / 2, 0, 0, 'steer');
       part(p, cyl(0.058, 0.058, 0.4), CHROME, 0.19, 0.43, -0.52, Math.PI / 2 - 0.2); // exhaust heat shield
+      part(p, box(0.15, 0.03, 0.42), PAINT, 0, 0.68, 0.68, 0.25, 0, 0, 'steer'); // front mudguard
+      part(p, box(0.17, 0.03, 0.4), PAINT, 0, 0.66, -0.72, -0.2); // rear mudguard
+      part(p, box(0.3, 0.18, 0.3), PAINT, 0, 0.58, -0.3); // side panels
+      bikeDetails(p, { wb, r, pegY: 0.32, pegZ: -0.08 });
+      gripBar(p, 0.3, 1.02, 0.545);
       bikeTrim(p, { barY: 1.02, barZ: 0.55, barW: 0.7, tailY: 0.8, tailZ: -0.64, indY: 0.88, indZ: 0.64 });
       return p;
     },
   },
   mt15: {
-    name: 'Yamaha MT-15', kind: 'bike', posture: 'bike', wb: 1.34, r: 0.28, len: 1.98, width: 0.76, top: 123, accel: 3.2, mass: 211, brake: 8, mu: 1.16, hcg: 0.54, lean: 0.98, slide: 0.8, travel: 0.045,
+    name: 'Yamaha MT-15', kind: 'bike', posture: 'bike', wb: 1.34, r: 0.28, len: 1.98, width: 0.76, top: 123, accel: 3.2, mass: 211, brake: 8.2, mu: 1.1, rake: 25, trail: 0.089, lock: 0.62, launch: 0.5, roll: 6.9, hcg: 0.54, lean: 0.98, slide: 0.8, travel: 0.045,
     hull: [[0, 0, 0.42, 1.98, 0, 0.9], [0, 0.42, 0.66, 0.12, 0.88, 1.02]], seat: [0, 0.78, -0.16],
     colors: ['#1c1c1e', '#0e3a8a', '#c5c8cc', '#b42318'],
     build() {
@@ -384,12 +421,18 @@ Object.assign(MODELS, {
       part(p, box(0.32, 0.3, 0.36), DARK, 0, 0.4, 0.02);
       part(p, box(0.18, 0.16, 0.12), DARK, 0, 0.88, 0.58, -0.4, 0, 0, 'steer');
       part(p, box(0.1, 0.08, 0.03), LAMP, 0, 0.88, 0.65, -0.4, 0, 0, 'steer');
+      part(p, cyl(0.045, 0.06, 0.5), STEEL, 0.17, 0.32, -0.42, Math.PI / 2 - 0.18); // upswept muffler
+      part(p, box(0.28, 0.26, 0.05), DARK, 0, 0.52, 0.3, -0.2); // radiator
+      part(p, box(0.3, 0.12, 0.4), PAINT, 0, 0.3, 0.05); // belly pan
+      part(p, box(0.13, 0.03, 0.3), BLACK, 0, 0.6, 0.66, 0.2, 0, 0, 'steer'); // front mudguard
+      bikeDetails(p, { wb, r, pegY: 0.36, pegZ: -0.1 });
+      gripBar(p, 0.27, 0.98, 0.53);
       bikeTrim(p, { barY: 0.98, barZ: 0.53, barW: 0.64, tailY: 0.88, tailZ: -0.66, indY: 0.86, indZ: 0.6 });
       return p;
     },
   },
   rs457: {
-    name: 'Aprilia RS 457', kind: 'bike', posture: 'sport', wb: 1.35, r: 0.29, len: 2.0, width: 0.74, top: 190, accel: 5.4, mass: 245, brake: 11, mu: 1.28, hcg: 0.5, lean: 1.05, slide: 0.78, down: 0.02, travel: 0.04,
+    name: 'Aprilia RS 457', kind: 'bike', posture: 'sport', wb: 1.35, r: 0.29, len: 2.0, width: 0.74, top: 190, accel: 5.4, mass: 245, brake: 9.2, mu: 1.18, rake: 24, trail: 0.095, lock: 0.55, launch: 0.58, roll: 7.4, hcg: 0.5, lean: 1.05, slide: 0.78, down: 0.02, travel: 0.04,
     hull: [[0, 0, 0.5, 2.0, 0, 0.85], [0, 0.35, 0.62, 0.2, 0.8, 1.05]], seat: [0, 0.74, -0.2],
     colors: ['#d0122d', '#111111', '#e8e8ea'],
     build() {
@@ -401,40 +444,57 @@ Object.assign(MODELS, {
       part(p, box(0.24, 0.06, 0.4), SEAT, 0, 0.74, -0.28);
       part(p, box(0.16, 0.1, 0.2), PAINT, 0, 0.7, 0.62, 0, 0, 0, 'steer');
       part(p, box(0.12, 0.06, 0.03), LAMP, 0, 0.68, 0.7, 0, 0, 0, 'steer');
+      part(p, box(0.34, 0.3, 0.38), DARK, 0, 0.42, 0.02); // engine under the fairing
+      part(p, cyl(0.04, 0.055, 0.45), STEEL, 0.19, 0.36, -0.4, Math.PI / 2 - 0.15); // side exhaust
+      for (const sx of [-1, 1]) part(p, box(0.16, 0.02, 0.22), PAINT, sx * 0.3, 0.68, 0.45, 0, 0, sx * -0.25); // winglets
+      bikeDetails(p, { wb, r, pegY: 0.4, pegZ: -0.16 });
+      gripBar(p, 0.24, 0.94, 0.535);
       bikeTrim(p, { barY: 0.94, barZ: 0.54, barW: 0.58, tailY: 0.72, tailZ: -0.56, indY: 0.66, indZ: 0.68 });
       return p;
     },
   },
   panigale: {
-    name: 'Ducati Panigale V4', kind: 'bike', posture: 'sport', wb: 1.47, r: 0.3, len: 2.1, width: 0.78, top: 299, accel: 7.5, mass: 268, brake: 14, mu: 1.38, hcg: 0.46, lean: 1.12, slide: 0.76, down: 0.045, nitro: true, travel: 0.035,
+    name: 'Ducati Panigale V4', kind: 'bike', posture: 'sport', wb: 1.47, r: 0.3, len: 2.1, width: 0.78, top: 299, accel: 7.5, mass: 268, brake: 10.2, mu: 1.26, rake: 24.5, trail: 0.1, lock: 0.47, launch: 0.68, roll: 7.6, hcg: 0.46, lean: 1.12, slide: 0.76, down: 0.045, nitro: true, travel: 0.035,
     hull: [[0, 0, 0.52, 2.1, 0, 0.82], [0, 0.3, 0.64, 0.16, 0.78, 1.02]], seat: [0, 0.72, -0.22],
     colors: ['#c8102e', '#1a1a1a', '#f2f2f2'],
     build() {
       const p = [], wb = 1.47, r = 0.3;
-      axle(p, wb, r, 0.15, 0.2); bars(p, wb, 0.58, 0.56);
+      axle(p, wb, r, 0.15, 0.2, 5, true); bars(p, wb, 0.58, 0.56);
       part(p, box(0.46, 0.32, 0.9), PAINT, 0, 0.55, 0.25, -0.2);
       part(p, box(0.5, 0.22, 0.7), PAINT, 0, 0.48, -0.25);
       part(p, box(0.34, 0.16, 0.36), GLASS, 0, 0.72, 0.2, -0.7);
       part(p, box(0.22, 0.05, 0.32), SEAT, 0, 0.7, -0.35, 0.2);
       part(p, box(0.2, 0.04, 0.28), DARK, 0, 0.78, -0.62); // tail
       part(p, box(0.14, 0.08, 0.1), LAMP, 0, 0.62, 0.72, 0, 0, 0, 'steer');
+      part(p, box(0.36, 0.32, 0.42), DARK, 0, 0.44, 0.02); // V4 engine
+      for (const sx of [-1, 1]) {
+        part(p, box(0.2, 0.02, 0.26), PAINT, sx * 0.34, 0.66, 0.5, 0, 0, sx * -0.3); // winglets
+        part(p, cyl(0.035, 0.045, 0.34), STEEL, sx * 0.1, 0.72, -0.66, Math.PI / 2 - 0.1); // undertail exhausts
+      }
+      bikeDetails(p, { wb, r, pegY: 0.42, pegZ: -0.18, singleArm: true });
+      gripBar(p, 0.23, 0.9, 0.595);
       bikeTrim(p, { barY: 0.9, barZ: 0.6, barW: 0.56, tailY: 0.78, tailZ: -0.76, indY: 0.6, indZ: 0.7 });
       return p;
     },
   },
   s1000rr: {
-    name: 'BMW S 1000 RR', kind: 'bike', posture: 'sport', wb: 1.46, r: 0.3, len: 2.08, width: 0.76, top: 303, accel: 7.4, mass: 267, brake: 14, mu: 1.36, hcg: 0.46, lean: 1.1, slide: 0.76, down: 0.04, nitro: true, travel: 0.035,
+    name: 'BMW S 1000 RR', kind: 'bike', posture: 'sport', wb: 1.46, r: 0.3, len: 2.08, width: 0.76, top: 303, accel: 7.4, mass: 267, brake: 10.2, mu: 1.24, rake: 23.9, trail: 0.094, lock: 0.48, launch: 0.68, roll: 7.6, hcg: 0.46, lean: 1.1, slide: 0.76, down: 0.04, nitro: true, travel: 0.035,
     hull: [[0, 0, 0.5, 2.08, 0, 0.82], [0, 0.32, 0.66, 0.16, 0.78, 1.04]], seat: [0, 0.73, -0.2],
     colors: ['#f2f2f2', '#1b6bd4', '#111111', '#c8102e'],
     build() {
       const p = [], wb = 1.46, r = 0.3;
-      axle(p, wb, r, 0.15, 0.2); bars(p, wb, 0.6, 0.58);
+      axle(p, wb, r, 0.15, 0.2, 5, true); bars(p, wb, 0.6, 0.58);
       part(p, box(0.44, 0.34, 0.85), PAINT, 0, 0.58, 0.22, -0.18);
       part(p, box(0.5, 0.24, 0.75), PAINT, 0, 0.5, -0.22);
       part(p, box(0.2, 0.1, 0.16), DARK, 0.16, 0.72, 0.35); // asymmetric intake
       part(p, box(0.32, 0.14, 0.34), GLASS, 0, 0.74, 0.18, -0.65);
       part(p, box(0.22, 0.05, 0.36), SEAT, 0, 0.72, -0.32);
       part(p, box(0.18, 0.08, 0.1), LAMP, 0, 0.64, 0.7, 0, 0, 0, 'steer');
+      part(p, box(0.36, 0.32, 0.42), DARK, 0, 0.44, 0.02); // inline-four
+      part(p, cyl(0.05, 0.065, 0.5), STEEL, 0.21, 0.4, -0.45, Math.PI / 2 - 0.12); // side muffler
+      for (const sx of [-1, 1]) part(p, box(0.2, 0.02, 0.26), PAINT, sx * 0.33, 0.68, 0.48, 0, 0, sx * -0.3); // M winglets
+      bikeDetails(p, { wb, r, pegY: 0.42, pegZ: -0.18 });
+      gripBar(p, 0.24, 0.92, 0.59);
       bikeTrim(p, { barY: 0.92, barZ: 0.59, barW: 0.58, tailY: 0.72, tailZ: -0.56, indY: 0.62, indZ: 0.68 });
       return p;
     },
@@ -634,6 +694,7 @@ export function tidyParking(list, blocked = () => false) {
   }
   return keep.sort((a, b) => a.i - b.i);
 }
+const _steerAxis = new THREE.Vector3();
 const LOD_NEAR = 55, HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 const LOW = {};
 /** The procedural build of a model in one geometry: the far stand-in for its Blender version. */
@@ -1191,7 +1252,12 @@ export class Vehicle {
       this.wheelL.mesh.rotation.x = this.spin; this.wheelR.mesh.rotation.x = this.spin;
       this.front.rotation.y = 0;
     } else {
-      this.front.rotation.y = -this.steer;
+      // Steering about the raked axis (run 294): the front assembly turns around an axis tilted
+      // back by the rake angle through the axle, so at lock the wheel flops and the front drops
+      // a little, instead of yawing about a vertical pole through the contact patch.
+      const rake = (this.m.rake ?? 25) * Math.PI / 180;
+      _steerAxis.set(0, Math.cos(rake), -Math.sin(rake));
+      this.front.quaternion.setFromAxisAngle(_steerAxis, -this.steer);
       this.wf.rotation.x = this.spin;
     }
     this.wr.rotation.x = this.spin;
@@ -2186,7 +2252,9 @@ export class Garage {
     }
     // Body attitude from the ground under the wheels, plus squat/dive under power and braking and body roll
     // in corners, all on a damped spring so kerbs and landings bounce once and settle instead of snapping.
-    const pitchWant = -Math.atan2(yf - yr, m.wb) - (v.two ? 0 : THREE.MathUtils.clamp(v.ax * 0.008, -0.06, 0.06));
+    // Weight transfer pitch: cars squat/dive a little, bikes more — fork dive under braking and
+    // rear squat under power are half of how a motorcycle telegraphs load (run 294).
+    const pitchWant = -Math.atan2(yf - yr, m.wb) - THREE.MathUtils.clamp(v.ax * (v.two ? 0.009 : 0.008), v.two ? -0.07 : -0.06, v.two ? 0.07 : 0.06);
     const rollWant = v.two ? 0 : Math.atan2(yl - yri, (m.track ?? 1.5)) - THREE.MathUtils.clamp(v.ar * 0.009, -0.08, 0.08);
     if (v.two) {
       const k = v.grounded ? Math.min(1, h * 14) : Math.min(1, h * 2);

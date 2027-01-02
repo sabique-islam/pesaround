@@ -243,7 +243,7 @@ function buildStack(I, spec, b, ring, floorY0, node, edge, exclude = []) {
       seg(u, L, floorY, ceilY);
     }
     const use = (spec.floorUses ?? [])[s] ?? spec.use ?? 'class';
-    const sub = { ...spec, use: use === 'mess' ? 'foodcourt' : use, uses: ROOM[use] ?? spec.uses, core: coreL, upper: s > 0 };
+    const sub = { ...spec, use: use === 'mess' ? 'foodcourt' : use, uses: ROOM[use] ?? spec.uses, core: coreL, upper: s > 0, floor: s, dept: (spec.deptByFloor ?? [])[s] };
     I.skip = (u, v) => u > coreL.u0 && u < coreL.u1 && v > coreL.v0 && v < coreL.v1;
     I.core = coreL;
     I.ring = inner;
@@ -545,6 +545,12 @@ function corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
         if (isWc) { // sign over the door, on the corridor face
           const [sx, sz] = f.w(doorU, corridorWallV + (side < 0 ? 0.16 : -0.16));
           I.signs.push({ text: 'WASHROOM', sub: '', x: sx, z: sz, rot: r2(f.rot(side < 0 ? 0 : Math.PI)), w: 2.0, h: 0.5, y: r2(floorY + 2.72), wall: true });
+        } else if (spec.roomNumbers) {
+          // Floor-prefixed room number plate beside the door (official venues list 001-004 and
+          // 505B, run 294). Rendered as instanced digit planes, not a canvas per room.
+          const [sx, sz] = f.w(doorU + 0.85, corridorWallV + (side < 0 ? 0.14 : -0.14));
+          const num = `${spec.floor ?? 0}${String(k).padStart(2, '0')}`;
+          I.signs.push({ text: num, plate: true, x: r2(sx), z: r2(sz), rot: r2(f.rot(side < 0 ? 0 : Math.PI)), w: 0.62, h: 0.3, y: r2(floorY + 2.2), wall: true });
         }
         const dn = node(...f.w(doorU, corridorWallV));
         if (cn.length) edge(dn, nearestC(doorU), 1.2);
@@ -565,6 +571,10 @@ function corridorLayout(I, spec, b, ring, floorY, ceilY, doors, node, edge) {
     put(I, f, 'bin', iu1 - 1.0, ca + 0.4, 0, floorY);
   });
   for (let j = 1; j < hubs.length; j++) if (hubs[j - 1] >= 0 && hubs[j] >= 0) edge(hubs[j - 1], hubs[j], cw);
+  if (spec.dept && strips.length) {
+    const st = strips[0], [sx, sz] = f.w(xc, st.vc - cw / 2 + 0.14);
+    I.signs.push({ text: spec.dept, sub: spec.floor === 0 ? 'GROUND FLOOR' : `FLOOR ${spec.floor}`, x: r2(sx), z: r2(sz), rot: r2(f.rot(0)), w: 2.6, h: 0.62, y: r2(floorY + 2.75), wall: true, small: true });
+  }
 }
 
 function furnishRoom(I, f, use, u0, v0, u1, v1, floorY, ceilY, side, doorU, farExterior = true) {

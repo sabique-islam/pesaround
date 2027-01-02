@@ -57,14 +57,14 @@ const DIESEL = x => Math.max(0.3, 1 - 2.2 * (x - 0.45) ** 2);
  *   front: share of the weight on the front axle (cars).
  */
 const SPECS = {
-  duke: { kw: 23, rev: 10500, idle: 1500, gears: [2.833, 1.875, 1.429, 1.143, 0.957, 0.84], abs: true },
-  guerrilla: { kw: 29.4, rev: 8750, idle: 1300, gears: [2.75, 1.85, 1.41, 1.14, 0.96, 0.84], abs: true },
-  hunter: { kw: 14.9, rev: 6500, idle: 1000, gears: [3.07, 2.0, 1.47, 1.14, 0.97], abs: true },
-  mt15: { kw: 13.5, rev: 10500, idle: 1400, gears: [2.833, 1.875, 1.429, 1.143, 0.957, 0.84], abs: 'front' },
-  rs457: { kw: 35, rev: 10500, idle: 1500, gears: [2.75, 1.94, 1.5, 1.24, 1.07, 0.96], abs: true, tc: true },
-  panigale: { kw: 158, rev: 16000, idle: 1300, gears: [2.714, 2.0, 1.65, 1.42, 1.27, 1.16], abs: true, tc: true, wc: true, rlm: true },
-  s1000rr: { kw: 154, rev: 14600, idle: 1300, gears: [2.647, 2.091, 1.727, 1.5, 1.36, 1.261], abs: true, tc: true, wc: true, rlm: true },
-  scooter: { kw: 5.9, rev: 8000, idle: 1600, cvt: 2.6, abs: false, cbs: true },
+  duke: { kw: 23, rev: 10500, idle: 1500, cyl: 1, eb: 1, gears: [2.833, 1.875, 1.429, 1.143, 0.957, 0.84], abs: true },
+  guerrilla: { kw: 29.4, rev: 8750, idle: 1300, cyl: 1, eb: 1.05, gears: [2.75, 1.85, 1.41, 1.14, 0.96, 0.84], abs: true },
+  hunter: { kw: 14.9, rev: 6500, idle: 1000, cyl: 1, eb: 1.1, gears: [3.07, 2.0, 1.47, 1.14, 0.97], abs: true },
+  mt15: { kw: 13.5, rev: 10500, idle: 1400, cyl: 1, eb: 0.95, gears: [2.833, 1.875, 1.429, 1.143, 0.957, 0.84], abs: 'front' },
+  rs457: { kw: 35, rev: 10500, idle: 1500, cyl: 2, eb: 0.85, gears: [2.75, 1.94, 1.5, 1.24, 1.07, 0.96], abs: true, tc: true },
+  panigale: { kw: 158, rev: 16000, idle: 1300, cyl: 4, eb: 0.7, gears: [2.714, 2.0, 1.65, 1.42, 1.27, 1.16], abs: true, tc: true, wc: true, rlm: true },
+  s1000rr: { kw: 154, rev: 14600, idle: 1300, cyl: 4, eb: 0.7, gears: [2.647, 2.091, 1.727, 1.5, 1.36, 1.261], abs: true, tc: true, wc: true, rlm: true },
+  scooter: { kw: 5.9, rev: 8000, idle: 1600, cyl: 1, eb: 0.45, cvt: 2.6, abs: false, cbs: true },
   cycle: { watts: 330, abs: false },
   hatch: { kw: 66, rev: 6200, idle: 800, gears: [3.545, 1.904, 1.233, 0.885, 0.725], fd: 4.1, rgear: 3.25, top: 165, drive: 'fwd', front: 0.61, abs: true },
   sedan: { kw: 89, rev: 6800, idle: 750, gears: [3.142, 1.869, 1.235, 0.948, 0.727, 0.617], fd: 4.3, rgear: 3.0, top: 185, drive: 'fwd', front: 0.6, abs: true },
@@ -73,7 +73,7 @@ const SPECS = {
   f1: { kw: 750, rev: 15000, idle: 4000, gears: [3.2, 2.6, 2.15, 1.85, 1.62, 1.44, 1.3, 1.19], rgear: 3, drive: 'rwd', front: 0.45, abs: false, tc: false },
   nascar: { kw: 560, rev: 9200, idle: 1500, gears: [2.2, 1.6, 1.25, 1.0], rgear: 2.5, drive: 'rwd', front: 0.53, abs: false },
 };
-const DEFAULT_BIKE = { kw: 20, rev: 9500, idle: 1400, gears: [2.8, 1.9, 1.45, 1.15, 0.97, 0.85], abs: true };
+const DEFAULT_BIKE = { kw: 20, rev: 9500, idle: 1400, cyl: 1, eb: 1, gears: [2.8, 1.9, 1.45, 1.15, 0.97, 0.85], abs: true };
 const DEFAULT_CAR = { kw: 70, rev: 6000, idle: 800, gears: [3.5, 1.9, 1.3, 0.95, 0.76], fd: 4.1, rgear: 3.2, drive: 'fwd', front: 0.6, abs: true };
 
 const READY = new Map();
@@ -91,7 +91,11 @@ export function specFor(key, m) {
   if (s.watts) {
     pTop = s.watts;
   } else {
-    s.shape = s.diesel ? DIESEL : PETROL;
+    s.shape = s.diesel ? DIESEL
+      : s.cyl === 1 ? (x => Math.max(0.3, 1 - 2.1 * (x - 0.62) ** 2))
+      : s.cyl === 2 ? (x => Math.max(0.32, 1 - 1.9 * (x - 0.66) ** 2))
+      : s.cyl === 4 ? (x => Math.max(0.3, 1 - 1.7 * (x - 0.72) ** 2))
+      : PETROL;
     let best = 0;
     for (let x = 0.2; x <= 1.0001; x += 0.005) { const p = x * s.shape(x); if (p > best) { best = p; s.pkRpm = x * s.rev; } }
     const wPk = (s.pkRpm * Math.PI) / 30;
@@ -102,12 +106,19 @@ export function specFor(key, m) {
     // Engine speed at the top speed in top gear (power-limited where the gearing allows more).
     const rpmAtTop = s.cvt ? rpmTop : Math.min(s.rev, ((vTop / r) * s.gears[s.gears.length - 1] * s.fd * 30) / Math.PI);
     pTop = s.tpk * s.shape(rpmAtTop / s.rev) * ((rpmAtTop * Math.PI) / 30) * s.eta;
-    s.launch = s.idle + (s.diesel ? 0.32 : two ? 0.38 : 0.3) * (s.rev - s.idle);
+    s.launch = s.idle + (s.diesel ? 0.32 : two ? 0.3 : 0.3) * (s.rev - s.idle);
   }
   // Drag area chosen so the power left after rolling resistance balances drag at the top speed.
   s.cda = Math.max(m.kind === 'cycle' ? 0.3 : two ? 0.3 : 0.55, (2 * (pTop - s.crr * M * G * vTop)) / (RHO * vTop ** 3));
   READY.set(key, s);
   return s;
+}
+
+/** Per-gear top speeds in km/h at the redline (CVT/pedals: just the top speed). Pure. */
+export function gearTops(key, m) {
+  const s = specFor(key, m);
+  if (!s.gears) return [Math.round(s.vTop * 3.6)];
+  return s.gears.map(gr => Math.round(((s.rev * Math.PI) / 30) * m.r / (gr * s.fd) * 3.6));
 }
 
 /** Engine and gearbox. Returns the drive force at the driven wheels (+ forward) and updates v.gear and v.rpm. */
@@ -156,13 +167,20 @@ function powertrain(v, s, u, thr, h, boost) {
   if (rpm < s.launch) { eng = Math.max(rpm, s.idle + thr * (s.launch - s.idle)); slip = true; }
   v.rpm = (v.rpm ?? s.idle) + (Math.min(eng, s.rev * 1.01) - (v.rpm ?? s.idle)) * Math.min(1, h * 14);
   const dir = g < 0 ? -1 : 1;
-  if (thr > 0.02) {
+  // Throttle response: the twistgrip is not instant (ride-by-wire / cable + intake lag, ~60 ms
+  // opening, faster closing), so a snapped throttle rolls on instead of stepping.
+  const thrS = v.thrS ?? thr;
+  v.thrS = s.two ? thrS + clamp(thr - thrS, -h * 30, h * 16) : thr;
+  if (v.thrS > 0.02) {
     if (v.shiftT > 0 || (eng >= s.rev && !v.noclip)) return 0;
-    return dir * ((thr * gain * s.tpk * s.shape(Math.min(1, eng / s.rev)) * ratio * s.eta) / r);
+    // A slipping clutch only passes part of the torque until it locks up.
+    const bite = slip && s.two ? 0.5 + 0.5 * clamp(rpm / Math.max(1, s.launch), 0, 1) : 1;
+    return dir * ((v.thrS * bite * gain * s.tpk * s.shape(Math.min(1, eng / s.rev)) * ratio * s.eta) / r);
   }
-  // Closed throttle: engine braking through the gears once the clutch is in.
+  // Closed throttle: engine braking through the gears once the clutch is in. A big single
+  // thumps hard, a four barely drags, a scooter's CVT freewheels.
   if (slip || au < 0.3) return 0;
-  return -Math.sign(u) * ((s.tpk * (s.diesel ? 0.3 : 0.2) * Math.min(1.2, eng / s.rev) * ratio) / r);
+  return -Math.sign(u) * ((s.tpk * (s.diesel ? 0.3 : 0.22 * (s.eb ?? 1)) * Math.min(1.2, eng / s.rev) * ratio) / r);
 }
 
 const drag = (s, M, u) => -Math.sign(u) * (0.5 * RHO * s.cda * u * u + s.crr * M * G * Math.min(1, Math.abs(u) * 4));
@@ -230,7 +248,9 @@ export function rideBike(v, h, inp, surf, slope) {
   let Ff = 0, Fr = 0;
   v.lockF = false; v.lockR = false; v.wheelspin = false; // not the wheel angle: that is v.spin, owned by vehicles.js sync
   if (v.fbIn > 0.01 && au > 0.05 && !paddle && v.wh <= 0.002) {
-    const capB = (cycle ? m.brake * 1.1 : Math.max(m.brake * 1.1, 10.5)) * M;
+    // m.brake: the front brake's decel budget (real 60-0 bands, run 294). Weight thrown forward
+    // and a full grab can exceed it toward the stoppie threshold; the tyre still caps the force.
+    const capB = m.brake * M * (inp.lean > 0.3 ? 1.3 : 1);
     let want = v.fbIn * ease * capB * (inp.lean > 0.3 ? 1 : 0.85);
     if (s.rlm && inp.lean < 0.3) want = Math.min(want, (M * G * af) / hc * 0.95);
     const abs = s.abs === true || s.abs === 'front';
@@ -242,7 +262,11 @@ export function rideBike(v, h, inp, surf, slope) {
   }
   // Rear brake (and the linked brake on a scooter, which also squeezes the front a little).
   if (v.rbIn > 0.01 && au > 0.05 && v.wh >= -0.002) {
-    const want = v.rbIn * m.brake * 0.55 * M;
+    // Rear brake alone is weak (weight has left it) and shares the tyre's grip circle with
+    // cornering: leaned over, a stamped rear brake is trimmed to the grip left over instead of
+    // instantly sliding the rear away (ABS / a rider's foot, GTA-forgiving).
+    const latUse = clamp(Math.abs(Math.tan(v.lean)) / Math.max(0.2, mu), 0, 1);
+    const want = v.rbIn * m.brake * 0.5 * M * Math.sqrt(Math.max(0.12, 1 - latUse * latUse));
     if (s.abs === true) Fr = -sgn * Math.min(want, 0.95 * capR);
     else if (want > capR) { v.lockR = true; Fr = -sgn * 0.75 * capR; }
     else Fr = -sgn * want;
@@ -256,6 +280,10 @@ export function rideBike(v, h, inp, surf, slope) {
   const feather = v.wh > 0.002 && !inp.boost ? clamp(0.3 + (thT - v.wh) * 5 - 1.6 * (v.whV || 0), 0, 1) : 1;
   let Fd = paddle ? -M * 1.4 * Math.max(0, 1 - Math.max(0, -u) / 1.1) : powertrain(v, s, u, inp.thr * feather, h, inp.boost);
   if (s.wc && v.wh > 0.1 && inp.lean > -0.3 && Fd > 0) Fd *= clamp(1 - (v.wh - 0.1) * 6, 0.15, 1);
+  // Launch: without the weight back, acceleration is capped just under the front-lift threshold
+  // (a real rider feeds the clutch/throttle against the rising front, they do not get 1 g).
+  if (!cycle && Fd > 0 && v.wh < 0.02 && inp.lean > -0.3 && !inp.boost)
+    Fd = Math.min(Fd, M * Math.min((G * ar / hc) * 0.82, (m.launch ?? 0.55) * G));
   if (v.wh < -0.002) Fd = 0;
   if (!v.lockR) {
     const room = Math.sqrt(Math.max(0, capR * capR - Fr * Fr));
@@ -264,6 +292,14 @@ export function rideBike(v, h, inp, surf, slope) {
       else { v.wheelspin = true; Fd = Math.sign(Fd) * room * 0.85; }
     }
     Fr += Fd;
+  }
+  // Braking while leaned shares the rear tyre's grip circle with cornering: the total rear
+  // longitudinal force is trimmed to the grip the lean leaves over, so a stamped rear brake
+  // tightens the line instead of sliding the rear away (cornering-ABS / a rider's foot).
+  if (inp.rear > 0.01 && Math.abs(v.lean) > 0.08 && au > 2.5) {
+    const latUse = clamp(Math.abs(Math.tan(v.lean)) / Math.max(0.2, mu), 0, 1);
+    const room = capR * Math.sqrt(Math.max(0.05, 1 - latUse * latUse));
+    Fr = clamp(Fr, -room, room);
   }
 
   // Slope and drag.
@@ -315,26 +351,48 @@ export function rideBike(v, h, inp, surf, slope) {
     if (v.wh < -0.95) { v.wh = -0.95; v.whV = Math.max(v.whV || 0, 0); }
   }
 
-  // ---- lean and turn ----
+  // ---- lean and turn (run 294 revamp) ----
+  // Two regimes, blended: at walking pace the bars steer directly (full lock per class: a scooter
+  // turns inside a superbike, whose clip-ons barely move), and the lean is whatever the kinematic
+  // turn needs. At speed the rider countersteers: input is lean demand, the bike rolls toward it
+  // with roll inertia (a chicane flick is fast, never instant), and the turn follows from the lean
+  // actually achieved, tan(lean) = v^2/(gR) — so radius is a consequence, not a setting.
   const stand = au < 1.0 && inp.thr < 0.05;
+  v.feetDown = au < 1.4 && inp.thr < 0.05 && !cycle;
   const tanMax = Math.min(m.lean ?? 0.95, 0.94 * mu);
   const leanMax = Math.atan(tanMax);
-  const t = smooth(au, 1.5, 6);
-  const lock = cycle ? 0.7 : 0.6;
-  const deltaK = inp.steer * lock * (1 - 0.6 * smooth(au, 1, 5));
+  const t = smooth(au, 2, 7);
+  const lock = m.lock ?? (cycle ? 0.75 : 0.6);
+  const deltaK = inp.steer * lock * (1 - 0.45 * smooth(au, 1, 6));
   const OmK = (u * Math.tan(deltaK)) / L;
   const phiK = Math.atan((u * OmK) / G);
-  let phiT = stand ? 0 : clamp(t * inp.steer * leanMax + (1 - t) * phiK, -leanMax, leanMax);
+  // Lean demand curve: fine around centre for analogue sticks, full travel is full lean.
+  const demand = Math.sign(inp.steer) * Math.pow(Math.abs(inp.steer), 1.12);
+  let phiT = stand ? 0 : clamp(t * demand * leanMax + (1 - t) * phiK, -leanMax, leanMax);
+  // Braking stands the bike up (the front tyre's braking force acts below the steering axis and
+  // the rider must add bar pressure to hold lean); throttle settles it a touch deeper. Holding
+  // the same input through a trail-brake therefore widens the lean while the falling speed
+  // tightens the radius — the real trade, not a scripted radius.
+  if (t > 0.05 && Math.abs(v.lean) > 0.03)
+    phiT *= 1 - 0.38 * clamp(-axn / 9, 0, 1) * t + 0.04 * clamp(axn / 6, 0, 1) * t;
+  // Camber: a side slope tips the effective vertical; the bike leans into the hill to compensate.
+  if (slope && t > 0.05) phiT = clamp(phiT - clamp(gw / G, -0.35, 0.35) * 0.35 * t, -leanMax, leanMax);
   if (v.wh > 0.05) phiT *= 0.6; // on one wheel you steer with small weight shifts
-  const wn = (cycle ? 6.5 : 5.6) / (1 + au / 30) * Math.sqrt(240 / Math.max(120, M - (cycle ? 0 : 0)));
-  v.leanV = (v.leanV || 0) + (wn * wn * (phiT - v.lean) - 2 * 0.95 * wn * (v.leanV || 0)) * h;
-  v.leanV = clamp(v.leanV, -2.4, 2.4);
+  // Roll dynamics: class roll rate (sport flicks, classic ambles), slowing a little with speed
+  // (gyroscopic stability) and with mass. Damping under 1 so a flick overshoots a degree, not ten.
+  const wn = (m.roll ?? 6.4) / (1 + au / 48) * Math.sqrt(240 / Math.max(140, M));
+  v.leanV = (v.leanV || 0) + (wn * wn * (phiT - v.lean) - 2 * 0.82 * wn * (v.leanV || 0)) * h;
+  v.leanV = clamp(v.leanV, -3.4, 3.4);
   v.lean = clamp(v.lean + v.leanV * h, -1.15, 1.15);
   let Om = t * ((G * Math.tan(v.lean)) / Math.max(au, 1)) * sgn + (1 - t) * OmK;
 
   // ---- grip: friction circles at both tyres ----
   const aLat = u * Om;
-  const Fyf = Nf > 1 ? (M * aLat * ar) / L : 0, Fyr = Nf > 1 ? (M * aLat * af) / L : M * aLat;
+  // Lateral force follows the load each tyre actually carries: braking loads the front, so the
+  // front does the cornering too (the fixed geometric split made the unloaded rear "slide" and
+  // lowside under any trail-brake, and the unloaded front tuck under throttle — run 294).
+  const loadShareF = Nf > 1 ? Nf / Math.max(1, Nf + Nr) : 0;
+  const Fyf = M * aLat * loadShareF, Fyr = M * aLat * (1 - loadShareF);
   const useF = Nf > 1 ? Math.hypot(Fyf, Ff) / (capF * (v.lockF ? 0.35 : 1)) : 0;
   const useR = Math.hypot(Fyr, Fr) / Math.max(1, capR * (v.lockR ? 0.45 : v.wheelspin ? 0.8 : 1));
   const prevR = v.useR ?? 0; v.useR = useR;
@@ -373,8 +431,14 @@ export function rideBike(v, h, inp, surf, slope) {
   if (paddle) u2 = Math.max(u2, -1.1);
   w += gw * h * 0.2;
   v.ax = axn; v.ar = u2 * Om;
-  // Handlebar angle for the mesh: the turn's own steer plus a counter-steer that starts each change of lean.
-  v.steer += ((t * ((L * Om) / Math.max(au, 1)) * sgn + (1 - t) * deltaK - 0.08 * t * (phiT - v.lean)) - v.steer) * Math.min(1, h * 10);
+  // Handlebar angle for the mesh and the rider's hands: at speed the steady angle is the turn's
+  // own geometry (atan(wheelbase/R), a degree or two), but initiating or changing lean shows the
+  // countersteer first — the bar pushes the wrong way, the bike rolls, then the wheel steers in.
+  // At walking pace it is the direct bar angle, with trail flop pulling it toward full lock.
+  const flop = (1 - t) * clamp(v.lean, -0.5, 0.5) * 0.35 * smooth(au, 0.2, 1.2) * (1 - smooth(au, 1.2, 3));
+  const barWant = t * Math.atan((L * Om) / Math.max(au, 1)) * sgn + (1 - t) * deltaK
+    - 0.17 * t * (phiT - v.lean) - 0.035 * t * (v.leanV || 0) + flop;
+  v.steer += (barWant - v.steer) * Math.min(1, h * 14);
   v.vx = u2 * sh - w * ch; v.vz = u2 * ch + w * sh; v.w = -Om;
   return crash;
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LOOKS, hang, limbPose, metricsOf, normalizeLook, gaitFor, partGeometry, strideFor } from './character.js';
 import { detailMaterial } from './surface.js';
 import { pushOffRoad, roadClearance } from './world/placement.js';
+import { insideOutline } from './world/outline.js';
 
 // Campus crowd. Body parts are InstancedMeshes, posed with the same knees and elbows as the player.
 // Walkers follow the baked path graph. A fast vehicle puts one student into the ragdoll; everyone else stays a capsule.
@@ -163,6 +164,20 @@ export class Crowd {
     this.groundAt = (x, z, y) => spatial.groundAt(x, z, y == null ? undefined : y + 0.45);
     const nav = world.nav ?? { nodes: [], edges: [] };
     this.nodes = nav.nodes; this.adj = nav.nodes.map(() => []);
+    // Walker destinations favour campus (run 296): uniform goals over
+    // the adopted fresh nav (EC 1,273 nodes, 421 of them outside the
+    // campus polygon along the Hosur service road and far chains)
+    // thinned the campus crowd — simulated walker time in campus fell
+    // 71.4% -> 66.5%. Outside nodes carry half weight in goal/spawn
+    // choice, restoring 74.8% (RR 51.3% -> 63.8%); commuters still
+    // walk the service road, students mostly cross campus.
+    this.goalCum = new Float64Array(nav.nodes.length);
+    let goalTot = 0;
+    nav.nodes.forEach(([x, z], i) => {
+      goalTot += !world.campus?.length || insideOutline(x, z, world.campus) ? 1 : 0.5;
+      this.goalCum[i] = goalTot;
+    });
+    this.goalTot = goalTot;
     for (const [a, b, w] of nav.edges) { const d = Math.hypot(nav.nodes[a][0] - nav.nodes[b][0], nav.nodes[a][1] - nav.nodes[b][1]); this.adj[a].push([b, d, w ?? 3]); this.adj[b].push([a, d, w ?? 3]); }
     this.rnd = randomFrom(1234);
     const rnd = this.rnd;
@@ -326,11 +341,18 @@ export class Crowd {
     return node;
   }
   #hourBlock() { const h = this.hour ?? 9.5; return h < 7.5 ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 17 ? 3 : h < 20 ? 4 : 5; }
+  /** A random destination node, campus-weighted (see goalCum). */
+  #pickGoal() {
+    const r = this.rnd() * this.goalTot;
+    let lo = 0, hi = this.nodes.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (this.goalCum[m] < r) lo = m + 1; else hi = m; }
+    return lo;
+  }
   #spawnWalker(i = -1) {
     if (!this.nodes.length) return;
-    let a = (this.rnd() * this.nodes.length) | 0, x, z;
+    let a = this.#pickGoal(), x, z;
     if (i >= 0 && i < CAST.length) { // cast start near their morning anchor, ringed so they don't stack
-      a = this.#anchorNode(CAST[i].routine[1]); if (a < 0) a = (this.rnd() * this.nodes.length) | 0;
+      a = this.#anchorNode(CAST[i].routine[1]); if (a < 0) a = this.#pickGoal();
       const ang = i * 2.4, rad = 1.2 + (i % 3) * 0.9;
       x = this.nodes[a][0] + Math.sin(ang) * rad; z = this.nodes[a][1] + Math.cos(ang) * rad;
     } else [x, z] = this.nodes[a];
@@ -567,7 +589,7 @@ export class Crowd {
    */
   route(from, goalNode) {
     const adj = this.adj, N = this.nodes.length;
-    const goal = goalNode != null && goalNode >= 0 ? goalNode : (this.rnd() * N) | 0;
+    const goal = goalNode != null && goalNode >= 0 ? goalNode : this.#pickGoal();
     const dist = new Float64Array(N).fill(Infinity);
     const prev = new Int32Array(N).fill(-1);
     dist[from] = 0;

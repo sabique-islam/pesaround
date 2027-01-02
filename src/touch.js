@@ -25,7 +25,7 @@ const BUTTONS = [
   ['steer-right', '▶', 'hold', 'vehicle', 'tc-steer'],
   ['handbrake', 'Handbrake', 'hold', 'vehicle', ''],
   ['boost', 'Boost', 'hold', 'vehicle', ''],
-  ['horn', 'Horn', 'tap', 'vehicle', ''],
+  ['horn', 'Horn', 'hold', 'vehicle', ''],
   ['lights', 'Lights', 'tap', 'vehicle', ''],
   ['camera', 'Camera', 'tap', 'vehicle', ''],
   ['radio', 'Radio', 'tap', 'vehicle', ''],
@@ -112,6 +112,7 @@ export function createTouch({ player, settings }) {
     'steer-right': [() => { steerTarget = stackPress(steerHeld, 1); player.touch.x = steerTarget; },
       () => { steerTarget = stackRelease(steerHeld, 1); player.touch.x = steerTarget; }],
     handbrake: [() => key('keydown', 'Space'), () => key('keyup', 'Space')],
+    horn: [() => key('keydown', 'KeyH'), () => key('keyup', 'KeyH')], // press-and-hold horn (run 294)
     boost: [() => { player.touch.sprint = true; }, () => { if (!sprintToggled) player.touch.sprint = false; }],
     'lean-back': [() => { player.touch.y = stackPress(leanHeld, 1); }, () => { player.touch.y = stackRelease(leanHeld, 1); }],
     'lean-fwd': [() => { player.touch.y = stackPress(leanHeld, -1); }, () => { player.touch.y = stackRelease(leanHeld, -1); }],

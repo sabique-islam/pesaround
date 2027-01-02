@@ -954,16 +954,24 @@ export class Player {
       r.position.set(m.seat[0], m.seat[1] + 0.02, m.seat[2]); r.rotation.set(0, 0, 0);
       this.phase += (v.v * dt / 1.9) * Math.PI;
       const posture = m.posture || (m.kind === 'cycle' ? 'cycle' : m.scooter ? 'scooter' : 'bike');
+      // Head looks into the turn (run 294): eyes to the exit, more at speed. Sign: lean + is
+      // right, headYaw + turns the head left in character space, so it goes negative.
+      const spd = Math.abs(v.v), lookIn = THREE.MathUtils.clamp(v.lean, -1, 1) * (0.25 + 0.45 * Math.min(1, spd / 18));
       this.student.pose(this.phase, 0, false, this.time, posture, 0, 0,
-        this.#poseOpts({ held: null, heldAmt: 0, sneak: 0, aim: 0, headYaw: 0, headPitch: 0 }));
-      // The rider's weight: tucked over the tank when leaning forward, sitting back for a wheelie, and hanging a
-      // little into the corner.
+        this.#poseOpts({ held: null, heldAmt: 0, sneak: 0, aim: 0, headYaw: -lookIn, headPitch: 0 }));
+      // The rider's weight: tucked over the tank when leaning forward, sitting back for a wheelie.
+      // In a turn the body hangs in with the bike at speed, but counter-leans at walking pace
+      // (bike tipped in under an upright rider is how a real U-turn is ridden).
       const b = v.wt || 0;
+      const counter = 1 - THREE.MathUtils.clamp((spd - 2) / 5, 0, 1); // 1 at a crawl, 0 by ~25 km/h
+      const bodyRoll = THREE.MathUtils.clamp(v.lean, -1, 1) * (counter * 0.55 - (1 - counter) * 0.18);
       r.position.set(m.seat[0], m.seat[1] + 0.02 - Math.abs(b) * 0.04, m.seat[2] + b * 0.1);
-      r.rotation.set(b * 0.3, 0, -THREE.MathUtils.clamp(v.lean, -1, 1) * 0.12);
+      r.rotation.set(b * 0.3, 0, bodyRoll);
       this.#grip(v);
     }
-    if (this.time - this.lastLook > 1.2) this.#follow(v.heading + Math.PI + (v.v < -0.5 ? Math.PI : 0), 1.5 + Math.abs(v.v) * 0.12, dt);
+    // Camera swings behind and a little into the turn (look-ahead by lean), so the exit of a
+    // corner is in frame instead of the hedge you are about to meet.
+    if (this.time - this.lastLook > 1.2) this.#follow(v.heading + Math.PI + (v.v < -0.5 ? Math.PI : 0) - (v.two ? THREE.MathUtils.clamp(v.lean, -1, 1) * 0.16 : 0), 1.5 + Math.abs(v.v) * 0.12, dt);
     if (v.impact > 0.3) this.shake = Math.min(1, this.shake + v.impact * 0.15);
     this.shake = Math.max(0, this.shake - dt * 3);
     this.#placeCamera(dt, m.kind === 'car' ? (m.bus ? 2.6 : 1.3) : 1.35);
@@ -972,11 +980,16 @@ export class Player {
    *  and both the rider and the bars are under the pitched frame, so a wheelie or stoppie keeps the grip. */
   #grip(v) {
     const m = v.m, grips = barGrips(v.key);
-    const th = -v.steer, c = Math.cos(th), s = Math.sin(th), comp = v.comp || 0; // bars turn with -steer; hands follow
+    const comp = v.comp || 0;
+    // Bars turn about the raked steering axis through the front axle (run 294); hands follow the
+    // same rotation the front mesh gets, or they drift off the grips at lock.
+    const rake = (m.rake ?? 25) * Math.PI / 180;
+    const axis = new THREE.Vector3(0, Math.cos(rake), -Math.sin(rake));
+    const pivot = new THREE.Vector3(0, m.r, m.wb / 2);
     const targets = grips.map(([px, py, pz]) => {
-      const lz = pz - m.wb / 2;
-      const x = px * c + lz * s, z = -px * s + lz * c;
-      return new THREE.Vector3(x, py + comp, z + m.wb / 2);
+      const t = new THREE.Vector3(px, py + comp, pz).sub(pivot)
+        .applyAxisAngle(axis, -v.steer).add(pivot);
+      return t;
     });
     v.tilt.updateWorldMatrix(true, true); // parents too: v.root moved this step
     for (const t of targets) t.applyMatrix4(v.tilt.matrixWorld);
@@ -1020,7 +1033,7 @@ export class Player {
       if (on) { thr += Math.max(0, -this.pad.y) + Math.max(0, -this.touch.y); brk += Math.max(0, this.pad.y) + Math.max(0, this.touch.y); }
     }
     const keyS = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
-    const ks = this._ks ?? 0, rate = keyS === 0 || Math.sign(keyS) !== Math.sign(ks) ? 7 : 5;
+    const ks = this._ks ?? 0, rate = keyS === 0 || Math.sign(keyS) !== Math.sign(ks) ? (two ? 9 : 7) : (two ? 6.5 : 5);
     this._ks = ks + THREE.MathUtils.clamp(keyS - ks, -rate * dt, rate * dt);
     const steer = THREE.MathUtils.clamp(this._ks + (on ? this.pad.x + this.stick.x + this.touch.x : 0), -1, 1);
     const c01 = x => THREE.MathUtils.clamp(x, 0, 1);

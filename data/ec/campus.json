@@ -1011,7 +1011,7 @@
       "layout": "corridor",
       "axis": "x",
       "corridorAt": -32,
-      "room": 6.5,
+      "room": 10,
       "uses": [
         "class",
         "class",
@@ -1021,6 +1021,8 @@
         "class"
       ],
       "storeys": 7,
+      "deptByFloor": ["S&H", "S&H", "CSE", "CSE", "CSE", "CSE", "ECE"],
+      "roomNumbers": true,
       "well": [
         -16,
         -36
@@ -1071,7 +1073,7 @@
       "layout": "corridor",
       "axis": "x",
       "corridorAt": 26,
-      "room": 9,
+      "room": 7,
       "uses": [
         "class",
         "seminar",
@@ -1081,6 +1083,8 @@
         "office"
       ],
       "storeys": 7,
+      "deptByFloor": ["SEMINAR HALL 2", "S&H", "CSE", "CSE", "CSE", "CSE", "ECE"],
+      "roomNumbers": true,
       "well": [
         -1,
         16
@@ -1131,7 +1135,7 @@
       "layout": "corridor",
       "axis": "z",
       "corridorAt": 3,
-      "room": 5.5,
+      "room": 12,
       "uses": [
         "lab",
         "lab",
@@ -1139,6 +1143,8 @@
         "lab"
       ],
       "storeys": 7,
+      "deptByFloor": ["S&H", "S&H", "CSE", "CSE", "CSE", "CSE", "ECE"],
+      "roomNumbers": true,
       "well": [
         0,
         -16
@@ -1180,7 +1186,7 @@
       "layout": "corridor",
       "axis": "z",
       "corridorAt": 54.5,
-      "room": 6,
+      "room": 11,
       "uses": [
         "lab",
         "staff",
@@ -1188,6 +1194,8 @@
         "lab"
       ],
       "storeys": 7,
+      "deptByFloor": ["S&H", "S&H", "CSE", "CSE", "CSE", "CSE", "ECE"],
+      "roomNumbers": true,
       "well": [
         58,
         6

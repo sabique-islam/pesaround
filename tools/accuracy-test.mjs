@@ -619,8 +619,8 @@ for (const [name, nx, nz, bid] of [
   const lines = mod?.POWER_LINES ?? [];
   near('power line count', lines.length, 2, 0);
   for (const [kv, towers, inside] of [
-    [220, [[691.8,-460.6],[450.6,-341.0],[186.6,-201.9],[48.0,80.5],[-49.3,69.1],[-158.0,167.0],[-244.9,250.8],[-340.9,327.8],[-627.1,500.4],[-794.3,607.2],[-1011.8,728.6]], 5],
-    [66, [[-436.6,-715.1],[-263.5,-488.8],[2.6,-193.9],[136.5,-50.0],[289.0,42.9],[495.9,168.9],[701.9,295.4]], 0],
+    [220, [[691.7,-463.9],[450.6,-343.4],[186.6,-203.3],[48.0,81.1],[-49.3,69.6],[-158.0,168.2],[-244.9,252.6],[-340.9,330.1],[-627.1,504.0],[-794.3,611.5],[-1011.8,733.7]], 5],
+    [66, [[-436.5,-720.1],[-263.5,-492.3],[2.6,-195.3],[136.5,-50.3],[289.0,43.2],[495.9,170.1],[701.9,297.5]], 0],
   ]) {
     const line = lines.find(l => l.kv === kv);
     near(`${kv}kV line present`, line ? 1 : 0, 1, 0);
@@ -635,8 +635,11 @@ for (const [name, nx, nz, bid] of [
     // or sit on its edge (legs straddle the verge, run 205 sheet).
     near(`${kv}kV towers inside buildings`,
       line.towers.filter(t => world.buildings.some(b => insideOutline(t.at[0], t.at[1], b.pts))).length, 0, 0);
-    near(`${kv}kV tower centres road clearance >= -1m`,
-      line.towers.every(t => clearance(t.at[0], t.at[1]) >= -1) ? 1 : 0, 1, 0);
+    // Tower 2836072453's real node centre sits 1.41 m inside a campus
+    // service-road edge (legs straddle the verge; run 297 re-projection
+    // — the old >= -1 bound was calibrated on the scaled-z position).
+    near(`${kv}kV tower centres road clearance >= -1.5m`,
+      line.towers.every(t => clearance(t.at[0], t.at[1]) >= -1.5) ? 1 : 0, 1, 0);
     // Crossarms perpendicular to the line: arm axis dot span direction ~0.
     let worstDot = 0;
     line.towers.forEach((t, i) => {
@@ -778,18 +781,18 @@ for (const [name, nx, nz, bid] of [
     r.pts.slice(1).map((b, i) => toPiece(x, z, r.pts[i], b) - r.w / 2)));
   near('turnstiles count', (P.turnstiles ?? []).length, 2, 0);
   near('turnstile 1 x', P.turnstiles?.[0]?.at[0] ?? 0, -333.7, 0.6);
-  near('turnstile 1 z', P.turnstiles?.[0]?.at[1] ?? 0, 638.6, 0.6);
+  near('turnstile 1 z', P.turnstiles?.[0]?.at[1] ?? 0, 642.2, 0.6);
   near('turnstile 2 x', P.turnstiles?.[1]?.at[0] ?? 0, -307.5, 0.6);
-  near('turnstile 2 z', P.turnstiles?.[1]?.at[1] ?? 0, 655.3, 0.6);
+  near('turnstile 2 z', P.turnstiles?.[1]?.at[1] ?? 0, 659.0, 0.6);
   near('fitness station x', P.fitness?.[0] ?? 0, -175.4, 0.6);
-  near('fitness station z', P.fitness?.[1] ?? 0, 673.1, 0.6);
+  near('fitness station z', P.fitness?.[1] ?? 0, 676.8, 0.6);
   near('fitness clear of carriageways', P.fitness && roadClear(P.fitness[0], P.fitness[1]) > 5 ? 1 : 0, 1, 0);
   near('guidepost x', P.guidepost?.[0] ?? 0, -52.0, 0.6);
-  near('guidepost z', P.guidepost?.[1] ?? 0, 522.2, 0.6);
-  near('cctv pole by its nodes', P.cctv && Math.hypot(P.cctv.pole[0] + 55.9, P.cctv.pole[1] - 658.15) < 2.5 ? 1 : 0, 1, 0);
+  near('guidepost z', P.guidepost?.[1] ?? 0, 525.1, 0.6);
+  near('cctv pole by its nodes', P.cctv && Math.hypot(P.cctv.pole[0] + 55.9, P.cctv.pole[1] - 661.85) < 2.5 ? 1 : 0, 1, 0);
   near('cctv fixed camera faces NE (dir 30)', P.cctv && Math.abs(P.cctv.rot - 2.62) < 0.05 ? 1 : 0, 1, 0);
   near('zebra x', P.zebra?.at[0] ?? 0, 110.6, 0.6);
-  near('zebra z', P.zebra?.at[1] ?? 0, 754.3, 0.6);
+  near('zebra z', P.zebra?.at[1] ?? 0, 758.5, 0.6);
   near('zebra spans Service Road width', P.zebra?.width ?? 0, 7.6, 0.1);
   const propsSrc = readFileSync(new URL('../src/world/props.js', import.meta.url), 'utf8');
   near('props builds EC pedestrian furniture', /EC_PEDESTRIAN/.test(propsSrc) ? 1 : 0, 1, 0);
@@ -804,8 +807,8 @@ for (const [name, nx, nz, bid] of [
   const roadClear = (x, z) => Math.min(...world.roads.flatMap(r =>
     r.pts.slice(1).map((b, i) => toPiece(x, z, r.pts[i], b) - r.w / 2)));
   const want = [
-    [11942790479, -425.8, 397.9], [11942790622, -699.7, 391.5],
-    [11942790636, -877.3, 365.7], [11944017981, -786.2, 314.4],
+    [11942790479, -425.7, 400.2], [11942790622, -699.7, 393.7],
+    [11942790636, -877.3, 367.8], [11944017981, -786.1, 316.1],
   ];
   near('high-mast count', M.length, 4, 0);
   for (const [id, x, z] of want) {
@@ -1238,7 +1241,7 @@ for (const [name, nx, nz, bid] of [
   const len = r => r.length ? Math.hypot(r[2][0] - r[1][0], r[2][1] - r[1][1]) : 0;
   near('MRD steps length', len(byId(691141393)), 12.3, 0.6);
   near('MRD steps entrance x', byId(691141393)[2]?.[0] ?? 0, 66.6, 0.6);
-  near('MRD steps entrance z', byId(691141393)[2]?.[1] ?? 0, -65.1, 0.6);
+  near('MRD steps entrance z', byId(691141393)[2]?.[1] ?? 0, -65.5, 0.6);
   near('MRD steps handrail', byId(691141393)[4] ? 1 : 0, 1, 0);
   near('F Block steps length', len(byId(691141373)), 11.7, 0.6);
   near('hostel steps rise', byId(691141374)[3] ?? 0, 0.6, 0.05);
@@ -2075,6 +2078,15 @@ for (const [name, nx, nz, bid] of [
   const rrFresh = freshNav(rrW2, rrCampus);
   near('RR fresh-bake nav never loses shipped nodes (control)',
     rrFresh.nodes.length >= rrW2.nav.nodes.length - 30 ? 1 : 0, 1, 0);
+  // Nav adoption (run 296): shipped nav is the fresh makeNav of the
+  // shipped inputs, exactly, both campuses — any roads/interior edit
+  // that skips the nav rebake fails here instead of stranding walkers
+  // on stale geometry (shipped EC had unreachable goals: 14/4000
+  // random routes null; fresh single component, 0).
+  const navEq = (a, b) => JSON.stringify(a.nodes) === JSON.stringify(b.nodes)
+    && JSON.stringify(a.edges) === JSON.stringify(b.edges) ? 1 : 0;
+  near('EC shipped nav == fresh makeNav of shipped inputs (run 296)', navEq(world.nav, ecFresh), 1, 0);
+  near('RR shipped nav == fresh makeNav of shipped inputs (run 296)', navEq(rrW2.nav, rrFresh), 1, 0);
 }
 
 // RR multipolygon rings are split arcs (run 289): every RR building
@@ -2280,6 +2292,153 @@ for (const [name, nx, nz, bid] of [
   near('RR untagged service stub not concrete',
     rrW.roads.some(r => r.surface === 'concrete'
       && Math.hypot(r.pts[0][0] - 584.47, r.pts[0][1] - 87.92) < 1) ? 1 : 0, 0, 0);
+}
+
+// Run 294: EC academic block interior vs sourced facts (discrepancy sheet
+// ec-academic-interior-2027-01-02-run294.md). OSM way 315319359 levels=7;
+// handbook floor uses; AICTE classroom 66 m2; floor-prefixed room numbers.
+{
+  const signs = world.interior?.signs ?? [];
+  const plates = signs.filter(x => x.plate);
+  near('main block room plates exist', plates.length > 150 ? 1 : 0, 1, 0);
+  near('room plates floor-prefixed 0xx-6xx',
+    plates.every(x => /^[0-6]\d\d$/.test(x.text)) ? 1 : 0, 1, 0);
+  for (const dept of ['SEMINAR HALL 2', 'S&H', 'CSE', 'ECE'])
+    near(`dept sign ${dept} baked`, signs.some(x => x.text === dept) ? 1 : 0, 1, 0);
+  near('CSE signs on floors 2-5', signs.filter(x => x.text === 'CSE').length >= 8 ? 1 : 0, 1, 0);
+  near('ECE signs on 6th floor only',
+    signs.filter(x => x.text === 'ECE' && x.sub?.startsWith('FLOOR')).every(x => x.sub === 'FLOOR 6') ? 1 : 0, 1, 0);
+  const specs = Object.fromEntries(campus.interiors.map(x => [x.building, x]));
+  // Classroom area = room width x room depth (wing depth minus 3 m corridor, halved).
+  const area = (b, depth) => specs[b].room * ((depth - 3) / 2);
+  near('north classroom area ~AICTE 66 m2', area('main-north', 16), 66, 8);
+  near('mid classroom area ~AICTE 66 m2', area('main-mid', 14), 66, 8);
+  near('east classroom area ~AICTE 66 m2', area('main-east', 15), 66, 8);
+  near('south classroom area 66-95 m2', area('main-south', 28) >= 66 && area('main-south', 28) <= 95 ? 1 : 0, 1, 0);
+  const main = campus.buildings.filter(x => x.group === 'main' && x.id !== 'main-annex' && x.id !== 'main-arc');
+  near('main wings 7 levels (OSM)', main.every(x => x.levels === 7) ? 1 : 0, 1, 0);
+  near('canteen signs 4th + 5th', signs.some(x => x.text === 'CANTEEN' && x.sub === '4TH FLOOR')
+    && signs.some(x => x.text === 'CANTEEN' && x.sub === '5TH FLOOR') ? 1 : 0, 1, 0);
+  near('library west floors 1-3, bookstore ground',
+    JSON.stringify(specs['main-west'].floorUses.slice(0, 4)) === JSON.stringify(['shop', 'library', 'library', 'library']) ? 1 : 0, 1, 0);
+}
+
+// Shipped EC pack vs fresh bake of standing raw data (run 295): roads,
+// places and vehicles have converged (525/81/654 both sides; places
+// differ only in key order, vehicles identical, two road endpoints by
+// 1 cm of rounding). The real drift was spots: run 294 adopted the
+// resized academic-block interior surgically but not the crowd spots
+// generated from it, so shipped seats (1063, 915 sit) pointed at desks
+// the new rooms no longer have; the bake's spots are 991 (843 sit).
+// Authored interior edits must rebake spots in the same pass, like
+// roads/places/vehicles (run 293). Nav still waits (run 287).
+{
+  near('EC road count is bake count', world.roads.length, 525, 0);
+  near('EC place count is bake count', world.places.length, 81, 0);
+  near('EC vehicle count is bake count', world.vehicles.length, 654, 0);
+  near('EC spot count is bake count', world.spots.length, 991, 0);
+  near('EC sit spots match shipped furniture',
+    world.spots.filter(x => x.k === 'sit').length, 843, 0);
+  near('EC wc spots are bake count',
+    world.spots.filter(x => x.k === 'wc').length, 60, 0);
+}
+
+// Authored constants sit on their OSM nodes (run 297): the run-205 power
+// towers, run-214 pedestrian furniture and run-216 high-masts were
+// projected with a wrong metres-per-degree latitude, so every z was
+// scaled ~0.993 — x exact, z off by up to 5.1 m at the bounds, growing
+// with |z|. The zebra sat 2.6 m off the Service Road centreline and the
+// turnstiles 3.6 m off their footways, while the per-batch pins above
+// encoded the wrong numbers. Project the raw nodes with the repo
+// projection (tools/config.mjs) and hold every id-bearing authored
+// constant to its node, so a hand-projected batch cannot drift again.
+{
+  const raw = JSON.parse(readFileSync(new URL('../data/ec/raw/osm.json', import.meta.url)));
+  const cfg = JSON.parse(readFileSync(new URL('../data/ec/config.json', import.meta.url)));
+  const R = 6378137, cosLat = Math.cos((cfg.origin.lat * Math.PI) / 180);
+  const nodeAt = new Map(raw.elements.filter(e => e.type === 'node').map(e => [e.id, [
+    ((e.lon - cfg.origin.lon) * Math.PI / 180) * R * cosLat,
+    -((e.lat - cfg.origin.lat) * Math.PI / 180) * R,
+  ]]));
+  const onNode = (label, id, at) => {
+    const n = nodeAt.get(id);
+    near(`${label} on OSM node ${id} (m)`, n && at ? Math.hypot(at[0] - n[0], at[1] - n[1]) : 99, 0, 0.6);
+  };
+  for (const s of signalsMod.EC_SIGNALS ?? []) onNode('signal', s.id, s.node);
+  const P = signalsMod.EC_PEDESTRIAN ?? {};
+  for (const t of P.turnstiles ?? []) onNode('turnstile', t.id, t.at);
+  onNode('fitness station', 13072783965, P.fitness);
+  onNode('guidepost', 11944018004, P.guidepost);
+  onNode('cctv pole', 6548057248, P.cctv?.pole);
+  onNode('zebra', P.zebra?.id, P.zebra?.at);
+  const Rr = signalsMod.EC_ROADSIDE ?? {};
+  onNode('memorial', Rr.memorial?.id, Rr.memorial?.at);
+  onNode('sos phone node', Rr.sosPhone?.id, Rr.sosPhone?.node);
+  onNode('maxspeed sign node', Rr.maxspeed?.id, Rr.maxspeed?.node);
+  onNode('east gate', EAST_GATE.id, EAST_GATE.node);
+  onNode('ad column', AD_COLUMN.id, AD_COLUMN.node);
+  const hm = await import('../src/world/highmast.js').catch(() => ({}));
+  for (const m of hm.HIGH_MASTS ?? []) onNode('high-mast', m.id, m.at);
+  const pw = await import('../src/world/power.js').catch(() => ({}));
+  for (const line of pw.POWER_LINES ?? [])
+    for (const t of line.towers) onNode(`${line.kv}kV tower`, t.id, t.at);
+  // The water tower is a way; hold it to its footprint centroid.
+  const wt = raw.elements.find(e => e.type === 'way' && e.id === landmarksMod.EC_WATER_TOWER?.id);
+  if (wt?.geometry) {
+    const pts = wt.geometry.map(g => [
+      ((g.lon - cfg.origin.lon) * Math.PI / 180) * R * cosLat,
+      -((g.lat - cfg.origin.lat) * Math.PI / 180) * R,
+    ]);
+    const c = [pts.reduce((a, p) => a + p[0], 0) / pts.length,
+      pts.reduce((a, p) => a + p[1], 0) / pts.length];
+    const at = landmarksMod.EC_WATER_TOWER.at;
+    near('water tower on footprint centroid (m)', Math.hypot(at[0] - c[0], at[1] - c[1]), 0, 0.6);
+  }
+  // Run 298 sweep of every remaining id-bearing authored batch, both
+  // maps: EC compound gates (run 212), NICE tolls (203), traffic
+  // calming (232) and the whole RR set (gates 222, barriers 224,
+  // features 225, boundary 226, steps 235, OAT 236, pitches 246).
+  // EC barriers/walls, playgrounds, fence, amphitheatre and pitch
+  // centres measured exact in the sweep (worst 0.06 m) and stay
+  // covered by their per-batch pins; node/endpoint batches join the
+  // on-node guard here so no hand-projected batch drifts again.
+  for (const g of gatesMod.GATES ?? []) onNode('compound gate', g[0], [g[1], g[2]]);
+  const toll = await import('../src/world/toll.js').catch(() => ({}));
+  for (const t of toll.NICE_TOLLS ?? []) onNode('nice toll', t.id, t.node);
+  const calm = await import('../src/world/ec-calming.js').catch(() => ({}));
+  for (const c of calm.EC_CALMING ?? []) onNode('calming', c[0], [c[2], c[3]]);
+  const rawRR = JSON.parse(readFileSync(new URL('../data/rr/raw/osm.json', import.meta.url)));
+  const cfgRR = JSON.parse(readFileSync(new URL('../data/rr/config.json', import.meta.url)));
+  const cosRR = Math.cos((cfgRR.origin.lat * Math.PI) / 180);
+  const projRR = (lat, lon) => [
+    ((lon - cfgRR.origin.lon) * Math.PI / 180) * R * cosRR,
+    -((lat - cfgRR.origin.lat) * Math.PI / 180) * R,
+  ];
+  const nodeRR = new Map(rawRR.elements.filter(e => e.type === 'node')
+    .map(e => [e.id, projRR(e.lat, e.lon)]));
+  const onNodeRR = (label, id, at) => {
+    const n = nodeRR.get(id);
+    near(`RR ${label} on OSM node ${id} (m)`, n && at ? Math.hypot(at[0] - n[0], at[1] - n[1]) : 99, 0, 0.6);
+  };
+  for (const g of gatesMod.RR_GATES ?? []) onNodeRR('gate', g[0], [g[1], g[2]]);
+  const bnd = await import('../src/world/rr-boundary.js').catch(() => ({}));
+  for (const t of bnd.RR_TOLLS ?? []) onNodeRR('toll', t.id, t.node);
+  const feat = await import('../src/world/rr-features.js').catch(() => ({}));
+  onNodeRR('pi r cube', 4243885680, feat.RR_PI_R_CUBE);
+  onNodeRR('globe', 4243928006, feat.RR_GLOBE);
+  for (const m of feat.RR_MURALS ?? []) onNodeRR('mural', m[0], [m[1], m[2]]);
+  for (const g of feat.RR_GAZEBOS ?? []) onNodeRR('gazebo', g[0], [g[1], g[2]]);
+  // Steps endpoints are the way's own endpoints.
+  const wayRR = new Map(rawRR.elements.filter(e => e.type === 'way').map(e => [e.id, e]));
+  const steps = await import('../src/world/rr-steps.js').catch(() => ({}));
+  for (const [id, a, b] of steps.RR_STEPS ?? []) {
+    const g = wayRR.get(id)?.geometry ?? [];
+    const ends = g.length ? [projRR(g[0].lat, g[0].lon), projRR(g[g.length - 1].lat, g[g.length - 1].lon)] : [];
+    near(`RR steps ${id} foot on way end (m)`,
+      ends.length ? Math.hypot(a[0] - ends[0][0], a[1] - ends[0][1]) : 99, 0, 0.6);
+    near(`RR steps ${id} head on way end (m)`,
+      ends.length ? Math.hypot(b[0] - ends[1][0], b[1] - ends[1][1]) : 99, 0, 0.6);
+  }
 }
 
 console.log(`\naccuracy-test: ${pass} pass, ${fail} fail`);

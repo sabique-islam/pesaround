@@ -44,13 +44,13 @@ export const EC_FURNITURE = {
 // station (its pair crossings sit beyond the baked bounds).
 export const EC_PEDESTRIAN = {
   turnstiles: [
-    { id: 13072783980, at: [-333.7, 638.6], rot: -0.32 },
-    { id: 13072783981, at: [-307.5, 655.3], rot: -1.75 },
+    { id: 13072783980, at: [-333.7, 642.2], rot: -0.32 },
+    { id: 13072783981, at: [-307.5, 659.0], rot: -1.75 },
   ],
-  fitness: [-175.4, 673.1, 0],
-  guidepost: [-52.0, 522.2, 1.2],
-  cctv: { pole: [-57.0, 658.1], rot: 2.62 },
-  zebra: { id: 11941563826, at: [110.6, 754.3], rot: -0.91, width: 7.6 },
+  fitness: [-175.4, 676.8, 0],
+  guidepost: [-52.0, 525.1, 1.2],
+  cctv: { pole: [-57.0, 661.8], rot: 2.62 },
+  zebra: { id: 11941563826, at: [110.6, 758.5], rot: -0.91, width: 7.6 },
 };
 
 // Roadside leftovers from the whole-bounds class sweep (run 218): the

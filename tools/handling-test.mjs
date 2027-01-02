@@ -2,7 +2,8 @@
 // z = 120, driven by the same input the keyboard and gamepad produce (see src/physics/handling.js).
 // Usage: node tools/handling-test.mjs   (exits 1 if any check fails)
 import { Garage, Vehicle, MODELS, MODEL_KEYS, tidyParking, footprintsOverlap, modelGeometry, hullPrisms } from '../src/vehicles.js';
-import { steerLockFor, indicatorStep } from '../src/physics/handling.js';
+import { steerLockFor, indicatorStep, gearTops } from '../src/physics/handling.js';
+import { enginePulseHz, hornTones } from '../src/audio.js';
 import { mouseCaptured, setMouseCapture, captureDelta } from '../src/capture.js';
 import { makeAdaptive, stepAdaptive } from '../src/adaptive.js';
 import { loadAround } from '../src/world/stream.js';
@@ -916,12 +917,23 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
   ok('bus mount slide capped near hurry speed, not 20 m/s through the hull',
     maxRoot < 9 && !p._trans && bus.v > 2,
     `peak root speed during blend ${maxRoot.toFixed(1)} m/s (was 21.5), bus v ${bus.v.toFixed(1)}`);
-  for (const key of ['cycle', 'scooter', 'duke']) { // no frame is drawn here, so nothing but the grip itself refreshes the bike
-    const v = new Vehicle(key, '#c33', 60, 0, -58, 1); v.id = key; gg.live.push(v);
-    p.vehicle = null; p._trans = null; p.keys.clear(); p.place(61, -58, 0); p.update(1 / 60); p.mount(v);
+  let gripSpot = 0;
+  for (const key of ['cycle', 'scooter', 'duke', 'guerrilla', 'hunter', 'mt15', 'rs457', 'panigale', 's1000rr']) { // no frame is drawn here, so nothing but the grip itself refreshes the bike
+    const sx = 60 + (gripSpot++) * 40;
+    const v = new Vehicle(key, '#c33', sx, 0, -58, 1); v.id = key; gg.live.push(v);
+    p.vehicle = null; p._trans = null; p.keys.clear(); p.place(sx + 1, -58, 0); p.update(1 / 60); p.mount(v);
     for (let i = 0; i < 120 && !p.seated; i++) p.update(1 / 60);
     p.update(1 / 60);
     ok(`${key} hands reach the grips on the first seated step`, p.seated && p.gripError < 0.07, `err ${p.gripError?.toFixed(3)} m`);
+    // Run 294: hands stay on the grips at speed, leaned both ways (ninja-hands stays dead).
+    let maxErr = 0, maxSpd = 0;
+    for (const steerKey of ['KeyD', 'KeyA']) {
+      p.keys.clear(); p.keys.add('KeyW'); p.keys.add(steerKey);
+      for (let i = 0; i < 100; i++) { p.update(1 / 60); maxErr = Math.max(maxErr, p.gripError ?? 9); maxSpd = Math.max(maxSpd, Math.abs(v.v)); }
+    }
+    p.keys.clear();
+    ok(`${key} hands stay on grips at speed both turns (run 294)`, maxErr < 0.09 && maxSpd > 2.5,
+      `max grip err ${maxErr.toFixed(3)} m, peak ${(maxSpd * 3.6).toFixed(0)} km/h, lean ${(v.lean * 57.3).toFixed(0)} deg`);
   }
 }
 
@@ -11936,6 +11948,133 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
       c.v.v > cv0 - 5 && Math.hypot(c.v.x - cx0, c.v.z - cz0) > 30,
       `v ${cv0.toFixed(1)} -> ${c.v.v.toFixed(1)} m/s`);
   }
+}
+
+// Run 294 (Ivy directed cook): bike turn revamp + real-world controls. Measured on the driven
+// trajectory with the real Garage/Vehicle, speed held by throttle/brake modulation.
+{
+  const hold = (v, target, extra = {}) => {
+    const e = target - v.v;
+    return { thr: e > 0.2 ? Math.min(1, e * 0.4) : 0, brk: e < -0.5 ? Math.min(0.6, -e * 0.2) : 0, ...extra };
+  };
+  const step = (v, dt, inp) => g.drive(v, dt, inp);
+  // U-turn diameter at full lock, walking pace, per class (real: scooter tightest, superbike widest).
+  const uturn = { __i: 0 };
+  for (const k of ['scooter', 'mt15', 'hunter', 'duke', 'guerrilla', 'rs457', 'panigale']) {
+    const v = make(k, -400); v.x = 300 + uturn.__i * 60; const x0 = v.x; v.vz = 2.2; let t = 0;
+    while (Math.abs(v.heading) < Math.PI && t < 20) { step(v, 1 / 60, hold(v, 2.2, { steer: 1 })); t += 1 / 60; if (v.crash) break; }
+    uturn[k] = Math.abs(v.x - x0); uturn.__i++;
+    ok(`U-turn ${k} full lock (run 294)`, !v.crash && t < (k === 'panigale' ? 5.2 : 3.9) && uturn[k] > 2.6 && uturn[k] < 6.4,
+      `diameter ${uturn[k].toFixed(2)} m in ${t.toFixed(2)} s, lean ${(v.lean * 57.3).toFixed(1)} deg, bar ${(v.steer * 57.3).toFixed(1)} deg`);
+  }
+  ok('U-turn order scooter < duke < panigale (run 294)', uturn.scooter < uturn.duke && uturn.duke < uturn.panigale,
+    `scooter ${uturn.scooter.toFixed(2)} duke ${uturn.duke.toFixed(2)} panigale ${uturn.panigale.toFixed(2)}`);
+  // Constant-speed circles: driven radius must match R = v^2/(g tan lean) at 30/60/90 km/h.
+  for (const kmh of [30, 60, 90]) for (const st of [0.3, 0.6, 1]) {
+    const v = make('duke', -400); v.vz = kmh / 3.6; const pts = [];
+    for (let t = 0; t < 6; t += 1 / 60) { step(v, 1 / 60, hold(v, kmh / 3.6, { steer: st })); if (t > 3) pts.push([v.x, v.z]); }
+    const [a, b, c] = [pts[0], pts[pts.length >> 1], pts[pts.length - 1]];
+    const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+    const ux = ((a[0] ** 2 + a[1] ** 2) * (b[1] - c[1]) + (b[0] ** 2 + b[1] ** 2) * (c[1] - a[1]) + (c[0] ** 2 + c[1] ** 2) * (a[1] - b[1])) / d;
+    const uz = ((a[0] ** 2 + a[1] ** 2) * (c[0] - b[0]) + (b[0] ** 2 + b[1] ** 2) * (a[0] - c[0]) + (c[0] ** 2 + c[1] ** 2) * (b[0] - a[0])) / d;
+    const R = Math.hypot(a[0] - ux, a[1] - uz), pred = v.v * v.v / (9.81 * Math.tan(v.lean));
+    ok(`circle duke ${kmh} km/h steer ${st} (run 294)`, !v.crash && Math.abs(R / pred - 1) < 0.04,
+      `R ${R.toFixed(1)} m vs v^2/(g tan lean) ${pred.toFixed(1)} m, lean ${(v.lean * 57.3).toFixed(1)} deg, bar ${(v.steer * 57.3).toFixed(2)} deg`);
+  }
+  // Countersteering initiation: bar goes opposite first, then steers into the turn.
+  {
+    const v = make('duke', -400); v.vz = 20; let minSteer = 0;
+    for (let t = 0; t < 0.45; t += 1 / 60) { step(v, 1 / 60, hold(v, 20, { steer: 1 })); minSteer = Math.min(minSteer, v.steer); }
+    for (let t = 0; t < 2; t += 1 / 60) step(v, 1 / 60, hold(v, 20, { steer: 1 }));
+    ok('countersteer then steer in (run 294)', minSteer < -0.05 && v.steer > 0.005 && v.lean > 0.5,
+      `bar min ${(minSteer * 57.3).toFixed(1)} deg, settled ${(v.steer * 57.3).toFixed(2)} deg, lean ${(v.lean * 57.3).toFixed(1)} deg`);
+  }
+  // Chicane flick: settled +lean to -lean at 50 km/h, roll inertia limited but not sluggish.
+  {
+    const v = make('duke', -400); v.vz = 50 / 3.6;
+    for (let t = 0; t < 3; t += 1 / 60) step(v, 1 / 60, hold(v, 50 / 3.6, { steer: 0.6 }));
+    const l0 = v.lean; let tZero = null, t80 = null;
+    for (let t = 0; t < 3; t += 1 / 60) {
+      step(v, 1 / 60, hold(v, 50 / 3.6, { steer: -0.6 }));
+      if (tZero == null && v.lean < 0) tZero = t;
+      if (t80 == null && v.lean < -0.8 * l0) t80 = t;
+    }
+    ok('chicane flick duke 50 km/h (run 294)', tZero != null && t80 != null && t80 < 0.75 && t80 > 0.3,
+      `lean ${(l0 * 57.3).toFixed(1)} deg, to zero ${tZero?.toFixed(2)} s, to 80% opposite ${t80?.toFixed(2)} s`);
+  }
+  // Trail braking stands the bike up and tightens the line as speed falls; no lowside.
+  for (const [name, extra] of [['front brake', { brk: 0.7 }], ['rear brake', { rear: 1 }]]) {
+    const v = make('duke', -400); v.vz = 60 / 3.6;
+    for (let t = 0; t < 3; t += 1 / 60) step(v, 1 / 60, hold(v, 60 / 3.6, { steer: 0.6 }));
+    const R0 = Math.abs(v.v / v.w), l0 = v.lean;
+    for (let t = 0; t < 1.2; t += 1 / 60) step(v, 1 / 60, { steer: 0.6, ...extra });
+    ok(`trail ${name} in turn (run 294)`, !v.crash && v.lean < l0 - 0.03 && Math.abs(v.v / v.w) < R0,
+      `R ${R0.toFixed(1)} -> ${Math.abs(v.v / v.w).toFixed(1)} m, lean ${(l0 * 57.3).toFixed(0)} -> ${(v.lean * 57.3).toFixed(0)} deg, v ${(v.v * 3.6).toFixed(0)} km/h ${v.crashWhy ?? ''}`);
+  }
+  // Full throttle at full lean: the rear steps out / lowsides, the front does not tuck first.
+  {
+    const v = make('duke', -400); v.vz = 18;
+    let why = null;
+    for (let t = 0; t < 4 && !why; t += 1 / 60) { step(v, 1 / 60, { thr: 1, steer: 1 }); why = v.crash ? v.crashWhy : null; }
+    ok('throttle at full lean duke (run 294)', !why || /rear|Highside/.test(why), `${why ?? 'no crash'} lean ${(v.lean * 57.3).toFixed(0)} deg v ${(v.v * 3.6).toFixed(0)} km/h`);
+  }
+  // Real-world straight-line numbers: 0-60 and 60-0 / 100-0 braking per class.
+  const perf = { scooter: [7.5, 10.5, 17, 23], mt15: [3.9, 5.2, 15.5, 20], hunter: [4.6, 6.2, 15.5, 20.5],
+    duke: [3.2, 4.3, 14.5, 19], guerrilla: [3.0, 4.2, 14.5, 19], rs457: [2.7, 3.6, 13.5, 18],
+    panigale: [2.4, 3.4, 12.5, 17], s1000rr: [2.4, 3.4, 12.5, 17] };
+  for (const [k, [tLo, tHi, bLo, bHi]] of Object.entries(perf)) {
+    const v = make(k, -400); let t60 = null;
+    for (let t = 0; t < 15; t += 1 / 60) { step(v, 1 / 60, { thr: 1 }); if (t60 == null && v.v >= 60 / 3.6) t60 = t; }
+    const b = make(k, -400); const bz0 = b.z; b.vz = 60 / 3.6; let dist = null;
+    for (let t = 0; t < 15; t += 1 / 60) { step(b, 1 / 60, { brk: 1, rear: 1 }); if (dist == null && Math.abs(b.v) < 0.1) dist = b.z - bz0; }
+    ok(`0-60 + 60-0 ${k} (run 294)`, t60 > tLo && t60 < tHi && dist > bLo && dist < bHi,
+      `0-60 ${t60?.toFixed(2)} s (real band ${tLo}-${tHi}), 60-0 ${dist?.toFixed(1)} m (band ${bLo}-${bHi})`);
+  }
+  // Engine/horn frequencies are the real physics (run 294): firing rate rpm/60*cyl/2, dual-tone horn.
+  ok('engine pulse rates (run 294)', enginePulseHz(1, 6000) === 50 && enginePulseHz(2, 9000) === 150 && Math.abs(enginePulseHz(4, 14000) - 466.7) < 0.1,
+    `single@6k ${enginePulseHz(1, 6000)} Hz, twin@9k ${enginePulseHz(2, 9000)} Hz, four@14k ${enginePulseHz(4, 14000).toFixed(0)} Hz`);
+  ok('horn tones (run 294)', hornTones('car', 'hatch').join('/') === '400/500' && hornTones('bike', 'scooter').join('/') === '420'
+    && hornTones('bike', 'duke').join('/') === '400/500' && hornTones('car', 'bus').join('/') === '370/466',
+    `car ${hornTones('car', 'hatch')} scooter ${hornTones('bike', 'scooter')} duke ${hornTones('bike', 'duke')}`);
+  for (const k of ['mt15', 'duke', 'hunter', 'panigale']) {
+    const tops = gearTops(k, MODELS[k]);
+    ok(`per-gear tops ${k} (run 294)`, tops.length >= 5 && tops.every((t, i) => i === 0 || t > tops[i - 1]) && tops[0] > 35 && tops[0] < 145,
+      `${tops.join('/')} km/h`);
+  }
+  // Frame-rate independence of a turning run at 30/60/120 fps.
+  {
+    const runs = [1 / 30, 1 / 60, 1 / 120].map(dt => {
+      const v = make('duke', -400); v.vz = 15;
+      for (let t = 0; t < 4; t += dt) step(v, dt, hold(v, 15, { steer: t < 2 ? 0.7 : -0.5 }));
+      return [v.x, v.z, v.heading, v.lean];
+    });
+    const spread = Math.max(...runs.map(r => Math.hypot(r[0] - runs[1][0], r[1] - runs[1][1])));
+    ok('turn frame-rate independence (run 294)', spread < 0.6 && Math.abs(runs[0][3] - runs[2][3]) < 0.03,
+      `path spread ${spread.toFixed(2)} m, lean ${runs.map(r => r[3].toFixed(3)).join('/')}`);
+  }
+}
+
+
+// Walker goals favour campus (run 296): uniform random goals over the
+// adopted fresh nav thinned the EC campus crowd (walker time in campus
+// 71.4% shipped -> 66.5% fresh, simulated); outside-campus nodes carry
+// half weight, restoring 74.8%. Half the nodes inside the polygon here,
+// so weighted goals land inside ~67%, uniform would be 50%.
+{
+  const nodes = Array.from({ length: 20 }, (_, i) => [i * 10, 0]);
+  const edges = nodes.slice(1).map((_, i) => [i, i + 1, 3]);
+  const crowd = new Crowd(new THREE.Scene(),
+    { nav: { nodes, edges }, spots: [], places: [], canopies: [], spawn: { x: 0, z: 0 }, roads: [],
+      campus: [[-5, -5], [95, -5], [95, 5], [-5, 5]] },
+    { groundAt: () => 0, collide: () => 0 });
+  let inside = 0, total = 0;
+  for (let i = 0; i < 600; i++) {
+    const path = crowd.route(0);
+    if (!path) continue;
+    total++; if (path.at(-1) < 10) inside++;
+  }
+  ok('walker goals favour campus nodes (run 296)', total > 500 && inside / total > 0.58,
+    `in-campus goal share ${(100 * inside / total).toFixed(1)}% of ${total} (uniform 50%, weighted ~67%)`);
 }
 
 console.log(out.join('\\n'));

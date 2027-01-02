@@ -371,6 +371,7 @@ async function boot() {
   const unlockSound = () => sound.unlock();
   addEventListener('pointerdown', unlockSound);
   addEventListener('keydown', unlockSound);
+  addEventListener('keyup', e => { if (e.code === 'KeyH') sound.hornStop(); }); // press-and-hold horn
   const pad = createGamepad(player, { onInput: unlockSound });
   let murmur = { level: 0, pan: 0 }, murmurT = 0;
   function setCreative(on) {
@@ -476,7 +477,7 @@ async function boot() {
         else { if (player.view === 'first') player.toggleView(); player.dist = 17; pitchBeforeTop = player.pitch; player.pitch = 0.85; ui.say?.('Top camera'); }
       } else ui.say?.(player.toggleView() === 'first' ? 'First person' : 'Third person');
     }
-    else if (code === 'KeyH' && v) { sound.horn(v.m.kind); crowd?.honk(v.x, v.z, v.heading); crowd?.startle?.(v.x, v.z, 6); if (Math.abs(v.v) > 8) gameplay.social.addAttention(0.08, 'horn at speed'); }
+    else if (code === 'KeyH' && v) { sound.hornStart(v.m.kind, v.key); crowd?.honk(v.x, v.z, v.heading); crowd?.startle?.(v.x, v.z, 6); if (Math.abs(v.v) > 8) gameplay.social.addAttention(0.08, 'horn at speed'); }
     else if (code === 'KeyL' && v) { v.toggleLights?.(); ui.say?.(v.lightsOn ? 'Headlights on' : 'Headlights off'); }
     else if (code === 'KeyQ' && !v && !flying && player.wave()) crowd?.greet(player.pos.x, player.pos.z, player.seat ? player.facing : player.yaw + Math.PI, player.pos.y);
     else if (code === 'KeyF') interactGameplay();
@@ -792,6 +793,8 @@ async function boot() {
       kind: ridden?.m.kind,
       hit: player.hit, land: player.land, impact: ridden?.impact ?? 0,
       murmur: murmur.level, pan: murmur.pan, screech: ridden?.screech ?? 0, throttle: ridden?._inp?.thr,
+      cyl: ridden ? specFor(ridden.key, ridden.m).cyl : null, rpmAbs: ridden?.rpm ?? null,
+      shiftT: ridden?.shiftT ?? 0, lean: ridden?.lean ?? 0, indicator: ridden?.indicator ?? 0,
     });
     const st = sky.update(hour, focus);
     if (fogMul !== 1 && scene.fog) scene.fog.density *= fogMul;

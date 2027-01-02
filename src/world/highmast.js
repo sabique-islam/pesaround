@@ -9,9 +9,9 @@
 // OSM carries no height tag: the 25 m crown is the standard high-mast
 // size, typical not measured (same convention as run 205's towers).
 export const HIGH_MASTS = [
-  { id: 11942790479, at: [-425.8, 397.9] }, // by the motorway link, +7.70 m
-  { id: 11942790622, at: [-699.7, 391.5] }, // NICE Road verge, +10.94 m
-  { id: 11942790636, at: [-877.3, 365.7] }, // NICE Road verge, +26.24 m
-  { id: 11944017981, at: [-786.2, 314.4] }, // NICE Road verge, +5.25 m
+  { id: 11942790479, at: [-425.7, 400.2] }, // by the motorway link, +7.70 m
+  { id: 11942790622, at: [-699.7, 393.7] }, // NICE Road verge, +10.94 m
+  { id: 11942790636, at: [-877.3, 367.8] }, // NICE Road verge, +26.24 m
+  { id: 11944017981, at: [-786.1, 316.1] }, // NICE Road verge, +5.25 m
 ];
 export const HIGH_MAST_HEIGHT = 25;

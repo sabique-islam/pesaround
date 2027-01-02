@@ -333,8 +333,11 @@ export function buildProps(world, material, heightAt, phys) {
   }).catch(() => {});
   if (bins.length) loadModel('bins').then(s => g.add(instanced(s, at(bins)))).catch(() => {});
 
-  // Signboards.
+  // Signboards. Room-number plates are instanced digit planes (one shared texture per digit),
+  // so hundreds of plates cost a handful of draw calls, not a canvas each.
+  const plates = [];
   for (const raw of [...(F.signs ?? []), ...(world.interior?.signs ?? []), ...extra.signs]) {
+    if (raw.plate) { plates.push(raw); continue; }
     let s = raw;
     if (!raw.wall && !raw.noFrame && !raw.letters) {
       const [sx, sz] = clear('signboard', raw.x, raw.z, raw.rot ?? 0, Math.min(2.2, (raw.w ?? 3) / 2), 0.16);
@@ -342,6 +345,7 @@ export function buildProps(world, material, heightAt, phys) {
     }
     g.add(signboard(s, phys));
   }
+  if (plates.length) g.add(roomPlates(plates));
   // Destination direction gantries (run 262): OSM destination signing on the
   // NICE interchange — green/blue overhead boards naming where each ramp and
   // carriageway leads, posts clear of every carriageway by construction.
@@ -404,6 +408,9 @@ const KANNADA = {
   'PES FOOD COURT': 'ಫುಡ್ ಕೋರ್ಟ್', 'PES FOOD POINT': 'ಫುಡ್ ಪಾಯಿಂಟ್', 'KIMS HOSPITALS': 'ಕಿಮ್ಸ್ ಆಸ್ಪತ್ರೆ',
   'GOLDEN JUBILEE BLOCK': 'ಗೋಲ್ಡನ್ ಜುಬಿಲಿ ಬ್ಲಾಕ್', 'BE BLOCK': 'ಬಿಇ ಬ್ಲಾಕ್',
   'HINDUSTAN PETROLEUM': 'ಹಿಂದೂಸ್ತಾನ್ ಪೆಟ್ರೋಲಿಯಂ', 'INDIAN OIL': 'ಇಂಡಿಯನ್ ಆಯಿಲ್',
+  'WASHROOM': 'ಶೌಚಾಲಯ', 'CANTEEN': 'ಕ್ಯಾಂಟೀನ್', 'MAIN BLOCK': 'ಮುಖ್ಯ ಬ್ಲಾಕ್',
+  'BOOKSTORE': 'ಪುಸ್ತಕ ಮಳಿಗೆ', 'SEMINAR HALL 2': 'ಸೆಮಿನಾರ್ ಹಾಲ್ 2', 'CSE': 'ಸಿಎಸ್‌ಇ',
+  'ECE': 'ಇಸಿಇ', 'S&H': 'ವಿಜ್ಞಾನ ಮತ್ತು ಮಾನವಿಕ',
 };
 /** The PES emblem, drawn small: dark-blue Earth disc, four long red and four short orange compass points. */
 function drawEmblem(x, cx, cy, r) {
@@ -426,6 +433,40 @@ function drawEmblem(x, cx, cy, r) {
 }
 
 /** A board with the name in the campus type, on two posts (or flat on a wall). */
+/** Instanced room-number plates: dark backing + one digit plane per character position. */
+function roomPlates(plates) {
+  const g = new THREE.Group();
+  const digitTex = d => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const x = cv.getContext('2d');
+    x.fillStyle = '#2b2b2e'; x.fillRect(0, 0, 128, 128);
+    x.fillStyle = '#fff4e6'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = "800 84px 'JetBrains Mono', ui-monospace, monospace";
+    x.fillText(d, 64, 68);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  const byDigit = new Map();
+  const e = new THREE.Euler(), q = new THREE.Quaternion(), M = new THREE.Matrix4();
+  for (const p of plates) {
+    const chars = String(p.text).padStart(3, '0').slice(-3);
+    for (let i = 0; i < 3; i++) {
+      const off = (i - 1) * 0.2;
+      const x = p.x + Math.cos(p.rot) * off, z = p.z - Math.sin(p.rot) * off;
+      e.set(0, p.rot, 0); q.setFromEuler(e);
+      M.compose(new THREE.Vector3(x, p.y, z), q, new THREE.Vector3(1, 1, 1));
+      if (!byDigit.has(chars[i])) byDigit.set(chars[i], []);
+      byDigit.get(chars[i]).push(M.clone());
+    }
+  }
+  const geo = new THREE.PlaneGeometry(0.19, 0.3);
+  for (const [d, mats] of byDigit) {
+    const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ map: digitTex(d) }), mats.length);
+    mats.forEach((m, i) => im.setMatrixAt(i, m));
+    im.computeBoundingSphere();
+    g.add(im);
+  }
+  return g;
+}
 function signboard(s, phys) {
   const g = new THREE.Group();
   const cv = document.createElement('canvas'), W = s.small ? 512 : 1024, H = Math.round((W * s.h) / s.w);
