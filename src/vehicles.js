@@ -111,7 +111,7 @@ function bikeCommon(p, { wb, r, spokes = 5, dualDisc = false }) {
 }
 const MODELS = {
   duke: {
-    name: 'KTM Duke 250', kind: 'bike', wb: 1.36, r: 0.3, len: 2.0, width: 0.8, top: 140, accel: 3.9, mass: 236, brake: 8.6, mu: 1.08, rake: 24.5, trail: 0.095, lock: 0.61, launch: 0.52, roll: 6.8, hcg: 0.58, lean: 0.95, slide: 0.82, posture: 'bike', hull: [[0, 0, 0.42, 2.0, 0, 0.95], [0, 0.45, 0.7, 0.14, 0.9, 1.05]], seat: [0, 0.83, -0.18],
+    name: 'KTM Duke 250', kind: 'bike', wb: 1.36, r: 0.3, len: 2.0, width: 0.8, top: 140, accel: 3.9, mass: 236, brake: 8.6, mu: 1.08, rake: 24.5, trail: 0.095, lock: 0.61, launch: 0.52, roll: 6.8, hcg: 0.58, lean: 1.18, slide: 0.82, posture: 'bike', hull: [[0, 0, 0.42, 2.0, 0, 0.95], [0, 0.45, 0.7, 0.14, 0.9, 1.05]], seat: [0, 0.83, -0.18],
     colors: ['#f26b1d', '#f26b1d', '#e9e9e9', '#f26b1d'],
     build() {
       const p = bikeCommon([], { wb: 1.36, r: 0.3 });
@@ -138,7 +138,7 @@ const MODELS = {
     },
   },
   guerrilla: {
-    name: 'Royal Enfield Guerrilla 450', kind: 'bike', wb: 1.44, r: 0.31, len: 2.09, width: 0.83, top: 160, accel: 4.2, mass: 255, brake: 8.6, mu: 1.06, rake: 25.5, trail: 0.1, lock: 0.6, launch: 0.54, roll: 6.2, hcg: 0.6, lean: 0.9, slide: 0.82, posture: 'classic', hull: [[0, 0, 0.5, 2.09, 0, 0.98], [0, 0.5, 0.76, 0.14, 0.95, 1.08]], seat: [0, 0.8, -0.2],
+    name: 'Royal Enfield Guerrilla 450', kind: 'bike', wb: 1.44, r: 0.31, len: 2.09, width: 0.83, top: 160, accel: 4.2, mass: 255, brake: 8.6, mu: 1.06, rake: 25.5, trail: 0.1, lock: 0.6, launch: 0.54, roll: 6.2, hcg: 0.6, lean: 1.08, slide: 0.82, posture: 'classic', hull: [[0, 0, 0.5, 2.09, 0, 0.98], [0, 0.5, 0.76, 0.14, 0.95, 1.08]], seat: [0, 0.8, -0.2],
     colors: ['#2f6db5', '#e2b12a', '#252525', '#9ea4a8', '#b88a3e'],
     build() {
       const p = bikeCommon([], { wb: 1.44, r: 0.31 });
@@ -165,7 +165,7 @@ const MODELS = {
     },
   },
   scooter: {
-    name: 'Scooter', kind: 'bike', wb: 1.26, r: 0.24, len: 1.8, width: 0.7, top: 85, accel: 2.4, mass: 186, brake: 6.3, mu: 0.95, rake: 26.5, trail: 0.085, lock: 0.7, launch: 0.4, roll: 6.4, hcg: 0.55, lean: 0.75, slide: 0.84, hull: [[0, 0, 0.5, 1.8, 0, 0.82], [0, 0.45, 0.62, 0.22, 0.82, 1.08]], seat: [0, 0.74, -0.25], scooter: true,
+    name: 'Scooter', kind: 'bike', wb: 1.26, r: 0.24, len: 1.8, width: 0.7, top: 85, accel: 2.4, mass: 186, brake: 6.3, mu: 0.95, rake: 26.5, trail: 0.085, lock: 0.7, launch: 0.4, roll: 6.4, hcg: 0.55, lean: 0.92, slide: 0.84, hull: [[0, 0, 0.5, 1.8, 0, 0.82], [0, 0.45, 0.62, 0.22, 0.82, 1.08]], seat: [0, 0.74, -0.25], scooter: true,
     colors: ['#c9ccd0', '#1f1f22', '#8a1c1c', '#2b4c7e', '#e8e4da', '#6d6f63', '#a9a9a9'],
     build() {
       const p = bikeCommon([], { wb: 1.26, r: 0.24 });
@@ -184,7 +184,7 @@ const MODELS = {
     },
   },
   cycle: {
-    name: 'Bicycle', kind: 'cycle', wb: 1.05, r: 0.34, len: 1.72, width: 0.6, top: 32, accel: 1.6, mass: 85, brake: 5, mu: 0.95, rake: 24, trail: 0.06, lock: 0.75, roll: 7, hcg: 0.9, lean: 0.6, slide: 0.86, hull: [[0, 0, 0.32, 1.72, 0, 1.0], [0, 0.42, 0.6, 0.08, 0.97, 1.03]], seat: [0, 0.95, -0.28],
+    name: 'Bicycle', kind: 'cycle', wb: 1.05, r: 0.34, len: 1.72, width: 0.6, top: 32, accel: 1.6, mass: 85, brake: 5, mu: 0.95, rake: 24, trail: 0.06, lock: 0.75, roll: 7, hcg: 0.9, lean: 0.75, slide: 0.86, hull: [[0, 0, 0.32, 1.72, 0, 1.0], [0, 0.42, 0.6, 0.08, 0.97, 1.03]], seat: [0, 0.95, -0.28],
     colors: ['#1d1d1f', '#b0262a', '#2457a6', '#e6e6e6', '#3d7a3a'],
     build() {
       const p = [];
@@ -385,7 +385,7 @@ function bars(p, wb, y, wide) {
 }
 Object.assign(MODELS, {
   hunter: {
-    name: 'Royal Enfield Hunter 350', kind: 'bike', posture: 'classic', wb: 1.37, r: 0.32, len: 2.05, width: 0.8, top: 114, accel: 2.8, mass: 251, brake: 7.4, mu: 1.0, rake: 26, trail: 0.1, lock: 0.59, launch: 0.45, roll: 5.8, hcg: 0.62, lean: 0.82, slide: 0.84, travel: 0.06,
+    name: 'Royal Enfield Hunter 350', kind: 'bike', posture: 'classic', wb: 1.37, r: 0.32, len: 2.05, width: 0.8, top: 114, accel: 2.8, mass: 251, brake: 7.4, mu: 1.0, rake: 26, trail: 0.1, lock: 0.59, launch: 0.45, roll: 5.8, hcg: 0.62, lean: 1.0, slide: 0.84, travel: 0.06,
     hull: [[0, 0, 0.46, 2.05, 0, 0.95], [0, 0.4, 0.72, 0.12, 0.9, 1.05]], seat: [0, 0.8, -0.22],
     colors: ['#2a2a2a', '#8d1d22', '#1d4e89', '#c5b9a4'],
     build() {
@@ -409,7 +409,7 @@ Object.assign(MODELS, {
     },
   },
   mt15: {
-    name: 'Yamaha MT-15', kind: 'bike', posture: 'bike', wb: 1.34, r: 0.28, len: 1.98, width: 0.76, top: 123, accel: 3.2, mass: 211, brake: 8.2, mu: 1.1, rake: 25, trail: 0.089, lock: 0.62, launch: 0.5, roll: 6.9, hcg: 0.54, lean: 0.98, slide: 0.8, travel: 0.045,
+    name: 'Yamaha MT-15', kind: 'bike', posture: 'bike', wb: 1.34, r: 0.28, len: 1.98, width: 0.76, top: 123, accel: 3.2, mass: 211, brake: 8.2, mu: 1.1, rake: 25, trail: 0.089, lock: 0.62, launch: 0.5, roll: 6.9, hcg: 0.54, lean: 1.22, slide: 0.8, travel: 0.045,
     hull: [[0, 0, 0.42, 1.98, 0, 0.9], [0, 0.42, 0.66, 0.12, 0.88, 1.02]], seat: [0, 0.78, -0.16],
     colors: ['#1c1c1e', '#0e3a8a', '#c5c8cc', '#b42318'],
     build() {
@@ -432,7 +432,7 @@ Object.assign(MODELS, {
     },
   },
   rs457: {
-    name: 'Aprilia RS 457', kind: 'bike', posture: 'sport', wb: 1.35, r: 0.29, len: 2.0, width: 0.74, top: 190, accel: 5.4, mass: 245, brake: 9.2, mu: 1.18, rake: 24, trail: 0.095, lock: 0.55, launch: 0.58, roll: 7.4, hcg: 0.5, lean: 1.05, slide: 0.78, down: 0.02, travel: 0.04,
+    name: 'Aprilia RS 457', kind: 'bike', posture: 'sport', wb: 1.35, r: 0.29, len: 2.0, width: 0.74, top: 190, accel: 5.4, mass: 245, brake: 9.2, mu: 1.18, rake: 24, trail: 0.095, lock: 0.55, launch: 0.58, roll: 7.4, hcg: 0.5, lean: 1.3, slide: 0.78, down: 0.02, travel: 0.04,
     hull: [[0, 0, 0.5, 2.0, 0, 0.85], [0, 0.35, 0.62, 0.2, 0.8, 1.05]], seat: [0, 0.74, -0.2],
     colors: ['#d0122d', '#111111', '#e8e8ea'],
     build() {
@@ -454,7 +454,7 @@ Object.assign(MODELS, {
     },
   },
   panigale: {
-    name: 'Ducati Panigale V4', kind: 'bike', posture: 'sport', wb: 1.47, r: 0.3, len: 2.1, width: 0.78, top: 299, accel: 7.5, mass: 268, brake: 10.2, mu: 1.26, rake: 24.5, trail: 0.1, lock: 0.47, launch: 0.68, roll: 7.6, hcg: 0.46, lean: 1.12, slide: 0.76, down: 0.045, nitro: true, travel: 0.035,
+    name: 'Ducati Panigale V4', kind: 'bike', posture: 'sport', wb: 1.47, r: 0.3, len: 2.1, width: 0.78, top: 299, accel: 7.5, mass: 268, brake: 10.2, mu: 1.26, rake: 24.5, trail: 0.1, lock: 0.47, launch: 0.68, roll: 7.6, hcg: 0.46, lean: 1.42, slide: 0.76, down: 0.045, nitro: true, travel: 0.035,
     hull: [[0, 0, 0.52, 2.1, 0, 0.82], [0, 0.3, 0.64, 0.16, 0.78, 1.02]], seat: [0, 0.72, -0.22],
     colors: ['#c8102e', '#1a1a1a', '#f2f2f2'],
     build() {
@@ -478,7 +478,7 @@ Object.assign(MODELS, {
     },
   },
   s1000rr: {
-    name: 'BMW S 1000 RR', kind: 'bike', posture: 'sport', wb: 1.46, r: 0.3, len: 2.08, width: 0.76, top: 303, accel: 7.4, mass: 267, brake: 10.2, mu: 1.24, rake: 23.9, trail: 0.094, lock: 0.48, launch: 0.68, roll: 7.6, hcg: 0.46, lean: 1.1, slide: 0.76, down: 0.04, nitro: true, travel: 0.035,
+    name: 'BMW S 1000 RR', kind: 'bike', posture: 'sport', wb: 1.46, r: 0.3, len: 2.08, width: 0.76, top: 303, accel: 7.4, mass: 267, brake: 10.2, mu: 1.24, rake: 23.9, trail: 0.094, lock: 0.48, launch: 0.68, roll: 7.6, hcg: 0.46, lean: 1.4, slide: 0.76, down: 0.04, nitro: true, travel: 0.035,
     hull: [[0, 0, 0.5, 2.08, 0, 0.82], [0, 0.32, 0.66, 0.16, 0.78, 1.04]], seat: [0, 0.73, -0.2],
     colors: ['#f2f2f2', '#1b6bd4', '#111111', '#c8102e'],
     build() {

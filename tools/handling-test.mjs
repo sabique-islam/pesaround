@@ -12009,7 +12009,7 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
     const ux = ((a[0] ** 2 + a[1] ** 2) * (b[1] - c[1]) + (b[0] ** 2 + b[1] ** 2) * (c[1] - a[1]) + (c[0] ** 2 + c[1] ** 2) * (a[1] - b[1])) / d;
     const uz = ((a[0] ** 2 + a[1] ** 2) * (c[0] - b[0]) + (b[0] ** 2 + b[1] ** 2) * (a[0] - c[0]) + (c[0] ** 2 + c[1] ** 2) * (b[0] - a[0])) / d;
-    const R = Math.hypot(a[0] - ux, a[1] - uz), pred = v.v * v.v / (9.81 * Math.tan(v.lean));
+    const R = Math.hypot(a[0] - ux, a[1] - uz), pred = v.v * v.v / (9.81 * Math.tan(v.effLean ?? v.lean)); // effective lean incl. hang-off (run 302)
     ok(`circle duke ${kmh} km/h steer ${st} (run 294)`, !v.crash && Math.abs(R / pred - 1) < 0.04,
       `R ${R.toFixed(1)} m vs v^2/(g tan lean) ${pred.toFixed(1)} m, lean ${(v.lean * 57.3).toFixed(1)} deg, bar ${(v.steer * 57.3).toFixed(2)} deg`);
   }
@@ -12132,6 +12132,62 @@ for (const k of keys) { const v = make(k, -400); const why = go(v, 6, { thr: 1 }
     `verts ${before} -> ${after}`);
   ok('late GLB upgrades parked duke instancing (run 301)', instAfter === after && after > instBefore && !!lo,
     `inst verts ${instBefore} -> ${instAfter}, far LOD ${lo ? 'built' : 'missing'}`);
+}
+
+// Run 302 (Ivy on-device: "bike left right turning still doesn't feel accurate, it's like
+// it's restrained after certain point and won't go further"). Measured pre-fix: steady input
+// sweep has no plateau, but full hold saturates at the lean cap (Duke 43.7 deg, R 26 m at
+// 60 km/h), roll-in to full lean takes ~0.6 s with the keyboard ramp, and W+D held together
+// lowsides the rear inside ~1.5 s. GTA-style authority: full input must keep tightening,
+// reach full usable lean fast, and never crash for merely holding throttle + steer.
+{
+  const hold = (v, target, extra = {}) => {
+    const e = target - v.v;
+    return { thr: e > 0.2 ? Math.min(1, e * 0.4) : 0, brk: e < -0.5 ? Math.min(0.6, -e * 0.2) : 0, ...extra };
+  };
+  const settle = (k, kmh, st) => {
+    const v = make(k, -400); v.vz = kmh / 3.6;
+    for (let t = 0; t < 5; t += 1 / 60) g.drive(v, 1 / 60, hold(v, kmh / 3.6, { steer: st }));
+    return v;
+  };
+  for (const [kmh, rMax] of [[30, 4.8], [60, 19], [90, 42]]) {
+    const v = settle('duke', kmh, 1);
+    const R = Math.abs(v.v / v.w);
+    ok(`full-hold duke radius ${kmh} km/h (run 302)`, !v.crash && R < rMax && v.lean > 0.82,
+      `R ${R.toFixed(1)} m (want < ${rMax}), lean ${(v.lean * 57.3).toFixed(1)} deg, v ${(v.v * 3.6).toFixed(0)} km/h`);
+  }
+  for (const [k, leanMin] of [['scooter', 0.7], ['mt15', 0.84], ['panigale', 0.92]]) {
+    const v = settle(k, 60, 1);
+    ok(`full-hold ${k} lean 60 km/h (run 302)`, !v.crash && v.lean > leanMin,
+      `lean ${(v.lean * 57.3).toFixed(1)} deg (want > ${(leanMin * 57.3).toFixed(0)}), R ${Math.abs(v.v / v.w).toFixed(1)} m`);
+  }
+  {
+    const rows = [0.2, 0.4, 0.6, 0.8, 0.9, 1].map(st => { const v = settle('duke', 60, st); return [st, v.lean, Math.abs(v.v / v.w)]; });
+    const mono = rows.every((r, i) => i === 0 || (r[1] > rows[i - 1][1] + 0.02 && r[2] < rows[i - 1][2] * 0.97));
+    const left = settle('duke', 60, -1), right = settle('duke', 60, 1);
+    ok('input sweep tightens to full, no plateau (run 302)', mono && rows[5][2] < rows[3][2] * 0.62,
+      rows.map(r => `${r[0]}:${(r[1] * 57.3).toFixed(0)}deg/${r[2].toFixed(0)}m`).join(' '));
+    ok('full hold symmetric left/right (run 302)',
+      Math.abs(Math.abs(left.lean) - right.lean) < 0.02 && Math.abs(Math.abs(left.v / left.w) - Math.abs(right.v / right.w)) < 1,
+      `left lean ${(left.lean * 57.3).toFixed(1)} R ${Math.abs(left.v / left.w).toFixed(1)}, right lean ${(right.lean * 57.3).toFixed(1)} R ${Math.abs(right.v / right.w).toFixed(1)}`);
+  }
+  {
+    const v = make('duke', -400); v.vz = 60 / 3.6; let ks = 0, t90 = null;
+    for (let t = 0; t < 2; t += 1 / 60) {
+      ks += Math.max(-9 / 60, Math.min(9 / 60, 1 - ks));
+      g.drive(v, 1 / 60, hold(v, 60 / 3.6, { steer: ks }));
+      if (t90 == null && v.lean > 0.9 * 0.87) t90 = t;
+    }
+    ok('roll-in to full lean duke 60 km/h (run 302)', t90 != null && t90 < 0.5,
+      `90% lean at ${t90?.toFixed(2)} s, settled ${(v.lean * 57.3).toFixed(1)} deg`);
+  }
+  for (const k of ['duke', 'mt15']) {
+    const v = make(k, -400); v.vz = 30 / 3.6; let r1 = null;
+    for (let t = 0; t < 4; t += 1 / 60) { g.drive(v, 1 / 60, { thr: 1, steer: 1 }); if (r1 == null && t > 1) r1 = Math.abs(v.v / v.w); }
+    const rEnd = Math.abs(v.v / v.w);
+    ok(`W+D held ${k} no lowside, turn holds (run 302)`, !v.crash && Math.abs(v.w) > 0.8 && rEnd < 16,
+      `${v.crashWhy ?? 'no crash'} v ${(v.v * 3.6).toFixed(0)} km/h lean ${(v.lean * 57.3).toFixed(0)} deg R ${r1?.toFixed(1)} -> ${rEnd.toFixed(1)} m`);
+  }
 }
 
 console.log(out.join('\\n'));

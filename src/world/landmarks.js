@@ -4,8 +4,10 @@
 // trunk verge south-east of Electronic City station, and the two
 // campus parking entrances. Reference only — procedural geometry in
 // props.js, no imported assets. Equipment layout inside each
-// playground polygon is authored (OSM carries no equipment nodes);
-// anchors are probed inside the measured polygon.
+// playground polygon is authored, except the fifth playground where
+// OSM carries playground=slide/seesaw nodes (run 305: slide anchor on
+// node 13072783976, seesaw on 13072783975, swings moved off the real
+// slide spot); anchors are probed inside the measured polygon.
 
 // man_made=water_tower way 344999434: 20-gon footprint 7.5x7.5 m at
 // (-829.2, 739.9), road clearance +40.5 m. No height tag in OSM:
@@ -38,7 +40,9 @@ export const EC_PLAYGROUNDS = [
     kit: [[-4.0, -2.5], [3.5, -3.0], [0, 3.0], [-3.5, 3.0], [4.0, 2.5]] },
   { id: 1422502690, at: [-267.9, 686.6], rot: -3.113,
     pts: [[-277.5, 694.9], [-278.6, 668.1], [-268.5, 680.3], [-246.0, 694.0]],
-    kit: [[-4.0, -2.5], [3.5, -3.0], [0, 3.0], [-3.5, 3.0], [4.0, 2.5]] },
+    // Slide/seesaw anchors are the OSM equipment nodes (run 305);
+    // swings take the old generic slide anchor, clear of the seesaw.
+    kit: [[3.92, -2.18], [-4.6, -2.5], [-0.81, -2.0], [-3.5, 3.0], [4.0, 2.5]] },
 ];
 
 // barrier=fence/material=metal way 1287599708: ~140 m along the trunk

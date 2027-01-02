@@ -776,17 +776,16 @@ export function buildMetro(world, heightAt, phys) {
       b.box(14.5, 0.5, 1.1, -23.5, (CONC + PLAT) / 2, sgn * 4.6, '#6a7078', 0, Math.atan2(PLAT - CONC, 13));
       for (const dz of [-0.62, 0.62]) b.box(14.5, 0.95, 0.08, -23.5, (CONC + PLAT) / 2 + 0.55, sgn * 4.6 + dz, GLASS, 0, Math.atan2(PLAT - CONC, 13));
     }
-    // Lift shaft at entrance A (west face), glazed, street to platform — on
-    // the footpath, not in a carriageway.
+    // Lift shaft on the OSM highway=elevator node (run 303): inside the
+    // box at its centre on the west side, glazed, concourse to platform.
+    // The old template shaft stood outside the west face at x=-9 — ~11 m
+    // from the real node, where no lift is mapped.
     {
-      const liftZ = clearZ(1, HW + 1.7, 1.45, 1.45, -9);
-      if (liftZ !== null) {
-        const shaft = spanToGround(groundLocal(-9, liftZ), PLAT + 2.6);
-        b.box(2.6, shaft.height, 2.6, -9, shaft.centre, liftZ, GLASS);
-        b.box(2.9, 0.5, 2.9, -9, PLAT + 2.85, liftZ, YELLOW_D);
-        b.box(2.2, 2.4, 2.2, -9, CONC + 1.2, liftZ, '#39424c');
-        solid(st, -10.4, -7.6, liftZ - 1.4, liftZ + 1.4, st.baseY + shaft.base, st.baseY + PLAT + 2.6);
-      }
+      const [liftX, liftZ] = (A_ENTRIES[st.info.name] ?? A_ENTRY_DEFAULT).lift;
+      b.box(2.2, PLAT + 2.6 - CONC, 2.2, liftX, (CONC + PLAT + 2.6) / 2, liftZ, GLASS);
+      b.box(2.5, 0.5, 2.5, liftX, PLAT + 2.85, liftZ, YELLOW_D);
+      b.box(1.9, 2.4, 1.9, liftX, CONC + 1.2, liftZ, '#39424c'); // car at concourse
+      solid(st, liftX - 1.15, liftX + 1.15, liftZ - 1.15, liftZ + 1.15, st.baseY + CONC, st.baseY + PLAT + 2.6);
     }
     // Street entrances where OSM puts them (run 172): A mid-west face, twin
     // stair flights descending NW and SE along the face; B at the SE end of

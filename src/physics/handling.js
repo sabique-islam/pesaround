@@ -284,6 +284,9 @@ export function rideBike(v, h, inp, surf, slope) {
   // (a real rider feeds the clutch/throttle against the rising front, they do not get 1 g).
   if (!cycle && Fd > 0 && v.wh < 0.02 && inp.lean > -0.3 && !inp.boost)
     Fd = Math.min(Fd, M * Math.min((G * ar / hc) * 0.82, (m.launch ?? 0.55) * G));
+  // Leaned over, the rider rolls the throttle on rather than pinning it (run 302): full
+  // throttle at full lean used to lowside the rear in ~1.5 s of ordinary W+D riding.
+  if (Fd > 0 && Math.abs(v.lean) > 0.25) Fd *= clamp(1.05 - Math.abs(Math.tan(v.lean)) * 0.55, 0.3, 1);
   if (v.wh < -0.002) Fd = 0;
   if (!v.lockR) {
     const room = Math.sqrt(Math.max(0, capR * capR - Fr * Fr));
@@ -305,7 +308,10 @@ export function rideBike(v, h, inp, surf, slope) {
   // Slope and drag.
   let gu = 0, gw = 0;
   if (slope) { const gx = -slope[0] * G, gz = -slope[1] * G; gu = gx * sh + gz * ch; gw = -gx * ch + gz * sh; }
-  const axn = (Ff + Fr + drag(s, M, u)) / M + gu;
+  // Corner scrub (run 302): a hard-leaned tyre drags, so holding full lock scrubs speed and
+  // the radius keeps tightening instead of saturating at the lean cap and running wide.
+  const scrub = 0.45 * Math.max(0, Math.abs(Math.tan(v.lean)) - 0.55) * smooth(au, 1.5, 5.5);
+  const axn = (Ff + Fr + drag(s, M, u)) / M + gu - sgn * scrub;
 
   // ---- pitch: wheelie (about the rear contact) or stoppie (about the front contact) ----
   const k2 = 0.12;
@@ -359,15 +365,15 @@ export function rideBike(v, h, inp, surf, slope) {
   // actually achieved, tan(lean) = v^2/(gR) — so radius is a consequence, not a setting.
   const stand = au < 1.0 && inp.thr < 0.05;
   v.feetDown = au < 1.4 && inp.thr < 0.05 && !cycle;
-  const tanMax = Math.min(m.lean ?? 0.95, 0.94 * mu);
+  const tanMax = Math.min(m.lean ?? 1.1, 1.12 * mu); // lateral peak sits above longitudinal mu
   const leanMax = Math.atan(tanMax);
-  const t = smooth(au, 2, 7);
+  const t = smooth(au, 1.5, 5.5);
   const lock = m.lock ?? (cycle ? 0.75 : 0.6);
   const deltaK = inp.steer * lock * (1 - 0.45 * smooth(au, 1, 6));
   const OmK = (u * Math.tan(deltaK)) / L;
   const phiK = Math.atan((u * OmK) / G);
   // Lean demand curve: fine around centre for analogue sticks, full travel is full lean.
-  const demand = Math.sign(inp.steer) * Math.pow(Math.abs(inp.steer), 1.12);
+  const demand = Math.sign(inp.steer) * Math.pow(Math.abs(inp.steer), 0.92);
   let phiT = stand ? 0 : clamp(t * demand * leanMax + (1 - t) * phiK, -leanMax, leanMax);
   // Braking stands the bike up (the front tyre's braking force acts below the steering axis and
   // the rider must add bar pressure to hold lean); throttle settles it a touch deeper. Holding
@@ -380,11 +386,16 @@ export function rideBike(v, h, inp, surf, slope) {
   if (v.wh > 0.05) phiT *= 0.6; // on one wheel you steer with small weight shifts
   // Roll dynamics: class roll rate (sport flicks, classic ambles), slowing a little with speed
   // (gyroscopic stability) and with mass. Damping under 1 so a flick overshoots a degree, not ten.
-  const wn = (m.roll ?? 6.4) / (1 + au / 48) * Math.sqrt(240 / Math.max(140, M));
-  v.leanV = (v.leanV || 0) + (wn * wn * (phiT - v.lean) - 2 * 0.82 * wn * (v.leanV || 0)) * h;
+  const wn = ((m.roll ?? 6.4) * 1.45) / (1 + au / 70) * Math.sqrt(240 / Math.max(140, M));
+  v.leanV = (v.leanV || 0) + (wn * wn * (phiT - v.lean) - 2 * 0.88 * wn * (v.leanV || 0)) * h;
   v.leanV = clamp(v.leanV, -3.4, 3.4);
   v.lean = clamp(v.lean + v.leanV * h, -1.15, 1.15);
-  let Om = t * ((G * Math.tan(v.lean)) / Math.max(au, 1)) * sgn + (1 - t) * OmK;
+  // Hang-off (run 302): past ~70% input the rider hangs further inside, so effective lean
+  // keeps growing through the last quarter of travel instead of flattening at the bike's
+  // lean cap — the restraint Ivy felt. Full hold is full turn, progressively.
+  const hang = 0.10 * clamp(surf, 0.4, 1) * smooth(Math.abs(inp.steer), 0.7, 1) * t * Math.min(1, Math.abs(v.lean) / Math.max(0.1, leanMax));
+  v.effLean = v.lean + Math.sign(v.lean) * hang;
+  let Om = t * ((G * Math.tan(v.effLean)) / Math.max(au, 1)) * sgn + (1 - t) * OmK;
 
   // ---- grip: friction circles at both tyres ----
   const aLat = u * Om;
@@ -393,8 +404,8 @@ export function rideBike(v, h, inp, surf, slope) {
   // lowside under any trail-brake, and the unloaded front tuck under throttle — run 294).
   const loadShareF = Nf > 1 ? Nf / Math.max(1, Nf + Nr) : 0;
   const Fyf = M * aLat * loadShareF, Fyr = M * aLat * (1 - loadShareF);
-  const useF = Nf > 1 ? Math.hypot(Fyf, Ff) / (capF * (v.lockF ? 0.35 : 1)) : 0;
-  const useR = Math.hypot(Fyr, Fr) / Math.max(1, capR * (v.lockR ? 0.45 : v.wheelspin ? 0.8 : 1));
+  const useF = Nf > 1 ? Math.hypot(Fyf, Ff) / (capF * 1.55 * (v.lockF ? 0.35 : 1)) : 0;
+  const useR = Math.hypot(Fyr, Fr) / Math.max(1, capR * 1.55 * (v.lockR ? 0.45 : v.wheelspin ? 0.8 : 1));
   const prevR = v.useR ?? 0; v.useR = useR;
   if (useF > 1.02 && au > 3) v.slideF = (v.slideF || 0) + h; else v.slideF = Math.max(0, (v.slideF || 0) - h * 2);
   if (useR > 1 && au > 2.5) v.slideR = (v.slideR || 0) + h; else v.slideR = Math.max(0, (v.slideR || 0) - h * 1.5);
@@ -439,7 +450,12 @@ export function rideBike(v, h, inp, surf, slope) {
   const barWant = t * Math.atan((L * Om) / Math.max(au, 1)) * sgn + (1 - t) * deltaK
     - 0.17 * t * (phiT - v.lean) - 0.035 * t * (v.leanV || 0) + flop;
   v.steer += (barWant - v.steer) * Math.min(1, h * 14);
-  v.vx = u2 * sh - w * ch; v.vz = u2 * ch + w * sh; v.w = -Om;
+  // Velocity rotates with the heading (run 302): expressing u2/w in the pre-turn frame
+  // lost |w|*Om of forward speed every step to projection — the harder the turn, the
+  // more speed bled away, so full lock collapsed to a crawl. Tyres rotate the velocity
+  // vector with the bike; w remains the drift component in the new frame.
+  const sh2 = Math.sin(v.heading - Om * h), ch2 = Math.cos(v.heading - Om * h);
+  v.vx = u2 * sh2 - w * ch2; v.vz = u2 * ch2 + w * sh2; v.w = -Om;
   return crash;
 }
 

@@ -789,6 +789,12 @@ for (const [name, nx, nz, bid] of [
   near('fitness clear of carriageways', P.fitness && roadClear(P.fitness[0], P.fitness[1]) > 5 ? 1 : 0, 1, 0);
   near('guidepost x', P.guidepost?.[0] ?? 0, -52.0, 0.6);
   near('guidepost z', P.guidepost?.[1] ?? 0, 525.1, 0.6);
+  // The second tourism=information node (11942790682, -658.7, 388.5)
+  // stays unbuilt (DESIGN, reaffirmed run 304): it is a vertex of the
+  // NICE viaduct bridge outline 4.8 m from the motorway centreline,
+  // inside the 12 m carriageway — no honest host for a finger post.
+  // Guard it so a later sweep does not build it without new evidence.
+  near('guidepost 2 deliberately unbuilt', P.guidepost2 ? 1 : 0, 0, 0);
   near('cctv pole by its nodes', P.cctv && Math.hypot(P.cctv.pole[0] + 55.9, P.cctv.pole[1] - 661.85) < 2.5 ? 1 : 0, 1, 0);
   near('cctv fixed camera faces NE (dir 30)', P.cctv && Math.abs(P.cctv.rot - 2.62) < 0.05 ? 1 : 0, 1, 0);
   near('zebra x', P.zebra?.at[0] ?? 0, 110.6, 0.6);
@@ -941,6 +947,25 @@ for (const [name, nx, nz, bid] of [
         return insideOutline(pg.at[0] + u * c + v * s, pg.at[1] - u * s + v * c, pg.pts);
       }) ? 1 : 0, 1, 0);
     near(`playground ${id} clear of carriageways`, pg && roadClear(...pg.at) > 3 ? 1 : 0, 1, 0);
+  }
+  // Playground equipment nodes (run 305): OSM does carry equipment
+  // nodes for the fifth playground — playground=slide 13072783976 at
+  // (-271.8, 688.9) and playground=seesaw 13072783975 at
+  // (-267.0, 688.6), projected with the EC origin — but the kit was
+  // authored generic: the built slide stood 7.9 m east of its node,
+  // the seesaw 5.1 m north, and the swings sat on the real slide
+  // spot. Slide/seesaw anchors must sit on their nodes.
+  {
+    const pg = PG.find(p => p.id === 1422502690);
+    const anchor = i => {
+      const [u, v] = pg.kit[i], c = Math.cos(pg.rot), s = Math.sin(pg.rot);
+      return [pg.at[0] + u * c + v * s, pg.at[1] - u * s + v * c];
+    };
+    const [sx, sz] = anchor(0), [ex, ez] = anchor(2);
+    near('playground slide on OSM node 13072783976',
+      Math.hypot(sx + 271.8, sz - 688.9) < 0.6 ? 1 : 0, 1, 0);
+    near('playground seesaw on OSM node 13072783975',
+      Math.hypot(ex + 267.0, ez - 688.6) < 0.6 ? 1 : 0, 1, 0);
   }
   const F = landmarksMod.EC_FENCE;
   near('fence polyline points', F?.pts.length ?? 0, 6, 0);
@@ -1300,6 +1325,43 @@ for (const [name, nx, nz, bid] of [
   near('EC A NW top', ec.flights?.[1]?.[1] ?? 0, -10.9, 0.6);
   const metro = readFileSync(new URL('../src/world/metro.js', import.meta.url), 'utf8');
   near('metro builds A flights from measured entries', /A_ENTRIES/.test(metro) ? 1 : 0, 1, 0);
+}
+
+// Station lifts (run 303, OSM highway=elevator nodes 13070438108 Beratena,
+// 13070438138 Electronic City): both sit INSIDE the station box at its
+// centre on the west side (local x ~0/-1.9, z 6.2/4.8), concourse to
+// platform. The old template put a street-to-platform shaft outside the
+// west face at x=-9, z~15.4 for every station — ~11 m from the real node
+// and outside the box where no lift is mapped. (EC's B lift at the FOB
+// landing, node 13048471371, was already on-node since run 177.)
+{
+  const mod = await import('../src/world/station-entries.js').catch(() => ({}));
+  const raw = JSON.parse(readFileSync(new URL('../data/ec/raw/osm.json', import.meta.url)));
+  const proj = (lat, lon) => [(lon - 77.66454) * 108530, -(lat - 12.86161) * 110700];
+  for (const [place, nodeId] of [['Beratena Agrahara Metro', 13070438108], ['Electronic City Metro', 13070438138]]) {
+    const p = world.places.find(q => q.name === place);
+    let cx = 0, cz = 0;
+    for (const q of p.pts) { cx += q[0]; cz += q[1]; }
+    cx /= p.pts.length; cz /= p.pts.length;
+    const slab = (world.decks ?? []).filter(d => d.kind === 'station' && d.w >= 16)
+      .sort((a, b) => {
+        const mid = d => [(d.pts[0][0] + d.pts[1][0]) / 2, (d.pts[0][1] + d.pts[1][1]) / 2];
+        const [ax, az] = mid(a), [bx, bz] = mid(b);
+        return Math.hypot(ax - cx, az - cz) - Math.hypot(bx - cx, bz - cz);
+      })[0];
+    let ax = slab.pts[1][0] - slab.pts[0][0], az = slab.pts[1][1] - slab.pts[0][1];
+    const al = Math.hypot(ax, az); ax /= al; az /= al;
+    cx = (slab.pts[0][0] + slab.pts[1][0]) / 2; cz = (slab.pts[0][1] + slab.pts[1][1]) / 2;
+    const node = raw.elements.find(e => e.id === nodeId);
+    const [wx, wz] = proj(node.lat, node.lon);
+    const lx = (wx - cx) * ax + (wz - cz) * az, lz = -(wx - cx) * az + (wz - cz) * ax;
+    const lift = mod.A_ENTRIES?.[place.replace(' Metro', '')]?.lift ?? [999, 999];
+    near(`${place} lift local x on OSM node`, lift[0], lx, 0.6);
+    near(`${place} lift local z on OSM node`, lift[1], lz, 0.6);
+  }
+  const metro = readFileSync(new URL('../src/world/metro.js', import.meta.url), 'utf8');
+  near('metro builds lift from measured entry', /\.lift/.test(metro) ? 1 : 0, 1, 0);
+  near('no invented outside-face lift template', /clearZ\(1, HW \+ 1\.7/.test(metro) ? 1 : 0, 0, 0);
 }
 
 // EC pitch equipment (run 239, OSM leisure=pitch sweep + Esri z19
@@ -2378,6 +2440,7 @@ for (const [name, nx, nz, bid] of [
   for (const t of P.turnstiles ?? []) onNode('turnstile', t.id, t.at);
   onNode('fitness station', 13072783965, P.fitness);
   onNode('guidepost', 11944018004, P.guidepost);
+  onNode('waste basket', 13072783974, signalsMod.EC_FURNITURE?.basket);
   onNode('cctv pole', 6548057248, P.cctv?.pole);
   onNode('zebra', P.zebra?.id, P.zebra?.at);
   const Rr = signalsMod.EC_ROADSIDE ?? {};
